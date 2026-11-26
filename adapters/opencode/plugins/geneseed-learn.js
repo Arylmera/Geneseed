@@ -1858,6 +1858,9 @@ async function setupV2(ctx) {
           required: ["query"],
         },
         execute: async (input) => ({ content: await memorySearchText(input) }),
+        // A direct tool call, not a Code Mode one. 2.3.x offers a plugin tool only as JavaScript inside
+        // `execute` unless it says otherwise (seen on 2.3.2): a weak model then cannot search at all.
+        options: { codemode: false },
       })
     })
   } catch (err) {
