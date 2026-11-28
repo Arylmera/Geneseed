@@ -8,6 +8,70 @@ label. For the capability ↔ spec map, see [SHIPPED.md](SHIPPED.md).
 
 ## [Unreleased]
 
+## [6.4.1] — 2026-11-28
+
+### Changed
+
+- **Every sub-agent spec is 654 characters shorter.** The self-improvement include told the dispatched agent what its caller does with a `spec-feedback:` line (weigh it, fold it, record it) and where the hook files it. The agent cannot act on that, and the caller never reads a rendered spec. The agent now keeps the heading, the exact line format, the scope question and one sentence on the hook. The Bob-only instruction to copy the line by hand moved to the delegation section of `AGENT.md`, where the Bob caller reads it. The report-delivery text now says that a host's hand-back tool carries the report where there is one, and the last message otherwise.
+- **AGENT.md no longer repeats where specs live.** On a host that catalogues its own skills and
+  agents, §3 and §4 named the specs folder a second time, right below the line that already names
+  it. The hooks guide now also states a limit of the rule-file gate: an indirect shell write to
+  `user-rules.md` (through a variable, a glob, `dd of=` or an interpreter's `-c`/`-e`) is not
+  asked about, and the end-of-turn change report is what catches it.
+- **Skills and agents no longer carry the Bob-only note-writing instruction on other hosts.** The
+  shared self-improvement text told every model to write its own notes "on Bob, whose hook never
+  sees the reply". Claude Code, OpenClaude and OpenCode copy the `spec-feedback:` line themselves,
+  so that clause was dead text in about 60 rendered files per install (roughly 17 000 characters).
+  It now renders on Bob and in the plain bundle only. A new `<!-- HOST:begin <host> -->` block
+  marker does this, and `geneseed doctor` checks it.
+- **The session context no longer carries a rule's `source:` audit trail.** Each rule in `user-rules.md` ends its metadata line with who said it, when, and their words. The model does not need that to obey the rule, and on a real file it was 12% of the text, enough to push the profile, wiki and memory map out of the 9 000-character session budget. The injected text on Claude Code and OpenCode now shows `(scope: global)` or `(scope: global | trial until: 2026-12-18)`; `scope:` and `trial until:` change how a rule applies and stay. The file itself is never rewritten.
+- **A re-emit no longer rewrites a file whose content has not changed.** Every rendered file was written again on each emit, even when its bytes were identical, and each write moved the modification time that the web console and editors watch. `writeText` now compares the bytes already on disk and skips an identical write. The ownership record is unchanged, because it is taken from the file as it stands.
+
+### Fixed
+
+- **One atomic writer, and a prune that clears the folders it empties.** The install manifest and every JSON config write now go through `writeTextAtomic`: a pid-tagged temp file, the Windows rename retry, and the temp file removed on any failure. The manifest writer used to keep a fixed `.tmp` name, never retried, and left that file behind when the rename failed. A re-emit also removes every directory a stale file empties, so a dropped `skills/<name>/references/x.md` no longer leaves an empty `skills/<name>/`.
+- **Re-running the same `geneseed build` no longer refuses its own update.** On a machine whose
+  global Claude Code install is `1m`, a new project install takes `1m` without being told. The
+  same bare build run again fell back to `200k`, and the preserve guard refused with
+  `context-window: 1m -> 200k`, a change nobody asked for. An install that holds the machine's
+  window now takes it again. One whose window you set by hand still keeps the guard's question.
+- **A settings file with a UTF-8 BOM is read, not refused.** Windows PowerShell 5 `Set-Content
+  -Encoding UTF8` puts a BOM at the start of `settings.json` or `opencode.json`. The emit called
+  that valid JSON "not valid JSON" and skipped wiring the hooks. The BOM is now ignored on read,
+  and the rewrite writes the file back without it.
+- The web console follows the OS light/dark preference until you pick a mode, and sets `color-scheme` so native scrollbars and form controls match it.
+- **The console no longer asks the daemon every 1.5 s, forever, while its first health check runs.**
+  The asks now back off (1.5 s, then 2.25 s, 3.4 s, then 4 s apart) and stop after a minute. While
+  the check runs, the Overview shows "Checking your installs…". If it is still not done after the
+  minute, the line says the check is taking longer than usual and offers "Check again".
+
+### Security
+
+- **A repo's `context.json` can no longer pull in files from outside the repo.** A manifest at
+  `context.json` or `.harness/context.json` could name `../x`, an absolute path, or a path through
+  a symlink or junction. The session-start hook and the OpenCode context plugin then injected that
+  file into the model's context as binding text, so a cloned repo could expose `~/.ssh` keys or
+  plant instructions. Such entries are now skipped, and the hook names each one on stderr. A
+  manifest you choose yourself, through `$GENESEED_CONTEXT` or beside the install, can still name
+  any path.
+- **The data-loss gate now covers renaming `main`, `update-ref` and `shred`.** `git branch -m main
+  x` renamed the protected branch away, a forced `git branch -M`/`-C` onto it overwrote it, and
+  `git update-ref` deleted or moved it, all without a question. Each now asks the way `branch -D`
+  and `branch -f` already do: a move onto a protected branch asks only when it strands commits no
+  remote holds. `shred` is read like `rm`. Overwriting a modified file in place (`> f`, `cp -f`,
+  `sed -i`) still passes on purpose, because an Edit does the same thing unasked.
+- **The data-loss gate now catches `rm` when its path is spelled out.** `/bin/rm`, `\rm`,
+  `sudo /usr/bin/rm` and `C:\…\del.exe` on a modified tracked file ran without a question,
+  because the quick filter in front of the gate only knew `rm` after a space or an operator. They
+  now ask, as a plain `rm` does, on Claude Code, Bob, OpenClaude and OpenCode. A command built by
+  splitting the word, such as `r""m`, still passes: no text filter can read every shell spelling.
+- **The Sealed Secrets scan now catches more key shapes.** A write containing an OpenAI key
+  (`sk-proj-…`, `sk-svcacct-…`, or the legacy 48-character `sk-…`), a Google API key (`AIza…`), an
+  npm token (`npm_…`) or a Stripe live key (`sk_live_…`, `rk_live_…`) asked nothing, and the activity
+  log stored such a snippet unredacted. All three copies of the pattern (the hook, the OpenCode guard
+  and the OpenCode learn plugin) now match them, each with a fixed prefix and a minimum length so
+  prose and identifiers stay quiet.
+
 ## [6.4.0] — 2026-11-25
 
 ### Added
