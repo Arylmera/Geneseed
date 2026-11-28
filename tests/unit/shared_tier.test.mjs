@@ -132,7 +132,8 @@ test('a canonical global emit creates the tier, renders it, and grants no direct
     assert.ok(carrier.includes(`Durable facts live in \`${root}/memory/\`, one per file`), 'no link to an absolute target');
     assert.match(carrier, /so project over host over shared, and all three stay under the/, 'C1');
     assert.ok(read(home, '.claude', 'agents', 'reviewer.md').includes(`\`${root}/memory/agents/<your-name>.md\``));
-    assert.ok(read(home, '.claude', 'agents', 'reviewer.md').includes(`\`${root}/notes/agent-notes/<name>.md\``));
+    // The notes path lives in step 0 now (`<your-name>`): the self-improvement include no longer repeats it.
+    assert.ok(read(home, '.claude', 'agents', 'reviewer.md').includes(`\`${root}/notes/agent-notes/<your-name>.md\``));
     assert.ok(read(home, '.claude', 'skills', 'profile', 'SKILL.md').includes(`Locate \`${root}/PROFILE.md\` and read it`));
     assert.ok(read(home, '.claude', 'memory', 'README.md').includes(`go to \`${root}/memory/\``));
     // C21: an agent write to the tier follows the host's permission mode, as `~/.claude/memory` does.
