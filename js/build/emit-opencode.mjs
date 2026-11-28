@@ -14,7 +14,8 @@ import {
   copyPlugins, copyWorkflows, ensureAgentOverridesStub, writeColorThemes, writeCommandLayer,
   writeAliasCommands, writePonytailCommand, writePrimaryAgent, writeTheme,
 } from '../hosts/opencode.mjs';
-import { mergeOpencodeJson, opencodeEditAsks, opencodeSentinelWrite } from '../hosts/settings.mjs';
+import { mergeOpencodeJson, opencodeEditAsks } from '../hosts/settings.mjs';
+import { opencodeSentinelWrite } from '../lib/managed-block-file.mjs';
 import { isFile, readText, writeText } from '../lib/fs.mjs';
 import { relPosix } from '../lib/text.mjs';
 import { assertSourceComplete, build, phaseLog, ensureMemoryStore } from './bundle.mjs';

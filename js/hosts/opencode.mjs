@@ -28,7 +28,7 @@ import { jsonDumps, jsonDumpsIndent, parseJson } from '../lib/json.mjs';
 import { comparePaths } from '../lib/paths.mjs';
 import { sourceReleaseVersion } from '../build/version.mjs';
 import { aliasesOf, kitMembers, loadKits } from '../build/source.mjs';
-import { lstripNewlines } from './settings.mjs';
+import { lstripNewlines } from '../lib/managed-block-file.mjs';
 import {
   firstBlockquote, isUserInvokedOnly, skillDescription, stripSkillBodyLinks, pointSideFiles,
   pushOverrideLines,

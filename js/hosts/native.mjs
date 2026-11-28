@@ -39,7 +39,7 @@ import { claimLeaf, ownedState } from './owned.mjs';
 // (measured: no file under `src/` and no rendered spec in any theme begins with a newline), so
 // mutating it away leaves the parity gate green — correctly, there is no reachable behaviour to
 // detect. Kept because a spec author adding a leading blank line is one commit from needing it.
-import { lstripNewlines } from './settings.mjs';
+import { lstripNewlines } from '../lib/managed-block-file.mjs';
 
 /** What a folder skill writes where it needs its own directory — see `writeNativeLayer`. */
 const SKILL_DIR_PLACEHOLDER = '<this-skill-directory>';

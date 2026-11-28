@@ -56,7 +56,7 @@ import {
   agentDescription, isVendoredPath, skillDescription, stripSkillBodyLinks, pointSideFiles,
 } from '../hosts/native.mjs';
 import { ownedWithin } from '../hosts/owned.mjs';
-import { lstripNewlines } from '../hosts/settings.mjs';
+import { lstripNewlines } from '../lib/managed-block-file.mjs';
 import { printErr, printOut, readText, writeText } from '../lib/fs.mjs';
 import { relPosix } from '../lib/text.mjs';
 import { renderAll } from './render.mjs';
