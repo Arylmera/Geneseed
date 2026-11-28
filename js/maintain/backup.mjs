@@ -46,7 +46,7 @@ import { machineDir, NOTES_DIRS, sharedPaths, WIKI_NAMES } from '../lib/machine-
 import { readZip, writeZip } from '../lib/zip.mjs';
 import { USER_LOOP_DIRS } from '../loop/catalog.mjs';
 import { personalProfilesDir, PROFILE_KEYS, profileFromInstall, saveProfile } from './profiles.mjs';
-import { cmdProfileApply } from './setup.mjs';
+import { cmdProfileApply } from './profile-apply.mjs';
 
 export const BACKUP_FORMAT = 1;
 

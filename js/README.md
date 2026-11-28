@@ -244,7 +244,9 @@ Verbs that change an install that already exists, as opposed to rendering one.
 | module | owns |
 |---|---|
 | `update.mjs` | `upgrade`/`bootstrap` — git pull, doctor gate, rebuild, each via a respawn |
-| `setup.mjs` | The install wizard. Its prompts go through `js/lib/prompt.mjs`'s stdin readers. `setup --profile` installs a profile with no prompt; `profile apply` (`cmdProfileApply`) shares its build loop |
+| `setup.mjs` | The install wizard. Its prompts go through `js/lib/prompt.mjs`'s stdin readers. `setup --profile` installs a profile with no prompt. It spawns (`java -version`), so what the web console and `backup` need lives in the two modules below and `setup.mjs` re-exports it |
+| `setup-options.mjs` | The wizard's option tables and their blurbs (`themeOptions`, `doctrineOptions`, `EMIT_OPTIONS`). Spawn-free: `js/web/api.mjs` reads them |
+| `profile-apply.mjs` | Which AI coding tools this machine has (`hostTools`), the per-host build loop `setup --profile` and `profile apply` share, and `cmdProfileApply`. Spawn-free: `backup` and `js/web/profiles-api.mjs` import it, and a test walks their imports to prove it |
 | `profiles.mjs` | Install profiles from two sources, Shipped (`profiles/*.json`) and Personal (`<machine tier>/profiles/`): load and validate against the generator's own sources, the per-host argv (global or project), `profile save` |
 | `profile-scope.mjs` | The scope half of `profile apply`: the project folder check (shared with the console's deploy) and what a global install still runs inside a project (`globalLayering`) |
 | `plugin-detect.mjs` | Is the official superpowers plugin installed? File reads only (the CLI may not spawn), every root a parameter, and never on the hook path. Its answer always names the file |

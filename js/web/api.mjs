@@ -32,7 +32,7 @@ import { loadCatalog, catalogProblems } from '../loop/catalog.mjs';
 import { activeLoops, runningLoops, sameRoot } from '../loop/registry.mjs';
 import { listFactories } from '../factory/registry.mjs';
 import { factoryCatalogProblems, loopOf } from '../factory/graph.mjs';
-import { EMIT_OPTIONS, themeOptions } from '../maintain/setup.mjs';
+import { EMIT_OPTIONS, themeOptions } from '../maintain/setup-options.mjs';
 import { accentFor, keptKitFiles, statusData } from '../inspect/status.mjs';
 import { writeTextAtomic } from '../lib/fs.mjs';
 import { sharedPaths } from '../lib/machine-dir.mjs';
