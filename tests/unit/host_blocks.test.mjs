@@ -54,7 +54,15 @@ const agentOf = (host, footprint) => {
 // The Bob clause as each half spells it, ending where the shared text resumes.
 const SKILL_FULL = / On Bob, whose hook never[\s\S]*?about twenty lines\./;
 const SKILL_LEAN = /, except on Bob, whose hook never[\s\S]*?pruning stale lines first/;
-const AGENT = /, except on a host with no subagent-finished hook \(Bob\), where it copies the line[\s\S]*?in the same form/;
+const agentMdOf = (host, footprint) => {
+  const { items } = renderAll(makeCfg(), 'neutral', { footprint, host });
+  const it = items.find((i) => i.rel === 'AGENT.md');
+  assert.ok(it, 'AGENT.md rendered');
+  return it.text;
+};
+// The Bob clause lives in AGENT.md §3, where the Bob caller reads it: the agent include is read by
+// the dispatched agent, who cannot act on it, and Bob has no SubagentStop hook to copy the line.
+const AGENT_MD_BOB = / On Bob, which has no subagent-finished hook, copy the line yourself[\s\S]*?in the same form\./;
 
 for (const [name, footprint, re] of [['full', 'full', SKILL_FULL], ['lean', 'lean', SKILL_LEAN]]) {
   test(`skill, ${name}: the Bob clause is in a bob render and not in claude, openclaude or opencode`, () => {
@@ -72,12 +80,43 @@ for (const [name, footprint, re] of [['full', 'full', SKILL_FULL], ['lean', 'lea
   });
 }
 
-test('agent: the Bob clause is in a bob render and not in claude, openclaude or opencode', () => {
-  const bob = agentOf('bob', 'full');
-  assert.match(bob, AGENT);
-  for (const host of ['claude', 'openclaude', 'opencode']) {
-    assert.doesNotMatch(agentOf(host, 'full'), /\(Bob\)/);
+for (const footprint of ['full', 'lean']) {
+  test(`agent include, ${footprint}: the Bob clause is gone from the spec of every host`, () => {
+    for (const host of ['bob', 'claude', 'openclaude', 'opencode', '']) {
+      assert.doesNotMatch(agentOf(host, footprint), /\(Bob\)|on Bob|On Bob/, host);
+    }
+    assert.equal(agentOf('bob', footprint), agentOf('claude', footprint));
+  });
+  test(`AGENT.md, ${footprint}: the Bob clause is in a bob render and not in claude, openclaude or opencode`, () => {
+    const bob = agentMdOf('bob', footprint);
+    assert.match(bob, AGENT_MD_BOB);
+    for (const host of ['claude', 'openclaude', 'opencode']) {
+      assert.doesNotMatch(agentMdOf(host, footprint), /On Bob, which has no subagent-finished hook/, host);
+    }
+    assert.equal(agentMdOf('claude', footprint), bob.replace(AGENT_MD_BOB, ''));
+    assert.equal(agentMdOf('', footprint), bob);
+  });
+}
+
+// What the dispatched agent keeps of the include: the heading, the exact line it must write, the
+// scope question, and one sentence on the hook. What it loses: the duties of the caller, which
+// reads AGENT.md §3 and never a rendered spec.
+test('agent include, lean: the format line and heading stay, the caller duties are gone', () => {
+  const raw = agentOf('claude', 'lean');
+  const spec = raw.replace(/\s+/g, ' ');
+  assert.match(raw, /^## Self-improvement$/m);
+  assert.match(raw, /^## Report delivery$/m);
+  assert.ok(spec.includes('`spec-feedback: [agent|general] <the one-line fix> [— situation: <when it applies>] — seen: <what happened, against what this spec led you to expect>`'));
+  assert.ok(spec.includes('is it true in any repo, or only here?'));
+  assert.ok(spec.includes('`[agent:project]`') && spec.includes('`[general:project]`'));
+  assert.match(spec, /A hook copies the line into the notes that step 0 reads/);
+  for (const gone of ['The caller weighs the line', 'The caller writes no', 'folding a note into the source',
+    'The caller records the feedback', 'the harness hook copies each line, dated', 'a rebuild overwrites']) {
+    assert.ok(!spec.includes(gone), gone);
   }
-  assert.equal(agentOf('claude', 'full'), bob.replace(AGENT, ''));
-  assert.equal(agentOf('', 'full'), bob);
+});
+
+test('agent include: where a hand-back tool exists it wins; elsewhere the last message is the report', () => {
+  const spec = agentOf('claude', 'lean').replace(/\s+/g, ' ');
+  assert.ok(spec.includes('Your report is the message of your hand-back tool when the host gives you one, and your last message otherwise: return it in full, inline'));
 });
