@@ -11,9 +11,10 @@
  * `.geneseed/ownership.md` defers it in that repo with no expiry (`DECLINED_RE`), and
  * `ownershipLine` turns the same line into a SessionStart reminder.
  *
- * ON THE HOOK PATH, so builtins plus `gitRootOf` and `normcase` only — both already loaded by
- * `./hooks.mjs`. `managedBlockWrite`'s delimiters are inlined, not imported: `settings.mjs` is a
- * 1 200-line module the gate path must not parse. NEVER THROWS: a throw would reach `guardGate`
+ * ON THE HOOK PATH, so builtins plus modules `./hooks.mjs` already loads: `normcase`, the
+ * `./gitref.mjs` readers and `withoutBlocks` from `../lib/managed-block.mjs`, the import-free half
+ * of the managed block. Its on-disk half (`../lib/managed-block-file.mjs`) and `settings.mjs`
+ * stay off the gate path. NEVER THROWS: a throw would reach `guardGate`
  * and become a gate-error ask on every write in every repo; any surprise is a defer.
  *
  * The OpenCode guard (`adapters/opencode/plugins/geneseed-guard.js`, `ownershipBlock`) is this
