@@ -3,7 +3,7 @@
 // pin each figure against hand-worked fixtures. Every helper returns null (or zero) when it
 // has nothing to measure, and the card says so in words.
 import { installTag } from '../../lib/hosts.js'
-import { costTotal, gateRows } from '../../lib/overview.js'
+import { COST_PARTS, costTotal, gateRows } from '../../lib/overview.js'
 
 // Active installs with a measured cost: the only rows either cost figure may claim.
 const measured = (installs) => (installs || []).filter((i) => i.state === 'active' && i.cost)
@@ -53,3 +53,10 @@ export function gateSummary(gates, laws) {
     })
   return { total, top: lead ? { name: lead.name, n: lead.n } : null, perDay }
 }
+
+// Characters as the ≈ tokens the console shows (÷ 4), for the bars and rings that print counts.
+export const tok = (chars) => Math.round(chars / 4)
+const PART_TONE = { carrier: 'accent', skills: 'skill', agents: 'agent', context: 'context' }
+export const costParts = (c) =>
+  COST_PARTS.map(([k, l]) => ({ key: k, label: l, n: tok(c[k]), tone: PART_TONE[k] }))
+export const labelOf = installTag
