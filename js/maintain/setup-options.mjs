@@ -2,7 +2,8 @@
  * The install wizard's option tables — the menus a human answers and the lists the web console
  * serves for the same questions (`/api/themes`, the emit list), with the one-line blurb each shows.
  *
- * SPAWN-FREE, like the rest of `js/maintain/` that is not `setup.mjs`: they were split out of the
+ * SPAWN-FREE (tests/unit/hook_cli.test.mjs walks its imports to prove it; `setup.mjs` and `update.mjs`
+ * are the spawners in `js/maintain/`): they were split out of the
  * wizard so that `js/web/api.mjs` can read them without importing the module that runs
  * `java -version` (`setup.mjs` keeps re-exporting them, so its own callers did not change).
  */

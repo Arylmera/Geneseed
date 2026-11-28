@@ -2,7 +2,8 @@
  * The profile half of the install wizard: which AI coding tools this machine has, the per-host
  * build loop `setup --profile` and `profile apply` share, and `cmdProfileApply` itself.
  *
- * SPAWN-FREE, like the rest of `js/maintain/` that is not `setup.mjs`: it was split out of the
+ * SPAWN-FREE (tests/unit/hook_cli.test.mjs walks its imports to prove it; `setup.mjs` and `update.mjs`
+ * are the spawners in `js/maintain/`): it was split out of the
  * wizard because `js/maintain/backup.mjs` (a restore applies a profile) and the web console
  * (`js/web/profiles-api.mjs`) need it, and `setup.mjs` imports `node:child_process` for its one
  * `java -version` probe. Detection walks PATH by hand (`which`), and the build runs in-process

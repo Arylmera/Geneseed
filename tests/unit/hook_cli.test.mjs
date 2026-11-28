@@ -23,7 +23,7 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import {
-  cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync,
+  cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync,
 } from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
@@ -834,7 +834,8 @@ test('the web-tree walk goes red on a spawn seeded into a module the daemon reac
   // THE GATE PROVEN: copy `js/`, give the option tables (which `js/web/api.mjs` imports) a
   // child_process import, and the same walk must name it. A second seed reconnects the wizard
   // to the daemon — the exact regression this split removed — and must name that too.
-  const tmp = mkdtempSync(path.join(os.tmpdir(), 'geneseed-webtree-'));
+  const sb = makeSandbox('webtree-');
+  const tmp = sb.path;
   try {
     cpSync(path.join(ROOT, 'js'), path.join(tmp, 'js'), { recursive: true });
     assert.deepEqual(webTreeProblems(tmp), [], 'the unseeded copy is already red, so the proof below proves nothing');
@@ -851,7 +852,7 @@ ${clean}`);
     assert.ok(webTreeProblems(tmp).some((p) => p.includes('maintain/setup.mjs')),
       'importing the wizard from the daemon did not turn the walk red');
   } finally {
-    rmSync(tmp, { recursive: true, force: true });
+    sb.cleanup();
   }
 });
 
