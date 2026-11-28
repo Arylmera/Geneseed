@@ -10,10 +10,11 @@ import { VERSION_MARKER } from '../hosts/hosts.mjs';
 import { claimer, learnModel, loadAgentOverrides, loadTierMap, writeNativeLayer } from '../hosts/native.mjs';
 import { ensureAgentOverridesStub, writeAliasCommands } from '../hosts/opencode.mjs';
 import {
-  CLAUDE_ENV, CLAUDE_MEMORY, managedBlockRemove, managedBlockWrite, mergeClaudeSettings,
+  CLAUDE_ENV, CLAUDE_MEMORY, mergeClaudeSettings,
   unwireClaudeEnv, unwireClaudeExcludes, unwireClaudeListing, unwireClaudeSettings, wireClaudeEnv,
   wireClaudeExcludes, wireClaudeListing,
 } from '../hosts/settings.mjs';
+import { managedBlockRemove, managedBlockWrite } from '../lib/managed-block-file.mjs';
 import { CONTEXT_WINDOWS } from './source.mjs';
 import { get, isDict, isTruthy } from '../lib/json.mjs';
 import { relPosix } from '../lib/text.mjs';

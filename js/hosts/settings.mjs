@@ -34,10 +34,9 @@
  * Fixing it means parsing into a Map and threading that through every accessor, which is a
  * much larger change than the defect.
  */
-import { existsSync, mkdirSync, unlinkSync } from 'node:fs';
+import { existsSync, mkdirSync } from 'node:fs';
 import path from 'node:path';
-import { blockDelimiters, blockSpan } from '../lib/managed-block.mjs';
-import { readText, writeText, writeTextAtomic, isOsError } from '../lib/fs.mjs';
+import { readText, writeTextAtomic, isOsError } from '../lib/fs.mjs';
 import {
   jsonDumps, jsonDumpsCompact, jsonDumpsIndent, parseJson, deepEquals, formatRepr,
   indexOfDeepEqual, get, has, isDict, readJsonc,
@@ -50,7 +49,6 @@ import { LEARN_MODEL_RE, LEARN_SESSION } from './learn-command.mjs';
 
 // `readJsonc` moved to ../lib/json.mjs so the hook path can parse a settings file (A2 L2).
 export { readJsonc };
-import { stripWhitespace, stripWhitespaceEnd } from '../lib/text.mjs';
 
 const OPENCODE_SCHEMA = 'https://opencode.ai/config.json';
 
@@ -1733,88 +1731,4 @@ export function settingsIntegrityCheck(p, managed, expect = 'present') {
   }
 
   return flush();
-}
-
-// Where the block is: `blockSpan` (js/lib/managed-block.mjs), shared with the hook-side readers.
-const delimiters = blockDelimiters;
-
-/**
- * `_build_settings._managed_block_write` — 'created' | 'updated' | 'merged'.
- * Idempotent: a re-emit replaces the block, never stacks them.
- */
-export function managedBlockWrite(p, content, blockId = 'GENESEED') {
-  const [begin, end] = delimiters(blockId);
-  const block = `${begin}\n${stripWhitespaceEnd(content)}\n${end}\n`;
-  if (!existsSync(p)) {
-    mkdirSync(path.dirname(p), { recursive: true });
-    writeText(p, block);
-    return 'created';
-  }
-  const existing = readText(p);
-  const span = blockSpan(existing, blockId);
-  if (span) {
-    writeText(p, existing.slice(0, span[0]) + block + lstripNewlines(existing.slice(span[1])));
-    return 'updated';
-  }
-  const sep = existing.endsWith('\n') ? '' : '\n';
-  writeText(p, `${existing + sep}\n${block}`);
-  return 'merged';
-}
-
-/** `_build_settings._managed_block_remove`. */
-export function managedBlockRemove(p, blockId = 'GENESEED', whole = false) {
-  if (!existsSync(p)) return;
-  if (whole) {
-    unlinkSync(p);
-    return;
-  }
-  const existing = readText(p);
-  const span = blockSpan(existing, blockId);
-  if (!span) return;
-  const rest = stripWhitespace(`${stripTrailingNewlines(existing.slice(0, span[0]))}\n`
-    + `${lstripNewlines(existing.slice(span[1]))}`);
-  if (rest) writeText(p, `${rest}\n`);
-  else unlinkSync(p);
-}
-
-/**
- * The global OpenCode `AGENTS.md` sentinel. OpenCode loads `<cfg>/AGENTS.md` and, only when it
- * is ABSENT, `~/.claude/CLAUDE.md` — where a Claude-global install keeps the whole harness in
- * Claude dialect — so without an AGENTS.md the harness loads twice. The switch upstream is an
- * env var (`OPENCODE_DISABLE_CLAUDE_CODE_PROMPT`) no config file can set, so the file has to exist.
- * The carrier stays `AGENT.md`: this block only has to exist, and it is one line because it
- * lands in every system prompt. A user's own AGENTS.md already suppresses the fallback and is
- * left byte-for-byte alone; only an absent file or one carrying our block is written.
- */
-export const OPENCODE_SENTINEL = 'AGENTS.md';
-
-export function opencodeSentinelWrite(cfgDir) {
-  const p = path.join(cfgDir, OPENCODE_SENTINEL);
-  if (existsSync(p) && managedBlockRead(p) === null) return;
-  managedBlockWrite(p, 'Geneseed keeps this block so OpenCode does not also load '
-    + '~/.claude/CLAUDE.md; the harness is AGENT.md. Put your own rules outside the block.');
-}
-
-/** `_build_settings._managed_block_read` — the block's inner content, or null. */
-export function managedBlockRead(p, blockId = 'GENESEED') {
-  if (!existsSync(p)) return null;
-  const text = readText(p);
-  const span = blockSpan(text, blockId);
-  if (!span) return null;
-  // Between the two marker lines; an empty block has one newline, which is both ends.
-  const block = text.slice(span[0], span[1]);
-  return stripNewlines(block.slice(block.indexOf('\n') + 1, Math.max(block.lastIndexOf('\n'), 0)));
-}
-
-/** `str.lstrip("\n")`; the one copy — `native.mjs` and `opencode.mjs` import it from here. */
-export function lstripNewlines(s) {
-  return s.replace(/^\n+/, '');
-}
-
-function stripTrailingNewlines(s) {
-  return s.replace(/\n+$/, '');
-}
-
-function stripNewlines(s) {
-  return lstripNewlines(stripTrailingNewlines(s));
 }

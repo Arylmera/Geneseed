@@ -2,7 +2,7 @@
  * The managed block: the `<!-- BEGIN GENESEED -->` … `<!-- END GENESEED -->` span Geneseed keeps
  * inside a file the user co-owns (`CLAUDE.md`, `AGENTS.md`).
  *
- * ONE DEFINITION OF WHERE IT IS, for the writer (`js/hosts/settings.mjs`) and for every reader
+ * ONE DEFINITION OF WHERE IT IS, for the writer (`./managed-block-file.mjs`) and for every reader
  * on the hook path (`js/hosts/hosts.mjs`, `js/hosts/ownership-gate.mjs`). They used to be five
  * copies of one regex, because the hook path may not import `settings.mjs`, and when the writer
  * learnt to read a marker only as a whole line the readers went on matching it anywhere. No

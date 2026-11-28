@@ -15,7 +15,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 import { claimer, writeNativeLayer } from '../../js/hosts/native.mjs';
-import { managedBlockRead, managedBlockRemove, managedBlockWrite } from '../../js/hosts/settings.mjs';
+import { managedBlockRead, managedBlockRemove, managedBlockWrite } from '../../js/lib/managed-block-file.mjs';
 import { makeSandbox } from '../helpers/sandbox.mjs';
 
 // One install root with a `src` tree beside it, shaped the way `writeNativeLayer` reads: each

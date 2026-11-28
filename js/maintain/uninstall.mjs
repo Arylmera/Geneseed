@@ -64,12 +64,14 @@ import {
   recordedGates,
 } from '../hosts/owned.mjs';
 import {
-  atomicWriteJson, managedBlockRead, managedBlockRemove, managedBlockWrite,
-  loadJsonObject, mergeClaudeSettings, opencodeTarget, OPENCODE_SENTINEL, opencodeSentinelWrite,
+  atomicWriteJson, loadJsonObject, mergeClaudeSettings, opencodeTarget,
   OWNED_VERDICT,
   settingsIntegrityCheck, wireClaudeExcludes, unwireClaudeExcludes,
   unwireClaudeSettings, wireClaudeEnv, unwireClaudeEnv, wireClaudeListing, unwireClaudeListing,
 } from '../hosts/settings.mjs';
+import {
+  OPENCODE_SENTINEL, managedBlockRead, managedBlockRemove, managedBlockWrite, opencodeSentinelWrite,
+} from '../lib/managed-block-file.mjs';
 import { printOut, printErr, readText, writeText, isFile, isDir, isOsError } from '../lib/fs.mjs';
 import { indexOfDeepEqual, isDict, jsonDumps, deepEquals } from '../lib/json.mjs';
 import { sharedPaths } from '../lib/machine-dir.mjs';
