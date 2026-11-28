@@ -21,7 +21,7 @@ import {
   profileFromInstall, profileHosts, profileKits,
 } from '../maintain/profiles.mjs';
 import { checkProjectFolder, globalLayering, markerCollision } from '../maintain/profile-scope.mjs';
-import { hostTools, profileChanges } from '../maintain/setup.mjs';
+import { hostTools, profileChanges } from '../maintain/profile-apply.mjs';
 
 /**
  * The console's folder check: absolute (after `~` expansion) first, then `checkProjectFolder`.

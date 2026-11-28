@@ -19,8 +19,9 @@
  * NO SECRET SCAN, NO ENCRYPTION: the user decided (2026-11-23) a backup is a plain copy of their
  * own files for their own use, as copying the folder by hand would be.
  *
- * Under the CLI's spawn ban like the rest of `js/maintain/`: it reads files, writes through
- * `js/lib/fs.mjs`, and starts nothing.
+ * Starts nothing: it reads files and writes through `js/lib/fs.mjs`. It applies a profile through
+ * `./profile-apply.mjs`, not `./setup.mjs` (which spawns `java -version`), and
+ * tests/unit/hook_cli.test.mjs walks its whole import closure to keep it that way.
  */
 import { createHash } from 'node:crypto';
 import { lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync } from 'node:fs';
@@ -46,7 +47,7 @@ import { machineDir, NOTES_DIRS, sharedPaths, WIKI_NAMES } from '../lib/machine-
 import { readZip, writeZip } from '../lib/zip.mjs';
 import { USER_LOOP_DIRS } from '../loop/catalog.mjs';
 import { personalProfilesDir, PROFILE_KEYS, profileFromInstall, saveProfile } from './profiles.mjs';
-import { cmdProfileApply } from './setup.mjs';
+import { cmdProfileApply } from './profile-apply.mjs';
 
 export const BACKUP_FORMAT = 1;
 

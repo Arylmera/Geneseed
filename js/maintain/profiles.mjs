@@ -455,8 +455,8 @@ function saveSource(args, hosts) {
  * and when the file exists without `--force`. Then it prints how the new profile differs from
  * `starter`, gates first.
  *
- * `apply` is `cmdProfileApply` (js/maintain/setup.mjs), imported lazily: it reuses the profile
- * run's build loop, which lives there, and setup.mjs imports this module.
+ * `apply` is `cmdProfileApply` (js/maintain/profile-apply.mjs), imported lazily: it reuses the profile
+ * run's build loop, which lives there, and profile-apply.mjs imports this module.
  *
  * `shippedDir`, `personalDir` and `root` are the test's seams.
  * @param {any} args
@@ -475,7 +475,7 @@ export function cmdProfile(args, { shippedDir = PROFILES_DIR, personalDir = null
     printErr(`geneseed: error: profile ${args.action} does not take ${given.join(', ')}\n`);
     return 2;
   }
-  if (args.action === 'apply') return import('./setup.mjs').then((m) => m.cmdProfileApply(args, { src }));
+  if (args.action === 'apply') return import('./profile-apply.mjs').then((m) => m.cmdProfileApply(args, { src }));
   if (args.action !== 'save') {
     printErr(`geneseed: error: profile: unknown action '${args.action}' (actions: save, apply)\n`);
     return 2;

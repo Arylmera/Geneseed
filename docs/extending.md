@@ -328,7 +328,7 @@ Rare, and mechanical. On top of §2a for each rule the pack carries:
    skipping it.
 3. `PACK_<NAME>` in `themes/_TEMPLATE.json` and all fourteen voices. Unlike `DOC_*`, this family is
    held only by `themeParityProblems` — presence, across the voices, template excluded.
-4. `DOCTRINE_BLURBS` in `js/maintain/setup.mjs` — the one-line description an installer sees in the wizard,
+4. `DOCTRINE_BLURBS` in `js/maintain/setup-options.mjs` — the one-line description an installer sees in the wizard,
    and the only place a pack is ever explained to them. Missing entries fall back to the bare name.
 5. `harness.config.json` only if this checkout's default must be *narrower* than every pack. The
    shipped file carries no `doctrines` key, and an absent key means all of `PACK_ORDER`, so
@@ -717,9 +717,9 @@ larger change than this list.
     `docs/concepts/host-matrix.md` and `docs/concepts/enforcement-table.md` (`geneseed doctor`
     fails without them), and a row in `## What is verified` saying how the host was checked.
 11. `DOC_HOSTS` in `js/web/docs.mjs` *(pinned)*: the Docs selector's entry and family.
-12. The setup menu, `js/maintain/setup.mjs`: `EMIT_OPTIONS` *(pinned)*, appended after the
+12. The setup menu, `js/maintain/setup-options.mjs`: `EMIT_OPTIONS` *(pinned)*, appended after the
     last entry because the menu is answered by number; the host's display name, and its row in
-    the "is it installed" detection table.
+    the "is it installed" detection table (`HOST_TOOLS` in `js/maintain/profile-apply.mjs`).
 13. `js/inspect/cost.mjs` (`userOnlyTest`, `catalogueChars`), `js/inspect/excludes.mjs` and
     `js/inspect/status.mjs`: each branches on the host id.
 14. `tests/host_canary.mjs`: a `HOSTS` entry if the host is on npm. If it is not, say so in
@@ -858,7 +858,7 @@ only, at best, on its presence.
 | The README keyword enumerations | `README.md`, `docs/concepts/rules.md` | nothing |
 | The per-host map of what lands on a machine | `docs/understand/machine-opencode.md`, `docs/understand/machine-claude.md` | table shape only, never accuracy |
 | Section labels and page subtitles | `web/src/lib/sections.js`, `web/src/pages/Docs/index.jsx` | nothing |
-| `THEME_BLURBS` (8 of 14), `ART` (8 of 14) | `js/maintain/setup.mjs`, `js/ui/anim.mjs` | nothing — missing entries fall back silently |
+| `THEME_BLURBS` (8 of 14), `ART` (8 of 14) | `js/maintain/setup-options.mjs`, `js/ui/anim.mjs` | nothing — missing entries fall back silently |
 | `LOADED_SIGIL` uniqueness | `themes/*.json` | nothing, and it is load-bearing for theme detection |
 | The emit-size `CEILING` | `tests/unit/emit_smoke.test.mjs` (`const CEILING`) | a hand-transcribed measurement |
 

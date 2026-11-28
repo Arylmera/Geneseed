@@ -759,11 +759,8 @@ test('the CLI entry reaches child_process only where it is declared', () => {
 });
 
 test('the web module tree spawns only from the declared modules', () => {
-  // A TRANSITIVE WALK FROM `js/web/server.mjs` WOULD PROVE THE WRONG THING: that graph reaches
-  // `js/inspect/checks-authoring.mjs` and `js/maintain/setup.mjs`, two modules that legitimately spawn and
-  // are declared above. An equality over it would either fail or re-declare both here, which
-  // puts one module's decision in two files. So this is a DIRECTORY scan keyed on the `web/`
-  // prefix — every spawning file under `js/web/` has a row.
+  // A DIRECTORY SCAN keyed on the `web/` prefix — every spawning file under `js/web/` has a row.
+  // It catches a spawner the daemon never reaches; the transitive walk below catches one it does.
   const dir = path.join(ROOT, 'js', 'web');
   const declared = new Set();
   for (const name of readdirSync(dir).filter((n) => n.endsWith('.mjs'))) {
@@ -779,6 +776,101 @@ test('the web module tree spawns only from the declared modules', () => {
     sorted(Object.keys(ALLOWED_SPAWNS).filter((r) => r.startsWith('web/'))),
     'a module under js/web/ starts a process without a row — the web daemon is the one place in '
     + 'this port allowed to spawn THIS PROGRAM, and the argument for each argv belongs in the row');
+});
+
+// THE ROWS THE WEB DAEMON MUST NOT REACH, EACH WITH ITS REASON. `ALLOWED_SPAWNS` is the CLI's
+// allow-list; the daemon's is that list minus these two, so the decision is written once and the
+// walk below derives its expectation from it (One Writer Per Value). Until the option tables and
+// the profile build loop left `js/maintain/setup.mjs`, the daemon's graph reached BOTH through
+// it, which is why this walk could not be written: it would have had to re-declare them.
+const WEB_UNREACHABLE = {
+  'maintain/setup.mjs': 'the install wizard — `java -version`; the daemon reads its option tables '
+    + 'through js/maintain/setup-options.mjs and its profile loop through js/maintain/profile-apply.mjs',
+  'hosts/link.mjs': 'the PATH launcher — a PowerShell write to the persistent USER Path; only `setup` '
+    + 'and `link` start it, never a request',
+};
+
+/**
+ * Every problem with the claim "the web daemon reaches child_process only where declared", for
+ * the tree under `root` (the real one, or a temp copy a gate proof has seeded).
+ * @param {string} root
+ * @returns {string[]}
+ */
+function webTreeProblems(root) {
+  const rel = (f) => path.relative(path.join(root, 'js'), f).replaceAll(path.sep, '/');
+  const closure = importClosure(path.join(root, 'js', 'web', 'server.mjs'));
+  const problems = [];
+  if (closure.size < 20) problems.push(`the walk found ${closure.size} modules, so it proves nothing`);
+  const spawners = [];
+  for (const f of closure) {
+    const text = readFileSync(f, 'utf8');
+    if (importsChildProcess(text)) spawners.push(rel(f));
+    for (const banned of ["'child_process'", '"child_process"']) {
+      if (text.includes(banned)) problems.push(`js/${rel(f)} reaches a bare ${banned}`);
+    }
+  }
+  const expected = Object.keys(ALLOWED_SPAWNS).filter((r) => !(r in WEB_UNREACHABLE));
+  for (const r of sorted(spawners)) {
+    if (!expected.includes(r)) problems.push(`the web daemon reaches ${r}, which imports child_process and has no row for the daemon`);
+  }
+  for (const r of expected) {
+    if (!spawners.includes(r)) problems.push(`the declared row ${r} is no longer reached from the web daemon`);
+  }
+  return problems;
+}
+
+test('the web daemon reaches child_process only through declared rows, and never the wizard', () => {
+  // TRANSITIVE, from the daemon's entry, over both import spellings — the same walk the CLI and
+  // driver gates use. The DIRECTORY scan above sees only `js/web/`; this one sees what the
+  // daemon pulls in from `js/maintain/`, `js/inspect/` and `js/hosts/`, which is where the wizard's
+  // `java -version` once came in through an option-list import.
+  assert.deepEqual(webTreeProblems(ROOT), []);
+  for (const [row, why] of Object.entries(WEB_UNREACHABLE)) {
+    assert.ok(Object.hasOwn(ALLOWED_SPAWNS, row), `WEB_UNREACHABLE names ${row}, which has no ALLOWED_SPAWNS row (${why})`);
+  }
+});
+
+test('the web-tree walk goes red on a spawn seeded into a module the daemon reaches', () => {
+  // THE GATE PROVEN: copy `js/`, give the option tables (which `js/web/api.mjs` imports) a
+  // child_process import, and the same walk must name it. A second seed reconnects the wizard
+  // to the daemon — the exact regression this split removed — and must name that too.
+  const sb = makeSandbox('webtree-');
+  const tmp = sb.path;
+  try {
+    cpSync(path.join(ROOT, 'js'), path.join(tmp, 'js'), { recursive: true });
+    assert.deepEqual(webTreeProblems(tmp), [], 'the unseeded copy is already red, so the proof below proves nothing');
+    const opts = path.join(tmp, 'js', 'maintain', 'setup-options.mjs');
+    const clean = readFileSync(opts, 'utf8');
+    writeFileSync(opts, `import { spawnSync } from 'node:child_process';
+${clean}`);
+    assert.ok(webTreeProblems(tmp).some((p) => p.includes('maintain/setup-options.mjs')),
+      'a child_process import in the option tables did not turn the walk red');
+    writeFileSync(opts, clean);
+    const api = path.join(tmp, 'js', 'web', 'api.mjs');
+    const apiClean = readFileSync(api, 'utf8');
+    writeFileSync(api, apiClean.replace('../maintain/setup-options.mjs', '../maintain/setup.mjs'));
+    assert.ok(webTreeProblems(tmp).some((p) => p.includes('maintain/setup.mjs')),
+      'importing the wizard from the daemon did not turn the walk red');
+  } finally {
+    sb.cleanup();
+  }
+});
+
+test('the modules that claim to start nothing reach no child_process', () => {
+  // `js/maintain/backup.mjs` says it "starts nothing" and the CLI's allow-list only proves the
+  // CLI as a whole; this is the per-module claim. `profiles-api` and `setup-options` are the two
+  // the web console reads, `profile-apply` the build loop `restore` and the console share.
+  const spawnFree = ['js/maintain/backup.mjs', 'js/maintain/profile-apply.mjs', 'js/maintain/profiles.mjs',
+    'js/maintain/setup-options.mjs', 'js/web/profiles-api.mjs'];
+  for (const entry of spawnFree) {
+    const closure = importClosure(path.join(ROOT, ...entry.split('/')));
+    assert.ok(closure.size > 1, `the walk from ${entry} found no modules`);
+    for (const f of closure) {
+      const text = readFileSync(f, 'utf8');
+      assert.ok(!importsChildProcess(text) && !/'child_process'|"child_process"/.test(text),
+        `${entry} reaches child_process through ${path.relative(ROOT, f)}`);
+    }
+  }
 });
 
 test('each declared module spawns only what its row declares', () => {
