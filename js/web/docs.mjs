@@ -305,6 +305,7 @@ const DOC_HOSTS = {
   claude: { family: 'claude', name: 'Claude Code' },
   openclaude: { family: 'claude', name: 'OpenClaude' },
   bob: { family: 'claude', name: 'IBM Bob' },
+  antigravity: { family: 'claude', name: 'Antigravity' },
 };
 export const HOST_FAMILY = Object.fromEntries(
   Object.entries(DOC_HOSTS).map(([id, h]) => [id, h.family]));

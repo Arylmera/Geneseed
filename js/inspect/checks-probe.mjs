@@ -46,7 +46,7 @@ import { spawnSync } from 'node:child_process';
  * runs everything through `tool-gate --host bob`. OpenCode's guard is an in-process plugin with
  * no command: `guardProbe` below imports it instead.
  */
-export const PROBED_VERB = { claude: 'git-gate', openclaude: 'git-gate', bob: 'tool-gate' };
+export const PROBED_VERB = { claude: 'git-gate', openclaude: 'git-gate', bob: 'tool-gate', antigravity: 'tool-gate' };
 
 // A Law IV act that loses data in EVERY state: since the gate asks only on real loss
 // (2026-10-17), a state-dependent act such as `reset --hard` would pass on a clean tree.
@@ -74,6 +74,18 @@ function probePayload(command, cwd) {
 function legacyBobPayload(command) {
   return JSON.stringify({
     event: 'PreToolUse', session_id: 'geneseed-probe', tool: 'execute_command', input: { command },
+  });
+}
+
+/**
+ * Antigravity's PreToolUse payload for a shell command: `toolCall.name` `run_command`, the
+ * command in `args.CommandLine`. The hook does not read this shape until Task 3 of the
+ * antigravity plan, so a live probe may report "not refusing" until then.
+ */
+function antigravityPayload(command, cwd) {
+  return JSON.stringify({
+    hookEventName: 'PreToolUse', cwd, conversationId: 'probe',
+    toolCall: { name: 'run_command', args: { CommandLine: command } },
   });
 }
 
@@ -114,6 +126,10 @@ export function probesFor(host, command, cwd) {
   const probes = [{
     shape: '', name: badCommand, bad: probePayload(badCommand, cwd), good: probePayload(GOOD_COMMAND, cwd),
   }];
+  if (host === 'antigravity') {
+    // Its own payload, not Claude's: the first (Claude-shaped) pair does not apply.
+    return [{ shape: '', name: badCommand, bad: antigravityPayload(badCommand, cwd), good: antigravityPayload(GOOD_COMMAND, cwd) }];
+  }
   if (host !== 'bob') return probes;
   probes.push({
     shape: "Bob's legacy payload", name: badCommand,
@@ -151,11 +167,14 @@ function probeShell(host, handler, platform = process.platform, env = process.en
   return bash ? { exe: bash, argv: ['-c', cmd], label: 'Git Bash' } : null;
 }
 
+const AGY_REFUSE_RE = /"decision"\s*:\s*"(?:deny|force_ask)"/;
 const ASK_RE = /"permissionDecision":\s*"(?:ask|deny)"/;
 
 /** Did the gate refuse? Exit 2 on Bob; on Claude-shaped hosts exit 2 or an ask/deny verdict. */
 export function refused(host, r) {
   if (host === 'bob') return r.status === 2;
+  // Antigravity: exit 0 with stdout JSON whose `decision` is `deny` or `force_ask`.
+  if (host === 'antigravity') return r.status === 0 && AGY_REFUSE_RE.test(r.stdout || '');
   return r.status === 2 || (r.status === 0 && ASK_RE.test(r.stdout || ''));
 }
 

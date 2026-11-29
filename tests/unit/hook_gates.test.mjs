@@ -1793,9 +1793,9 @@ test('bob: a tool that carries text is a write, whatever its name', () => {
 // The folders whose settings are gate configuration are every host's project dir, in the host
 // table's order: OpenCode, Claude, Bob, OpenClaude. The list is derived from that table, so it is
 // written out here: a host added without its marker landing in this list fails this row.
-test('the gate-config markers are the four host project dirs', async () => {
+test('the gate-config markers are the five host project dirs', async () => {
   const { GATE_CONFIG_MARKERS } = await import('../../js/hosts/hooks.mjs');
-  assert.deepEqual(GATE_CONFIG_MARKERS, ['.opencode', '.claude', '.bob', '.openclaude']);
+  assert.deepEqual(GATE_CONFIG_MARKERS, ['.opencode', '.claude', '.bob', '.openclaude', '.agents']);
 });
 
 // The shim dir the gate inlines is the one `shimHome` resolves, so the copy cannot drift.

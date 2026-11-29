@@ -311,6 +311,7 @@ test('hostTools reads the command on PATH, then the per-user install', () => {
   assert.deepEqual(rows.map(([label, present, , where]) => [label, present, where]), [
     ['OpenCode', false, null], ['Claude Code', true, null],
     ['IBM Bob', true, '/home/u/.local/bin/bob'], ['OpenClaude', false, null],
+    ['Antigravity', false, null],
   ]);
   assert.equal(rows[0][2], 'https://opencode.ai/docs/');
 });

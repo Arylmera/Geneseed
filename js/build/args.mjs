@@ -20,7 +20,7 @@ import { DEFAULT_PRESET, PRESETS } from '../loop/score.mjs';
 
 /** The nine `--emit` choices: a plain bundle, then a project and a global emit per host. */
 export const EMITS = ['files', 'opencode', 'opencode-global', 'claude', 'claude-global',
-  'bob', 'bob-global', 'openclaude', 'openclaude-global'];
+  'bob', 'bob-global', 'openclaude', 'openclaude-global', 'antigravity', 'antigravity-global'];
 
 /**
  * The three defaults that come from `harness.config.json`.

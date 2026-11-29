@@ -100,6 +100,7 @@ const EXCLUDE_DIRS = new Set(['node_modules', '.git', 'dist', 'build', 'vendor',
 export const NATIVE_ROOT = {
   claude: ['CLAUDE.md'], bob: ['AGENTS.md'],
   openclaude: ['AGENTS.md', 'CLAUDE.md'],
+  antigravity: ['AGENTS.md'],
 };
 // An `@AGENTS.md` import in a CLAUDE.md: whitespace on both sides, so a `code span` is no import.
 const AGENTS_IMPORT_RE = /(^|\s)@(\.\/)?AGENTS\.md(?=\s|$)/m;

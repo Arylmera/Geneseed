@@ -394,3 +394,26 @@ test('Bob: the shipped gate, wired --no-secrets-gate or --no-deletion-gate, stil
     }
   });
 });
+
+// Antigravity: its own payload (`toolCall`), and a refusal is exit 0 with `decision` deny or
+// force_ask on stdout. Exit 2 and Claude's `permissionDecision` are not its dialect.
+test('Antigravity probe: its payload shape, and the verdict reads only its own refusal', () => {
+  const cmd = '"/x/geneseed-hook" tool-gate --root "/cfg" --host antigravity';
+  const probes = probesFor('antigravity', cmd, '/t');
+  assert.equal(probes.length, 1);
+  assert.deepEqual(JSON.parse(probes[0].bad), {
+    hookEventName: 'PreToolUse', cwd: '/t', conversationId: 'probe',
+    toolCall: { name: 'run_command', args: { CommandLine: BAD_COMMAND } },
+  });
+  assert.equal(JSON.parse(probes[0].good).toolCall.args.CommandLine, GOOD_COMMAND);
+  const deny = { status: 0, stdout: '{"decision":"deny","reason":"x"}' };
+  const ask = { status: 0, stdout: '{"decision": "force_ask"}' };
+  const allow = { status: 0, stdout: '{"decision":"allow"}' };
+  assert.equal(refused('antigravity', deny), true);
+  assert.equal(refused('antigravity', ask), true);
+  assert.equal(refused('antigravity', allow), false);
+  assert.equal(refused('antigravity', { status: 2, stdout: '' }), false);
+  assert.equal(refused('antigravity', { status: 0, stdout: '{"hookSpecificOutput":{"permissionDecision":"deny"}}' }), false);
+  assert.equal(probeVerdict('antigravity', deny, allow), null);
+  assert.match(probeVerdict('antigravity', allow, allow), /^registered but not refusing/);
+});

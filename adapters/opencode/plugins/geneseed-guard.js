@@ -2148,7 +2148,7 @@ function repoRel(p) {
 // `excludes.json`, `AGENT.md` and manifests, found by the parent's folder name — and an `AGENT.md`
 // under `$GENESEED_HARNESS`, a carrier the emit cannot name.
 const GATE_CONFIG_FILES = ['excludes.json', 'AGENT.md', '.geneseed-manifest.json', '.geneseed-emit'];
-const GATE_CONFIG_MARKERS = ['.claude', '.openclaude', '.bob'];
+const GATE_CONFIG_MARKERS = ['.claude', '.openclaude', '.bob', '.agents'];
 function gateConfig(p) {
   if (EXTERNAL_GATE_OFF) return false
   try {
@@ -2230,7 +2230,7 @@ function nativeAskFile(p) {
   try {
     const cfg = path.dirname(PLUGIN_DIR)
     const name = path.basename(cfg)
-    const tails = ["opencode.json", "opencode.jsonc", ...[".claude", ".openclaude", ".bob"].flatMap((m) =>
+    const tails = ["opencode.json", "opencode.jsonc", ...[".claude", ".openclaude", ".bob", ".agents"].flatMap((m) =>
       [`${m}/settings.json`, `${m}/settings.local.json`]), ".bob/settings/settings.json", ".geneseed/bin/*",
     ...["excludes.json", ".geneseed-manifest.json", ".geneseed-emit", "plugins/*", "plugin/*", "agents/*.md", "agent/*.md",
       "mode/*.md", "modes/*.md", "tool/*", "tools/*", "AGENT.md", "config.json"]

@@ -29,10 +29,10 @@ const sorted = (xs) => [...xs].sort();
 // Every host, and the ones on the Claude engine (family `claude`): they run hook COMMANDS from a
 // settings file. OpenCode runs plugins in-process, so a table about a hook command has no
 // OpenCode key.
-const ALL = ['bob', 'claude', 'openclaude', 'opencode'];
-const CLAUDE_FAMILY = ['bob', 'claude', 'openclaude'];
+const ALL = ['antigravity', 'bob', 'claude', 'openclaude', 'opencode'];
+const CLAUDE_FAMILY = ['antigravity', 'bob', 'claude', 'openclaude'];
 
-test('HOSTS itself: the four hosts, three of them on the Claude engine', () => {
+test('HOSTS itself: the five hosts, four of them on the Claude engine', () => {
   assert.deepEqual(sorted(HOSTS.map((h) => h.host)), ALL);
   assert.deepEqual(sorted(HOSTS.filter((h) => h.family === 'claude').map((h) => h.host)), CLAUDE_FAMILY);
 });
@@ -74,6 +74,7 @@ test('the emit names: --emit, the setup menu, and the (host, scope) map', () => 
     'claude project': 'claude', 'claude global': 'claude-global',
     'bob project': 'bob', 'bob global': 'bob-global',
     'openclaude project': 'openclaude', 'openclaude global': 'openclaude-global',
+    'antigravity project': 'antigravity', 'antigravity global': 'antigravity-global',
   });
 });
 
@@ -82,7 +83,7 @@ test('the emit names: --emit, the setup menu, and the (host, scope) map', () => 
 // written-out row is what a new host changes; the OpenCode guard's copy leaves out its own
 // `.opencode`, which OpenCode's `permission.edit` covers instead.
 test('the gate-config markers are every host\'s project marker', () => {
-  assert.deepEqual(sorted(GATE_CONFIG_MARKERS), ['.bob', '.claude', '.openclaude', '.opencode']);
+  assert.deepEqual(sorted(GATE_CONFIG_MARKERS), ['.agents', '.bob', '.claude', '.openclaude', '.opencode']);
   assert.deepEqual(sorted(GATE_CONFIG_MARKERS), sorted(HOSTS.map((h) => h.projectMarker)));
 });
 

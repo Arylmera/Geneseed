@@ -508,6 +508,11 @@ export function bobConfigDir() {
   return resolvePath(path.join(os.homedir(), '.bob'));
 }
 
+/** Google Antigravity (`agy`) — `~/.gemini/config`. No env override: nothing documents one. */
+export function antigravityConfigDir() {
+  return resolvePath(path.join(os.homedir(), '.gemini', 'config'));
+}
+
 /**
  * OpenClaude (`@gitlawb/openclaude`) — `~/.openclaude`, relocatable via `$OPENCLAUDE_CONFIG_DIR`.
  *
@@ -565,6 +570,8 @@ export const HOSTS = [
   { host: 'claude', family: 'claude', configDir: claudeConfigDir, projectMarker: '.claude', agentFile: 'CLAUDE.md', catalog: { skills: true, agents: true } },
   { host: 'bob', family: 'claude', configDir: bobConfigDir, projectMarker: '.bob', agentFile: 'AGENTS.md', catalog: { skills: true, agents: false } },
   { host: 'openclaude', family: 'claude', configDir: openclaudeConfigDir, projectMarker: '.openclaude', agentFile: 'CLAUDE.md', catalog: { skills: true, agents: true }, carrierInLayer: true },
+  // Agent discovery is not verified live yet, so `agents: false` until it is seen.
+  { host: 'antigravity', family: 'claude', configDir: antigravityConfigDir, projectMarker: '.agents', agentFile: 'AGENTS.md', catalog: { skills: true, agents: false } },
 ];
 
 /**
@@ -630,6 +637,8 @@ export function carriersFor(host) {
   const row = HOSTS.find((h) => h.host === host);
   if (!row) return CARRIERS;
   if (host === 'bob') return [path.join('rules', 'geneseed.md'), row.agentFile];
+  // Chunk 1 of the carrier is AGENTS.md; chunks 2..n are `rules/geneseed-<n>.md`.
+  if (host === 'antigravity') return ['AGENTS.md', path.join('rules', 'geneseed-2.md')];
   return row.carrierInLayer
     ? [path.join(row.projectMarker, row.agentFile), row.agentFile]
     : [row.agentFile];

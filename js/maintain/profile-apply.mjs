@@ -33,6 +33,7 @@ const HOST_TOOLS = [
   ['Claude Code', 'claude', 'https://code.claude.com/docs/en/setup'],
   ['IBM Bob', 'bob', 'https://bob.ibm.com/'],
   ['OpenClaude', 'openclaude', 'https://openclaude.gitlawb.com/'],
+  ['Antigravity', 'agy', 'https://antigravity.google'],
 ];
 
 /**

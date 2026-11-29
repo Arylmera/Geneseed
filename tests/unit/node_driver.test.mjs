@@ -54,7 +54,7 @@ const read = (...p) => readFileSync(path.join(ROOT, ...p), 'utf8');
  * `the driver classifies every emit` below is what re-joins the copy to the source.
  */
 const EMITS = ['files', 'opencode', 'opencode-global', 'claude', 'claude-global',
-  'bob', 'bob-global', 'openclaude', 'openclaude-global'];
+  'bob', 'bob-global', 'openclaude', 'openclaude-global', 'antigravity', 'antigravity-global'];
 
 /**
  * The driver's flag surface, frozen, and the same argument applies with more force.
