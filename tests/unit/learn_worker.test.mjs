@@ -113,11 +113,11 @@ test('learnModelArg + learnCommandFor: the command the learn hook runs', () => {
     ['a Bedrock id rides whole', ['light', 'claude', { light: 'us.anthropic.claude-haiku-4-5-20251001-v1:0' }], 'claude -p --model us.anthropic.claude-haiku-4-5-20251001-v1:0'],
     ['a Vertex id rides whole', ['light', 'claude', { light: 'claude-haiku-4-5@20251001' }], 'claude -p --model claude-haiku-4-5@20251001'],
     // Antigravity (G8): `agy` with no prompt in the command; `spawnPlan` adds it as `-p=<prompt>`. No tier default.
-    ['antigravity light, no map = session', ['light', 'antigravity'], 'agy --output-format text --disable-slash-commands --mode plan --print-timeout 115s'],
+    ['antigravity light, no map = session', ['light', 'antigravity'], 'agy --input-format stream-json --output-format stream-json --disable-slash-commands --mode plan --print-timeout 115s -p ""'],
     ['antigravity light, the map names a model', ['light', 'antigravity', { light: 'gemini-4-neon-high' }],
-      'agy --output-format text --disable-slash-commands --mode plan --print-timeout 115s --model gemini-4-neon-high'],
+      'agy --input-format stream-json --output-format stream-json --disable-slash-commands --mode plan --print-timeout 115s --model gemini-4-neon-high -p ""'],
     ['antigravity off = nothing', ['off', 'antigravity'], null],
-    ['antigravity: a shell character falls back to session', ['light', 'antigravity', { light: 'x$(id)' }], 'agy --output-format text --disable-slash-commands --mode plan --print-timeout 115s'],
+    ['antigravity: a shell character falls back to session', ['light', 'antigravity', { light: 'x$(id)' }], 'agy --input-format stream-json --output-format stream-json --disable-slash-commands --mode plan --print-timeout 115s -p ""'],
   ];
   for (const [what, [learn, host, map], want] of rows) {
     assert.equal(learnCommandFor(host, learnModelArg(learn, host, map ?? {}, {}), {}), want, what);
@@ -582,15 +582,17 @@ test('the gate log records each run: a created fact, a failed call, a prose repl
 test('learnCommandFor antigravity: agy, its text output, the lean flags, the model under the model-id rule', () => {
   assert.equal(cliOf('antigravity'), 'agy');
   // Amended G8: no slash commands, plan mode, and agy's own limit 5 s inside learn's ($GENESEED_LLM_TIMEOUT, 120 s).
-  const lean = ['agy', '--output-format', 'text', '--disable-slash-commands', '--mode', 'plan', '--print-timeout', '115s'];
-  assert.deepEqual(splitWords(learnCommandFor('antigravity', 'gemini-4-neon-high', {})), [...lean, '--model', 'gemini-4-neon-high']);
-  assert.deepEqual(splitWords(learnCommandFor('antigravity', 'session', {})), lean);
+  // Fix round 2: stream-json in and out, and `-p ""` (stream-json refuses a prompt on the command line).
+  const lean = ['agy', '--input-format', 'stream-json', '--output-format', 'stream-json', '--disable-slash-commands',
+    '--mode', 'plan', '--print-timeout', '115s'];
+  assert.deepEqual(splitWords(learnCommandFor('antigravity', 'gemini-4-neon-high', {})), [...lean, '--model', 'gemini-4-neon-high', '-p', '""']);
+  assert.deepEqual(splitWords(learnCommandFor('antigravity', 'session', {})), [...lean, '-p', '""']);
   // The limit is derived from learn's own timeout, never typed twice.
-  assert.deepEqual(splitWords(learnCommandFor('antigravity', 'session', { GENESEED_LLM_TIMEOUT: '30' })).slice(-2), ['--print-timeout', '25s']);
-  assert.deepEqual(splitWords(learnCommandFor('antigravity', 'session', { GENESEED_LLM_TIMEOUT: '3' })).slice(-2), ['--print-timeout', '1s']);
+  assert.deepEqual(splitWords(learnCommandFor('antigravity', 'session', { GENESEED_LLM_TIMEOUT: '30' })).slice(-4, -2), ['--print-timeout', '25s']);
+  assert.deepEqual(splitWords(learnCommandFor('antigravity', 'session', { GENESEED_LLM_TIMEOUT: '3' })).slice(-4, -2), ['--print-timeout', '1s']);
   for (const bad of ['x$(id)', 'a;b', 'a b', '`x`', 'a|b']) assert.equal(learnCommandFor('antigravity', bad), null, bad);
-  // The prompt never rides in the command itself.
-  assert.ok(!splitWords(learnCommandFor('antigravity', 'gemini-4-neon-high')).includes('-p'));
+  // The prompt never rides in the command itself: `-p` takes the empty value.
+  assert.equal(learnCommandFor('antigravity', 'gemini-4-neon-high', {}).endsWith(' -p ""'), true);
 });
 
 /** An agy transcript, one step per line, in the shape measured on agy 1.5.20. */
@@ -651,24 +653,49 @@ test('antigravity: the detached learn-worker reads an agy transcript (no --host 
   } finally { r.sb.cleanup(); }
 });
 
-// The real CreateProcess round trip of `-p=<prompt>`: a command named `agy.exe` (a copy of this node) runs the fake
-// model, so `spawnPlan` takes its agy path and the multi-line, quoted prompt must arrive as ONE argument, whole.
-test('an agy.exe gets the whole prompt as one -p= argument (Windows only)', { skip: process.platform !== 'win32' }, () => {
+// The real CreateProcess round trip (fix round 2): a command named `agy.exe` (a copy of this node) runs the fake model,
+// so `spawnPlan` takes its agy path. The empty `-p ""` value must reach it as an empty argument, the prompt must
+// arrive on stdin as one stream-json line, and the answer must be read from the `result` line it prints.
+test('an agy.exe gets -p "" as an empty argument and the prompt as one stdin line (Windows only)', { skip: process.platform !== 'win32' }, () => {
+  const r = agyRig({ GENESEED_LEARN_INLINE: '1', FAKE_LLM_STDIN: '1' });
+  try {
+    const agy = path.join(r.sb.path, 'agy.exe');
+    fs.copyFileSync(process.execPath, agy);
+    // The canned fact, answered as agy's stream-json: an init event, then the result line.
+    const fact = fs.readFileSync(path.join(r.sb.path, 'reply.md'), 'utf8');
+    const stream = path.join(r.sb.path, 'reply.ndjson');
+    fs.writeFileSync(stream, `${JSON.stringify({ event: 'init' })}\n${JSON.stringify({ event: 'result', result: { status: 'SUCCESS', response: fact } })}\n`);
+    r.env.FAKE_LLM_OUT = stream;
+    // I2's NUL and the quotes and backslashes of round 0 still go through.
+    fs.appendFileSync(r.transcript, `${agyTurn(10, 'quote "this" and C:\\path\\ too '.repeat(8), 'a "quoted"\u0000 answer ending in \\')}\n`);
+    r.env.GENESEED_LLM = `${agy} ${FAKE_LLM} -p ""`;
+    assert.equal(r.stop().status, 0);
+    assert.deepEqual(r.calls().map((l) => JSON.parse(l)), [['-p', '']], 'the empty value arrived as an empty argument');
+    assert.ok(fs.existsSync(r.fact), 'the response of the result line was stored');
+    const line = fs.readFileSync(r.echo, 'utf8');
+    assert.equal(line.trimEnd().split(/\r?\n/).length, 1, 'one stdin line');
+    const prompt = JSON.parse(line).message.content;
+    assert.match(prompt, /^USER: quote "this" and C:\\path\\ too/m);
+    assert.match(prompt, /^MODEL: a "quoted"\u0000 answer ending in \\$/m, 'the NUL travels escaped, the rest kept');
+    assert.match(prompt, /<\/notes>\n\nEND OF NOTES\./, 'the prompt arrived whole, to its last line');
+  } finally { r.sb.cleanup(); }
+});
+
+test('an agy.exe that answers a failed result stores nothing and leaves the cursor (Windows only)', { skip: process.platform !== 'win32' }, () => {
   const r = agyRig({ GENESEED_LEARN_INLINE: '1' });
   try {
     const agy = path.join(r.sb.path, 'agy.exe');
     fs.copyFileSync(process.execPath, agy);
-    // I2: a NUL (a binary file read back) once made spawnSync throw, and learning died for the session.
-    fs.appendFileSync(r.transcript, `${agyTurn(10, 'quote "this" and C:\\path\\ too '.repeat(8), 'a "quoted"\u0000 answer ending in \\')}\n`);
-    r.env.GENESEED_LLM = `${agy} ${FAKE_LLM}`;
-    assert.equal(r.stop().status, 0);
+    const stream = path.join(r.sb.path, 'reply.ndjson');
+    fs.writeFileSync(stream, `${JSON.stringify({ event: 'result', result: { status: 'ERROR', response: fs.readFileSync(path.join(r.sb.path, 'reply.md'), 'utf8') } })}\n`);
+    r.env.FAKE_LLM_OUT = stream;
+    r.env.GENESEED_LLM = `${agy} ${FAKE_LLM} -p ""`;
+    r.stop();
     assert.equal(r.calls().length, 1);
-    assert.ok(fs.existsSync(r.fact), 'the fake model answered and the fact was written');
-    const got = fs.readFileSync(r.echo, 'utf8');
-    assert.ok(got.startsWith('-p='), 'the prompt is the -p= argument');
-    assert.match(got, /^USER: quote "this" and C:\\path\\ too/m);
-    assert.match(got, /^MODEL: a "quoted" answer ending in \\$/m, 'the NUL is gone, the rest kept');
-    assert.match(got, /<\/notes>\r?\n\r?\nEND OF NOTES\./, 'the prompt arrived whole, to its last line');
+    assert.ok(!fs.existsSync(r.fact), 'a failed result is no answer');
+    assert.match(readLearnLast(lastFile(r)).reason, /agy's result has status ERROR/, 'the run failed on the result, not on its text');
+    r.stop();
+    assert.equal(r.calls().length, 2, 'the cursor did not move: the next Stop tries the same turns again');
   } finally { r.sb.cleanup(); }
 });
 

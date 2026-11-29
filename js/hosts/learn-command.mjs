@@ -40,7 +40,7 @@ export function llmTimeoutSeconds(env = process.env) {
  * Antigravity's lean child (amended G8): no slash-command expansion, plan mode, and agy's own limit 5 s inside
  * learn's, so agy ends a slow turn itself before learn has to kill it. Each flag is one `agy --help` lists (1.5.20).
  */
-const agyHead = (env) => 'agy --output-format text --disable-slash-commands --mode plan '
+const agyHead = (env) => 'agy --input-format stream-json --output-format stream-json --disable-slash-commands --mode plan '
   + `--print-timeout ${Math.max(1, Math.floor(llmTimeoutSeconds(env) - 5))}s`;
 
 /** The CLI a host runs its learn child with, or null for a host that does not learn this way. */
@@ -56,16 +56,17 @@ export const cliOf = (host) => (host === 'openclaude' ? 'openclaude' : host === 
  * default). No settings file wires it: OpenCode distils inside its plugin. The console's cleanup job names it
  * (`--host opencode --learn-model <m>`), and learn runs it isolated (./opencode-run.mjs).
  *
- * Antigravity's is `agy --output-format text --disable-slash-commands --mode plan --print-timeout <t>s [--model <m>]`
- * (`agyHead`; `env` gives `t`), with NO prompt in it: `agy -p` takes its prompt as
- * the flag's own value, never on stdin with text output (measured, agy 1.5.20), so learn adds it at run time as one
- * `-p=<prompt>` argument and keeps the whole command line under the Windows cap (`spawnPlan`, `learnPromptFor`,
- * js/hosts/hooks-learn.mjs).
+ * Antigravity's is `agy --input-format stream-json --output-format stream-json --disable-slash-commands --mode plan
+ * --print-timeout <t>s [--model <m>] -p ""` (`agyHead`; `env` gives `t`): the prompt goes over stdin as one
+ * stream-json line, which refuses a prompt on the command line, so `-p` takes the empty value (measured by the
+ * controller, agy 1.5.20; `spawnPlan`, `agyLine` and `agyResult`, js/hosts/hooks-learn.mjs).
  */
 export function learnCommandFor(host, learnModel, env = process.env) {
   const cli = cliOf(host);
   if (!cli || typeof learnModel !== 'string' || !learnModel) return null;
   const head = cli === 'opencode' ? 'opencode run' : cli === 'agy' ? agyHead(env) : `${cli} -p`;
-  if (learnModel === LEARN_SESSION) return head;
-  return LEARN_MODEL_RE.test(learnModel) ? `${head} --model ${learnModel}` : null;
+  // agy's prompt comes over stdin, so `-p` takes the empty value: `""` here, an empty argument at spawn (`spawnPlan`).
+  const tail = cli === 'agy' ? ' -p ""' : '';
+  if (learnModel === LEARN_SESSION) return `${head}${tail}`;
+  return LEARN_MODEL_RE.test(learnModel) ? `${head} --model ${learnModel}${tail}` : null;
 }

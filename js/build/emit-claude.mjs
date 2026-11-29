@@ -407,7 +407,7 @@ function claudeWire(job, claudeMdText, hasAgentText, doctrines = null, excludeRu
   // of the settings keys below (env, listing, excludes) has a meaning there.
   if (host === 'antigravity') {
     managed.settings_file = 'hooks.json';
-    // The learn model rides in the Stop hook's argv, as on Claude (O13): `agy --output-format text [--model <m>]`.
+    // The learn model rides in the Stop hook's argv, as on Claude (O13); the hook derives agy's command from it.
     const agyLearn = learnModelArg(gates.learn, host, loadTierMap(cfgDir, () => {}), process.env,
       (line) => process.stderr.write(line));
     const [, claims] = mergeClaudeSettings(path.join(cfgDir, managed.settings_file),

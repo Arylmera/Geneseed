@@ -401,88 +401,50 @@ export function userBinDirs(env = process.env, platform = process.platform) {
 }
 
 /**
- * ANTIGRAVITY'S PROMPT RIDES ON THE COMMAND LINE (Task 7, G8). `agy -p` takes its prompt as the flag's own value:
- * with `--output-format text` nothing comes from stdin, and `--input-format stream-json` needs stream-json out too
- * (measured, agy 1.5.20; neither stdin run of the measurement got past agy's flag parser, so stdin is unproven).
- * So the prompt goes as ONE `-p=<prompt>` argument (agy's own advice: "attach the prompt to the flag"), `agy.exe`
- * is run directly and never through a `.cmd`/`.bat` shim, whose line cmd.exe would parse, and the whole command line
- * stays under AGY_ARGV_MAX characters (Windows holds 32 767): `learnPromptFor` cuts the notes to their tail to fit,
- * and `spawnPlan` refuses any plan still over it. The child runs in the temp folder, outside any project whose
- * hooks or rules agy would load.
+ * ANTIGRAVITY'S PROMPT GOES OVER STDIN (Task 7, fix round 2). Measured by the controller on agy 1.5.20 (one model
+ * turn, exit 0): `agy --input-format stream-json --output-format stream-json --disable-slash-commands --mode plan
+ * --print-timeout 60s -p ""` read `{"event":"user","message":{"content":"Reply with exactly STDIN-OK and nothing
+ * else."}}` from stdin and printed, as its last line, `{"event":"result","result":{"status":"SUCCESS","response":
+ * "STDIN-OK\n",…}}`. stream-json refuses a prompt on the command line, so `-p` takes the empty value (`""` in the
+ * command: `spawnPlan` passes it as an empty argument). The prompt is ONE stdin line (`agyLine`) and the answer is
+ * that `result` line's `response` (`agyResult`). Nothing of the prompt is on the command line, so it has no length
+ * cap. `agy.exe` is run directly, never through a `.cmd`/`.bat` shim, and in the temp folder, outside any project
+ * whose hooks or rules agy would load.
  */
-export const AGY_ARGV_MAX = 28000;
-/** The folder of agy's own path on a resolved command line: the most `MAX_PATH` holds. */
-const AGY_PATH_MARGIN = 260;
-/** Room the cut line itself and one round of the stored-facts list can take, so the cut converges. */
-const AGY_CUT_SLACK = 200;
 const SECRET_ALL = new RegExp(SECRET_RE.source, 'g');
 
 /**
- * The agy prompt as it may ride on a command line (fix round 1). A NUL is dropped: `spawn` refuses an argument that
- * holds one (ERR_INVALID_ARG_VALUE), so one binary file read back in a session killed learning for that session
- * (I2). Then every credential `SECRET_RE` (Law I's pattern) finds is `[redacted]` (amended G8, I5): a command line
- * is readable by every process of the account, and a fact the model writes from it outlives the session. The NUL
- * goes first, so a credential split by one is still found. Exported for the unit tier.
+ * The prompt as agy's one stdin message: `{"event":"user","message":{"content":<prompt>}}` and a newline. JSON
+ * escapes every line break and control character, a NUL included (`\u0000`), so a prompt of any shape is one line
+ * and no raw NUL reaches the pipe (I2 needs no stripping here). Every credential `SECRET_RE` (Law I's pattern) finds
+ * is `[redacted]` first (amended G8, I5): the prompt still reaches a model, and a fact written from it outlives the
+ * session. Exported for the unit tier.
  */
-export function agyClean(prompt) {
-  let t = String(prompt).replaceAll('\0', '');
+export function agyLine(prompt) {
+  let t = String(prompt);
   for (let i = 0; i < 4 && SECRET_RE.test(t); i += 1) t = t.replace(SECRET_ALL, '[redacted]');
-  return t;
+  return `${JSON.stringify({ event: 'user', message: { content: t } })}\n`;
 }
 
 /**
- * The characters `words` take on a Windows command line, at most: each word quoted (2), one separator (1), and each
- * `"` or `\` counted twice (libuv escapes a quote and doubles the backslashes before one). UTF-16 units, as Windows
- * counts them. Exported for the unit tier.
+ * agy's answer from its stream-json stdout: `{ response }` from the LAST line whose JSON has `event: "result"`, when
+ * its `result.status` is `SUCCESS` and `result.response` a string; else `{ fail }` saying why: no result line (a
+ * login prompt, a crash, prose, a torn line), another status, no response. Exported for the unit tier.
  */
-export function argvChars(words) {
-  let n = 0;
-  for (const w of words) {
-    const s = String(w);
-    n += s.length + 3;
-    for (let i = 0; i < s.length; i += 1) if (s[i] === '"' || s[i] === '\\') n += 1;
+export function agyResult(stdout) {
+  let last = null;
+  for (const line of String(stdout).split(/\r?\n/)) {
+    if (!line.includes('"result"')) continue;
+    try {
+      const o = JSON.parse(line);
+      if (o && o.event === 'result') last = o;
+    } catch { /* not a JSON line: not the result */ }
   }
-  return n;
-}
-
-/**
- * The distil prompt for the command `words` (`buildLearnPrompt`). For `agy` only, the notes are cut to their tail
- * until `agy … -p=<prompt>` fits AGY_ARGV_MAX, and the prompt opens by saying so; any other command gets
- * `buildLearnPrompt`'s prompt unchanged. Exported for the unit tier.
- */
-export function learnPromptFor(words, notes, facts) {
-  const prompt = buildLearnPrompt(notes, facts);
-  if (binName(words[0] ?? '') !== 'agy') return prompt;
-  const size = (p) => argvChars([...words, `-p=${agyClean(p)}`]) + AGY_PATH_MARGIN;
-  if (size(prompt) <= AGY_ARGV_MAX) return prompt;
-  const cut = (kept) => `(The notes below were cut to fit agy's command line: only their last ${kept.length} `
-    + `characters are shown.)\n\n${buildLearnPrompt(kept, facts)}`;
-  // The notes' share of the line: what is left once the prompt around them is counted.
-  let budget = AGY_ARGV_MAX - size(cut('')) - AGY_CUT_SLACK;
-  let out = cut('');
-  for (let round = 0; round < 8 && budget > 0; round += 1) {
-    out = cut(tailWithin(notes, budget));
-    const over = size(out) - AGY_ARGV_MAX;
-    if (over <= 0) break;
-    // The stored-facts list follows the notes (`pickStored`), so it can grow as they shrink: take that off too.
-    budget -= over + AGY_CUT_SLACK;
-  }
-  return out;
-}
-
-/** The longest tail of `s`, in whole code points, whose command-line cost (`argvChars`'s weights) is `budget` or less. */
-function tailWithin(s, budget) {
-  const cps = Array.from(s);
-  let used = 0;
-  let i = cps.length;
-  while (i > 0) {
-    const ch = cps[i - 1];
-    const w = ch.length + (ch === '"' || ch === '\\' ? 1 : 0);
-    if (used + w > budget) break;
-    used += w;
-    i -= 1;
-  }
-  return cps.slice(i).join('');
+  if (!last) return { fail: 'agy printed no result line' };
+  const r = last.result && typeof last.result === 'object' ? last.result : {};
+  if (r.status !== 'SUCCESS') return { fail: `agy's result has status ${String(r.status ?? 'none')}` };
+  if (typeof r.response !== 'string') return { fail: "agy's result has no response" };
+  return { response: r.response };
 }
 
 export function spawnPlan(words, prompt, { platform = process.platform, env = process.env, exists = undefined } = {}) {
@@ -490,27 +452,26 @@ export function spawnPlan(words, prompt, { platform = process.platform, env = pr
   // read it there; spec S1):
   // a Windows command line holds 32 767 characters, and a long session's notes overran it (ENOENT/E2BIG, silently).
   // Any other command keeps it as the last argument, which is what `$GENESEED_LLM="llm -m x"` and the CLI cells expect.
-  const viaStdin = prompt !== null && ['claude', 'openclaude', 'opencode'].includes(binName(words[0] ?? ''));
-  // `agy`: the prompt is one `-p=<prompt>` argument, the cwd the temp folder (AGY_ARGV_MAX says why).
+  // `agy` too, as one stream-json line, with `-p ""` an empty argument and the cwd the temp folder (`agyLine` says why).
   const agy = binName(words[0] ?? '') === 'agy';
+  const viaStdin = prompt !== null && (agy || ['claude', 'openclaude', 'opencode'].includes(binName(words[0] ?? '')));
   // Not on PATH: the usual install folders of the model CLIs (`userBinDirs`). A console started at login, or by a
   // launcher, runs with the system's short PATH, which misses Homebrew and `~/.opencode/bin` (seen 2026-11-25: the
   // cleanup's `opencode run` exited 1 in 0.2 s). Found on PATH, the word runs as it is.
   const onPath = resolveCommand(words[0], env, exists, platform);
   const elsewhere = onPath ? null : resolveCommand(words[0], { PATH: userBinDirs(env, platform).join(platform === 'win32' ? ';' : ':'),
     PATHEXT: env.PATHEXT }, exists, platform);
-  const direct = { file: elsewhere ?? words[0],
-    args: [...words.slice(1), ...(prompt === null || viaStdin ? [] : [agy ? `-p=${agyClean(prompt)}` : prompt])],
-    input: viaStdin ? prompt : undefined, verbatim: false, refuse: null, ...(agy ? { cwd: os.tmpdir() } : {}) };
-  const fits = (plan) => (!agy || argvChars([plan.file, ...plan.args]) <= AGY_ARGV_MAX ? plan
-    : { ...plan, refuse: `the prompt is too long for agy's command line (over ${AGY_ARGV_MAX} characters) - nothing learned` });
-  if (platform !== 'win32') return fits(direct);
+  const words1 = agy ? words.slice(1).map((w) => (w === '""' ? '' : w)) : words.slice(1);
+  const direct = { file: elsewhere ?? words[0], args: [...words1, ...(prompt === null || viaStdin ? [] : [prompt])],
+    input: viaStdin ? (agy ? agyLine(prompt) : prompt) : undefined, verbatim: false, refuse: null,
+    ...(agy ? { cwd: os.tmpdir(), stream: prompt !== null } : {}) };
+  if (platform !== 'win32') return direct;
   const found = onPath ?? elsewhere;
   // Nothing on PATH: the bare word would be handed to CreateProcess, which looks in the CURRENT folder first, and a
   // `claude.exe` planted in a repository would then run at every session end. So nothing runs.
   if (!found) return { ...direct, refuse: `could not run ${words[0]}: not found on PATH - nothing learned` };
-  if (!/[.](?:cmd|bat)$/i.test(found)) return fits({ ...direct, file: found });
-  // agy's prompt rides on its command line, which cmd.exe would parse: only a real agy.exe is run.
+  if (!/[.](?:cmd|bat)$/i.test(found)) return { ...direct, file: found };
+  // agy.exe is spawned directly, as measured: its empty `-p ""` value and its stream-json pipe go through no cmd.exe.
   if (agy) return { ...direct, refuse: `agy must be an .exe to learn with: ${found} is a shim - nothing learned` };
   const parts = [found, ...words.slice(1)];
   const bad = parts.find((a) => /["%\r\n\0]|[\\]$/.test(a));
@@ -604,6 +565,16 @@ function runLlm(llm, prompt, { seconds = llmTimeoutSeconds(), track = true } = {
   // bytes, so without this the stored fact is written with `\r\r\n` on every line.
   const universal = (s) => (s === null || s === undefined ? ''
     : String(s).replaceAll('\r\n', '\n').replaceAll('\r', '\n'));
+  // agy's stream-json (`plan.stream`): the answer is its result line's `response`; any other shape is a failed call,
+  // so nothing is stored and the cursor stays where it was.
+  if (plan.stream && !proc.error && proc.status === 0) {
+    const got = agyResult(universal(proc.stdout));
+    if (got.fail) {
+      if (track) noteFail(got.fail);
+      return { stdout: '', stderr: `[learn] ${got.fail}\n`, returncode: 1, error: null };
+    }
+    proc = { ...proc, stdout: got.response };
+  }
   if (track && (proc.error || proc.status !== 0)) {
     const said = universal(proc.stderr).split('\n').find((l) => l.trim()) || '';
     noteFail(proc.error ? `could not run ${argv[0]}: ${proc.error.message}`
@@ -905,8 +876,7 @@ export function cmdLearn(args) {
  */
 function distil(notes, memDir, llm, hookEvent) {
   const existing = memDir ? existingSlugs(memDir) : new Set();
-  // `agy` takes the prompt on its command line: cut to fit there (`learnPromptFor`). Any other command, unchanged.
-  const prompt = learnPromptFor(llm ? splitWords(llm) : [], notes, memDir ? readFacts(memDir) : new Map());
+  const prompt = buildLearnPrompt(notes, memDir ? readFacts(memDir) : new Map());
   if (!llm) {
     err('[learn] $GENESEED_LLM unset — printing prompt instead.\n\n');
     out(`${prompt}\n`);

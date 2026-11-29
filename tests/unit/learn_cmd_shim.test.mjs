@@ -10,7 +10,7 @@ import path from 'node:path';
 import os from 'node:os';
 
 import {
-  AGY_ARGV_MAX, argvChars, learnPromptFor, liftAntigravityWith, readNotes, spawnPlan,
+  agyLine, agyResult, buildLearnPrompt, liftAntigravityWith, readNotes, spawnPlan,
 } from '../../js/hosts/hooks-learn.mjs';
 import { antigravityMessages, antigravityTurn } from '../../js/hosts/transcript-antigravity.mjs';
 import { learnCommandFor } from '../../js/hosts/learn-command.mjs';
@@ -167,41 +167,71 @@ test('a command planted in the working folder is not run when PATH holds none (W
   } finally { sb.cleanup(); }
 });
 
-// ---- Antigravity (Task 7, G8): agy takes its prompt as ONE `-p=<prompt>` argument --------------------------------
+// ---- Antigravity (Task 7, fix round 2): the prompt goes over stdin, as one stream-json line --------------------------
+// The transport the controller measured on agy 1.5.20 (one model turn, exit 0): `agy --input-format stream-json
+// --output-format stream-json … -p ""` with `{"event":"user","message":{"content":…}}` on stdin, answered by a last
+// `{"event":"result","result":{"status":"SUCCESS","response":…}}` line.
 
-test('spawnPlan agy: agy.exe runs directly, the prompt is one -p= argument, the cwd is the temp folder', () => {
+const AGY_WORDS = (m = 'gemini-4-neon-high') => splitWords(learnCommandFor('antigravity', m, {}));
+
+test('spawnPlan agy: agy.exe runs directly, -p "" is an empty argument, the prompt is one stdin line, cwd temp', () => {
   present.add(path.join(BIN, 'agy.exe'));
   try {
-    const words = splitWords(learnCommandFor('antigravity', 'gemini-4-neon-high'));
+    const words = AGY_WORDS();
+    assert.deepEqual(words.slice(-2), ['-p', '""'], 'the command ends with -p ""');
     const prompt = 'line one\n"quoted" & %PATH% <notes>';
-    assert.deepEqual(plan(words, prompt), {
-      file: path.join(BIN, 'agy.exe'), args: [...words.slice(1), `-p=${prompt}`],
-      input: undefined, verbatim: false, refuse: null, cwd: os.tmpdir(),
+    const p = plan(words, prompt);
+    assert.deepEqual(p, {
+      file: path.join(BIN, 'agy.exe'), args: [...words.slice(1, -1), ''], input: `${JSON.stringify({ event: 'user', message: { content: prompt } })}\n`,
+      verbatim: false, refuse: null, cwd: os.tmpdir(), stream: true,
     });
-    // The help probe (no prompt) adds nothing.
-    assert.deepEqual(plan(['agy', '--help'], null).args, ['--help']);
-    // A prompt over the command-line cap is refused, never handed to CreateProcess.
-    assert.match(plan(words, 'x'.repeat(AGY_ARGV_MAX)).refuse ?? '', /too long for agy's command line/);
+    assert.ok(!p.args.some((a) => a.includes('quoted')), 'the prompt is not on the command line');
+    // The help probe (no prompt) adds nothing and parses nothing.
+    assert.deepEqual(plan(['agy', '--help'], null), { file: path.join(BIN, 'agy.exe'), args: ['--help'], input: undefined,
+      verbatim: false, refuse: null, cwd: os.tmpdir(), stream: false });
   } finally { present.delete(path.join(BIN, 'agy.exe')); }
-  // Off Windows: the same argv.
-  assert.deepEqual(spawnPlan(['agy', '--output-format', 'text'], 'hi', { platform: 'linux' }).args, ['--output-format', 'text', '-p=hi']);
+  // Off Windows: the same argv and the same line.
+  const linux = spawnPlan(['agy', '-p', '""'], 'hi', { platform: 'linux' });
+  assert.deepEqual(linux.args, ['-p', '']);
+  assert.equal(linux.input, '{"event":"user","message":{"content":"hi"}}\n');
 });
 
-test('spawnPlan agy: an agy that is only a .cmd/.bat shim is refused (the prompt would sit on the cmd.exe line)', () => {
+test('spawnPlan agy: an agy that is only a .cmd/.bat shim is refused (agy.exe is spawned directly)', () => {
   present.add(path.join(NPM, 'agy.cmd'));
   try {
-    const p = plan(['agy', '--output-format', 'text'], 'a & echo pwned');
-    assert.match(p.refuse ?? '', /agy must be an .exe/);
+    assert.match(plan(['agy', '-p', '""'], 'a & echo pwned').refuse ?? '', /agy must be an .exe/);
   } finally { present.delete(path.join(NPM, 'agy.cmd')); }
 });
 
-test('argvChars counts what the Windows command line holds: quotes and backslashes twice, a separator and quotes per word', () => {
-  assert.equal(argvChars(['ab']), 5);
-  assert.equal(argvChars(['a"b']), 3 + 1 + 3);
-  assert.equal(argvChars(['a\\b', 'c']), (3 + 1 + 3) + (1 + 3));
+test('agyLine: newlines, quotes, a NUL and non-ASCII stay ONE line that parses back; credentials are redacted', () => {
+  const gh = `ghp_${'a'.repeat(36)}`;
+  const aws = `AKIA${'B'.repeat(16)}`;
+  const prompt = `l1\nl2\r\n"q" \\ back\u0000nul é 日本 \u2028 ${gh} and ${aws}`;
+  const line = agyLine(prompt);
+  assert.ok(line.endsWith('\n'));
+  assert.equal(line.slice(0, -1).split('\n').length, 1, 'one line: JSON escapes every newline');
+  assert.ok(!line.includes('\0'), 'JSON escapes the NUL: no raw NUL reaches the pipe');
+  const back = JSON.parse(line);
+  assert.equal(back.event, 'user');
+  assert.equal(back.message.content, prompt.replace(gh, '[redacted]').replace(aws, '[redacted]'), 'everything else kept, the NUL included');
+  // Claude's stdin is the prompt as it was: no redaction, no wrapping.
+  assert.equal(spawnPlan(['claude', '-p'], prompt, { platform: 'linux' }).input, prompt);
 });
 
-test('a 200 KB agy transcript: the argv stays under 28 000 characters, and the prompt says it was cut', () => {
+test('agyResult: the last result line decides; a failure, no result, or garbage is no answer', () => {
+  const init = '{"event":"init","session":{"id":"x"}}';
+  const ok = (response, status = 'SUCCESS') => JSON.stringify({ event: 'result', result: { conversation_id: 'c', status, response, num_turns: 1 } });
+  assert.deepEqual(agyResult(`${init}\n{"event":"step_update"}\n${ok('STDIN-OK\n')}\n`), { response: 'STDIN-OK\n' });
+  assert.deepEqual(agyResult(`${ok('first')}\n${ok('second')}`), { response: 'second' }, 'the last result line');
+  assert.match(agyResult(`${init}\n${ok('half', 'ERROR')}`).fail, /status ERROR/);
+  assert.match(agyResult(`${init}\n{"event":"step_update"}`).fail, /no result/);
+  assert.match(agyResult('Please sign in to Antigravity.').fail, /no result/);
+  assert.match(agyResult('').fail, /no result/);
+  assert.match(agyResult(JSON.stringify({ event: 'result', result: { status: 'SUCCESS' } })).fail, /no response/);
+  assert.match(agyResult(`${init}\n{"event":"result", torn`).fail, /no result/);
+});
+
+test('a 200 KB agy transcript goes whole on stdin: no command-line cap, no cut', () => {
   const sb = makeSandbox();
   try {
     const t = path.join(sb.path, 'transcript_full.jsonl');
@@ -209,45 +239,18 @@ test('a 200 KB agy transcript: the argv stays under 28 000 characters, and the p
     for (let i = 0; lines.join('\n').length < 200_000; i += 3) {
       lines.push(JSON.stringify({ step_index: i, type: 'USER_INPUT', status: 'DONE', content: `question ${i} "with quotes" C:\\path\\ ${'é'.repeat(200)}` }));
       lines.push(JSON.stringify({ step_index: i + 1, type: 'PLANNER_RESPONSE', status: 'DONE', content: `answer ${i} ${'x'.repeat(300)}` }));
-      lines.push(JSON.stringify({ step_index: i + 2, type: 'GENERIC', status: 'DONE', content: `tool out ${'\\"'.repeat(200)}` }));
     }
     fs.writeFileSync(t, lines.join('\n'));
     const payload = { transcript_path: t };
-    // What bin/geneseed-hook.mjs hands in on `--host antigravity`.
     liftAntigravityWith(null, antigravityTurn, antigravityMessages);
     const notes = readNotes(JSON.stringify(payload), payload, undefined, 'antigravity');
-    assert.ok(notes.length > 10_000, `the notes read: ${notes.length}`);
-    const facts = new Map(Array.from({ length: 300 }, (_, i) => [`fact-${i}`, { desc: `a stored fact number ${i} ${'d'.repeat(40)}`, topic: 't', mtime: i }]));
+    const prompt = buildLearnPrompt(notes.repeat(3), new Map());
     present.add(path.join(BIN, 'agy.exe'));
     try {
-      const words = splitWords(learnCommandFor('antigravity', 'gemini-4-neon-high'));
-      const prompt = learnPromptFor(words, notes.repeat(3), facts);
-      const p = plan(words, prompt);
-      assert.equal(p.refuse, null);
-      const total = argvChars([p.file, ...p.args]);
-      assert.ok(total <= AGY_ARGV_MAX, `argv is ${total} characters`);
-      assert.ok(total > AGY_ARGV_MAX - 4000, `the budget is used, not thrown away: ${total}`);
-      assert.match(prompt, /cut to fit agy's command line/);
-      // Claude's prompt for the same notes is not cut.
-      assert.doesNotMatch(learnPromptFor(['claude', '-p'], notes, facts), /cut to fit/);
+      const p = plan(AGY_WORDS(), prompt);
+      assert.equal(p.refuse, null, 'no cap refuses it');
+      assert.equal(JSON.parse(p.input).message.content, prompt, 'the whole prompt, uncut');
+      assert.doesNotMatch(prompt, /cut to fit/);
     } finally { present.delete(path.join(BIN, 'agy.exe')); }
   } finally { sb.cleanup(); }
-});
-
-// ---- Fix round 1: what the agy prompt may carry onto its command line --------------------------------------------
-
-test('spawnPlan agy: a NUL is dropped (spawn refuses one), a credential is redacted; Claude\'s stdin is untouched', () => {
-  present.add(path.join(BIN, 'agy.exe'));
-  try {
-    const gh = `ghp_${'a'.repeat(36)}`;
-    const aws = `AKIA${'B'.repeat(16)}`;
-    const prompt = `before\u0000after token ${gh} and ${aws} end`;
-    const p = plan(['agy', '--output-format', 'text'], prompt);
-    assert.equal(p.refuse, null);
-    assert.equal(p.args.at(-1), '-p=beforeafter token [redacted] and [redacted] end');
-    // Off Windows too.
-    assert.equal(spawnPlan(['agy'], prompt, { platform: 'linux' }).args.at(-1), '-p=beforeafter token [redacted] and [redacted] end');
-    // Every other command is unchanged: Claude's prompt goes over stdin as it was.
-    assert.equal(spawnPlan(['claude', '-p'], prompt, { platform: 'linux' }).input, prompt);
-  } finally { present.delete(path.join(BIN, 'agy.exe')); }
 });
