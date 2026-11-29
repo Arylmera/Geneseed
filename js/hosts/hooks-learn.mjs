@@ -35,7 +35,7 @@ import {
 import { captureSpecFeedback, projectNotesDir, subagentReport, turnReply } from './spec-feedback.mjs';
 import { gitRootOf } from './gitref.mjs';
 import { pickStored, storedLine } from './memory-search.mjs';
-import { learnCommandFor } from './learn-command.mjs';
+import { learnCommandFor, llmTimeoutSeconds } from './learn-command.mjs';
 import { opencodeIsolation, opencodeUserConfig } from './opencode-run.mjs';
 import { recordAgentRun } from './agent-runs.mjs';
 import {
@@ -316,11 +316,7 @@ export function fenceNotes(notes, lesson = false) {
  * A CLI stopped at the limit has said nothing usable, so its partial reply is dropped, never
  * parsed into half a memory file: one stderr line, and the run ends as if it answered nothing.
  */
-const LLM_TIMEOUT_S = 120;
-function llmTimeoutSeconds() {
-  const n = Number(process.env.GENESEED_LLM_TIMEOUT);
-  return Number.isFinite(n) && n > 0 ? n : LLM_TIMEOUT_S;
-}
+// `llmTimeoutSeconds` lives in ./learn-command.mjs, beside agy's `--print-timeout`, which derives from it.
 
 /**
  * The lean child (D13, S1e). A bare `claude -p` loads the user's whole harness (CLAUDE.md, hooks,

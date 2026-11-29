@@ -26,6 +26,23 @@ export const LEARN_SESSION = 'session';
  */
 export const LEARN_MODEL_RE = /^[A-Za-z0-9][A-Za-z0-9._:/@-]{0,199}$/;
 
+/**
+ * The learn child's time limit in seconds: `$GENESEED_LLM_TIMEOUT` when it names a positive number, else 120. ONE
+ * home: learn's own kill (`runLlm`, js/hosts/hooks-learn.mjs) and agy's `--print-timeout` both derive from it.
+ */
+export const LLM_TIMEOUT_S = 120;
+export function llmTimeoutSeconds(env = process.env) {
+  const n = Number(env.GENESEED_LLM_TIMEOUT);
+  return Number.isFinite(n) && n > 0 ? n : LLM_TIMEOUT_S;
+}
+
+/**
+ * Antigravity's lean child (amended G8): no slash-command expansion, plan mode, and agy's own limit 5 s inside
+ * learn's, so agy ends a slow turn itself before learn has to kill it. Each flag is one `agy --help` lists (1.5.20).
+ */
+const agyHead = (env) => 'agy --output-format text --disable-slash-commands --mode plan '
+  + `--print-timeout ${Math.max(1, Math.floor(llmTimeoutSeconds(env) - 5))}s`;
+
 /** The CLI a host runs its learn child with, or null for a host that does not learn this way. */
 export const cliOf = (host) => (host === 'openclaude' ? 'openclaude' : host === 'opencode' ? 'opencode'
   : host === 'antigravity' ? 'agy' : host === 'claude' || !host ? 'claude' : null);
@@ -39,15 +56,16 @@ export const cliOf = (host) => (host === 'openclaude' ? 'openclaude' : host === 
  * default). No settings file wires it: OpenCode distils inside its plugin. The console's cleanup job names it
  * (`--host opencode --learn-model <m>`), and learn runs it isolated (./opencode-run.mjs).
  *
- * Antigravity's is `agy --output-format text [--model <m>]`, with NO prompt in it: `agy -p` takes its prompt as
+ * Antigravity's is `agy --output-format text --disable-slash-commands --mode plan --print-timeout <t>s [--model <m>]`
+ * (`agyHead`; `env` gives `t`), with NO prompt in it: `agy -p` takes its prompt as
  * the flag's own value, never on stdin with text output (measured, agy 1.5.20), so learn adds it at run time as one
  * `-p=<prompt>` argument and keeps the whole command line under the Windows cap (`spawnPlan`, `learnPromptFor`,
  * js/hosts/hooks-learn.mjs).
  */
-export function learnCommandFor(host, learnModel) {
+export function learnCommandFor(host, learnModel, env = process.env) {
   const cli = cliOf(host);
   if (!cli || typeof learnModel !== 'string' || !learnModel) return null;
-  const head = cli === 'opencode' ? 'opencode run' : cli === 'agy' ? 'agy --output-format text' : `${cli} -p`;
+  const head = cli === 'opencode' ? 'opencode run' : cli === 'agy' ? agyHead(env) : `${cli} -p`;
   if (learnModel === LEARN_SESSION) return head;
   return LEARN_MODEL_RE.test(learnModel) ? `${head} --model ${learnModel}` : null;
 }

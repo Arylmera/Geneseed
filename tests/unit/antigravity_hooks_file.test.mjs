@@ -345,7 +345,7 @@ test('a project emit bakes the learn model into the agy Stop and records the agy
   const cfg = path.join(repo, '.agents');
   const stop = readJson(path.join(cfg, 'hooks.json')).geneseed.Stop;
   assert.ok(JSON.stringify(stop).includes('--learn-model session'), JSON.stringify(stop));
-  assert.equal(readJson(path.join(cfg, GLOBAL_MANIFEST)).managed.learn_command, 'agy --output-format text');
+  assert.equal(readJson(path.join(cfg, GLOBAL_MANIFEST)).managed.learn_command, 'agy --output-format text --disable-slash-commands --mode plan --print-timeout 115s');
 });
 
 test('a global agy learn stands down on the PAYLOAD cwd project install, not the hook process cwd (T6 c4)', () => {

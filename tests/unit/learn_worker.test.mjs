@@ -113,14 +113,14 @@ test('learnModelArg + learnCommandFor: the command the learn hook runs', () => {
     ['a Bedrock id rides whole', ['light', 'claude', { light: 'us.anthropic.claude-haiku-4-5-20251001-v1:0' }], 'claude -p --model us.anthropic.claude-haiku-4-5-20251001-v1:0'],
     ['a Vertex id rides whole', ['light', 'claude', { light: 'claude-haiku-4-5@20251001' }], 'claude -p --model claude-haiku-4-5@20251001'],
     // Antigravity (G8): `agy` with no prompt in the command; `spawnPlan` adds it as `-p=<prompt>`. No tier default.
-    ['antigravity light, no map = session', ['light', 'antigravity'], 'agy --output-format text'],
+    ['antigravity light, no map = session', ['light', 'antigravity'], 'agy --output-format text --disable-slash-commands --mode plan --print-timeout 115s'],
     ['antigravity light, the map names a model', ['light', 'antigravity', { light: 'gemini-4-neon-high' }],
-      'agy --output-format text --model gemini-4-neon-high'],
+      'agy --output-format text --disable-slash-commands --mode plan --print-timeout 115s --model gemini-4-neon-high'],
     ['antigravity off = nothing', ['off', 'antigravity'], null],
-    ['antigravity: a shell character falls back to session', ['light', 'antigravity', { light: 'x$(id)' }], 'agy --output-format text'],
+    ['antigravity: a shell character falls back to session', ['light', 'antigravity', { light: 'x$(id)' }], 'agy --output-format text --disable-slash-commands --mode plan --print-timeout 115s'],
   ];
   for (const [what, [learn, host, map], want] of rows) {
-    assert.equal(learnCommandFor(host, learnModelArg(learn, host, map ?? {}, {})), want, what);
+    assert.equal(learnCommandFor(host, learnModelArg(learn, host, map ?? {}, {}), {}), want, what);
   }
 });
 
@@ -579,11 +579,15 @@ test('the gate log records each run: a created fact, a failed call, a prose repl
 
 // ---- Antigravity (Task 7): learn through `agy -p` --------------------------------------------------------------
 
-test('learnCommandFor antigravity: agy, its text output, the model under the model-id rule', () => {
+test('learnCommandFor antigravity: agy, its text output, the lean flags, the model under the model-id rule', () => {
   assert.equal(cliOf('antigravity'), 'agy');
-  assert.deepEqual(splitWords(learnCommandFor('antigravity', 'gemini-4-neon-high')),
-    ['agy', '--output-format', 'text', '--model', 'gemini-4-neon-high']);
-  assert.deepEqual(splitWords(learnCommandFor('antigravity', 'session')), ['agy', '--output-format', 'text']);
+  // Amended G8: no slash commands, plan mode, and agy's own limit 5 s inside learn's ($GENESEED_LLM_TIMEOUT, 120 s).
+  const lean = ['agy', '--output-format', 'text', '--disable-slash-commands', '--mode', 'plan', '--print-timeout', '115s'];
+  assert.deepEqual(splitWords(learnCommandFor('antigravity', 'gemini-4-neon-high', {})), [...lean, '--model', 'gemini-4-neon-high']);
+  assert.deepEqual(splitWords(learnCommandFor('antigravity', 'session', {})), lean);
+  // The limit is derived from learn's own timeout, never typed twice.
+  assert.deepEqual(splitWords(learnCommandFor('antigravity', 'session', { GENESEED_LLM_TIMEOUT: '30' })).slice(-2), ['--print-timeout', '25s']);
+  assert.deepEqual(splitWords(learnCommandFor('antigravity', 'session', { GENESEED_LLM_TIMEOUT: '3' })).slice(-2), ['--print-timeout', '1s']);
   for (const bad of ['x$(id)', 'a;b', 'a b', '`x`', 'a|b']) assert.equal(learnCommandFor('antigravity', bad), null, bad);
   // The prompt never rides in the command itself.
   assert.ok(!splitWords(learnCommandFor('antigravity', 'gemini-4-neon-high')).includes('-p'));

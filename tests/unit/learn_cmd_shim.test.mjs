@@ -175,7 +175,7 @@ test('spawnPlan agy: agy.exe runs directly, the prompt is one -p= argument, the 
     const words = splitWords(learnCommandFor('antigravity', 'gemini-4-neon-high'));
     const prompt = 'line one\n"quoted" & %PATH% <notes>';
     assert.deepEqual(plan(words, prompt), {
-      file: path.join(BIN, 'agy.exe'), args: ['--output-format', 'text', '--model', 'gemini-4-neon-high', `-p=${prompt}`],
+      file: path.join(BIN, 'agy.exe'), args: [...words.slice(1), `-p=${prompt}`],
       input: undefined, verbatim: false, refuse: null, cwd: os.tmpdir(),
     });
     // The help probe (no prompt) adds nothing.
