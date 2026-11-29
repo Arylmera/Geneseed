@@ -47,7 +47,7 @@ import { relPosix } from '../lib/text.mjs';
 // find a global install, and a resolver that decides WHERE a driver writes is the last thing
 // that should exist twice.
 import {
-  GLOBAL_MANIFEST, HOSTS, resolvePath, opencodeConfigDir, claudeConfigDir, bobConfigDir,
+  GLOBAL_MANIFEST, HOSTS, resolvePath, opencodeConfigDir, claudeConfigDir, bobConfigDir, antigravityConfigDir,
   openclaudeConfigDir, hostCatalogsNatively,
 } from '../hosts/hosts.mjs';
 import {
@@ -546,8 +546,11 @@ function emitClaudeCore(cfg, args, { cfgDir, claudeMd, scope, host, out, hookOpt
   // deleting this call is byte-identical in all 259 cells. `test_verify_reports_an_orphaned
   // _geneseed_hook` plants the fault that makes it speak.
   phaseLog('VERIFY');
-  settingsIntegrityCheck(
-    path.join(cfgDir, managed.settings_file || 'settings.json'), managed, 'present');
+  // Antigravity writes no settings file (its hooks go in hooks.json, Task 4's writer), so there
+  // is nothing to re-read; `managed.settings_file` is unset for it alone.
+  if (managed.settings_file) {
+    settingsIntegrityCheck(path.join(cfgDir, managed.settings_file), managed, 'present');
+  }
   return {
     nAgents: stats.nAgents,
     nSkills: stats.nSkills,
@@ -628,6 +631,23 @@ const CLAUDE_SHAPED = {
       + `(${r.nAgents} subagents, ${r.nSkills} skills, rules/geneseed.md shadow stub, `
       + `${r.nHooks} hook group(s), settings.json), ${r.memStatus}, ${r.nbStatus}.\n`,
   },
+  // Antigravity (`agy`), `~/.gemini/config`. The host reads `AGENTS.md` and every `rules/*.md` but
+  // cuts each file at 24 000 bytes without a word, so the carrier is split (js/build/carrier-split.mjs):
+  // chunk 1 in the `AGENTS.md` block, the rest in `rules/geneseed-N.md`. Hooks go in `hooks.json`
+  // (Task 4's writer), never a settings file.
+  'antigravity-global': {
+    host: 'antigravity', configDir: antigravityConfigDir, carrier: 'AGENTS.md',
+    summary: (at, r) => `[geneseed] antigravity-global -> ${at}: ${r.nAgents} subagents, `
+      + `${r.nSkills} skills, AGENTS.md, rules/geneseed-N.md (the carrier's overflow, each file under `
+      + `the host's 24 000-byte read cap), hooks.json, ${r.memStatus}, ${r.nbStatus}.\n`,
+  },
+  // Per-repo: AGENTS.md at the root + an `.agents/` layer.
+  antigravity: {
+    host: 'antigravity', layer: '.agents', carrier: 'AGENTS.md',
+    summary: (at, r) => `[geneseed] antigravity (folder) -> ${at}: AGENTS.md + .agents/ `
+      + `(${r.nAgents} subagents, ${r.nSkills} skills, rules/geneseed-N.md, hooks.json), `
+      + `${r.memStatus}, ${r.nbStatus}.\n`,
+  },
 };
 
 /** One row of `CLAUDE_SHAPED` as an emit — the `(cfg, args, out)` shape every dispatch takes. */
@@ -689,6 +709,7 @@ const GLOBAL_EMITS = {
   claude: claudeShaped('claude-global'),
   bob: claudeShaped('bob-global'),
   openclaude: claudeShaped('openclaude-global'),
+  antigravity: claudeShaped('antigravity-global'),
 };
 
 /**
@@ -711,6 +732,7 @@ const GLOBAL_EMITS = {
  */
 const PROJECT_EMITS = {
   claude: claudeShaped('claude'), bob: claudeShaped('bob'), openclaude: claudeShaped('openclaude'),
+  antigravity: claudeShaped('antigravity'),
   // P2. `opencode` joins the three for `cmdValidate`, which has to be able to render EVERY
   // `--emit` choice into its sandbox and not only the three doctor already scans. Its call
   // shape is the Claude-shaped emits' exactly — `(cfg, args, out)` — so the row is the whole change.
@@ -962,7 +984,7 @@ function run(argv) {
   // An ALLOW-LIST, not "everything that is not global": a plain `--emit files` dev build —
   // the default — must never pollute the registry, and only the four per-repo host emits
   // are ones `_EMIT_HOST_SCOPE` can map back to a row. Records `out`, where the marker is.
-  if (['opencode', 'claude', 'bob', 'openclaude'].includes(args.emit)) {
+  if (['opencode', 'claude', 'bob', 'openclaude', 'antigravity'].includes(args.emit)) {
     registryRecord(markerDir);
   }
   return 0;

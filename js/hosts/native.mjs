@@ -872,15 +872,19 @@ export function writeNativeLayer(items, agentsDir, skillsDir, overrides = null, 
   // choice. The caller (`emit-claude.mjs`) routes the suppressed names through
   // `writeAliasCommands(..., alsoUserOnly: true)` into `.bob/commands/*.md` instead (O2).
   bobDialect = false,
+  // Antigravity: Claude's agent dialect minus `model` and `effort`, and `SKILL.md` with `name` and
+  // `description` only. The host has no hidden-skill flag, so a user-only skill is not emitted at all
+  // and an alias folder (a visible duplicate in the catalogue) is not written either.
+  agyDialect = false,
   // `--tiers auto`: `{ map, env, host }` (`loadTierMap`, the build env, the real host: Claude Code,
   // OpenClaude or OpenCode), else null — no tier line. Bob's agents take no model at all.
   tiers = null,
 } = {}) {
   const ov = overrides || {};
   if (bobDialect) warnBobIgnored(ov);
-  else if (host === 'claude') warnClaudeIgnored(ov);
+  else if (host === 'claude' && !agyDialect) warnClaudeIgnored(ov);
   // D11: the build never withholds the alias; the doctor warns about a cloud provider (`tierEnvNotes`).
-  const tiersHere = tiers && !bobDialect ? tiers : null;
+  const tiersHere = tiers && !bobDialect && !agyDialect ? tiers : null;
   let nAgents = 0;
   let nSkills = 0;
   const written = [];
@@ -959,6 +963,7 @@ export function writeNativeLayer(items, agentsDir, skillsDir, overrides = null, 
     let userOnly = false;
     if (folder === 'agents') {
       if (bobDialect) fm = bobAgentFrontmatter(stem, text);
+      else if (agyDialect) fm = claudeAgentFrontmatter(stem, text, null, null);
       else if (host === 'claude') fm = claudeAgentFrontmatter(stem, text, agentModel(tier, agentOverride(ov, stem).model, tiersHere).model, effort);
       else fm = opencodeAgentFrontmatter(stem, text, ov, theme, tier, tiersHere);
       dest = path.join(agentsDir, `${stem}.md`);
@@ -979,7 +984,7 @@ export function writeNativeLayer(items, agentsDir, skillsDir, overrides = null, 
       // model's catalogue as a duplicate; it gets a command instead (`writeAliasCommands`).
       fm = [`name: ${stem}`, `description: ${jsonDumps(skillDescription(text, stem, src))}`];
       userOnly = isUserInvokedOnly(text);
-      if (userOnly && !bobDialect) fm.push('disable-model-invocation: true');
+      if (userOnly && !bobDialect && !agyDialect) fm.push('disable-model-invocation: true');
       body = stripSkillBodyLinks(pointSideFiles(body, stem, skillDirOf ? skillDirOf(stem)
         : SKILL_DIR_PLACEHOLDER));
       dest = path.join(skillsDir, stem, 'SKILL.md');
@@ -990,7 +995,7 @@ export function writeNativeLayer(items, agentsDir, skillsDir, overrides = null, 
     // The `continue` is BEFORE `claimedSkills.add(stem)` below, so a user-only skill's own
     // side files (none exist today, but the layout allows them) are skipped too — there is
     // no `skills/<stem>/` folder on Bob for one to sit beside.
-    if (kind === 'skill' && userOnly && bobDialect) continue;
+    if (kind === 'skill' && userOnly && (bobDialect || agyDialect)) continue;
     if (!claim(dest)) continue;
     write(dest, `---\n${fm.join('\n')}\n---\n\n${body}`);
     if (kind === 'skill') {
@@ -1004,7 +1009,7 @@ export function writeNativeLayer(items, agentsDir, skillsDir, overrides = null, 
     // aliases; through `claim`, so manifest, prune and uninstall own them; not counted.
     // Only once the target's own claim held: a user's file at the target gets no alias
     // pointing at a skill this install never wrote.
-    if (kind === 'skill' && host === 'claude' && !bobDialect) {
+    if (kind === 'skill' && host === 'claude' && !bobDialect && !agyDialect) {
       // The host announces the ALIAS's folder as the base directory, so a side-file pointer
       // climbs back to the target's.
       const aliasBody = skillDirOf ? body : stripSkillBodyLinks(

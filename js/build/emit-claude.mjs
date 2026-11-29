@@ -15,6 +15,9 @@ import {
   wireClaudeExcludes, wireClaudeListing,
 } from '../hosts/settings.mjs';
 import { managedBlockRemove, managedBlockWrite } from '../lib/managed-block-file.mjs';
+import { blockDelimiters, blockSpan } from '../lib/managed-block.mjs';
+import { readText } from '../lib/fs.mjs';
+import { splitCarrier } from './carrier-split.mjs';
 import { CONTEXT_WINDOWS } from './source.mjs';
 import { get, isDict, isTruthy } from '../lib/json.mjs';
 import { relPosix } from '../lib/text.mjs';
@@ -34,6 +37,35 @@ import {
 } from './stubs.mjs';
 import { writeVersion } from './version.mjs';
 import { existsSync, mkdirSync } from 'node:fs';
+
+/**
+ * What an Antigravity rules file carries before its chunk: the frontmatter without which the host
+ * drops the file (`trigger: always_on`). Counted against the per-file cap, so the splitter reserves it.
+ */
+const AGY_RULES_HEADER = '---\ntrigger: always_on\n---\n';
+
+/**
+ * Stands where the store prefix goes while the carrier is cut. Eight bytes, the length of the
+ * longest prefix there is (`.agents/`), and made of the characters a link path may hold so
+ * `stripCapabilityLinks` still sees the links it de-links.
+ */
+const AGY_LINK_MARK = 'zqgspfx/';
+
+/**
+ * Bytes `AGENTS.md` weighs besides the block's own text: the user's prose around the block and the
+ * two delimiter lines (with a few bytes of slack for the newlines around them). The splitter takes
+ * it off chunk 1's room so the whole file stays under the cap, not just the block.
+ */
+function agyFirstHeaderBytes(claudeMd) {
+  const [begin, end] = blockDelimiters();
+  let outside = 0;
+  if (existsSync(claudeMd)) {
+    const text = readText(claudeMd);
+    const span = blockSpan(text);
+    outside = Buffer.byteLength(span ? text.slice(0, span[0]) + text.slice(span[1]) : text, 'utf8');
+  }
+  return outside + Buffer.byteLength(begin, 'utf8') + Buffer.byteLength(end, 'utf8') + 5;
+}
 
 // ---------------------------------------------------------------------------
 // _emit_claude_core — both halves
@@ -106,6 +138,7 @@ export function emitClaudeRender(cfg, job) {
   const owned = [];
   const agentText = items.find((i) => i.rel === 'AGENT.md' && i.text !== null)?.text ?? null;
   const isBob = host === 'bob';
+  const isAgy = host === 'antigravity';
 
   // Bob's always-injected channel is the rules folder. At GLOBAL scope rules/geneseed.md
   // IS the preamble (a global ~/.bob/AGENTS.md is not auto-loaded), and its pointers need
@@ -123,7 +156,7 @@ export function emitClaudeRender(cfg, job) {
   // where Bob runs commands, so a committed `.bob/` stays valid on a teammate's checkout;
   // globally there is no workspace to be relative to, so it is absolute — and `/`-separated,
   // like the `/<file>` a pointer appends, so one path never mixes both separators.
-  const skillDirOf = !isBob ? null
+  const skillDirOf = !isBob && !isAgy ? null
     : scope === 'project' ? (name) => relPosix(path.dirname(cfgDir), path.join(cfgDir, 'skills', name))
       : (name) => path.join(cfgDir, 'skills', name).split(path.sep).join('/');
   // Bob's and OpenClaude's agents/skills use the Claude dialect verbatim.
@@ -139,9 +172,9 @@ export function emitClaudeRender(cfg, job) {
   const { nAgents, nSkills, written } = writeNativeLayer(
     items, path.join(cfgDir, 'agents'), path.join(cfgDir, 'skills'),
     loadAgentOverrides(cfgDir),
-    { host: 'claude', bobDialect: isBob, oldOwned, cfg: cfgDir, src: cfg.src, skillDirOf, claim,
+    { host: 'claude', bobDialect: isBob, agyDialect: isAgy, oldOwned, cfg: cfgDir, src: cfg.src, skillDirOf, claim,
       // Claude Code and OpenClaude route by tier (2026-11-18 D1); Bob's agents take no model.
-      tiers: cfg.tiers === 'auto' && !isBob ? { map: loadTierMap(cfgDir), env: process.env, host } : null });
+      tiers: cfg.tiers === 'auto' && !isBob && !isAgy ? { map: loadTierMap(cfgDir), env: process.env, host } : null });
   for (const p of written) owned.push(relPosix(cfgDir, p));
 
   // Bob host-compat O2/R1: an alias, or a genuinely user-only skill (unverified
@@ -201,9 +234,31 @@ export function emitClaudeRender(cfg, job) {
   // consumes and no more.
   let claudeMdText = null;
   if (agentText !== null && !(isBob && scope === 'global')) {
-    claudeMdText = stripCapabilityLinks(prefixedAgentText(lawsPrefix) || agentText);
+    claudeMdText = stripCapabilityLinks(prefixedAgentText(isAgy ? AGY_LINK_MARK : lawsPrefix) || agentText);
     // Bob only: its greeting persona outranks the template's sigil paragraph — see `bobFirstReply`.
     if (isBob) claudeMdText = bobFirstReply(theme.LOADED_SIGIL) + claudeMdText;
+    // Antigravity reads only the first 24 000 bytes of each file, so the carrier is cut: chunk 1
+    // stays the managed block of AGENTS.md, the rest are rules files that carry `trigger: always_on`
+    // (without it the host drops the file). Written through the claim like any owned file, so a
+    // carrier that shrinks from three chunks to two prunes `geneseed-3.md` with the manifest diff.
+    //
+    // The carrier was rendered with `AGY_LINK_MARK` where the store prefix goes, because the two
+    // kinds of file reach the stores differently: AGENTS.md by `lawsPrefix`, a rules file one
+    // folder down by `../`. The mark is the longest either prefix can be, so the sizes the splitter
+    // counted can only shrink when the real prefix goes in.
+    if (isAgy) {
+      if (Buffer.byteLength(lawsPrefix, 'utf8') > AGY_LINK_MARK.length) {
+        throw new Error(`the store prefix ${JSON.stringify(lawsPrefix)} is longer than the carrier split allows for`);
+      }
+      const chunks = splitCarrier(claudeMdText, undefined, Buffer.byteLength(AGY_RULES_HEADER, 'utf8'),
+        agyFirstHeaderBytes(claudeMd));
+      chunks.slice(1).forEach((chunk, i) => {
+        const rel = `rules/geneseed-${i + 2}.md`;
+        claimAndWrite(cfgDir, path.join(cfgDir, rel), rel,
+          AGY_RULES_HEADER + chunk.replaceAll(AGY_LINK_MARK, '../'), owned);
+      });
+      claudeMdText = chunks[0].replaceAll(AGY_LINK_MARK, lawsPrefix);
+    }
   }
 
   // WIRE — see `claudeWire` below. One child per emit, so the two halves are two
@@ -297,6 +352,11 @@ function claudeWire(job, claudeMdText, hasAgentText, doctrines = null, excludeRu
     const victim = path.resolve(cfgDir, get(oldCm, 'rel') || path.basename(claudeMd));
     managedBlockRemove(victim);
   }
+
+  // Antigravity wires nothing into a settings file: its hooks live in `hooks.json`, written by the
+  // hooks writer (plan Task 4). Returning here leaves `managed.settings_file` unset, which the
+  // driver's VERIFY and uninstall's `settingsFile` both read as "no settings file".
+  if (host === 'antigravity') return managed;
 
   // Hooks embed machine-absolute paths. At PROJECT scope for Claude and OpenClaude they go
   // into settings.local.json — the personal, untracked file — never the team-shared

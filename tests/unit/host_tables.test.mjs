@@ -16,7 +16,7 @@ import test from 'node:test';
 import { EMITS } from '../../js/build/args.mjs';
 import { NATIVE_ROOT } from '../../js/hosts/hooks-context.mjs';
 import { GATE_CONFIG_MARKERS } from '../../js/hosts/hooks.mjs';
-import { HOSTS, hookProjectDir } from '../../js/hosts/hosts.mjs';
+import { HOSTS, carriersFor, hookProjectDir } from '../../js/hosts/hosts.mjs';
 import { EMIT_FOR, EMIT_HOST_SCOPE } from '../../js/hosts/installs.mjs';
 import { mcpConfigFor } from '../../js/hosts/mcp.mjs';
 import { PROBED_VERB } from '../../js/inspect/checks-probe.mjs';
@@ -61,6 +61,17 @@ test('mcpConfigFor names a file for every host at both scopes', () => {
       assert.equal(typeof mcpConfigFor(host, scope, root), 'string', `${host} ${scope}`);
     }
   }
+});
+
+// Antigravity's paths, written out. The carrier is split: chunk 1 in AGENTS.md, the overflow in
+// `rules/geneseed-2.md` (and -3, ... as it grows; the first is the one a deployed check looks for).
+// Its global dir is ~/.gemini/config and it has no settings file.
+test('Antigravity: its carrier files and its MCP config paths', () => {
+  assert.deepEqual(carriersFor('antigravity'), ['AGENTS.md', path.join('rules', 'geneseed-2.md')]);
+  const root = path.join(os.tmpdir(), 'geneseed-host-tables');
+  assert.equal(mcpConfigFor('antigravity', 'project', root), path.join(root, '.agents', 'mcp_config.json'));
+  assert.equal(mcpConfigFor('antigravity', 'global', root),
+    path.join(os.homedir(), '.gemini', 'config', 'mcp_config.json'));
 });
 
 // THE RULE: the `--emit` choices are `files` plus a project and a global emit per host, and
