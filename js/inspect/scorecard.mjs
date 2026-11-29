@@ -26,17 +26,20 @@
  *     first-match evidence strings can tell, never a score.
  *   * YAML is read by the small subset parser in `scorecard-yaml.mjs`, not PyYAML — see its
  *     `ponytail:` note.
- *   * `trackedOnly` (doctor's ratchet and `--svg`, never the plain reading) keeps only the files
- *     git tracks, read off the index without spawning. Upstream walks the disk, so a git-ignored
- *     scratch folder counts: two old copies of one script under `notebook/` took this repo's
- *     `testing.code_duplication` from 6 % to 12 % and failed doctor on that checkout alone,
- *     while CI's clean checkout stayed green. The card describes the committed repository,
- *     which is what a clone of it scores. The text and `--json` readings stay upstream's walk.
+ *   * `trackedOnly` (doctor's ratchet, `--svg` and `--tracked`; never the plain reading) keeps
+ *     only the files git tracks, read off the index without spawning. Upstream walks the disk,
+ *     so a git-ignored scratch folder counts: two old copies of one script under `notebook/`
+ *     took this repo's `testing.code_duplication` from 6 % to 12 % and failed doctor on that
+ *     checkout alone, while CI's clean checkout stayed green. The card describes the committed
+ *     repository, which is what a recursive clone of it scores: a subfolder is scored from the
+ *     index of the repository that holds it, and a submodule from its own index
+ *     (`trackedUnder`). Where no tracked set can be had, the walk stands in and the reader is
+ *     told why (`scopeNote`). The text and `--json` readings stay upstream's walk.
  */
-import { readdirSync, statSync } from 'node:fs';
+import { existsSync, readdirSync, statSync } from 'node:fs';
 import path from 'node:path';
 
-import { trackedFiles } from '../hosts/gitref.mjs';
+import { gitRootOf, trackedFiles } from '../hosts/gitref.mjs';
 import { isDir, isFile, printErr, printOut, readText, writeText } from '../lib/fs.mjs';
 import { ALL_CHECKS } from './scorecard-checks.mjs';
 import { badgeUrl, renderSvg } from './scorecard-svg.mjs';
@@ -283,6 +286,60 @@ function scanFileTree(root) {
   return files.sort();
 }
 
+const foldCase = (s) => (process.platform === 'win32' ? s.toLowerCase() : s);
+
+/** How deep `trackedUnder` follows submodules inside submodules: a cycle cannot hang it. */
+const SUBMODULE_DEPTH = 4;
+
+/**
+ * The paths git tracks at `top`, its submodules' own tracked paths spliced in under each one.
+ * A submodule is a single gitlink entry in its parent's index, so without this every file in it
+ * would drop out, where a recursive clone brings them back. A gitlink is the one index entry that
+ * is a directory on disk with a `.git` of its own. A submodule whose index cannot be read (not
+ * checked out, split index) keeps none of its files, and is named in `unread`.
+ * @param {string} top
+ * @param {string[]} unread
+ * @returns {Set<string> | null}
+ */
+function trackedWithSubmodules(top, unread, depth = 0) {
+  const own = trackedFiles(top);
+  if (own === null || depth >= SUBMODULE_DEPTH) return own;
+  const out = new Set();
+  for (const p of own) {
+    const full = path.join(top, ...p.split('/'));
+    if (!isDir(full) || !existsSync(path.join(full, '.git'))) {
+      out.add(p);
+      continue;
+    }
+    const inner = trackedWithSubmodules(full, unread, depth + 1);
+    if (inner === null) unread.push(p);
+    else for (const q of inner) out.add(`${p}/${q}`);
+  }
+  return out;
+}
+
+/**
+ * The tracked paths under `dir`, relative to it, from the index of the repository that holds
+ * it — so a subfolder of a checkout is scored from its own tracked files. `why` is null when
+ * there is a set, else the reason the caller falls back to the walk, said to the reader.
+ * @param {string} dir an absolute path
+ * @returns {{ set: Set<string> | null, why: string | null }}
+ */
+export function trackedUnder(dir) {
+  const top = gitRootOf(dir);
+  if (!top) return { set: null, why: 'not inside a git repository' };
+  const unread = [];
+  const all = trackedWithSubmodules(top, unread);
+  if (all === null) return { set: null, why: "git's index could not be read (a split index cannot be)" };
+  const rel = path.relative(top, dir).split(path.sep).join('/');
+  const prefix = rel ? foldCase(`${rel}/`) : '';
+  const set = new Set();
+  for (const p of all) if (foldCase(p).startsWith(prefix)) set.add(p.slice(prefix.length));
+  if (!set.size) return { set: null, why: rel ? 'git tracks no file under this folder' : 'git tracks no file yet' };
+  const why = unread.length ? `submodule index unread, its files left out: ${unread.join(', ')}` : null;
+  return { set, why };
+}
+
 /** `RepoContext` — the pre-scanned repo every check reads. */
 export class RepoContext {
   /**
@@ -298,13 +355,18 @@ export class RepoContext {
   constructor(root, { trackedOnly = false } = {}) {
     this.path = path.resolve(root);
     this.fileTree = scanFileTree(this.path);
-    const tracked = trackedOnly ? trackedFiles(this.path) : null;
+    const tracked = trackedOnly ? trackedUnder(this.path) : { set: null, why: null };
+    /**
+     * What was scored. `why` is set when tracked files were asked for and the walk (or part of
+     * it) had to stand in: the reader is told, never left to guess (`cmdScorecard`, doctor).
+     * @type {{ tracked: boolean, why: string | null }}
+     */
+    this.scope = { tracked: Boolean(tracked.set), why: tracked.why };
     /** @type {((rel: string) => boolean) | null} null: the whole walk, upstream's reading */
     this.isTracked = null;
-    if (tracked?.size) {
-      const fold = (s) => (process.platform === 'win32' ? s.toLowerCase() : s);
-      const keys = new Set([...tracked].map(fold));
-      this.isTracked = (rel) => keys.has(fold(rel.replaceAll('\\', '/')));
+    if (tracked.set) {
+      const keys = new Set([...tracked.set].map(foldCase));
+      this.isTracked = (rel) => keys.has(foldCase(rel.replaceAll('\\', '/')));
       this.fileTree = this.fileTree.filter(this.isTracked);
     }
     this.languages = Object.keys(LANGUAGE_INDICATORS)
@@ -328,10 +390,9 @@ export class RepoContext {
 
   /** Tracked-only, a directory counts when it holds a tracked file, as it would in a clone. */
   hasDir(...patterns) {
-    const fold = (s) => (process.platform === 'win32' ? s.toLowerCase() : s);
     const holdsTracked = (p) => {
-      const prefix = fold(`${p.replace(/\/+$/, '')}/`);
-      return this.fileTree.some((f) => fold(f).startsWith(prefix));
+      const prefix = foldCase(`${p.replace(/\/+$/, '')}/`);
+      return this.fileTree.some((f) => foldCase(f).startsWith(prefix));
     };
     return patterns.find((p) => isDir(path.join(this.path, p))
       && (!this.isTracked || holdsTracked(p))) ?? null;
@@ -459,7 +520,7 @@ export function assessRepo(dir, opts = {}) {
   });
   const overallScore = categories.reduce((a, c) => a + c.percentage * c.weight, 0);
   const grade = computeGrade(overallScore);
-  return {
+  const a = {
     repoPath: ctx.path,
     repoName: path.basename(ctx.path),
     languages: ctx.languages,
@@ -470,6 +531,10 @@ export function assessRepo(dir, opts = {}) {
     passedChecks: categories.reduce((a, c) => a + c.checks.filter((k) => k.passed).length, 0),
     categories,
   };
+  // `scope` (`RepoContext.scope`) rides along NOT ENUMERABLE: `renderJson` spreads the
+  // assessment, and its shape stays upstream's, key for key, for the weekly parity step.
+  Object.defineProperty(a, 'scope', { value: ctx.scope, enumerable: false });
+  return /** @type {typeof a & { scope: { tracked: boolean, why: string | null } }} */ (a);
 }
 
 /**
@@ -525,6 +590,16 @@ function renderText(a) {
   return `${out.join('\n')}\n`;
 }
 
+/**
+ * What a tracked-only assessment fell short of, in a reader's words; '' when nothing did. The
+ * walk standing in for the whole set is said as such; a set missing a submodule is not that.
+ * @param {{ tracked: boolean, why: string | null }} scope
+ */
+export function scopeNote(scope) {
+  if (!scope.why) return '';
+  return scope.tracked ? scope.why : `scored every file on disk — ${scope.why}`;
+}
+
 /** The verb: a reading, never a gate — exit 0 whatever the grade. */
 export function cmdScorecard(args) {
   const dir = path.resolve(args.path ?? process.cwd());
@@ -532,17 +607,19 @@ export function cmdScorecard(args) {
     printErr(`[scorecard] not a directory: ${dir}\n`);
     return 1;
   }
+  // The README card (`--svg`) scores the tracked files, as doctor does, because the path is
+  // where doctor's freshness check reads it back; `--tracked` gives the text and JSON readings
+  // that same set, so a doctor failure can be read check by check (`trackedOnly`, above).
+  const a = assessRepo(dir, { trackedOnly: Boolean(args.svg || args.tracked) });
+  // On stderr, so `--json` stays parseable; nothing when the walk was what was asked for.
+  if (a.scope.why) printErr(`[scorecard] note: ${scopeNote(a.scope)}\n`);
   if (args.svg) {
-    // The README card (`scorecard-svg.mjs`). Written, not printed: an SVG on a terminal helps
-    // nobody, and the path is where doctor's freshness check reads it back — so it scores the
-    // tracked files, as doctor does (`trackedOnly`, in the docblock above).
-    const a = assessRepo(dir, { trackedOnly: true });
+    // Written, not printed: an SVG on a terminal helps nobody.
     writeText(path.resolve(args.svg), renderSvg(a));
     printOut(`[scorecard] ${a.grade} ${round1(a.overallScore)}/100 → ${args.svg}\n`
       + `[scorecard] README badge: ${badgeUrl(a)}\n`);
     return 0;
   }
-  const a = assessRepo(dir);
   printOut(args.json ? renderJson(a) : renderText(a));
   return 0;
 }
