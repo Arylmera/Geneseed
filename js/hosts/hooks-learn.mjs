@@ -26,7 +26,7 @@ import {
   GLOBAL_MANIFEST, globalHookStandingDown, hookProjectDir, isGlobalInstall, resolveMemoryDir, sovereignBypass,
 } from './hosts.mjs';
 import { sharedPaths } from '../lib/machine-dir.mjs';
-import { readStdin, splitLines, splitWords, tailReader } from './hooks-prims.mjs';
+import { SECRET_RE, readStdin, splitLines, splitWords, tailReader } from './hooks-prims.mjs';
 import { antigravityTurnWith, doneGate } from './hooks-done.mjs';
 import { recordOwnWrites, storeReport } from './store-watch.mjs';
 import {
@@ -415,6 +415,20 @@ export const AGY_ARGV_MAX = 28000;
 const AGY_PATH_MARGIN = 260;
 /** Room the cut line itself and one round of the stored-facts list can take, so the cut converges. */
 const AGY_CUT_SLACK = 200;
+const SECRET_ALL = new RegExp(SECRET_RE.source, 'g');
+
+/**
+ * The agy prompt as it may ride on a command line (fix round 1). A NUL is dropped: `spawn` refuses an argument that
+ * holds one (ERR_INVALID_ARG_VALUE), so one binary file read back in a session killed learning for that session
+ * (I2). Then every credential `SECRET_RE` (Law I's pattern) finds is `[redacted]` (amended G8, I5): a command line
+ * is readable by every process of the account, and a fact the model writes from it outlives the session. The NUL
+ * goes first, so a credential split by one is still found. Exported for the unit tier.
+ */
+export function agyClean(prompt) {
+  let t = String(prompt).replaceAll('\0', '');
+  for (let i = 0; i < 4 && SECRET_RE.test(t); i += 1) t = t.replace(SECRET_ALL, '[redacted]');
+  return t;
+}
 
 /**
  * The characters `words` take on a Windows command line, at most: each word quoted (2), one separator (1), and each
@@ -439,7 +453,7 @@ export function argvChars(words) {
 export function learnPromptFor(words, notes, facts) {
   const prompt = buildLearnPrompt(notes, facts);
   if (binName(words[0] ?? '') !== 'agy') return prompt;
-  const size = (p) => argvChars([...words, `-p=${p}`]) + AGY_PATH_MARGIN;
+  const size = (p) => argvChars([...words, `-p=${agyClean(p)}`]) + AGY_PATH_MARGIN;
   if (size(prompt) <= AGY_ARGV_MAX) return prompt;
   const cut = (kept) => `(The notes below were cut to fit agy's command line: only their last ${kept.length} `
     + `characters are shown.)\n\n${buildLearnPrompt(kept, facts)}`;
@@ -486,7 +500,7 @@ export function spawnPlan(words, prompt, { platform = process.platform, env = pr
   const elsewhere = onPath ? null : resolveCommand(words[0], { PATH: userBinDirs(env, platform).join(platform === 'win32' ? ';' : ':'),
     PATHEXT: env.PATHEXT }, exists, platform);
   const direct = { file: elsewhere ?? words[0],
-    args: [...words.slice(1), ...(prompt === null || viaStdin ? [] : [agy ? `-p=${prompt}` : prompt])],
+    args: [...words.slice(1), ...(prompt === null || viaStdin ? [] : [agy ? `-p=${agyClean(prompt)}` : prompt])],
     input: viaStdin ? prompt : undefined, verbatim: false, refuse: null, ...(agy ? { cwd: os.tmpdir() } : {}) };
   const fits = (plan) => (!agy || argvChars([plan.file, ...plan.args]) <= AGY_ARGV_MAX ? plan
     : { ...plan, refuse: `the prompt is too long for agy's command line (over ${AGY_ARGV_MAX} characters) - nothing learned` });

@@ -233,3 +233,21 @@ test('a 200 KB agy transcript: the argv stays under 28 000 characters, and the p
     } finally { present.delete(path.join(BIN, 'agy.exe')); }
   } finally { sb.cleanup(); }
 });
+
+// ---- Fix round 1: what the agy prompt may carry onto its command line --------------------------------------------
+
+test('spawnPlan agy: a NUL is dropped (spawn refuses one), a credential is redacted; Claude\'s stdin is untouched', () => {
+  present.add(path.join(BIN, 'agy.exe'));
+  try {
+    const gh = `ghp_${'a'.repeat(36)}`;
+    const aws = `AKIA${'B'.repeat(16)}`;
+    const prompt = `before\u0000after token ${gh} and ${aws} end`;
+    const p = plan(['agy', '--output-format', 'text'], prompt);
+    assert.equal(p.refuse, null);
+    assert.equal(p.args.at(-1), '-p=beforeafter token [redacted] and [redacted] end');
+    // Off Windows too.
+    assert.equal(spawnPlan(['agy'], prompt, { platform: 'linux' }).args.at(-1), '-p=beforeafter token [redacted] and [redacted] end');
+    // Every other command is unchanged: Claude's prompt goes over stdin as it was.
+    assert.equal(spawnPlan(['claude', '-p'], prompt, { platform: 'linux' }).input, prompt);
+  } finally { present.delete(path.join(BIN, 'agy.exe')); }
+});

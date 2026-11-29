@@ -658,7 +658,8 @@ test('an agy.exe gets the whole prompt as one -p= argument (Windows only)', { sk
   try {
     const agy = path.join(r.sb.path, 'agy.exe');
     fs.copyFileSync(process.execPath, agy);
-    fs.appendFileSync(r.transcript, `${agyTurn(10, 'quote "this" and C:\\path\\ too '.repeat(8), 'a "quoted" answer ending in \\')}\n`);
+    // I2: a NUL (a binary file read back) once made spawnSync throw, and learning died for the session.
+    fs.appendFileSync(r.transcript, `${agyTurn(10, 'quote "this" and C:\\path\\ too '.repeat(8), 'a "quoted"\u0000 answer ending in \\')}\n`);
     r.env.GENESEED_LLM = `${agy} ${FAKE_LLM}`;
     assert.equal(r.stop().status, 0);
     assert.equal(r.calls().length, 1);
@@ -666,7 +667,7 @@ test('an agy.exe gets the whole prompt as one -p= argument (Windows only)', { sk
     const got = fs.readFileSync(r.echo, 'utf8');
     assert.ok(got.startsWith('-p='), 'the prompt is the -p= argument');
     assert.match(got, /^USER: quote "this" and C:\\path\\ too/m);
-    assert.match(got, /^MODEL: a "quoted" answer ending in \\$/m);
+    assert.match(got, /^MODEL: a "quoted" answer ending in \\$/m, 'the NUL is gone, the rest kept');
     assert.match(got, /<\/notes>\r?\n\r?\nEND OF NOTES\./, 'the prompt arrived whole, to its last line');
   } finally { r.sb.cleanup(); }
 });
