@@ -53,7 +53,7 @@ import '../js/lib/node-floor.mjs';
 import { printErr, printOut } from '../js/lib/fs.mjs';
 // Also not a new module: every verb's module imports it. It carries the activity switch, so the
 // off path costs one file read and no import of the writer.
-import { activityOn, askDecision, gateSafe, readStdin } from '../js/hosts/hooks-prims.mjs';
+import { activityOn, agDecision, askDecision, gateSafe, readStdin } from '../js/hosts/hooks-prims.mjs';
 import { isatty } from 'node:tty';
 import path from 'node:path';
 
@@ -129,6 +129,20 @@ const VERBS = {
   activity: { load: () => import('../js/hosts/hooks-prims.mjs'), fn: 'cmdActivity', flags: HOSTED },
 };
 
+/** Does this raw payload name a session? Antigravity calls it `conversationId`. */
+const namesSession = (raw) => raw.includes('session_id') || raw.includes('conversationId');
+
+/**
+ * The payload in Claude's shape: Antigravity's (`conversationId`, `toolCall`, …) is lifted by
+ * `js/hosts/antigravity-payload.mjs`, imported on that host only, so no other host pays for it.
+ */
+async function claudeShaped(raw, host) {
+  const payload = JSON.parse(raw);
+  if (host !== 'antigravity') return payload;
+  const { fromAntigravity } = await import('../js/hosts/antigravity-payload.mjs');
+  return fromAntigravity(payload);
+}
+
 /**
  * The change report's baseline (js/hosts/store-watch.mjs): `context` only, so once per session, after
  * it has printed. Never a gate verb, whose stdout is its verdict and which runs on every tool call.
@@ -140,9 +154,9 @@ async function baselineStores(verb, args) {
     if (verb !== 'context' || !args.root || args.event === 'SubagentStart' || process.env.GENESEED_LEARN_CHILD
       || isatty(0)) return;
     const raw = readStdin();
-    if (!raw.includes('session_id')) return;
+    if (!namesSession(raw)) return;
     const { writeBaseline } = await import('../js/hosts/store-watch.mjs');
-    const { session_id: sid, cwd } = JSON.parse(raw);
+    const { session_id: sid, cwd } = await claudeShaped(raw, args.host);
     writeBaseline(args.root, sid, cwd);
   } catch { /* see above */ }
 }
@@ -168,9 +182,10 @@ async function trackActivity(verb, args) {
     // in its bundle), so the read returns at once. The writer keeps only a Bob SessionStart that
     // reports a compaction (`applyHookEvent`).
     const raw = readStdin();
-    if (!raw.includes('session_id')) return;
+    if (!namesSession(raw)) return;
     const { recordActivity } = await import('../js/hosts/activity.mjs');
-    recordActivity(root, raw, { host: args.host || 'claude' });
+    recordActivity(root, args.host === 'antigravity' ? JSON.stringify(await claudeShaped(raw, args.host)) : raw,
+      { host: args.host || 'claude' });
   } catch { /* the activity view is best-effort; a hook that fails is a tool call that fails */ }
 }
 
@@ -194,7 +209,7 @@ async function tapHook(verb, args) {
  * once its module has loaded; a module that cannot (a file missing mid-`git pull` under the shared
  * shim, a syntax error) used to exit 1 with nothing on stdout, which Claude reads as "the gate
  * deferred". So a gate verb gives the gate-error verdict `guardGate` gives — an ask on Claude and
- * OpenClaude, a stderr warning on Bob, where gate-error is never a block — built from
+ * OpenClaude, a `force_ask` on Antigravity, a stderr warning on Bob, where gate-error is never a block — built from
  * `./hooks-prims.mjs`, which the entry has already loaded. Not ledgered: the ledger's writer is
  * in the module that failed. Every other verb exits 0 with stdout empty and one stderr line, so a
  * broken context hook shows in the host's hook log: stdout is the only channel any host reads as
@@ -214,7 +229,9 @@ function verbFailed(verb, args, e) {
     printErr(`[geneseed] ${gateSafe('gate-error', 'warned', { name })}\n`);
     return 0;
   }
-  printOut(askDecision(gateSafe('gate-error', 'ask', { name })));
+  // Antigravity reads no `hookSpecificOutput`: Claude's ask there is no verdict, so a call through.
+  const text = gateSafe('gate-error', 'ask', { name });
+  printOut(args.host === 'antigravity' ? agDecision('force_ask', text) : askDecision(text));
   return 0;
 }
 
@@ -350,14 +367,20 @@ async function main(argv) {
   if (verb === 'context' && !isatty(0)) {
     try {
       const payload = JSON.parse(readStdin() || '{}');
-      parsed.args.event = payload.hook_event_name ?? null;
+      parsed.args.event = payload.hook_event_name ?? payload.hookEventName ?? null;
       parsed.args.cwd = typeof payload.cwd === 'string' ? payload.cwd : null;
     } catch { /* not JSON: SessionStart */ }
   }
   let rc;
   try {
+    const mod = await spec.load();
+    // Antigravity's payload reader, for its gates alone: no other host's tool call parses it, and
+    // a gate on this host refuses to judge without it (`readPayload`).
+    if (parsed.args.host === 'antigravity' && typeof mod.liftAntigravityWith === 'function') {
+      mod.liftAntigravityWith((await import('../js/hosts/antigravity-payload.mjs')).fromAntigravity);
+    }
     // Awaited: `activity` is async (its slash counter imports on demand); the rest return a number.
-    rc = await (await spec.load())[spec.fn](parsed.args);
+    rc = await mod[spec.fn](parsed.args);
   } catch (e) {
     return verbFailed(verb, parsed.args, e);
   }

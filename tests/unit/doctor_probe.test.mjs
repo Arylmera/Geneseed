@@ -12,6 +12,7 @@
 // checkout's own. The broken twins swap one recorded command for a fixture script whose path
 // carries `geneseed-hook`, so the probe's own-command check lets them through on purpose.
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
@@ -416,4 +417,27 @@ test('Antigravity probe: its payload shape, and the verdict reads only its own r
   assert.equal(refused('antigravity', { status: 0, stdout: '{"hookSpecificOutput":{"permissionDecision":"deny"}}' }), false);
   assert.equal(probeVerdict('antigravity', deny, allow), null);
   assert.match(probeVerdict('antigravity', allow, allow), /^registered but not refusing/);
+});
+
+// The probe's own payloads against the real gate. `gateProbe` finds a gate through the recorded
+// hooks, and Antigravity's hooks.json is not wired yet (Task 4), so the pair is run straight
+// through the hook entry here, with the hook's cwd in the config dir as Antigravity sets it.
+test('Antigravity probe: the shipped tool-gate refuses the bad payload and passes the good one', () => {
+  const sb = makeSandbox();
+  try {
+    const cfg = path.join(sb.path, 'cfg');
+    mkdirSync(cfg, { recursive: true });
+    const cmd = `"${hookRunnerEntry()}" tool-gate --root "${cfg}" --host antigravity`;
+    const env = { ...process.env, GENESEED_GATE_PROBE: '1', CLAUDE_PROJECT_DIR: sb.path };
+    const run = (payload) => {
+      const r = spawnSync(process.execPath, [path.join(ROOT, 'bin', 'geneseed-hook.mjs'),
+        'tool-gate', '--root', cfg, '--host', 'antigravity'], { input: payload, cwd: cfg, env, encoding: 'utf-8' });
+      return { status: r.status, stdout: r.stdout, stderr: r.stderr };
+    };
+    for (const p of probesFor('antigravity', cmd, sb.path)) {
+      const bad = run(p.bad);
+      const good = run(p.good);
+      assert.equal(probeVerdict('antigravity', bad, good, p.name), null, `${bad.stdout} | ${bad.stderr}`);
+    }
+  } finally { sb.cleanup(); }
 });

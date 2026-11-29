@@ -63,8 +63,12 @@ export const ADVISORY_VERB = 'done-gate-advisory';
  * cwd matches, or the main worktree `mainWorktreeOf` reads off the `.git` file does. An
  * exclusion names a repository the user keeps sovereign, not a folder; a worktree elsewhere
  * (Orca's workspaces) otherwise woke the full global harness inside it.
+ *
+ * `cwd` is the session's folder, the process cwd by default. A host whose hooks run elsewhere
+ * passes it: Antigravity runs a hook in the folder of its `hooks.json` (`~/.gemini/config` for a
+ * global install), so its gates pass the payload's workspace `cwd` (`sessionDir` in ./hooks.mjs).
  */
-export function sovereignBypass(root) {
+export function sovereignBypass(root, cwd = process.cwd()) {
   if (!root) return false;
   const listOf = (file) => {
     try {
@@ -86,12 +90,12 @@ export function sovereignBypass(root) {
   if (!entries.length) return false;
   let heres;
   try {
-    heres = [normcase(resolvePath(process.cwd()))];
+    heres = [normcase(resolvePath(cwd))];
   } catch {
     return false;
   }
   try {
-    const main = mainWorktreeOf(process.cwd());
+    const main = mainWorktreeOf(cwd);
     if (main) heres.push(normcase(resolvePath(main)));
   } catch { /* an unresolvable main worktree degrades to the cwd test alone */ }
   for (const entry of entries) {
@@ -373,8 +377,9 @@ export function isCanonical(cfgDir, host) {
  * Bob documents no such variable, but its payload carries `cwd`, the root workspace (2.2.3
  * bundle read; docs/concepts/host-matrix.md, "What is verified"). `payloadCwd` is optional and
  * only a caller that ALREADY holds the parsed payload passes it: `context` does, through the
- * hook entry. The gate verbs do not, because their stand-down runs before they read stdin, and
- * a second read on every tool call is not worth a fallback. A value that is not an absolute
+ * hook entry, and so do the gates on Antigravity, whose hook's own cwd is the config dir, so they
+ * read stdin before standing down. The other hosts' gate verbs do not: their stand-down runs
+ * before they read stdin, and a second read on every tool call is not worth a fallback. A value that is not an absolute
  * path is ignored: the payload is the host's text, and a relative one would resolve against
  * the very cwd it was meant to replace.
  */

@@ -78,9 +78,10 @@ function legacyBobPayload(command) {
 }
 
 /**
- * Antigravity's PreToolUse payload for a shell command: `toolCall.name` `run_command`, the
- * command in `args.CommandLine`. The hook does not read this shape until Task 3 of the
- * antigravity plan, so a live probe may report "not refusing" until then.
+ * Antigravity's PreToolUse payload for a shell command, as `agy` 1.5.20 sends it: `toolCall.name`
+ * `run_command`, the command in `args.CommandLine`, the session as `conversationId`. `tool-gate
+ * --host antigravity` lifts it (js/hosts/antigravity-payload.mjs) and refuses the bad command with
+ * a `force_ask`, which tests/unit/doctor_probe.test.mjs runs through the real hook entry.
  */
 function antigravityPayload(command, cwd) {
   return JSON.stringify({
@@ -146,6 +147,9 @@ export function probesFor(host, command, cwd) {
  * that shell is not on this machine. Mirrors the emit's own rule: an explicit
  * `shell: "powershell"` wins; Bob runs `cmd /c` on Windows; Claude/OpenClaude run Git Bash
  * there (`claudeGitBashPath`, the rule `claudeHookShell` uses); `sh -c` everywhere else.
+ * Antigravity takes the Claude rule for now: which shell it runs a `hooks.json` command under on
+ * Windows is unverified (its `run_command` TOOL runs PowerShell, which says nothing of its hooks),
+ * and its hooks are wired with Task 4 of the antigravity plan, so `gateProbe` finds none before then.
  */
 function probeShell(host, handler, platform = process.platform, env = process.env) {
   const cmd = handler.command;

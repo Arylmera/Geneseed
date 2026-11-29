@@ -540,7 +540,10 @@ test("denies another host's Geneseed-only state; leaves shared config to OpenCod
     for (const p of [path.join(f.repo, ".claude", ".geneseed-manifest.json"), path.join(f.repo, ".claude", "excludes.json"),
       path.join(f.repo, ".openclaude", "AGENT.md"), path.join(f.repo, ".bob", ".geneseed-emit"),
       path.join(f.repo, "pkg", ".claude", "excludes.json"),
-      path.join(tmp, "gatecfg-nogit", ".claude", "AGENT.md")]) await gateConfigDenied(p)
+      path.join(tmp, "gatecfg-nogit", ".claude", "AGENT.md"),
+      // Antigravity's hook wiring and its carrier's overflow chunks (any chunk number).
+      path.join(f.repo, ".agents", "hooks.json"), path.join(f.repo, ".agents", "rules", "geneseed-2.md"),
+      path.join(f.repo, ".agents", "rules", "geneseed-17.md")]) await gateConfigDenied(p)
     // Asked by OpenCode itself (permission.edit), so the guard must let it through.
     for (const p of [path.join(f.repo, ".claude", "settings.json"), path.join(f.repo, ".claude", "settings.local.json"),
       path.join(f.repo, ".bob", "settings.json"), path.join(f.repo, "pkg", ".bob", "settings", "settings.json"),
@@ -552,7 +555,9 @@ test("denies another host's Geneseed-only state; leaves shared config to OpenCod
       // Near misses: no anchor at all.
       path.join(f.repo, ".claude", "settings.json.bak"), path.join(f.repo, "settings.json"),
       path.join(f.repo, "config", "settings.json"), path.join(f.repo, "src", "excludes.json"),
-      path.join(f.repo, "pkg", "claude", "settings.json"), path.join(f.repo, ".claude", "agents", "settings.json")]) {
+      path.join(f.repo, "pkg", "claude", "settings.json"), path.join(f.repo, ".claude", "agents", "settings.json"),
+      path.join(f.repo, "hooks.json"), path.join(f.repo, ".agents", "rules", "notes.md"),
+      path.join(f.repo, "rules", "geneseed-2.md")]) {
       assert.equal(await blocked("write", { filePath: p, content: "x" }), false, p)
     }
   })
@@ -595,7 +600,8 @@ test("the AGENT.md under $GENESEED_HARNESS is gate configuration", async () => {
 
 // The guard's lists are hooks.mjs's minus exactly what L1's native ask covers: the hook settings and
 // opencode.json(c) names, and the `.opencode` marker. `rules/geneseed.md` is Bob's, two levels under
-// a marker, which the guard's one-level match cannot name.
+// a marker, which the guard's one-level list cannot name; Antigravity's `rules/geneseed-<n>.md`
+// chunks are matched by a pattern beside the list in both files, not by an entry in it.
 test("the guard's gate-config lists are js/hosts/hooks.mjs's minus OpenCode's own", async () => {
   const guardSrc = await fs.readFile(path.join(process.cwd(), "adapters/opencode/plugins/geneseed-guard.js"), "utf8")
   const hookSrc = await fs.readFile(path.join(process.cwd(), "js/hosts/hooks.mjs"), "utf8")

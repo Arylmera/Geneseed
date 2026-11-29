@@ -8,7 +8,7 @@
  * fused for a host that runs ONE command per event), and a Stop/SubagentStop/PreCompact
  * distiller.
  *
- * THREE HOSTS, TWO DIALECTS. `--host` names the host that will read the verdict. Claude Code
+ * FOUR HOSTS, THREE DIALECTS. `--host` names the host that will read the verdict. Claude Code
  * (the default) reads `hookSpecificOutput.permissionDecision: "ask"` and shows the user a
  * prompt; the one `"deny"` (the ownership first-write gate, `./ownership-gate.mjs`) carries
  * its reason to the MODEL instead. `--host bob` is Bob's own protocol: PreToolUse ignores stdout and refuses only on
@@ -17,6 +17,10 @@
  * and the rest is a stderr line with exit 0; SessionStart context is plain stdout, as on
  * Claude. `--host openclaude` speaks Claude's dialect verbatim (OpenClaude is a Claude Code
  * fork); the flag only picks which root file counts as native for `context`'s discovery.
+ * `--host antigravity` (Google Antigravity, `agy`) sends its own payload, lifted at `readPayload`
+ * (`./antigravity-payload.mjs`, which the entry loads on that host alone), and reads
+ * `{"decision": "force_ask"|"deny", "reason"}` on stdout (`agDecision`): every ask is a
+ * `force_ask`, never a plain `ask`, which `agy -p` let through.
  *
  * Since P5b, `--host` is also what the emitted hooks themselves name: `bin/build-driver.mjs`
  * bakes `<node> <checkout>/bin/geneseed-hook.mjs` into the machine-wide shim, so an install
@@ -68,7 +72,7 @@ import {
 import { LOSS_CANDIDATE_RE, catastrophic, lossReason, stripStructure } from './loss.mjs';
 import {
   readStdin, SECRET_RE, DONE_LIST, diffBlocks, isTestPath, weakenedBy, editPairs,
-  gateLoss, gateSafe, askDecision, decisionDoc, asciiJson,
+  gateLoss, gateSafe, askDecision, decisionDoc, asciiJson, agDecision,
 } from './hooks-prims.mjs';
 import { recordUse } from './usage.mjs';
 import { WRITE_NAME_RE, ownershipBlock } from './ownership-gate.mjs';
@@ -560,7 +564,8 @@ function ask(args, verb, rule, id, facts) {
     return BOB_DENY_EXIT;
   }
   ledger(args && args.root, verb, rule);
-  out(askDecision(gateSafe(id, 'ask', facts)));
+  const text = gateSafe(id, 'ask', facts);
+  out(HOST === 'antigravity' ? agDecision('force_ask', text) : askDecision(text));
   return 0;
 }
 
@@ -582,7 +587,7 @@ function deny(args, verb, rule, reason) {
     err(`[geneseed] BLOCKED: ${reason}${BOB_ONCE}\n`);
     return BOB_DENY_EXIT;
   }
-  out(denyDecision(reason));
+  out(HOST === 'antigravity' ? agDecision('deny', reason) : denyDecision(reason));
   return 0;
 }
 
@@ -609,7 +614,9 @@ export function guardGate(fn, verb = 'gate') {
 }
 
 /**
- * The hook payload on stdin, or null for a well-formed absence. Not-JSON THROWS.
+ * The hook payload on stdin, or null for a well-formed absence. Not-JSON THROWS. On Antigravity
+ * the payload is lifted into Claude's shape HERE (`LIFT`), the one place every gate verb reads it,
+ * so no gate below learns the host exists; a PreToolUse whose `toolCall` cannot be read throws too.
  */
 function readPayload() {
   const raw = readStdin();
@@ -620,16 +627,62 @@ function readPayload() {
   } catch {
     throw new Error('the hook payload on stdin is not JSON');
   }
-  return payload && typeof payload === 'object' ? payload : null;
+  if (!payload || typeof payload !== 'object') return null;
+  if (HOST !== 'antigravity') return payload;
+  // Fail closed: an entry that forgot to load the reader must not judge the raw shape, in which
+  // no gate below finds a tool call and every call would defer.
+  if (!LIFT) throw new Error('the Antigravity payload reader is not loaded');
+  const lifted = LIFT(payload);
+  // Every Antigravity gate runs on PreToolUse alone, so a non-empty payload that names no tool
+  // call is a shape this reader does not know, whatever its event name says: ask, never defer.
+  if (lifted && typeof lifted === 'object' && lifted.tool_name === undefined && Object.keys(payload).length) {
+    throw new Error('the Antigravity payload names no tool call');
+  }
+  return lifted;
+}
+
+/**
+ * Antigravity's payload reader (`fromAntigravity`, ./antigravity-payload.mjs), handed in by
+ * `bin/geneseed-hook.mjs` on `--host antigravity` only, so no other host's tool call parses it.
+ */
+let LIFT = null;
+export function liftAntigravityWith(fn) { LIFT = typeof fn === 'function' ? fn : null; }
+
+/**
+ * The folder the session works in, for the exclusion list and the project-install stand-down.
+ * An Antigravity hook runs with its cwd in the folder of `hooks.json` (`~/.gemini/config` for a
+ * global install), so there the payload's absolute workspace names it: `workspace_cwd`, the cwd
+ * the HOST sent, never the `Cwd` a shell call asked for (`fromAntigravity` lifts that one into
+ * `cwd`), or the agent could stand every gate down by running its command from an excluded
+ * folder. Every other host runs its hooks in the project and keeps the process cwd, as before.
+ */
+function sessionDir(payload) {
+  const cwd = payload && (payload.workspace_cwd ?? payload.cwd);
+  return HOST === 'antigravity' && typeof cwd === 'string' && path.isAbsolute(cwd) ? cwd : process.cwd();
+}
+
+/**
+ * The sovereign-repo bypass, at the point each gate can make it. Off Antigravity it runs before
+ * stdin is read, as it always has (an excluded repo pays no parse, and garbage there defers). On
+ * Antigravity the workspace is only known from the payload, so the payload is read first: garbage
+ * stdin then asks wherever it comes from, which is the safe side.
+ * @returns {object | null | false} the payload, or false when the gate stands down
+ */
+function payloadUnlessBypassed(args, lift = (p) => p) {
+  if (HOST !== 'antigravity') return sovereignBypass(args.root) ? false : lift(readPayload());
+  const payload = lift(readPayload());
+  return sovereignBypass(args.root, sessionDir(payload)) ? false : payload;
 }
 
 function gitGate(args) {
-  if (sovereignBypass(args.root)) return 0;
+  const payload = payloadUnlessBypassed(args);
+  if (payload === false) return 0;
   // A project install of this host beside a global one: the project's own git-gate runs too and
   // carries the project's `--no-consent` choice, so the global's verdict would only overrule it
   // (Claude B4). Law IV still runs, in the project's gate.
-  if (globalHookStandingDown(args.root, hookProjectDir(), args.host, 'git-gate')) return 0;
-  return gitDecide(args, readPayload());
+  const projectDir = hookProjectDir(HOST === 'antigravity' ? sessionDir(payload) : undefined);
+  if (globalHookStandingDown(args.root, projectDir, args.host, 'git-gate')) return 0;
+  return gitDecide(args, payload);
 }
 
 // ======================================================================================
@@ -1351,7 +1404,9 @@ function protectedIn(target) {
  *     `AGENT.md` gate markers (`Done gate: off`, read by `cmdContext`; every marker is read back
  *     by a rebuild; in a `CLAUDE.md` or `AGENTS.md` only the managed block counts, those two are the
  *     user's and are not listed here, and `carrierBlockChange` covers a write tool there), Bob global's
- *     `rules/geneseed.md` (its whole carrier), and `.geneseed-manifest.json` / `.geneseed-emit` (`globalHookStandingDown`);
+ *     `rules/geneseed.md` (its whole carrier), Antigravity's `hooks.json` (its hook wiring) and
+ *     `rules/geneseed-<n>.md` (its carrier's overflow chunks, any `n`), and `.geneseed-manifest.json` /
+ *     `.geneseed-emit` (`globalHookStandingDown`);
  *   * any host project dir the target sits in (`<dir>/.claude/settings.json` and kin, found by
  *     the parent's — or for `settings/settings.json` the grandparent's — folder name, so a
  *     monorepo subpackage or a dir with no `.git` is covered): Claude reads project settings
@@ -1368,7 +1423,10 @@ function protectedIn(target) {
  * (`geneseed exclude`, an emit) writes these with `fs`, never through a write tool, so it is
  * not gated. Reached from a shell command too, with the same limit as `protectedCheck`.
  */
-const GATE_CONFIG_FILES = ['settings.json', 'settings.local.json', 'settings/settings.json', 'rules/geneseed.md', 'excludes.json', 'AGENT.md', '.geneseed-manifest.json', '.geneseed-emit', 'opencode.json', 'opencode.jsonc'];
+const GATE_CONFIG_FILES = ['settings.json', 'settings.local.json', 'settings/settings.json', 'rules/geneseed.md', 'excludes.json', 'AGENT.md', '.geneseed-manifest.json', '.geneseed-emit', 'opencode.json', 'opencode.jsonc', 'hooks.json'];
+// Antigravity's carrier overflow, `rules/geneseed-<n>.md` under a home, at any chunk number: a
+// chunk holds Laws and gate markers like the managed block does. Matched by name beside the list.
+const CARRIER_CHUNK_RE = /^geneseed-\d+\.md$/i;
 // Every host's project dir, read from the host table so a new host's settings are gate
 // configuration the day it gets a row. Exported for the tests that write the list out.
 export const GATE_CONFIG_MARKERS = HOSTS.map((h) => h.projectMarker);
@@ -1387,6 +1445,8 @@ function gateConfig(p, root) {
       // The machine tier is a home too, so the shared `excludes.json` is gated like a host's (a home, not a `.claude`-style marker).
       const homes = [...roots, machineDir(), ...up.filter((d) => GATE_CONFIG_MARKERS.some((m) => normcase(m) === normcase(path.basename(d))))];
       if (homes.some((h) => GATE_CONFIG_FILES.some((f) => normcase(path.join(h, f)) === t))) return true;
+      if (CARRIER_CHUNK_RE.test(path.basename(target)) && normcase(path.basename(up[0])) === 'rules'
+        && homes.some((h) => normcase(h) === normcase(up[1]))) return true;
     }
   } catch { /* an unresolvable path is no hit, like `protectedIn` */ }
   return false;
@@ -1560,7 +1620,8 @@ function externalGate(args, p, payload) {
  * Cure the Cause's edit-time half, ADVISORY: tells the agent that this write weakens a test (a skip
  * marker added, an assertion dropped). The turn-end line is `doneGate`'s, read from the transcript.
  * It only speaks, and it must not fail a write, so every error is silence. On Bob stdout is not
- * read on PreToolUse, so the note is a stderr line, which also serves as its log line.
+ * read on PreToolUse, and on Antigravity a note-only document is no valid output, so on both the
+ * note is a stderr line, which also serves as its log line.
  */
 function testWeakenedNote(p, payload) {
   try {
@@ -1576,14 +1637,15 @@ function testWeakenedNote(p, payload) {
     if (!hits.length) return;
     const note = `Geneseed (Cure the Cause) — this edit weakens a test: ${p} (${hits.join(', ')}). `
       + 'Fix the code, not the test. State this in your closing summary, with the reason.';
-    if (HOST === 'bob') err(`[geneseed] ${note}\n`);
+    // Antigravity's PreToolUse schema takes no `additionalContext` either (protojson).
+    if (HOST === 'bob' || HOST === 'antigravity') err(`[geneseed] ${note}\n`);
     else out(contextNote(note));
   } catch { /* see above */ }
 }
 
 function ruleGate(args) {
-  if (sovereignBypass(args.root)) return 0;
-  return ruleDecide(args, readPayload());
+  const payload = payloadUnlessBypassed(args);
+  return payload === false ? 0 : ruleDecide(args, payload);
 }
 
 // The REPLACE halves of a Roo-style `apply_diff` (`<<<<<<< SEARCH … ======= <new> >>>>>>> REPLACE`).
@@ -1649,7 +1711,9 @@ export function ruleDecide(args, payload) {
   // alone let those past the store and gate-config checks. `ownershipBlock` reads a write the same way.
   // shortcut: a write that carries no text under a name outside WRITE_NAME_RE still reads as a
   // read; switch to an allowlist of Bob's read tools if Bob adds one.
-  const bobRead = HOST === 'bob' && !body && !WRITE_NAME_RE.test(String((payload && payload.tool_name) || ''));
+  // Antigravity too: its hook runs on every tool (matcher "*"), so its reads arrive here as well.
+  const bobRead = (HOST === 'bob' || HOST === 'antigravity') && !body
+    && !WRITE_NAME_RE.test(String((payload && payload.tool_name) || ''));
   for (const q of bobRead ? [] : paths) {
     // The carrier rule is a write tool's alone: a shell call reaches `externalGate` with nothing to replay.
     const hit = externalGate(args, q, payload)
@@ -1716,16 +1780,19 @@ export function normaliseBobPayload(payload) {
  * the two named gates do not — it only removes the need for a matcher the host does not have.
  */
 function toolGate(args) {
-  if (sovereignBypass(args.root)) return 0;
-  const payload = normaliseBobPayload(readPayload());
-  // Count a skill or subagent call before judging it: Bob runs this verb on every tool and
-  // Claude/OpenClaude route their `Skill|Agent|Task` matcher here (js/hosts/usage.mjs). Only the
+  const payload = payloadUnlessBypassed(args, normaliseBobPayload);
+  if (payload === false) return 0;
+  // Count a skill or subagent call before judging it: Bob and Antigravity run this verb on every
+  // tool and Claude/OpenClaude route their `Skill|Agent|Task` matcher here (js/hosts/usage.mjs). Only the
   // COUNT stands down beside a live project install, whose own tool-gate counts the call; the
   // gates below still run once per install, as before.
+  const projectDir = HOST === 'antigravity' ? sessionDir(payload) : payload && payload.cwd;
   recordUse(args.root, payload, undefined, () => usageStandingDown(args.root,
-    hookProjectDir(payload && payload.cwd), args.host, 'tool-gate'));
+    hookProjectDir(projectDir), args.host, 'tool-gate'));
   const ti = (payload && payload.tool_input) || {};
-  if (typeof ti.command === 'string') return gitDecide(args, payload);
+  // On Antigravity a tool's vocabulary is not known in advance, and a call that carries both a
+  // command line and a file (with a body) is judged by both halves, as a Context Mode call is.
+  if (typeof ti.command === 'string' && HOST !== 'antigravity') return gitDecide(args, payload);
   // A Context Mode shell tool carries its commands under other names (`shellCallsOf`). The rule
   // checks still run when those pass, so a `commands` field never takes a write past them.
   if (shellCallsOf(payload).length) {

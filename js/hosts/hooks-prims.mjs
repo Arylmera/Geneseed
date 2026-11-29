@@ -527,6 +527,22 @@ export function decisionDoc(decision, reason) {
 export const asciiJson = (s) => JSON.stringify(s)
   .replace(/[\u007f-￿]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`);
 
+/**
+ * Google Antigravity's PreToolUse verdict: `{"decision": …, "reason": …}` on stdout, exit 0. Its
+ * output schema is protojson and takes only `decision`/`reason`/`overwrite`/`permissionOverrides`,
+ * so Claude's `hookSpecificOutput` is no verdict there. Measured on `agy` 1.5.20: `deny` is a hard
+ * block whose reason the model sees verbatim; `force_ask` prompts, and auto-denies in headless
+ * `-p`; a plain `ask` was LET THROUGH in `-p`, so it is refused here rather than ever written.
+ * Here, beside `askDecision`, so the entry can answer in this dialect when `./hooks.mjs` fails to load.
+ * @param {'force_ask' | 'deny'} decision
+ */
+export function agDecision(decision, reason) {
+  if (decision !== 'force_ask' && decision !== 'deny') {
+    throw new Error(`an Antigravity verdict is force_ask or deny, not ${decision}`);
+  }
+  return `{"decision":"${decision}","reason":${asciiJson(reason)}}\n`;
+}
+
 const OFF = ['off', '0', 'false', 'no'];
 
 /**
