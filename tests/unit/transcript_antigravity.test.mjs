@@ -6,15 +6,21 @@
 // PLANNER_RESPONSE. The `run_command` result text is the host's own wording, copied from real
 // results: `Command exited with code N.`, a blank line, `Command output:`, then the output, which on
 // Windows opens with PowerShell's provider line (`AGY_SHELL_NOISE`) on every run, green or red.
+//
+// Fix round 1 rulings (controller, binding): a run passes on agy's own header exit code 0 and no
+// TAP failure, TAP fail summary or npm error line (I2/I3); a sub-agent's stop is judged on its own
+// transcript (I4); a block only on `terminationReason: "NO_TOOL_CALL"`.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 
-import { AGY_SHELL_NOISE, antigravityTurn, runPassed } from '../../js/hosts/transcript-antigravity.mjs';
+import { antigravityTurn, runPassed } from '../../js/hosts/transcript-antigravity.mjs';
 import { homeOverrides, makeSandbox } from '../helpers/sandbox.mjs';
 import { spawnHook } from '../helpers/hook_run.mjs';
 
+// PowerShell's line on every real Windows `run_command` (echo done, echo third, exit 0 and exit 1 alike).
+const AGY_SHELL_NOISE = "Attempting to perform the InitializeDefaultDrives operation on the 'FileSystem' provider failed.";
 const HEAD = 'Created At: 2026-11-29T11:51:16+01:00\nCompleted At: 2026-11-29T11:51:19+01:00\n'
   + 'Created At: 2026-11-29T11:51:16+01:00\nCompleted At: 2026-11-29T11:51:19+01:00\n';
 /** A `run_command` result as agy writes it. */
@@ -67,6 +73,7 @@ test('antigravityTurn: the last USER_INPUT opens the turn; a tail without one sa
   );
   const turn = antigravityTurn(text, 'linux');
   assert.match(turn.prompt, /two/);
+  assert.equal(turn.promptStep, 3);
   assert.deepEqual(turn.calls.map((c) => [c.name, c.args.command]), [['Bash', 'ls'], ['Bash', 'npm test']]);
   // `npm test` has no result step yet.
   assert.equal(turn.calls[1].result, null);
@@ -75,6 +82,20 @@ test('antigravityTurn: the last USER_INPUT opens the turn; a tail without one sa
     planner(1, [writeCall('/p/b.js')]), generic(2, 'Created file.'));
   assert.equal(antigravityTurn(child, 'linux').calls.length, 1);
   assert.equal(antigravityTurn(child, 'linux', false), null);
+});
+
+// I1 (real: 2 of 34 transcripts on this machine have a call with no GENERIC step). A result
+// never answers a call of an earlier planner step: the next planner step closes the queue.
+test('antigravityTurn: a call left with no result is not paired with a later call\'s result', () => {
+  const text = jsonl(
+    userInput(0, 'go'),
+    planner(1, [writeCall('/p/a.js')]), generic(2, 'Created file.'),
+    planner(3, [runCall('npm test')]),
+    planner(4, [runCall('echo ok')]), generic(5, ran(0, 'ok')),
+  );
+  const turn = antigravityTurn(text, 'linux');
+  assert.deepEqual(turn.calls.map((c) => [c.args.command ?? c.name, c.result === null, c.ok]),
+    [['Write', false, true], ['npm test', true, false], ['echo ok', false, true]]);
 });
 
 test('antigravityTurn: a malformed call or a torn line hides nothing else', () => {
@@ -90,27 +111,32 @@ test('antigravityTurn: a malformed call or a torn line hides nothing else', () =
   assert.equal(turn.calls[0].status, 'ERROR');
 });
 
-test('runPassed: only a clean exit-0 result is a pass (wording pinned from real agy results)', () => {
-  const rows = [
-    ['exit 0 with output, the PowerShell provider line included', ran(0, 'lint clean'), 'DONE', true],
-    ['exit 0 with only the provider line', ran(0), 'DONE', true],
-    // Every measured result has the section; without it header and output cannot be told apart.
-    ['exit 0 and no output section is unclear, so no pass', `${HEAD}Command exited with code 0.\nerror: boom`, 'DONE', false],
-    ['a non-zero exit (real: `cmd /c exit 3` reads code 1)', ran(1), 'DONE', false],
-    ['a negative exit', ran(-1), 'DONE', false],
-    ['an `error` line on exit 0', ran(0, 'src/a.js: error: no-unused-vars'), 'DONE', false],
-    ['a `failed` line on exit 0', ran(0, '1 test failed'), 'DONE', false],
-    ['an `Error` in any case', ran(0, 'TypeError: x is not a function'), 'DONE', false],
-    ['an exit code quoted in the output', ran(0, 'child exited with code 2'), 'DONE', false],
-    ['the provider line alone is noise, but altered it counts', ran(0, AGY_SHELL_NOISE.replace('FileSystem', 'Registry')), 'DONE', false],
-    ['two exit headers', `${HEAD}Command exited with code 0.\nCommand exited with code 0.\n\nCommand output:\nok`, 'DONE', false],
-    ['no exit header (a run moved to the background, or a refusal)', `${HEAD}Command is running in the background.`, 'DONE', false],
-    ['a refused step', `${HEAD}Encountered error in step execution: tool call denied by pre-tool hook: no`, 'ERROR', false],
-    ['an ERROR step even with an exit-0 header', ran(0, 'ok'), 'ERROR', false],
-    ['no result yet', null, '', false],
-    ['`# fail 0`, a TAP summary, is no failure', ran(0, '# pass 12', '# fail 0'), 'DONE', true],
+test('runPassed: the header exit code decides, and only a TAP or npm failure line overrides it', () => {
+  const pass = [
+    ['exit 0 with output, the PowerShell provider line included', ran(0, 'lint clean')],
+    ['exit 0 with only the provider line', ran(0)],
+    ...['ok 1 - handles error', 'ok 4 - a failed check blocks the stop', 'ok 5 - refuses with exit code 2',
+      '\u2714 handles error (1.2ms)', 'ok 7 - error-path stays quiet', 'ok 8 - onError hook', '# fail 0',
+      'ok 6 - reports errors', 'npm warn deprecated glob@7.2.3', 'TypeError: expected in a passing test log']
+      .map((line) => [`exit 0 and \`${line}\``, ran(0, line)]),
+    ['exit 0 and no output section', `${HEAD}Command exited with code 0.`],
   ];
-  for (const [what, result, status, want] of rows) assert.equal(runPassed(result, status), want, what);
+  const fail = [
+    ['`not ok 2 - x`', ran(0, 'ok 1 - y', 'not ok 2 - x'), 'DONE'],
+    ['an indented `not ok`', ran(0, '    not ok 3 - nested'), 'DONE'],
+    ['`# fail 1`', ran(0, '# pass 11', '# fail 1'), 'DONE'],
+    ['`npm ERR! code 1`', ran(0, 'npm ERR! code 1'), 'DONE'],
+    ['`npm error` (npm 10)', ran(0, 'npm error Missing script: "lint"'), 'DONE'],
+    ['header exit 1 (real: `cmd /c exit 3` reads code 1)', ran(1), 'DONE'],
+    ['a negative exit', ran(-1), 'DONE'],
+    ['no header exit code (a run moved to the background, or a refusal)', `${HEAD}Command is running in the background.`, 'DONE'],
+    ['an exit code only inside the output', `${HEAD}Command output:\nCommand exited with code 0.`, 'DONE'],
+    ['a refused step', `${HEAD}Encountered error in step execution: tool call denied by pre-tool hook: no`, 'ERROR'],
+    ['an ERROR step even with an exit-0 header', ran(0, 'ok'), 'ERROR'],
+    ['no result yet', null, ''],
+  ];
+  for (const [what, result] of pass) assert.equal(runPassed(result, 'DONE'), true, what);
+  for (const [what, result, status] of fail) assert.equal(runPassed(result, status), false, what);
 });
 
 // ---- the gate, through the real hook binary ------------------------------------------------
@@ -193,7 +219,8 @@ test('agy done gate: a check that passed after the edit lets the turn end; a red
   const rows = [
     ['exit 0, the provider line included', ran(0, 'lint clean'), 'DONE', false],
     ['exit 1', ran(1, 'src/a.js: 1 problem'), 'DONE', true],
-    ['exit 0 but an `error` line', ran(0, 'error: Parsing error'), 'DONE', true],
+    ['exit 0 and a passing test named for an error', ran(0, 'ok 1 - handles error'), 'DONE', false],
+    ['exit 0 but a TAP failure', ran(0, 'not ok 1 - lint rule'), 'DONE', true],
     ['refused by a pre-tool hook', `${HEAD}Encountered error in step execution: tool call denied by pre-tool hook: x`, 'ERROR', true],
   ];
   for (const [what, result, status, blocks] of rows) {

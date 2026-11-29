@@ -15,7 +15,8 @@
  *
  *   Created At: …\nCompleted At: …\nCommand exited with code 0.\n\nCommand output:\n<output>
  *
- * `runPassed` reads that header for the verdict, and the output for anything that says otherwise.
+ * `runPassed` reads that header for the verdict, and the output only for a test runner's or npm's
+ * own failure line.
  *
  * Tool names go through the payload lift's own map (`toolOf`, ./antigravity-payload.mjs), so a
  * `run_command` is the `PowerShell` (win32) or `Bash` call the done checks read, a `write_file` a
@@ -23,43 +24,30 @@
  */
 import { toolOf } from './antigravity-payload.mjs';
 
-/**
- * A line PowerShell prints on every `run_command` agy runs on Windows, the command green or red
- * (both real transcripts read for this, 2026-11: `echo done` and `echo third`, each exit 0). It is
- * the host's noise, not the command's output, so it alone is not read as a failure. Matched whole.
- */
-export const AGY_SHELL_NOISE = "Attempting to perform the InitializeDefaultDrives operation on the 'FileSystem' provider failed.";
-
 const EXIT_RE = /^Command exited with code (-?\d+)\.$/;
-const OUTPUT_MARK = 'Command output:';
+// The output lines that overrule an exit 0 (controller ruling I2/I3, fix round 1): a TAP failure,
+// a TAP summary that counts one, npm's own error line. Nothing else in the output is read: a
+// passing test NAMED for an error (`ok 1 - handles error`) is a pass, and PowerShell's provider
+// line on every Windows run (`… 'FileSystem' provider failed.`) no longer matters.
+const FAILURE_LINES = [/^\s*not ok\b/, /^#\s*fail\s+[1-9]/, /^\s*npm (?:ERR!|error\b)/i];
 
 /**
- * True only when a `run_command` result shows a clean run (controller ruling G10, 2026-11-29):
+ * True only when a `run_command` result shows a clean run (controller ruling I2/I3, 2026-11-29):
  *   - its status is not `ERROR`;
- *   - the host header, before `Command output:`, holds exactly one `Command exited with code N.`
- *     line, and N is 0;
- *   - no output line names a non-zero exit code, an `error` (any word ending so, `TypeError`
- *     included, but not `errors`) or a whole-word `failed`, in any case, but `AGY_SHELL_NOISE`.
- * Anything else is not a pass: no `Command output:` section, no header (a run moved to the background, whose result wording is
- * unmeasured; a refusal), two headers, an unreadable result. shortcut: a passing test whose NAME
- * holds the word `error` reads as a failure too — the closed direction, bounded by the block cap.
+ *   - agy's own header carries an exit code, and it is 0. The header is the text before the first
+ *     `Command output:` line; its first `Command exited with code N.` line is the host's;
+ *   - no line after that one is a failure line (`FAILURE_LINES`).
+ * No header exit code (a run moved to the background, whose wording is unmeasured; a refusal; an
+ * unreadable result) is unclear, so no pass.
  */
 export function runPassed(result, status = 'DONE') {
   if (status === 'ERROR' || typeof result !== 'string') return false;
   const lines = result.split(/\r?\n/);
-  const mark = lines.findIndex((l) => l.trim() === OUTPUT_MARK);
-  // Every measured result has the section, even an output-less one (PowerShell's line is in it).
-  // Without it nothing tells header from output: unclear, so no pass.
-  if (mark === -1) return false;
-  const head = lines.slice(0, mark);
-  const body = lines.slice(mark + 1);
-  const codes = head.map((l) => EXIT_RE.exec(l.trim())).filter(Boolean);
-  if (codes.length !== 1 || Number(codes[0][1]) !== 0) return false;
-  return !body.some((l) => {
-    const t = l.trim();
-    if (t === AGY_SHELL_NOISE) return false;
-    return /error\b|\bfailed\b/i.test(t) || /\bexit(?:ed)?(?: with)? code:? *-?[1-9]\d*\b/i.test(t);
-  });
+  const mark = lines.findIndex((l) => l.trim() === 'Command output:');
+  const header = mark === -1 ? lines : lines.slice(0, mark);
+  const at = header.findIndex((l) => EXIT_RE.test(l.trim()));
+  if (at === -1 || Number(EXIT_RE.exec(header[at].trim())[1]) !== 0) return false;
+  return !lines.slice(at + 1).some((l) => FAILURE_LINES.some((re) => re.test(l)));
 }
 
 /** A step's text: `content` as a string, else nothing. */
@@ -71,7 +59,10 @@ const textOf = (step) => (typeof step.content === 'string' ? step.content : '');
  * `args` are the call as Claude's `tool_name`/`tool_input` (`toolOf`); a call `toolOf` refuses
  * keeps its own name and args, so one malformed call never hides the rest of the turn. `result` is
  * the content of the GENERIC step that answered it, and `status` that step's; a call no GENERIC step
- * answered yet has `result: null`.
+ * answered yet has `result: null`, and so has a call still unanswered when the next planner step
+ * comes: a result never answers a call of an earlier step (2 of 34 real transcripts here have a
+ * call with no GENERIC step; paired across steps, a later call's exit 0 would prove it). `promptStep`
+ * is the opening USER_INPUT's `step_index`, or -1.
  *
  * With no `USER_INPUT` step the turn is the whole text when `whole` is true (a sub-agent's
  * transcript opens on a SYSTEM_MESSAGE), and null when it is not: a tail with no prompt in it
@@ -79,7 +70,7 @@ const textOf = (step) => (typeof step.content === 'string' ? step.content : '');
  * @param {string} text
  * @param {string} [platform]  picks `PowerShell` or `Bash` for a `run_command`
  * @param {boolean} [whole]  false when `text` is only the file's tail
- * @returns {{ prompt: string, calls: { name: string, args: object, result: string|null, status: string, step: number, ok: boolean }[] } | null}
+ * @returns {{ prompt: string, promptStep: number, calls: { name: string, args: object, result: string|null, status: string, step: number, ok: boolean }[] } | null}
  */
 export function antigravityTurn(text, platform = process.platform, whole = true) {
   const steps = [];
@@ -96,10 +87,13 @@ export function antigravityTurn(text, platform = process.platform, whole = true)
   }
   if (start === -1 && !whole) return null;
   const prompt = start === -1 ? '' : textOf(steps[start]);
+  const promptStep = start === -1 ? -1 : typeof steps[start].step_index === 'number' ? steps[start].step_index : start;
   const calls = [];
   const waiting = [];
   for (let i = start + 1; i < steps.length; i += 1) {
     const s = steps[i];
+    // The model spoke again: whatever is still waiting got no result, and keeps `result: null`.
+    if (s.type === 'PLANNER_RESPONSE') waiting.length = 0;
     if (s.type === 'PLANNER_RESPONSE' && Array.isArray(s.tool_calls)) {
       for (const c of s.tool_calls) {
         if (!c || typeof c !== 'object' || typeof c.name !== 'string') continue;
@@ -126,5 +120,5 @@ export function antigravityTurn(text, platform = process.platform, whole = true)
     c.ok = c.result !== null && (c.name === 'PowerShell' || c.name === 'Bash'
       ? runPassed(c.result, c.status) : c.status !== 'ERROR');
   }
-  return { prompt, calls };
+  return { prompt, promptStep, calls };
 }

@@ -89,8 +89,8 @@
  * names by `cmdLearn`, and its transcript (`transcript_full.jsonl`, steps, not messages) is read by
  * `antigravityTurn` (./transcript-antigravity.mjs), handed in on that host alone
  * (`antigravityTurnWith`). A result there is text with no `is_error`, so a shell call passes only
- * when its result shows exit code 0 and no output line says otherwise (`runPassed`), and a write
- * landed unless its step's status is `ERROR`. No background run is known there: a run agy moved
+ * when agy's own result header says exit code 0 and no TAP or npm failure line follows (`runPassed`),
+ * and a write landed unless its step's status is `ERROR`. No background run is known there: a run agy moved
  * to the background has no exit header yet, so it is no pass. The loop guard: agy's
  * `continuationActive` stayed false through about 20 forced continues, so the `active` flag of the
  * cap is `executionNum > 0` (it counts the host's continues, 0 to 10, and starts at 0 again when
