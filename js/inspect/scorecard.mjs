@@ -26,10 +26,17 @@
  *     first-match evidence strings can tell, never a score.
  *   * YAML is read by the small subset parser in `scorecard-yaml.mjs`, not PyYAML — see its
  *     `ponytail:` note.
+ *   * `trackedOnly` (doctor's ratchet and `--svg`, never the plain reading) keeps only the files
+ *     git tracks, read off the index without spawning. Upstream walks the disk, so a git-ignored
+ *     scratch folder counts: two old copies of one script under `notebook/` took this repo's
+ *     `testing.code_duplication` from 6 % to 12 % and failed doctor on that checkout alone,
+ *     while CI's clean checkout stayed green. The card describes the committed repository,
+ *     which is what a clone of it scores. The text and `--json` readings stay upstream's walk.
  */
 import { readdirSync, statSync } from 'node:fs';
 import path from 'node:path';
 
+import { trackedFiles } from '../hosts/gitref.mjs';
 import { isDir, isFile, printErr, printOut, readText, writeText } from '../lib/fs.mjs';
 import { ALL_CHECKS } from './scorecard-checks.mjs';
 import { badgeUrl, renderSvg } from './scorecard-svg.mjs';
@@ -274,9 +281,17 @@ function scanFileTree(root) {
 
 /** `RepoContext` — the pre-scanned repo every check reads. */
 export class RepoContext {
-  constructor(root) {
+  /**
+   * @param {string} root
+   * @param {{ trackedOnly?: boolean }} [opts] trackedOnly: keep only the paths in git's index.
+   *   No readable index, or an empty one, leaves the walk whole: there is no tracked set to
+   *   score, and an empty card would describe nothing.
+   */
+  constructor(root, { trackedOnly = false } = {}) {
     this.path = path.resolve(root);
     this.fileTree = scanFileTree(this.path);
+    const tracked = trackedOnly ? trackedFiles(this.path) : null;
+    if (tracked?.size) this.fileTree = this.fileTree.filter((f) => tracked.has(f));
     this.languages = Object.keys(LANGUAGE_INDICATORS)
       .filter((lang) => LANGUAGE_INDICATORS[lang].some((p) => this.hasFile(p))).sort();
     this.ciConfigs = parseCiConfigs(this.path);
@@ -406,9 +421,11 @@ export function computeGrade(score) {
  * `assess_repo` — every check over `dir`. Scores stay unrounded here, summed in upstream's
  * order (checks, then categories, from 0) so the floating-point totals are the same doubles;
  * rounding is the renderers' job, as it is the reporters' upstream.
+ * @param {string} dir
+ * @param {{ trackedOnly?: boolean }} [opts] passed to `RepoContext`
  */
-export function assessRepo(dir) {
-  const ctx = new RepoContext(dir);
+export function assessRepo(dir, opts = {}) {
+  const ctx = new RepoContext(dir, opts);
   const categories = Object.entries(ALL_CHECKS).map(([id, checks]) => {
     const [name, weight] = CATEGORY_CONFIG[id];
     const results = checks.map((c) => c.run(ctx));
@@ -492,15 +509,17 @@ export function cmdScorecard(args) {
     printErr(`[scorecard] not a directory: ${dir}\n`);
     return 1;
   }
-  const a = assessRepo(dir);
   if (args.svg) {
     // The README card (`scorecard-svg.mjs`). Written, not printed: an SVG on a terminal helps
-    // nobody, and the path is where doctor's freshness check reads it back.
+    // nobody, and the path is where doctor's freshness check reads it back — so it scores the
+    // tracked files, as doctor does (`trackedOnly`, in the docblock above).
+    const a = assessRepo(dir, { trackedOnly: true });
     writeText(path.resolve(args.svg), renderSvg(a));
     printOut(`[scorecard] ${a.grade} ${round1(a.overallScore)}/100 → ${args.svg}\n`
       + `[scorecard] README badge: ${badgeUrl(a)}\n`);
     return 0;
   }
+  const a = assessRepo(dir);
   printOut(args.json ? renderJson(a) : renderText(a));
   return 0;
 }

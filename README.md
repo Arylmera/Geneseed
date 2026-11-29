@@ -351,7 +351,7 @@ geneseed scorecard            # grade, one line per pillar, and what to fix
 geneseed scorecard --json     # every check with its evidence
 ```
 
-`geneseed scorecard --svg docs/assets/scorecard.svg` rewrites the card and prints the badge URL for the top of this page; `doctor` fails when either no longer matches the live score, and the checks this repository passes are a floor it may not drop below. A weekly workflow also runs the upstream Python tool as a cross-check.
+`geneseed scorecard --svg docs/assets/scorecard.svg` rewrites the card and prints the badge URL for the top of this page. The card and doctor score only the files git tracks, so a git-ignored scratch folder cannot move them; the plain reading walks the whole folder, as upstream does. `doctor` fails when either no longer matches the live score, and the checks this repository passes are a floor it may not drop below. A weekly workflow also runs the upstream Python tool as a cross-check.
 
 ## 🔄 Keeping it current
 

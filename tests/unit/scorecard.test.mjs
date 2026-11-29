@@ -22,6 +22,9 @@ import { fileURLToPath } from 'node:url';
 import {
   FlowMap, RepoContext, assessRepo, parseCiConfigs, parseYamlSubset, pyStr, pyTruthy, round1,
 } from '../../js/inspect/scorecard.mjs';
+import { scorecardProblems } from '../../js/inspect/checks-repo.mjs';
+import { renderSvg } from '../../js/inspect/scorecard-svg.mjs';
+import { readText } from '../../js/lib/fs.mjs';
 import { cellEnv, makeSandbox } from '../helpers/sandbox.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -327,4 +330,63 @@ test('a path that is not a directory is refused with exit 1', () => {
   const r = run(path.join(SB.path, 'no-such-dir'));
   assert.equal(r.status, 1);
   assert.match(r.stderr, /not a directory/);
+});
+
+// ---------------------------------------------------------------------------------------------
+// The committed repository: doctor's ratchet and the README card score what git tracks
+// ---------------------------------------------------------------------------------------------
+
+/**
+ * A checkout with one tracked source file and, under a git-ignored `notebook/`, two identical
+ * ones: the shape of a developer's scratch folder. Each line holds well over 10 tokens, so every
+ * 5-line window clears the 50-token floor. Only the index is written (`git add`): the tracked
+ * set is read off it, and no commit is needed.
+ */
+function checkoutWithIgnoredCopies(name) {
+  const dir = path.join(SB.path, name);
+  const line = (tag, i) => `export const ${tag}${i} = compute(${i}, '${tag}', [1, 2, 3, 4], { key: ${i} });`;
+  const lines = (tag) => `${Array.from({ length: 12 }, (_, i) => line(tag, i)).join('\n')}\n`;
+  for (const [rel, text] of Object.entries({
+    '.gitignore': '/notebook/\n',
+    '.github/workflows/ci.yml': 'on: push\njobs:\n  t:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo ok\n',
+    'src/a.mjs': lines('alpha'),
+    'notebook/one.mjs': lines('copy'),
+    'notebook/two.mjs': lines('copy'),
+  })) {
+    mkdirSync(path.dirname(path.join(dir, rel)), { recursive: true });
+    writeFileSync(path.join(dir, rel), text, 'utf8');
+  }
+  const git = (...args) => spawnSync('git', args, { cwd: dir, encoding: 'utf8', windowsHide: true, env: cellEnv(SB.path) });
+  assert.equal(git('init', '-q').status, 0, 'git init failed');
+  assert.equal(git('add', '.').status, 0, 'git add failed');
+  assert.equal(git('ls-files', 'notebook').stdout, '', 'the fixture tracks notebook/ — the fault is not planted');
+  return dir;
+}
+
+const duplicationOf = (a) => a.categories.flatMap((c) => c.checks).find((k) => k.id === 'testing.code_duplication');
+
+test("doctor's scorecard ratchet ignores git-ignored files; the plain reading still walks them", () => {
+  const dir = checkoutWithIgnoredCopies('ignored-copies');
+  // THE CONTROL: the upstream walk sees the ignored copies — 24 of 36 lines duplicated, a fail.
+  // Without it, the assertion below would pass on a fixture that plants nothing.
+  const walked = duplicationOf(assessRepo(dir));
+  assert.equal(walked.passed, false, `the walk did not see the ignored copies: ${walked.evidence}`);
+  assert.match(walked.evidence, /^Code duplication: 66\.67% \(24\/36 lines\)/);
+  // Scored as a clone would be: the 12 tracked lines, none repeated.
+  const tracked = duplicationOf(assessRepo(dir, { trackedOnly: true }));
+  assert.match(tracked.evidence, /^Code duplication: 0\.00% \(0\/12 lines\)/);
+  const problems = scorecardProblems(dir);
+  assert.ok(!problems.some((p) => p.includes('testing.code_duplication')),
+    `doctor scored the git-ignored notebook/: ${JSON.stringify(problems)}`);
+});
+
+test('--svg renders the card from the tracked files, as doctor compares it', () => {
+  const dir = checkoutWithIgnoredCopies('ignored-copies-svg');
+  const card = path.join(dir, 'card.svg');
+  const r = run(dir, '--svg', card);
+  assert.equal(r.status, 0, r.stderr);
+  // Read back as doctor reads it (`readText`): `writeText` writes the OS's line endings.
+  assert.equal(readText(card), renderSvg(assessRepo(dir, { trackedOnly: true })));
+  assert.notEqual(renderSvg(assessRepo(dir)), renderSvg(assessRepo(dir, { trackedOnly: true })),
+    'the walk and the tracked set score the same here, so the card proves nothing');
 });
