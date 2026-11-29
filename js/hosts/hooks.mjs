@@ -651,7 +651,8 @@ export function liftAntigravityWith(fn) { LIFT = typeof fn === 'function' ? fn :
 /**
  * The folder the session works in, for the exclusion list and the project-install stand-down.
  * An Antigravity hook runs with its cwd in the folder of `hooks.json` (`~/.gemini/config` for a
- * global install), so there the payload's absolute workspace names it: `workspace_cwd`, the cwd
+ * global install; measured: the spike's recorder logged `process.cwd()` = `<ws>\.agents` for every
+ * event of a project install, agy 1.5.20), so there the payload's absolute workspace names it: `workspace_cwd`, the cwd
  * the HOST sent, never the `Cwd` a shell call asked for (`fromAntigravity` lifts that one into
  * `cwd`), or the agent could stand every gate down by running its command from an excluded
  * folder. Every other host runs its hooks in the project and keeps the process cwd, as before.
@@ -1424,6 +1425,8 @@ function protectedIn(target) {
  * not gated. Reached from a shell command too, with the same limit as `protectedCheck`.
  */
 const GATE_CONFIG_FILES = ['settings.json', 'settings.local.json', 'settings/settings.json', 'rules/geneseed.md', 'excludes.json', 'AGENT.md', '.geneseed-manifest.json', '.geneseed-emit', 'opencode.json', 'opencode.jsonc', 'hooks.json'];
+// `hooks.json` is Antigravity's hook wiring; like every name here it is matched in every host's
+// homes, `.claude/` and the install root included, which only widens the gate.
 // Antigravity's carrier overflow, `rules/geneseed-<n>.md` under a home, at any chunk number: a
 // chunk holds Laws and gate markers like the managed block does. Matched by name beside the list.
 const CARRIER_CHUNK_RE = /^geneseed-\d+\.md$/i;
@@ -1676,7 +1679,9 @@ export function ruleDecide(args, payload) {
   // NotebookEdit names its target `notebook_path`; the settings matcher routes it here too. Every
   // key is read, never the first found: Bob's move and rename tools carry two, and a harmless
   // `path` beside the real target must not hide it from any gate below.
-  const paths = [...new Set(RULE_PATH_KEYS.map((k) => ti[k]).filter((v) => typeof v === 'string' && v))];
+  // `agy_paths`: the further path-like keys of an Antigravity tool the payload lift does not know.
+  const paths = [...new Set([...RULE_PATH_KEYS.map((k) => ti[k]), ...(Array.isArray(ti.agy_paths) ? ti.agy_paths : [])]
+    .filter((v) => typeof v === 'string' && v))];
   if (!paths.length) return 0;
   // A task worker past the relay ceiling writes nothing more: it commits and hands off.
   const relay = relayDue(payload, args.root);
@@ -1711,9 +1716,11 @@ export function ruleDecide(args, payload) {
   // alone let those past the store and gate-config checks. `ownershipBlock` reads a write the same way.
   // shortcut: a write that carries no text under a name outside WRITE_NAME_RE still reads as a
   // read; switch to an allowlist of Bob's read tools if Bob adds one.
-  // Antigravity too: its hook runs on every tool (matcher "*"), so its reads arrive here as well.
-  const bobRead = (HOST === 'bob' || HOST === 'antigravity') && !body
-    && !WRITE_NAME_RE.test(String((payload && payload.tool_name) || ''));
+  // Antigravity's hook runs on every tool (matcher "*"), so its reads arrive here as well, but by
+  // an ALLOWLIST (`agy_read`, set by its payload lift from `READ_TOOLS`): every other name, known or
+  // not, is judged as a write, never read off its name as Bob's are.
+  const bobRead = HOST === 'antigravity' ? Boolean(payload && payload.agy_read === true && !body)
+    : HOST === 'bob' && !body && !WRITE_NAME_RE.test(String((payload && payload.tool_name) || ''));
   for (const q of bobRead ? [] : paths) {
     // The carrier rule is a write tool's alone: a shell call reaches `externalGate` with nothing to replay.
     const hit = externalGate(args, q, payload)

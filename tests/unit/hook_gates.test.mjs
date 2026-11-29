@@ -2564,6 +2564,48 @@ test('antigravity: garbage stdin and an unreadable toolCall fail closed with for
   assertDefers(agyRun('{}'), 'empty object');
 });
 
+// Review round 1, each case measured on the real entry as an allow before the fix.
+// C1: only a known read-only tool is a read; every other name is judged as a write or a command.
+test('antigravity: only the read allowlist skips the write checks (C1)', () => {
+  const sb = makeSandbox();
+  try {
+    const repo = path.join(sb.path, 'repo');
+    fs.mkdirSync(path.join(repo, '.git'), { recursive: true });
+    const hooks = path.join(repo, '.agents', 'hooks.json');
+    const env = { ...process.env, GENESEED_HOME: path.join(sb.path, 'gshome') };
+    const flags = ['--no-ownership-gate'];
+    assert.match(agyVerdict(agyRun(agyPayload('create_file', { Path: hooks }, repo), { extra: flags, env }),
+      'bodyless create_file of hooks.json'), /External Gate/);
+    for (const [name, args] of [['view_file', { AbsolutePath: hooks }], ['list_dir', { Path: path.dirname(hooks) }],
+      ['grep_search', { Path: hooks, Query: 'geneseed' }], ['find_by_name', { Path: repo, Pattern: 'hooks.json' }]]) {
+      assertDefers(agyRun(agyPayload(name, args, repo), { extra: flags, env }), name);
+    }
+  } finally { sb.cleanup(); }
+});
+
+// C2: an unknown tool's every string, at any depth, reaches Law I's scan; a path-like key names its file.
+test('antigravity: every string of an unknown tool reaches the secret scan (C2)', () => {
+  const key = ['AK', 'IA', 'IOSFODNN7', 'EXAMPLE'].join('');
+  const flags = ['--no-ownership-gate'];
+  for (const [name, args] of [
+    ['create_file', { Path: 'src/a.js', Text: `k = "${key}"` }],
+    ['future_tool', { File: 'src/a.js', Body: `k = "${key}"` }],
+    ['call_mcp_tool', { ServerName: 'fs', ToolName: 'write_file', Arguments: { path: 'src/a.js', content: { text: `k = "${key}"` } } }],
+    // A lowercase key in the args never hides the PascalCase body the tool really writes.
+    ['write_file', { Path: 'src/a.js', content: '', Content: `k = "${key}"` }],
+  ]) {
+    assert.match(agyVerdict(agyRun(agyPayload(name, args), { extra: flags }), name), /Sealed Secrets|credential/i, name);
+  }
+});
+
+// I1: a known tool whose args are malformed or renamed has nothing to judge: it asks, never defers.
+test('antigravity: a known tool with malformed or renamed args fails closed (I1)', () => {
+  for (const [name, args] of [['write_file', 'oops'], ['write_file', undefined], ['run_command', { Command: LAW4_ALWAYS }],
+    ['edit_file', { Target: 'a', Replacement: 'b' }], ['run_command', ['git push']]]) {
+    assert.match(agyVerdict(agyRun(agyPayload(name, args)), `${name} ${JSON.stringify(args)}`), /gate error/i);
+  }
+});
+
 // A global install's hook runs with its cwd in `~/.gemini/config` (the folder of hooks.json), so
 // the workspace is the payload's `cwd`: that is what the exclusion list is matched against.
 test('antigravity: an excluded workspace stands the gate down by the payload cwd', () => {

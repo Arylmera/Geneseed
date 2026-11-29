@@ -138,3 +138,41 @@ test('agDecision: the two verdicts, ASCII-escaped like every other gate document
   assert.equal(agDecision('force_ask', 'a — b'), '{"decision":"force_ask","reason":"a \\u2014 b"}\n');
   assert.throws(() => agDecision('ask', 'x'), /force_ask/);
 });
+
+// Review round 1 (C1, C2, I1).
+test('the read allowlist marks a read; any other name is not one', () => {
+  for (const name of ['read_file', 'view_file', 'list_dir', 'grep_search', 'read_url_content', 'browser_get_dom']) {
+    assert.equal(fromAntigravity({ toolCall: { name, args: { Path: 'x' } } }).agy_read, true, name);
+  }
+  for (const name of ['create_file', 'write_file', 'future_viewer', 'run_command']) {
+    assert.equal(fromAntigravity({ toolCall: { name, args: { Path: 'x', CommandLine: 'ls' } } }).agy_read, false, name);
+  }
+  // The marker is the lift's alone: one the payload carried is never believed.
+  assert.equal(fromAntigravity({ agy_read: true, toolCall: { name: 'create_file', args: { Path: 'x' } } }).agy_read, false);
+  assert.equal('agy_read' in fromAntigravity({ agy_read: true, tool_name: 'Write', tool_input: {} }), false);
+});
+
+test('an unknown tool: every string at any depth is content, every path-like key a path', () => {
+  const ti = toolOf('call_mcp_tool', { ServerName: 's', Arguments: { file_path: 'a.txt', nested: [{ text: 'deep' }] }, Text: 't' }).tool_input;
+  assert.equal(ti.file_path, 'a.txt');
+  for (const want of ['deep', 't', 's']) assert.ok(ti.content.split('\n').includes(want), want);
+  assert.ok(!ti.content.split('\n').includes('a.txt'), 'a path is no body');
+  const two = toolOf('future_tool', { File: 'a', TargetFile: 'b', Body: 'x' }).tool_input;
+  assert.deepEqual([two.file_path, ...two.agy_paths].sort(), ['a', 'b']);
+  // Past the depth bound it cannot be read whole, so it is not judged as if it could.
+  let deep = { v: 'x' };
+  for (let i = 0; i < 20; i += 1) deep = { d: deep };
+  assert.throws(() => toolOf('future_tool', deep), /nests its arguments deeper/);
+  // A body under a lowercase key never hides a PascalCase one.
+  assert.match(toolOf('write_file', { Path: 'p', content: '', Content: 'S' }).tool_input.content, /S/);
+});
+
+test('a known tool with malformed or renamed args throws (fail closed)', () => {
+  for (const [name, args] of [['write_file', 'oops'], ['write_file', undefined], ['write_to_file', { CodeContent: 'x' }],
+    ['run_command', { Command: 'ls' }], ['edit_file', { Target: 'a' }], ['sed_file', {}], ['run_command', ['ls']],
+    ['future_tool', 'oops'], ['run_workflow', {}]]) {
+    assert.throws(() => toolOf(name, args), /Antigravity/, `${name} ${JSON.stringify(args)}`);
+  }
+  // A read that names nothing reads nothing: no throw.
+  assert.deepEqual(toolOf('read_file', undefined).tool_input, {});
+});

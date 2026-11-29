@@ -12,8 +12,21 @@
  *
  * EVERY BODY LANDS LOWERCASE. Law I's secret scan (`ruleDecide`) reads `content`, `new_string`,
  * `edits[].new_string` and nothing else, so each PascalCase body field (`Content`, `CodeContent`,
- * `Replacement`, `ReplacementContent`) is copied under the key the scan reads, for every tool,
- * known or not. The PascalCase originals stay in `tool_input` as given.
+ * `Replacement`, `ReplacementContent`) is joined under the key the scan reads, with any lowercase
+ * one the args already carry: a `content: ""` beside a real `Content` never hides it. A tool the map
+ * does not know has EVERY string of its args, at any depth up to `MAX_DEPTH`, joined into `content`,
+ * and every path-like key (`Path`, `File`, `FilePath`, `AbsolutePath`, `Target…`) named as a path:
+ * its body keys are unknown, so all of them are read (`call_mcp_tool`'s nested `Arguments` too).
+ * The originals stay in `tool_input` as given.
+ *
+ * READS ARE AN ALLOWLIST. `agy_read` is true for the read-only tools named in `READ_TOOLS` alone, and
+ * the rule gate skips its write checks for those and nothing else: a bodyless `create_file` of
+ * `.agents/hooks.json` is judged as the write it is (review round 1, C1). The marker is the lift's,
+ * set on every call, so one the payload carried is never believed.
+ *
+ * MALFORMED IS NOT ABSENT. A known tool whose args are not an object, or that lacks the field it
+ * acts on (a write's path, `run_command`'s `CommandLine`), THROWS, and the gate asks: a renamed
+ * field would otherwise lift to a payload with nothing to judge, and defer (review round 1, I1).
  *
  * SHELL CALLS ARE JUDGED WHERE THEY RUN. A `run_command` with a `Cwd` runs there, so that folder
  * becomes the payload's `cwd` (a relative one is joined to the workspace): the loss gate reads the
@@ -35,22 +48,65 @@ const allStr = (args, keys) => {
   const found = keys.map((k) => args[k]).filter((v) => typeof v === 'string');
   return found.length ? found.join('\n') : undefined;
 };
+const malformed = (name, why) => new Error(`the Antigravity ${name} call ${why}`);
 
 const PATH_KEYS = ['Path', 'TargetFile', 'AbsolutePath'];
 const PATH_ALIASES = [['Path', 'path'], ['TargetFile', 'target_file'], ['AbsolutePath', 'file']];
-const CONTENT_KEYS = ['Content', 'CodeContent'];
-const REPLACEMENT_KEYS = ['Replacement', 'ReplacementContent'];
+const CONTENT_KEYS = ['content', 'Content', 'CodeContent'];
+const REPLACEMENT_KEYS = ['new_string', 'Replacement', 'ReplacementContent'];
+
+/**
+ * The read-only tools: the only calls the rule gate treats as reads (controller ruling, review
+ * round 1). Names from the two measured `agy` 1.5.20 sessions' tool lists.
+ */
+export const READ_TOOLS = new Set(['read_file', 'view_file', 'list_dir', 'find_by_name', 'grep_search',
+  'read_url_content', 'search_web', 'command_status', 'list_permissions', 'read_resource', 'list_resources',
+  'ask_question', 'wait', 'wait_5_seconds', 'list_browser_pages', 'read_browser_page',
+  'capture_browser_screenshot', 'capture_browser_console_logs', 'browser_get_dom', 'list_plugin_accounts']);
+
+/** The tools this map knows the arguments of; any other name has all its strings read. */
+const KNOWN = new Set(['run_command', 'run_workflow', 'write_file', 'write_to_file', 'edit_file',
+  'replace_file_content', 'multi_replace_file_content', 'invoke_subagent', ...READ_TOOLS]);
+
+/** How deep an unknown tool's args are read, as the hook tap bounds its walk (js/hosts/hook-tap.mjs). */
+const MAX_DEPTH = 12;
+// A key naming a file: `Path`, `File`, `FilePath`, `AbsolutePath`, any `Target…` but text (`TargetContent`).
+const PATHY_RE = /^(?:path|file|file_?path|absolute_?path|target(?!_?content$)\w*)$/i;
+
+/** Every string under `v`: `paths` for a path-like key, `texts` for the rest. Too deep THROWS. */
+function strings(v, key, depth, texts, paths) {
+  if (depth > MAX_DEPTH) throw malformed('tool', `nests its arguments deeper than ${MAX_DEPTH} levels`);
+  if (typeof v === 'string') { (key !== null && PATHY_RE.test(key) ? paths : texts).push(v); return; }
+  if (Array.isArray(v)) { for (const x of v) strings(x, key, depth + 1, texts, paths); return; }
+  if (v && typeof v === 'object') for (const [k, x] of Object.entries(v)) strings(x, k, depth + 1, texts, paths);
+}
 
 /** `run_command` runs PowerShell on Windows (observed: PowerShell provider error text), else a POSIX shell. */
 const shellOf = (platform) => (platform === 'win32' ? 'PowerShell' : 'Bash');
 
-/** `tool_input` with the body copies added; keys already set are never overwritten. */
-function withBodies(input, args) {
+/**
+ * `tool_input` with the bodies set: each joined from every key that can carry it. For a tool the
+ * map does not know, `content` is every non-path string of its args, and its path-like keys are
+ * paths (`file_path` the first, the rest in `agy_paths`, which the rule gate reads too).
+ */
+function withBodies(input, args, known) {
   const out = { ...input };
-  const content = allStr(args, CONTENT_KEYS);
-  if (content !== undefined && out.content === undefined) out.content = content;
+  if (known) {
+    const content = allStr(args, CONTENT_KEYS);
+    if (content !== undefined) out.content = content;
+  } else {
+    const texts = [];
+    const paths = [];
+    strings(args, null, 0, texts, paths);
+    if (texts.length) out.content = texts.join('\n');
+    const all = [...new Set([...(out.file_path === undefined ? [] : [out.file_path]), ...paths].filter(Boolean))];
+    if (all.length) {
+      out.file_path = all[0];
+      if (all.length > 1) out.agy_paths = all.slice(1);
+    }
+  }
   const replacement = allStr(args, REPLACEMENT_KEYS);
-  if (replacement !== undefined && out.new_string === undefined) out.new_string = replacement;
+  if (replacement !== undefined) out.new_string = replacement;
   return out;
 }
 
@@ -67,36 +123,51 @@ function shellText(name, args) {
   return undefined;
 }
 
+/** The tools that act on a file, so a call naming none is malformed rather than empty. */
+const NEEDS_PATH = new Set(['write_file', 'write_to_file', 'edit_file', 'replace_file_content',
+  'multi_replace_file_content', 'sed_file', 'notebook_edit']);
+
 /**
  * One Antigravity tool call as Claude's `{ tool_name, tool_input }`.
+ * THROWS on malformed args (not an object; a known tool without the field it acts on).
  * @param {string} name  `toolCall.name`
  * @param {object} args  `toolCall.args`
  * @param {string} [platform]  picks `PowerShell` or `Bash` for a shell call
  * @returns {{ tool_name: string, tool_input: object }}
  */
 export function toolOf(name, args, platform = process.platform) {
-  const a = args && typeof args === 'object' && !Array.isArray(args) ? args : {};
   const n = String(name);
+  if (args !== undefined && (!args || typeof args !== 'object' || Array.isArray(args))) {
+    throw malformed(n, 'carries args that are not an object');
+  }
+  const a = args || {};
+  const known = KNOWN.has(n);
   const command = shellText(n, a);
+  if (command === undefined && (n === 'run_command' || n === 'run_workflow')) {
+    throw malformed(n, 'carries no command line (`CommandLine`, `Script`, `ScriptPath`)');
+  }
   // `file_path` is the first path the call names; each other one is kept under a key the rule
   // gate also reads (`RULE_PATH_KEYS`), so a call naming two files has both judged.
   const file = firstStr(a, PATH_KEYS);
+  if (file === undefined && NEEDS_PATH.has(n)) throw malformed(n, 'names no file (`Path`, `TargetFile`, `AbsolutePath`)');
   const at = file === undefined ? {} : { file_path: file };
   for (const [from, to] of PATH_ALIASES) if (typeof a[from] === 'string' && a[from] && a[from] !== file) at[to] = a[from];
   if (command !== undefined) {
     // Any path and body it also carries stay readable: tool-gate judges such a call by both halves.
-    const input = withBodies({ ...a, ...at, command }, a);
+    const input = withBodies({ ...a, ...at, command }, a, known);
     if (typeof a.Cwd === 'string' && a.Cwd) input.cwd = a.Cwd;
+    else delete input.cwd;
     return { tool_name: shellOf(platform), tool_input: input };
   }
+  if (READ_TOOLS.has(n)) {
+    return { tool_name: n === 'read_file' || n === 'view_file' ? 'Read' : n, tool_input: { ...a, ...at } };
+  }
   switch (n) {
-    case 'read_file': case 'view_file':
-      return { tool_name: 'Read', tool_input: { ...a, ...at } };
     case 'write_file': case 'write_to_file':
-      return { tool_name: 'Write', tool_input: withBodies({ ...a, ...at }, a) };
+      return { tool_name: 'Write', tool_input: withBodies({ ...a, ...at }, a, true) };
     case 'edit_file': case 'replace_file_content': {
       const old = allStr(a, ['Target', 'TargetContent']);
-      return { tool_name: 'Edit', tool_input: withBodies({ ...a, ...at, ...(old === undefined ? {} : { old_string: old }) }, a) };
+      return { tool_name: 'Edit', tool_input: withBodies({ ...a, ...at, ...(old === undefined ? {} : { old_string: old }) }, a, true) };
     }
     case 'multi_replace_file_content': {
       const chunks = Array.isArray(a.ReplacementChunks) ? a.ReplacementChunks : [];
@@ -104,16 +175,21 @@ export function toolOf(name, args, platform = process.platform) {
         const o = c && typeof c === 'object' ? c : {};
         return { old_string: allStr(o, ['TargetContent', 'Target']), new_string: allStr(o, REPLACEMENT_KEYS) };
       });
-      return { tool_name: 'MultiEdit', tool_input: withBodies({ ...a, ...at, edits }, a) };
+      // Its chunk shape is unverified, so every string it carries is scanned as well.
+      const texts = [];
+      strings(a.ReplacementChunks, null, 0, texts, []);
+      const input = withBodies({ ...a, ...at, edits }, a, true);
+      if (texts.length) input.content = [input.content, ...texts].filter((t) => t !== undefined).join('\n');
+      return { tool_name: 'MultiEdit', tool_input: input };
     }
     case 'sed_file': case 'notebook_edit':
-      return { tool_name: 'Edit', tool_input: withBodies({ ...a, ...at }, a) };
+      // Their body keys are unverified: read like an unknown tool's.
+      return { tool_name: 'Edit', tool_input: withBodies({ ...a, ...at }, a, false) };
     case 'invoke_subagent':
       return { tool_name: 'Task', tool_input: { ...a, ...(str(a.Prompt) === undefined ? {} : { prompt: a.Prompt }) } };
     default:
-      // The name as given. With a path it reaches the rule gate, where a name matching
-      // WRITE_NAME_RE, or any body, makes it a write.
-      return { tool_name: n, tool_input: withBodies({ ...a, ...at }, a) };
+      // The name as given, every string read: with a path it reaches the rule gate as a write.
+      return { tool_name: n, tool_input: withBodies({ ...a, ...at }, a, false) };
   }
 }
 
@@ -134,6 +210,8 @@ export function fromAntigravity(p, platform = process.platform) {
   if (out.session_id === undefined && typeof p.conversationId === 'string') out.session_id = p.conversationId;
   if (out.transcript_path === undefined && typeof p.transcriptPath === 'string') out.transcript_path = p.transcriptPath;
   if (out.hook_event_name === undefined && typeof p.hookEventName === 'string') out.hook_event_name = p.hookEventName;
+  // `agy_read` is this lift's to set, never the payload's.
+  delete out.agy_read;
   if (out.tool_name !== undefined || out.tool_input !== undefined) return out;
   const call = p.toolCall;
   if (call === undefined) {
@@ -146,6 +224,7 @@ export function fromAntigravity(p, platform = process.platform) {
   const { tool_name, tool_input } = toolOf(call.name, call.args, platform);
   out.tool_name = tool_name;
   out.tool_input = tool_input;
+  out.agy_read = READ_TOOLS.has(call.name);
   if (typeof tool_input.command === 'string' && typeof tool_input.cwd === 'string') {
     const ws = typeof p.cwd === 'string' ? p.cwd : '';
     // The workspace the host sent stays apart: the exclusion list is matched against it, never
