@@ -65,7 +65,7 @@ export function learnCommandFor(host, learnModel, env = process.env) {
   const cli = cliOf(host);
   if (!cli || typeof learnModel !== 'string' || !learnModel) return null;
   const head = cli === 'opencode' ? 'opencode run' : cli === 'agy' ? agyHead(env) : `${cli} -p`;
-  // agy's prompt comes over stdin, so `-p` takes the empty value: `""` here, an empty argument at spawn (`spawnPlan`).
+  // agy's prompt comes over stdin, so `-p` takes the empty value: `""` here, which `spawnPlan` passes as an empty argument.
   const tail = cli === 'agy' ? ' -p ""' : '';
   if (learnModel === LEARN_SESSION) return `${head}${tail}`;
   return LEARN_MODEL_RE.test(learnModel) ? `${head} --model ${learnModel}${tail}` : null;
