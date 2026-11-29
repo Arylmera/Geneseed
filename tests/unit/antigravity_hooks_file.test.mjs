@@ -253,7 +253,10 @@ test('a project emit wires .agents/hooks.json, records it, and never writes .age
   assert.ok(offProblems.length > 0, 'a disabled geneseed entry must read as missing');
   writeFileSync(path.join(cfg, 'hooks.json'), `${JSON.stringify(hooks, null, 2)}\n`);
 
-  run([CLI, 'uninstall', '--target', repo, '--yes']);
+  const gone1 = run([CLI, 'uninstall', '--target', repo, '--yes']);
+  // M4: the summary names the file it really changed.
+  assert.match(gone1.stdout, /hooks\.json updated where needed/);
+  assert.doesNotMatch(gone1.stdout, /settings\.json/);
   assert.deepEqual(readJson(path.join(cfg, 'hooks.json')), mine, 'uninstall takes "geneseed" and nothing else');
   assert.ok(!existsSync(path.join(cfg, 'settings.json')));
   const [gone] = captureErr(() => settingsIntegrityCheck(path.join(cfg, 'hooks.json'), managed, 'absent'));
