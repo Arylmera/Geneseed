@@ -1,6 +1,9 @@
 /**
  * The YAML subset `geneseed scorecard` reads CI configs with — PyYAML's YAML 1.1 behaviour for
  * the shapes upstream's `ci_parser.py` meets, and Python's `str()`/`bool()` over the result.
+ * At the end, the Python string primitives (`strip`, `splitlines`, its whitespace, its ordering)
+ * the checks need exactly, kept here because `scorecard-checks.mjs` cannot import them from
+ * `scorecard.mjs` without a cycle.
  *
  * WHY ITS OWN FILE: it is a parser, not a port of a scorecard module — nothing in it knows what
  * a CI job is. `scorecard.mjs` re-exports its public names, so callers keep one import site.
@@ -404,4 +407,53 @@ function splitKey(text) {
   const key = resolvePlain(raw);
   // Keys stay strings except the booleans and null, which `data.get(True)` must be able to find.
   return { key: typeof key === 'number' ? raw : key, rest: text.slice(m.index + 1).trim() };
+}
+
+// ---------------------------------------------------------------------------------------------
+// Python string primitives the checks need exactly: JS built-ins differ at the edges
+// ---------------------------------------------------------------------------------------------
+
+/**
+ * Python's whitespace (`str.isspace`, and `\s` in a `str` pattern), as a class body. JS's `\s`
+ * and `trim()` lack `\x1c`-`\x1f` and `\x85` and add `U+FEFF`, so a BOM-led `// comment` line
+ * would be a comment to JS and a source line to upstream.
+ */
+export const PY_WS = '\\t\\n\\v\\f\\r\\x1c-\\x1f \\x85\\xa0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000';
+const PY_STRIP_RE = new RegExp(`^[${PY_WS}]+|[${PY_WS}]+$`, 'g');
+
+/** `str.strip()` with no argument. */
+export function pyStrip(s) {
+  return s.replace(PY_STRIP_RE, '');
+}
+
+/** `str.splitlines()`: every Python line boundary, and no empty last line for a trailing break. */
+export function pySplitlines(s) {
+  const lines = s.split(/\r\n|[\n\r\v\f\x1c\x1d\x1e\x85\u2028\u2029]/);
+  if (lines[lines.length - 1] === '') lines.pop();
+  return lines;
+}
+
+/** Python's `str` ordering — by code point, where JS's `<` compares UTF-16 code units. */
+export function cmpCodePoints(a, b) {
+  if (a === b) return 0;
+  const x = [...a];
+  const y = [...b];
+  for (let i = 0; i < Math.min(x.length, y.length); i++) {
+    if (x[i] !== y[i]) return x[i].codePointAt(0) - y[i].codePointAt(0);
+  }
+  return x.length - y.length;
+}
+
+/**
+ * `f"{x:.{digits}f}"` for a finite `x`. `toFixed` rounds the double's exact value too, and
+ * differs only on an exact tie (12.125 to 2 places), which Python sends to the even digit.
+ */
+export function pyFixed(x, digits) {
+  const tie = new RegExp(`\\.\\d{${digits}}50*$`);
+  if (tie.test(Math.abs(x).toFixed(30))) {
+    const scale = 10 ** digits;
+    const down = Math.trunc(Math.abs(x) * scale);
+    return ((Math.sign(x) * (down % 2 === 0 ? down : down + 1)) / scale).toFixed(digits);
+  }
+  return x.toFixed(digits);
 }

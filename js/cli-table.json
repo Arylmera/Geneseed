@@ -2066,7 +2066,7 @@
     {
       "name": "scorecard",
       "help": "grade a repo with the AI Harness Scorecard (a reading, never a gate)",
-      "description": "grade a repo with the AI Harness Scorecard (31 checks, five pillars) — scores the repo itself (CI, tests, docs), not the harness files; a reading, never a gate",
+      "description": "grade a repo with the AI Harness Scorecard (32 checks, five pillars) — scores the repo itself (CI, tests, docs), not the harness files; a reading, never a gate",
       "positionals": [
         {
           "names": [],
