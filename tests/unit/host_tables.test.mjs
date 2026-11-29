@@ -65,9 +65,13 @@ test('mcpConfigFor names a file for every host at both scopes', () => {
 
 // Antigravity's paths, written out. The carrier is split: chunk 1 in AGENTS.md, the overflow in
 // `rules/geneseed-2.md` (and -3, ... as it grows; the first is the one a deployed check looks for).
-// Its global dir is ~/.gemini/config and it has no settings file.
+// The project carrier sits in the layer, `.agents/AGENTS.md` (`carrierInLayer`, as OpenClaude's), so
+// the nested path comes first and the bare one, a global install's, second; the root AGENTS.md is
+// Bob's or the user's. Its global dir is ~/.gemini/config and it has no settings file.
 test('Antigravity: its carrier files and its MCP config paths', () => {
-  assert.deepEqual(carriersFor('antigravity'), ['AGENTS.md', path.join('rules', 'geneseed-2.md')]);
+  assert.equal(HOSTS.find((h) => h.host === 'antigravity').carrierInLayer, true);
+  assert.deepEqual(carriersFor('antigravity'), [path.join('.agents', 'AGENTS.md'), 'AGENTS.md',
+    path.join('.agents', 'rules', 'geneseed-2.md'), path.join('rules', 'geneseed-2.md')]);
   const root = path.join(os.tmpdir(), 'geneseed-host-tables');
   assert.equal(mcpConfigFor('antigravity', 'project', root), path.join(root, '.agents', 'mcp_config.json'));
   assert.equal(mcpConfigFor('antigravity', 'global', root),

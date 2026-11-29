@@ -114,7 +114,7 @@ export const EMIT_OPTIONS = [
   ['openclaude-global', 'OpenClaude global config dir (~/.openclaude) — CLAUDE.md, agents, skills, hooks.'],
   ['openclaude', 'Per-repo .openclaude/ (CLAUDE.md, agents, skills, hooks) for OpenClaude, committed into one repository.'],
   ['antigravity-global', 'Antigravity global config dir (~/.gemini/config) — AGENTS.md, rules, skills, hooks.'],
-  ['antigravity', 'Per-repo AGENTS.md + .agents/ for Antigravity, committed into one repository.'],
+  ['antigravity', 'Per-repo .agents/ (AGENTS.md, rules, skills, hooks) for Antigravity, committed into one repository.'],
 ];
 
 export const FOOTPRINT_OPTIONS = [

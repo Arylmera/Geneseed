@@ -40,7 +40,7 @@ import {
 } from '../build/source.mjs';
 import {
   CARRIERS, CLAUDE_STYLE, DISABLED_STASH, GLOBAL_MANIFEST, HOSTS, SHARED_TIER_RE, carriersFor, gateCarrierText, isHostGlobalDir,
-  liveRecordedHooks, resolvePath,
+  isSharedCarrier, liveRecordedHooks, resolvePath,
 } from './hosts.mjs';
 import { registryRoots } from '../inspect/registry.mjs';
 import { printErr, readText, isFile, isDir } from '../lib/fs.mjs';
@@ -606,6 +606,27 @@ export function gatesOfDir(d, host = null) {
 export function claudeReadManifest(cfgDir) {
   const data = readJsonMaybe(path.join(cfgDir, GLOBAL_MANIFEST));
   return isDict(data) ? data : {};
+}
+
+/**
+ * Does another ACTIVE Claude-style install in the same root still record `file` as its carrier?
+ * Asked before a carrier block is taken out of a file this install no longer writes: Antigravity's
+ * project carrier moved from the root `AGENTS.md` into `.agents/AGENTS.md` (D14), and an earlier
+ * emit's block at the root is Bob's preamble too while a Bob install there claims the file. Only a
+ * shared carrier (`isSharedCarrier`) and only a sibling marker dir of `cfg`'s root. A disabled
+ * sibling has stashed its block and writes it back on reactivate, so it claims nothing live.
+ */
+export function carrierClaimedElsewhere(cfg, file) {
+  if (!isSharedCarrier(file)) return false;
+  const root = path.dirname(cfg);
+  return HOSTS.some((spec) => {
+    if (!CLAUDE_STYLE.includes(spec.host) || !spec.projectMarker) return false;
+    const other = path.join(root, spec.projectMarker);
+    if (comparePaths(other, cfg) === 0 || !isFile(path.join(other, GLOBAL_MANIFEST))) return false;
+    if (isDir(path.join(other, DISABLED_STASH, spec.host))) return false;
+    const rel = claudeReadManifest(other).managed?.claude_md?.rel;
+    return typeof rel === 'string' && comparePaths(resolvePath(path.join(other, rel)), resolvePath(file)) === 0;
+  });
 }
 
 /**

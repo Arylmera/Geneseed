@@ -17,6 +17,7 @@ import {
 import { managedBlockRemove, managedBlockWrite } from '../lib/managed-block-file.mjs';
 import { blockDelimiters, blockSpan } from '../lib/managed-block.mjs';
 import { readText } from '../lib/fs.mjs';
+import { carrierClaimedElsewhere } from '../hosts/installs.mjs';
 import { splitCarrier } from './carrier-split.mjs';
 import { CONTEXT_WINDOWS } from './source.mjs';
 import { get, isDict, isTruthy } from '../lib/json.mjs';
@@ -74,15 +75,15 @@ function agyFirstHeaderBytes(claudeMd) {
 const agyBytes = (text) => Buffer.byteLength(EOL === '\n' ? text : text.replaceAll('\n', EOL), 'utf8');
 
 /**
- * The carrier's store links as a rules file needs them. A link target resolves from the file, and
- * a rules file sits one folder below the stores, so inside `](...)` the mark becomes `../`. Prose
- * (a backticked path the model opens from the workspace root) takes the same prefix `AGENTS.md`
- * carries, which is right from the root and from the config dir alike.
+ * A carrier chunk with its store links filled in. A link target resolves from the file, so inside
+ * `](...)` the mark becomes `linkPrefix`: `''` in `AGENTS.md`, which sits beside the stores (in the
+ * layer at both scopes, D14), and `../` in a rules file one folder below them. Prose (a backticked
+ * path the model opens from the workspace root) takes `prosePrefix`, `.agents/` in a project.
  */
-function agyRulesText(chunk, lawsPrefix) {
+function agyChunkText(chunk, linkPrefix, prosePrefix) {
   return chunk
-    .replace(/(\]\()([^)\s]*)\)/g, (_m, open, target) => `${open}${target.replaceAll(AGY_LINK_MARK, '../')})`)
-    .replaceAll(AGY_LINK_MARK, lawsPrefix);
+    .replace(/(\]\()([^)\s]*)\)/g, (_m, open, target) => `${open}${target.replaceAll(AGY_LINK_MARK, linkPrefix)})`)
+    .replaceAll(AGY_LINK_MARK, prosePrefix);
 }
 
 // ---------------------------------------------------------------------------
@@ -111,9 +112,15 @@ export function emitClaudeRender(cfg, job) {
   } = job;
 
   // Relative to the CLAUDE.md directory, so the argument order is cfg-from-claude_md; an
-  // identical pair is '.' where `path.relative` answers ''.
-  const relCfg = relPosix(path.dirname(claudeMd), cfgDir) || '.';
+  // identical pair is '.' where `path.relative` answers ''. An Antigravity PROJECT is the one
+  // exception: its carrier sits in the layer (D14), but the model opens a path from the workspace
+  // root, so the stores stay `.agents/...` in the prose of every file it renders; the carrier's
+  // own link targets resolve from the file and take `agyLinkPrefix` instead.
+  const agyProject = host === 'antigravity' && scope === 'project';
+  const relCfg = relPosix(agyProject ? path.dirname(cfgDir) : path.dirname(claudeMd), cfgDir) || '.';
   const lawsPrefix = relCfg === '.' ? '' : `${relCfg}/`;
+  const relLinks = relPosix(path.dirname(claudeMd), cfgDir) || '.';
+  const agyLinkPrefix = relLinks === '.' ? '' : `${relLinks}/`;
   // A re-render of a deployed install sends that install's root, null included.
   const { sharedRoot = scope === 'global' ? sharedRootFor(cfgDir, host) : null } = job;
   const { theme, items } = renderAll(cfg, themeName, { footprint, lawsPrefix, nativeCatalog, sharedRoot, pluginHost: host === 'claude' ? 'claude' : '', host });
@@ -264,13 +271,16 @@ export function emitClaudeRender(cfg, job) {
     // (without it the host drops the file). Written through the claim like any owned file, so a
     // carrier that shrinks from three chunks to two prunes `geneseed-3.md` with the manifest diff.
     //
-    // The carrier was rendered with `AGY_LINK_MARK` where the store prefix goes, because the two
-    // kinds of file reach the stores differently: AGENTS.md by `lawsPrefix`, a rules file one
-    // folder down by `../`. The mark is the longest either prefix can be, so the sizes the splitter
-    // counted can only shrink when the real prefix goes in.
+    // The carrier was rendered with `AGY_LINK_MARK` where the store prefix goes, because a link
+    // and a prose path reach the stores differently (`agyChunkText`): a link from its own file
+    // (`agyLinkPrefix` in AGENTS.md, `../` in a rules file), prose from the workspace root
+    // (`lawsPrefix`). The mark is the longest any prefix can be, so the sizes the splitter counted
+    // can only shrink when the real prefix goes in.
     if (isAgy) {
-      if (Buffer.byteLength(lawsPrefix, 'utf8') > AGY_LINK_MARK.length) {
-        throw new Error(`the store prefix ${JSON.stringify(lawsPrefix)} is longer than the carrier split allows for`);
+      for (const prefix of [lawsPrefix, agyLinkPrefix]) {
+        if (Buffer.byteLength(prefix, 'utf8') > AGY_LINK_MARK.length) {
+          throw new Error(`the store prefix ${JSON.stringify(prefix)} is longer than the carrier split allows for`);
+        }
       }
       const firstHeader = agyFirstHeaderBytes(claudeMd);
       const chunks = splitCarrier(claudeMdText, undefined, agyBytes(AGY_RULES_HEADER), firstHeader, EOL);
@@ -282,9 +292,9 @@ export function emitClaudeRender(cfg, job) {
       chunks.slice(1).forEach((chunk, i) => {
         const rel = `rules/geneseed-${i + 2}.md`;
         claimAndWrite(cfgDir, path.join(cfgDir, rel), rel,
-          AGY_RULES_HEADER + agyRulesText(chunk, lawsPrefix), owned);
+          AGY_RULES_HEADER + agyChunkText(chunk, '../', lawsPrefix), owned);
       });
-      claudeMdText = chunks[0].replaceAll(AGY_LINK_MARK, lawsPrefix);
+      claudeMdText = agyChunkText(chunks[0], agyLinkPrefix, lawsPrefix);
     }
   }
 
@@ -373,6 +383,15 @@ function claudeWire(job, claudeMdText, hasAgentText, doctrines = null, excludeRu
     // and only one of them is obviously safe.
     const rel = relPosix(cfgDir, claudeMd) || '.';
     managed.claude_md = { rel };
+    // A carrier that MOVED (Antigravity's project carrier left the root AGENTS.md for
+    // `.agents/AGENTS.md`, D14): the block an earlier emit wrote at the old path is taken out, the
+    // user's text around it kept. Not while another install there still claims that file (Bob's
+    // root AGENTS.md): the block is then its preamble too, and Bob's own next emit rewrites it.
+    const oldRel = get(isDict(get(old, 'claude_md')) ? get(old, 'claude_md') : {}, 'rel');
+    if (typeof oldRel === 'string' && oldRel && oldRel !== rel) {
+      const was = path.resolve(cfgDir, oldRel);
+      if (!carrierClaimedElsewhere(cfgDir, was)) managedBlockRemove(was);
+    }
   } else if (isBob && scope === 'global' && isTruthy(get(old, 'claude_md'))) {
     const oldCm = isDict(get(old, 'claude_md')) ? get(old, 'claude_md') : {};
     // `path.resolve` is applied to a path already built from an absolute cfgDir.

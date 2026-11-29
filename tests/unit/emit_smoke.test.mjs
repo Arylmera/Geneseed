@@ -729,7 +729,8 @@ const AGY_CAP = 22_000;
 // The cap is on the bytes the host reads: the file as written, CRLF line endings included on Windows.
 const lfBytes = (p) => statSync(p).size;
 const AGY = {
-  antigravity: (b) => ({ carrier: path.join(b.bases.out, 'AGENTS.md'), layer: path.join(b.bases.out, '.agents') }),
+  // The project carrier sits in the layer (`carrierInLayer`); the root AGENTS.md is never written.
+  antigravity: (b) => ({ carrier: path.join(b.bases.out, '.agents', 'AGENTS.md'), layer: path.join(b.bases.out, '.agents') }),
   'antigravity-global': (b) => ({
     carrier: path.join(b.bases.home, '.gemini', 'config', 'AGENTS.md'),
     layer: path.join(b.bases.home, '.gemini', 'config'),
@@ -800,6 +801,14 @@ test('the Antigravity carrier keeps every heading once, and its rules files name
         assert.ok(!/`\.\.\//.test(body), `${rules[i]}: a backticked path starts with ../`);
         assert.ok(body.includes('`.agents/'), `${rules[i]}: names no .agents/ path at all`);
       }
+      // `.agents/AGENTS.md` sits beside the stores: its prose names them from the workspace root
+      // (`.agents/...`), its link targets from the file itself, so no target climbs out or names
+      // the layer a second time. The root AGENTS.md belongs to Bob or the user, and is not written.
+      const top = readTextPy(carrier);
+      assert.ok(top.includes('`.agents/'), 'the carrier names no .agents/ path in its prose');
+      assert.ok(!/`\.\.\//.test(top), 'the carrier has a backticked path starting with ../');
+      assert.ok(!/\]\((?:\.\.\/|\.agents\/)/.test(top), 'a carrier link target climbs out or repeats .agents/');
+      assert.ok(!existsSync(path.join(b.bases.out, 'AGENTS.md')), 'the project emit wrote the root AGENTS.md');
     }
   }
 });

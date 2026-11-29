@@ -641,11 +641,14 @@ const CLAUDE_SHAPED = {
       + `${r.nSkills} skills, AGENTS.md, rules/geneseed-N.md (the carrier's overflow, each file under `
       + `the host's 24 000-byte read cap), hooks.json, ${r.memStatus}, ${r.nbStatus}.\n`,
   },
-  // Per-repo: AGENTS.md at the root + an `.agents/` layer.
+  // Everything under `.agents/`, the carrier included (D14: `agy` 1.5.20 loads `.agents/AGENTS.md`).
+  // The root AGENTS.md stays Bob's or the user's, so the two hosts never share one block.
+  // `carrierInLayer` reads off `HOSTS`, as OpenClaude's row does.
   antigravity: {
     host: 'antigravity', layer: '.agents', carrier: 'AGENTS.md',
-    summary: (at, r) => `[geneseed] antigravity (folder) -> ${at}: AGENTS.md + .agents/ `
-      + `(${r.nAgents} subagents, ${r.nSkills} skills, rules/geneseed-N.md, hooks.json), `
+    carrierInLayer: HOSTS.find((h) => h.host === 'antigravity').carrierInLayer,
+    summary: (at, r) => `[geneseed] antigravity (folder) -> ${at}: .agents/ `
+      + `(AGENTS.md, ${r.nAgents} subagents, ${r.nSkills} skills, rules/geneseed-N.md, hooks.json), `
       + `${r.memStatus}, ${r.nbStatus}.\n`,
   },
 };

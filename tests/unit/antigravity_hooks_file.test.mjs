@@ -14,8 +14,9 @@
  *     and the gate asks on every one (task 3 review, M1).
  *   - The manifest names `hooks.json` as the settings file, so uninstall, deactivate and
  *     reactivate all go to it, and no `.agents/settings.json` is ever created.
- *   - `AGENTS.md` at the project root is shared with Bob: uninstalling one host leaves the block
- *     in place while the other install still claims the file.
+ *   - Bob and Antigravity in one repo do not share a carrier: Bob's is the root AGENTS.md,
+ *     Antigravity's `.agents/AGENTS.md`. Either one off or removed leaves the other's carrier as
+ *     its own emit wrote it.
  */
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
@@ -245,29 +246,43 @@ test('deactivate unwires hooks.json, reactivate wires it again, and neither crea
   assert.ok(liveRecordedHooks(cfg).some(([event]) => event === 'PreToolUse'));
 });
 
-// ---- Q-e: the project AGENTS.md is shared with Bob --------------------------------------------
+// ---- Q-e: Bob and Antigravity in one repo ------------------------------------------------------
+// Each keeps its own carrier: Bob the root AGENTS.md, Antigravity `.agents/AGENTS.md` (D14). So
+// the root AGENTS.md holds Bob's block alone, and turning either install off or removing it leaves
+// the other's carrier byte for byte as its own emit wrote it.
+
+const CARRIER = { bob: (repo) => path.join(repo, 'AGENTS.md'), antigravity: (repo) => path.join(repo, '.agents', 'AGENTS.md') };
+const MARKER = { bob: '.bob', antigravity: '.agents' };
 
 for (const [first, second] of [['bob', 'antigravity'], ['antigravity', 'bob']]) {
-  test(`uninstalling ${first} keeps the AGENTS.md block that ${second} still claims`, () => {
+  test(`with ${second} beside it, ${first} off or removed leaves ${second}'s carrier as it was`, () => {
     const repo = fresh(`shared-${first}`);
     emit(second, repo);
+    const theirs = readFileSync(CARRIER[second](repo));
     emit(first, repo);
-    const carrier = path.join(repo, 'AGENTS.md');
-    assert.notEqual(managedBlockRead(carrier), null);
-    const marker = { bob: '.bob', antigravity: '.agents' };
+    assert.deepEqual(readFileSync(CARRIER[second](repo)), theirs, `${first}'s emit changed ${second}'s carrier`);
+    // The root AGENTS.md is Bob's alone: no Antigravity text in it.
+    assert.ok(!readFileSync(CARRIER.bob(repo), 'utf8').includes('.agents/'), 'the root AGENTS.md carries Antigravity paths');
+    const mine = readFileSync(CARRIER[first](repo));
+
+    const [off] = captureErr(() => installDeactivate(repo, first, 'project'));
+    assert.ok(off.ok, JSON.stringify(off));
+    assert.deepEqual(readFileSync(CARRIER[second](repo)), theirs, `deactivating ${first} changed ${second}'s carrier`);
+    const [on] = captureErr(() => installReactivate(repo, first, 'project'));
+    assert.ok(on.ok, JSON.stringify(on));
+    assert.deepEqual(readFileSync(CARRIER[first](repo)), mine, `${first}'s carrier did not come back as it was`);
+
     // A marker dir as the target names the host (`uninstallResolve`).
-    run([CLI, 'uninstall', '--target', path.join(repo, marker[first]), '--yes']);
+    run([CLI, 'uninstall', '--target', path.join(repo, MARKER[first]), '--yes']);
     assert.equal(installState(repo, first, 'project'), 'absent');
     assert.equal(installState(repo, second, 'project'), 'active');
-    assert.notEqual(managedBlockRead(carrier), null, `${second}'s carrier block went with ${first}`);
+    assert.deepEqual(readFileSync(CARRIER[second](repo)), theirs, `uninstalling ${first} changed ${second}'s carrier`);
+    assert.equal(managedBlockRead(CARRIER[first](repo)), null, `${first}'s block outlived its uninstall`);
     // The other install still validates: its hooks are live and on file as recorded.
-    const cfg = path.join(repo, marker[second]);
+    const cfg = path.join(repo, MARKER[second]);
     assert.ok(liveRecordedHooks(cfg).length > 0);
     const managed = readJson(path.join(cfg, GLOBAL_MANIFEST)).managed;
     const [problems] = captureErr(() => settingsIntegrityCheck(path.join(cfg, managed.settings_file), managed, 'present'));
     assert.deepEqual(problems, []);
-    // The last one out takes the block.
-    run([CLI, 'uninstall', '--target', path.join(repo, marker[second]), '--yes']);
-    assert.equal(managedBlockRead(carrier), null);
   });
 }

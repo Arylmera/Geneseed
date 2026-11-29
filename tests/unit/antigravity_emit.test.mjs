@@ -1,6 +1,11 @@
 /**
- * Antigravity emit: the whole `AGENTS.md` stays under the cap whatever the user wrote around the
+ * Antigravity emit: the whole carrier file stays under the cap whatever the user wrote around the
  * block, and a carrier that shrinks prunes the rules file it no longer needs.
+ *
+ * The project carrier is `.agents/AGENTS.md`, in the layer (`carrierInLayer`, like OpenClaude's
+ * `.openclaude/CLAUDE.md`; real `agy` 1.5.20 loads it). The root `AGENTS.md` is Bob's or the user's:
+ * a project emit never writes it, so the user's text there no longer counts against the cap, and an
+ * earlier emit's block there is taken back on the next one, unless Bob still claims the file.
  */
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
@@ -10,6 +15,7 @@ import test, { after } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
 import { cellEnv, makeSandbox } from '../helpers/sandbox.mjs';
+import { managedBlockRead, managedBlockWrite } from '../../js/lib/managed-block-file.mjs';
 
 const ROOT = path.dirname(path.dirname(path.dirname(fileURLToPath(import.meta.url))));
 const DRIVER = path.join(ROOT, 'bin', 'build-driver.mjs');
@@ -19,19 +25,23 @@ after(() => sb.cleanup());
 const lf = (p) => readFileSync(p, 'utf8').split('\r\n').join('\n');
 // The cap is on the file as written: CRLF line endings count on Windows.
 const size = (p) => readFileSync(p).length;
+const MANIFEST = '.geneseed-manifest.json';
 
-function emit(out) {
+function emitAs(host, out) {
   const home = path.join(sb.path, 'home');
   mkdirSync(home, { recursive: true });
-  const r = spawnSync(process.execPath, [DRIVER, '--emit', 'antigravity', '--theme', 'neutral', '--out', out],
+  const r = spawnSync(process.execPath, [DRIVER, '--emit', host, '--theme', 'neutral', '--out', out],
     { cwd: ROOT, env: cellEnv(home), encoding: 'utf8', windowsHide: true });
   assert.equal(r.status, 0, `${r.stdout}\n${r.stderr}`);
+  return r;
 }
+const emit = (out) => emitAs('antigravity', out);
 
-test('the user prose around the block counts against AGENTS.md, and a shrink prunes the old chunk', () => {
+test('the user prose around the block counts against .agents/AGENTS.md, and a shrink prunes the old chunk', () => {
   const out = path.join(sb.path, 'repo');
-  mkdirSync(out, { recursive: true });
-  const agents = path.join(out, 'AGENTS.md');
+  const layer = path.join(out, '.agents');
+  mkdirSync(layer, { recursive: true });
+  const agents = path.join(layer, 'AGENTS.md');
   const prose = `# My own notes\n${'my own line of notes that stays\n'.repeat(400)}`; // ~12 800 bytes
   writeFileSync(agents, prose);
   emit(out);
@@ -39,7 +49,7 @@ test('the user prose around the block counts against AGENTS.md, and a shrink pru
   const first = lf(agents);
   assert.ok(first.startsWith(prose), 'the user text must survive in front of the block');
   assert.ok(size(agents) <= 22_000, `AGENTS.md is ${size(agents)} bytes`);
-  const rules = path.join(out, '.agents', 'rules');
+  const rules = path.join(layer, 'rules');
   assert.ok(existsSync(path.join(rules, 'geneseed-2.md')) && existsSync(path.join(rules, 'geneseed-3.md')),
     'with 12 800 bytes of user prose the carrier needs three files');
   for (const n of ['geneseed-2.md', 'geneseed-3.md']) {
@@ -53,17 +63,59 @@ test('the user prose around the block counts against AGENTS.md, and a shrink pru
   assert.ok(!existsSync(path.join(rules, 'geneseed-3.md')), 'a retired chunk file must be pruned');
 });
 
-test('an AGENTS.md already past the cap leaves the block empty and says so on stderr', () => {
+test('a .agents/AGENTS.md already past the cap leaves the block empty and says so on stderr', () => {
   const out = path.join(sb.path, 'oversize');
-  mkdirSync(out, { recursive: true });
-  const agents = path.join(out, 'AGENTS.md');
+  mkdirSync(path.join(out, '.agents'), { recursive: true });
+  const agents = path.join(out, '.agents', 'AGENTS.md');
   writeFileSync(agents, 'a line the user wrote and keeps\n'.repeat(900)); // ~28 800 bytes
-  const home = path.join(sb.path, 'home');
-  mkdirSync(home, { recursive: true });
-  const r = spawnSync(process.execPath, [DRIVER, '--emit', 'antigravity', '--theme', 'neutral', '--out', out],
-    { cwd: ROOT, env: cellEnv(home), encoding: 'utf8', windowsHide: true });
-  assert.equal(r.status, 0, `${r.stdout}\n${r.stderr}`);
+  const r = emit(out);
   assert.ok(r.stderr.includes('outside the Geneseed block') && r.stderr.includes(agents), r.stderr);
   assert.ok(!lf(agents).includes('## 1. '), 'chunk 1 must be empty, not one stray character of the carrier');
   assert.ok(existsSync(path.join(out, '.agents', 'rules', 'geneseed-2.md')));
+});
+
+test('the root AGENTS.md is the user\'s: never written, and its size does not shrink chunk 1', () => {
+  const out = path.join(sb.path, 'root-prose');
+  mkdirSync(out, { recursive: true });
+  const root = path.join(out, 'AGENTS.md');
+  const prose = 'a line the user wrote and keeps\n'.repeat(900); // past the cap on its own
+  writeFileSync(root, prose);
+  const r = emit(out);
+  assert.equal(readFileSync(root, 'utf8'), prose, 'the root AGENTS.md changed');
+  assert.ok(!r.stderr.includes('outside the Geneseed block'), r.stderr);
+  assert.ok(lf(path.join(out, '.agents', 'AGENTS.md')).includes('## 1. '), 'chunk 1 lost room to a file it is not in');
+});
+
+test('an earlier emit\'s block in the root AGENTS.md is taken back on re-emit, the user text kept', () => {
+  const out = path.join(sb.path, 'migrate');
+  mkdirSync(out, { recursive: true });
+  emit(out);
+  // The layout before the carrier moved: the block at the root, recorded as `../AGENTS.md`.
+  const root = path.join(out, 'AGENTS.md');
+  writeFileSync(root, 'my own root notes\n');
+  managedBlockWrite(root, 'the block an earlier emit wrote\n');
+  const man = path.join(out, '.agents', MANIFEST);
+  const data = JSON.parse(readFileSync(man, 'utf8'));
+  data.managed.claude_md = { rel: '../AGENTS.md' };
+  writeFileSync(man, JSON.stringify(data, null, 2));
+  emit(out);
+  assert.equal(managedBlockRead(root), null, 'the old root block was left behind');
+  assert.ok(lf(root).includes('my own root notes'), 'the user text around the old block went with it');
+  assert.notEqual(managedBlockRead(path.join(out, '.agents', 'AGENTS.md')), null);
+  assert.equal(JSON.parse(readFileSync(man, 'utf8')).managed.claude_md.rel, 'AGENTS.md');
+});
+
+test('the old root block stays while a Bob install still claims the root AGENTS.md', () => {
+  const out = path.join(sb.path, 'migrate-bob');
+  mkdirSync(out, { recursive: true });
+  emitAs('bob', out);
+  emit(out);
+  const root = path.join(out, 'AGENTS.md');
+  const bob = readFileSync(root, 'utf8');
+  const man = path.join(out, '.agents', MANIFEST);
+  const data = JSON.parse(readFileSync(man, 'utf8'));
+  data.managed.claude_md = { rel: '../AGENTS.md' };
+  writeFileSync(man, JSON.stringify(data, null, 2));
+  emit(out);
+  assert.equal(readFileSync(root, 'utf8'), bob, 'Bob\'s block went with the antigravity re-emit');
 });

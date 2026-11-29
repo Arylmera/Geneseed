@@ -597,8 +597,9 @@ export function openclaudeConfigDir() {
  *
  * `carrierInLayer` joined for host-compat B1 (2026-10) — THE ONE SOURCE for whether a host's
  * PROJECT carrier sits at `<repo>/<projectMarker>/<agentFile>` rather than
- * `<repo>/<agentFile>`. Only OpenClaude has it: its root `CLAUDE.md` is deliberately left
- * unwritten so a Claude Code install can share the repo. Two readers, both DERIVED rather than
+ * `<repo>/<agentFile>`. OpenClaude has it: its root `CLAUDE.md` is deliberately left
+ * unwritten so a Claude Code install can share the repo. Antigravity has it too (D14, measured:
+ * `agy` 1.5.20 loads `<ws>/.agents/AGENTS.md`), so the root `AGENTS.md` stays Bob's or the user's. Two readers, both DERIVED rather than
  * restated: `js/build/driver.mjs`'s `CLAUDE_SHAPED.openclaude.carrierInLayer` reads this
  * column (not a second literal `true`), and `installs.mjs`'s `carriersFor` reads it too — if a
  * future host also nests its carrier, this is the one place that has to say so.
@@ -609,7 +610,7 @@ export const HOSTS = [
   { host: 'bob', family: 'claude', configDir: bobConfigDir, projectMarker: '.bob', agentFile: 'AGENTS.md', catalog: { skills: true, agents: false } },
   { host: 'openclaude', family: 'claude', configDir: openclaudeConfigDir, projectMarker: '.openclaude', agentFile: 'CLAUDE.md', catalog: { skills: true, agents: true }, carrierInLayer: true },
   // Agent discovery is not verified live yet, so `agents: false` until it is seen.
-  { host: 'antigravity', family: 'claude', configDir: antigravityConfigDir, projectMarker: '.agents', agentFile: 'AGENTS.md', catalog: { skills: true, agents: false } },
+  { host: 'antigravity', family: 'claude', configDir: antigravityConfigDir, projectMarker: '.agents', agentFile: 'AGENTS.md', catalog: { skills: true, agents: false }, carrierInLayer: true },
 ];
 
 /**
@@ -662,7 +663,7 @@ export const gateCarrierText = (file, text) => (isSharedCarrier(file) ? carrierB
  * `host`'s own carrier path(s), narrowed off the single `HOSTS` table — `carrierInLayer` and
  * `projectMarker`/`agentFile` — rather than a second hand-rolled host→carrier map.
  *
- * ONE HOST, ONE ANSWER, EXCEPT BOB. `carrierInLayer` true (OpenClaude only) tries the nested
+ * ONE HOST, ONE ANSWER, EXCEPT BOB. `carrierInLayer` true (OpenClaude, Antigravity) tries the nested
  * per-repo path FIRST and the bare `agentFile` SECOND, because the same column name means two
  * different locations depending on scope: `<repo>/.openclaude/CLAUDE.md` for a project
  * install, `<cfgDir>/CLAUDE.md` for a global one (see `CLAUDE_SHAPED.openclaude-global`,
@@ -675,8 +676,12 @@ export function carriersFor(host) {
   const row = HOSTS.find((h) => h.host === host);
   if (!row) return CARRIERS;
   if (host === 'bob') return [path.join('rules', 'geneseed.md'), row.agentFile];
-  // Chunk 1 of the carrier is AGENTS.md; chunks 2..n are `rules/geneseed-<n>.md`.
-  if (host === 'antigravity') return ['AGENTS.md', path.join('rules', 'geneseed-2.md')];
+  // Chunk 1 of the carrier is AGENTS.md; chunks 2..n are `rules/geneseed-<n>.md`. Both nested
+  // first (a project install, read from the repo root), then bare (a global one, or the layer).
+  if (host === 'antigravity') {
+    const chunk2 = path.join('rules', 'geneseed-2.md');
+    return [path.join(row.projectMarker, row.agentFile), row.agentFile, path.join(row.projectMarker, chunk2), chunk2];
+  }
   return row.carrierInLayer
     ? [path.join(row.projectMarker, row.agentFile), row.agentFile]
     : [row.agentFile];
