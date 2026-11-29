@@ -7,6 +7,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
+import os from 'node:os';
 
 import { wireClaudeEnv, unwireClaudeEnv } from '../../js/hosts/settings.mjs';
 import { learnModelArg } from '../../js/build/emit-claude.mjs';
@@ -761,4 +762,23 @@ test('Claude takes no claim: a claim file for its session changes nothing (byte-
     assert.equal(r.calls().length, 1, 'PreCompact distils as before');
     assert.ok(fs.existsSync(path.join(r.jobs, 'claim-s.json')), 'and leaves a file it never took alone');
   } finally { r.sb.cleanup(); }
+});
+
+// ---- Task 8 fix round 1, I1: a global agy install stands down in an excluded repo by the PAYLOAD's cwd ---------------
+
+test('antigravity Stop in an excluded repo distils nothing, though the hook runs elsewhere; an unexcluded one distils', () => {
+  const r = agyRig({ GENESEED_LEARN_INLINE: '1' });
+  const hookDir = fs.mkdtempSync(path.join(os.tmpdir(), 'agy-hookdir-'));
+  try {
+    // Outside the excluded repo: the hook's process cwd is the folder of hooks.json, not the session's repo.
+    const stopFrom = () => spawnHook(['learn', '--memory', path.join(r.inst, 'memory'), '--host', 'antigravity', '--no-done-gate'],
+      JSON.stringify({ hookEventName: 'Stop', conversationId: 'agy-conv-x', transcriptPath: r.transcript, cwd: r.sb.path }),
+      { env: r.env, cwd: hookDir });
+    fs.writeFileSync(path.join(r.inst, 'excludes.json'), JSON.stringify({ excludes: [r.sb.path] }));
+    assert.equal(stopFrom().status, 0);
+    assert.equal(r.calls().length, 0, 'the excluded repo is not learned from');
+    fs.writeFileSync(path.join(r.inst, 'excludes.json'), JSON.stringify({ excludes: [] }));
+    assert.equal(stopFrom().status, 0);
+    assert.equal(r.calls().length, 1, 'with the exclusion gone the same Stop distils');
+  } finally { r.sb.cleanup(); fs.rmSync(hookDir, { recursive: true, force: true }); }
 });

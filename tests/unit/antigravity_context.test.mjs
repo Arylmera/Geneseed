@@ -107,3 +107,17 @@ test('the budget is counted in characters: a CJK context stays within it', async
     assert.ok(stdout.length + 2 <= OUTPUT_BUDGET, `${stdout.length} characters`);
   });
 });
+
+test('a global install stands down in an excluded repo by the payload cwd, not the hook process cwd', async () => {
+  await withSandbox('ag-context-excl-', (tmp) => {
+    const proj = fixture(tmp, '# EAGERMARK\n');
+    const install = path.join(tmp, 'install');
+    const elsewhere = path.join(tmp, 'hooks-dir');
+    mkdirSync(install);
+    mkdirSync(elsewhere);
+    writeFileSync(path.join(install, 'excludes.json'), JSON.stringify({ excludes: [proj] }));
+    assert.equal(context(tmp, start(proj), elsewhere, ['--root', install]).stdout, '', 'excluded: nothing injected');
+    writeFileSync(path.join(install, 'excludes.json'), JSON.stringify({ excludes: [] }));
+    assert.match(context(tmp, start(proj), elsewhere, ['--root', install]).stdout, /EAGERMARK/);
+  });
+});

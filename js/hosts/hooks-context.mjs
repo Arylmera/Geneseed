@@ -923,7 +923,10 @@ export function cmdContext(args) {
   } catch {
     return 0;
   }
-  if (hookRoot && sovereignBypass(hookRoot)) return 0;
+  // Antigravity runs a hook in the folder of its hooks.json, never in the session's repo, so the exclusion is
+  // judged by the payload's cwd there (as the gates do); every other host keeps the process cwd.
+  const agyCwd = host === 'antigravity' && typeof args.cwd === 'string' && path.isAbsolute(args.cwd) ? args.cwd : undefined;
+  if (hookRoot && sovereignBypass(hookRoot, agyCwd)) return 0;
   // The RAW `args.host`, never defaulted to claude, which would key an older
   // OpenClaude emit's `~/.openclaude` (no `--host`) on `.claude` instead of its folder name.
   if (globalHookStandingDown(hookRoot, root, args.host, 'context')) return 0;
