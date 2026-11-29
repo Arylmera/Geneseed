@@ -900,6 +900,22 @@ export const CLAUDE_SHELL_MATCHER = 'Bash|PowerShell|Monitor|mcp__.*__ctx_(execu
  * ops 2's root-scan check gets `--no-root-scan` on `git-gate` the same way (`ruleFlags`).
  * `default` here means unknown, and unknown keeps the gate (see `processPackOn`).
  */
+/**
+ * The flags of the fused `tool-gate` that Bob and Antigravity run on PreToolUse, in one order: the
+ * consent pair, then each gate a switch turned off, then `ruleFlags`. Each flag appears only when
+ * its gate is off, so an armed install's command stays byte-identical and an older shim never
+ * sees it. Strict consent (`ownBranchPass` off) rides only while the consent rule is on.
+ */
+function toolGateFlags(gates, doctrines, excluded) {
+  const { secretsGate = true, deletionGate = true, ownershipGate = true, externalGate = true,
+    testNote = true, ownBranchPass = true } = gates ?? {};
+  const nc = consentRuleOn(doctrines, excluded) ? (ownBranchPass === false ? ' --strict-consent' : '') : ' --no-consent';
+  return `${nc}${secretsGate === false ? ' --no-secrets-gate' : ''}`
+    + `${deletionGate === false ? ' --no-deletion-gate' : ''}${ownershipGate === false ? ' --no-ownership-gate' : ''}`
+    + `${externalGate === false ? ' --no-external-gate' : ''}${testNote === false ? ' --no-test-note' : ''}`
+    + ruleFlags('tool-gate', doctrines, excluded);
+}
+
 export function claudeHookGroups(cfg, hookOpts, doctrines = null, excluded = [], host = 'claude',
   gates = {}) {
   // One object keyed as `GATE_SWITCHES` keys it; only an explicit `false` disarms a gate.
@@ -927,14 +943,10 @@ export function claudeHookGroups(cfg, hookOpts, doctrines = null, excluded = [],
     // non-zero with nothing on stdout is not measured. `|| exit 0` on the others works under the
     // `cmd /s /c` Antigravity runs hooks with on Windows (measured), and under sh.
     const a = ' --host antigravity';
-    const nc = consentRuleOn(doctrines, excluded) ? (ownBranchPass === false ? ' --strict-consent' : '') : ' --no-consent';
-    const flags = `${nc}${secretsGate === false ? ' --no-secrets-gate' : ''}`
-      + `${deletionGate === false ? ' --no-deletion-gate' : ''}${ownershipGate === false ? ' --no-ownership-gate' : ''}`
-      + `${externalGate === false ? ' --no-external-gate' : ''}${testNote === false ? ' --no-test-note' : ''}`;
     return {
       SessionStart: [{ hooks: [{ type: 'command', command: `${run} context --root "${cfg}"${a} || exit 0` }] }],
       PreToolUse: [{ hooks: [{ type: 'command',
-        command: `${run} tool-gate --root "${cfg}"${a}${flags}${ruleFlags('tool-gate', doctrines, excluded)}` }] }],
+        command: `${run} tool-gate --root "${cfg}"${a}${toolGateFlags(gates, doctrines, excluded)}` }] }],
       Stop: [{ hooks: [{ type: 'command', command: `${run} learn ${mem}${a}`
         + `${doneGate === false ? ' --no-done-gate' : ''}${testNote === false ? ' --no-test-note' : ''} || exit 0` }] }],
     };
@@ -963,20 +975,10 @@ export function claudeHookGroups(cfg, hookOpts, doctrines = null, excluded = [],
     // docs/concepts/host-matrix.md, "What is verified". Revisit a matcher only
     // once a live Bob session can confirm both the current tool list and the regex dialect.
     const b = ' --host bob';
-    // `--no-deletion-gate` only when the install switched Law IV's gate off, so an armed
-    // install's command stays byte-identical (and an older shim never sees the flag).
-    const dg = deletionGate === false ? ' --no-deletion-gate' : '';
-    // Law I's secret scan and Law III's done gate, under the same contract (user decision
-    // 2026-10-18): each flag only when that gate is off.
-    const sg = secretsGate === false ? ' --no-secrets-gate' : '';
+    // Law III's done gate and the weakened-test note on `learn`, each flag only when that gate is
+    // off (user decision 2026-10-18). The gate's own flags: `toolGateFlags`.
     const dn = doneGate === false ? ' --no-done-gate' : '';
-    // The ownership first-write gate (js/hosts/ownership-gate.mjs), the same contract.
-    const og = ownershipGate === false ? ' --no-ownership-gate' : '';
-    // External Gate's hook and the weakened-test note, the same contract.
-    const eg = externalGate === false ? ' --no-external-gate' : '';
     const tn = testNote === false ? ' --no-test-note' : '';
-    // Strict consent (`ownBranchPass` off) rides only while the rule is on: off, nothing asks.
-    const nc = consentRuleOn(doctrines, excluded) ? (ownBranchPass === false ? ' --strict-consent' : '') : ' --no-consent';
     return {
       SessionStart: [{ hooks: [{ type: 'command', command: `${run} context --root "${cfg}"${b} || exit 0` }] }],
       // One group, both gates. `tool-gate` EXITS 2 for Laws I and IV (unless built
@@ -990,7 +992,7 @@ export function claudeHookGroups(cfg, hookOpts, doctrines = null, excluded = [],
       // NO LAUNCH-FAILURE TAIL, unlike OpenClaude's gates below. Bob ignores a PreToolUse hook's
       // stdout, so a printed ask says nothing; the one refusal is exit 2, and a tail that exits
       // 2 whenever the shim cannot start would lock out every tool with no prompt to lift it.
-      PreToolUse: [{ hooks: [{ type: 'command', command: `${run} tool-gate --root "${cfg}"${b}${nc}${sg}${dg}${og}${eg}${tn}${ruleFlags('tool-gate', doctrines, excluded)}` }] }],
+      PreToolUse: [{ hooks: [{ type: 'command', command: `${run} tool-gate --root "${cfg}"${b}${toolGateFlags(gates, doctrines, excluded)}` }] }],
       // Bob's Stop payload never carries `transcript_path` (I2) — `learn` reads `--host bob`
       // and returns immediately rather than wasting a model call on the bare envelope. KEPT
       // rather than DROPPED: the stand-down costs nothing (no transcript read, no spawn), and
