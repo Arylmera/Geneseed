@@ -882,6 +882,23 @@ function subagentRules(root, hookRoot, host) {
   return 0;   // never converged: nothing, rather than a payload the host would cut
 }
 
+/**
+ * Antigravity's SessionStart output: ONE protojson document on stdout, the text wrapped as one
+ * injected system-message step (measured on agy 1.5.20; `hookSpecificOutput` means nothing there).
+ * The budget holds for the whole line, so a render whose JSON runs over is redone with the budget
+ * scaled by how far it ran, as `subagentRules` does. Injected steps persist in the host's history,
+ * so this is SessionStart's alone. Returns the line, or null when no pass converged.
+ */
+function injectDocument(render) {
+  let budget = OUTPUT_BUDGET;
+  for (let pass = 0; pass < 6; pass += 1) {
+    const line = JSON.stringify({ injectSteps: [{ systemMessage: { systemMessage: render(budget) } }] });
+    if (line.length + 2 <= OUTPUT_BUDGET) return line;
+    budget = Math.min(budget - 1, Math.floor((budget * OUTPUT_BUDGET) / (line.length + 2)));
+  }
+  return null;
+}
+
 export function cmdContext(args) {
   const host = (args && args.host) || null;
   // Discovery (and the stand-down) runs against the SESSION's project root, not the harness
@@ -910,7 +927,10 @@ export function cmdContext(args) {
   if (globalHookStandingDown(hookRoot, root, args.host, 'context')) return 0;
   // A sub-agent starts without its rules rather than without its Activity record: a throw here
   // would exit 1 and skip `trackActivity` (spec 2026-11-08, failure table).
+  // Antigravity runs a SessionStart of its own for a sub-agent, so this event never reaches it; if
+  // it ever did, only the injectSteps document may print on that host's stdout, and this is not one.
   if (args.event === 'SubagentStart') {
+    if (host === 'antigravity') return 0;
     try { return subagentRules(root, hookRoot, host); } catch { return 0; }
   }
   const [carrierFile, carrier] = hookRoot ? installCarrierFile(hookRoot, host) : ['', ''];
@@ -945,6 +965,12 @@ export function cmdContext(args) {
   }
 
   // Claude Code takes a SessionStart hook's plain stdout as context; Bob reads it the same way.
+  if (host === 'antigravity') {
+    const line = injectDocument((budget) => renderPayload({ heads, session, eager, lazy, source, root, budget }).text);
+    if (line) out(`${line}
+`);
+    return 0;
+  }
   out(renderPayload({ heads, session, eager, lazy, source, root }).text);
   return 0;
 }
