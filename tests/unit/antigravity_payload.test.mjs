@@ -38,13 +38,14 @@ test('the measured calls: read_file, write_file, edit_file, run_command', () => 
   const read = fromAntigravity(measured('read_file', { Path: `${WS}\\note.txt` }));
   assert.equal(read.tool_name, 'Read');
   assert.equal(read.tool_input.file_path, `${WS}\\note.txt`);
+  // A relative path is the workspace's (final review F1): the hook's own cwd is `<ws>\.agents`.
   const write = fromAntigravity(measured('write_file', { Content: 'hi', Path: 'a.txt' }));
   assert.equal(write.tool_name, 'Write');
-  assert.deepEqual([write.tool_input.file_path, write.tool_input.content], ['a.txt', 'hi']);
+  assert.deepEqual([write.tool_input.file_path, write.tool_input.content], [`${WS}\\a.txt`, 'hi']);
   const edit = fromAntigravity(measured('edit_file', { Path: 'a.txt', Target: 'hi', Replacement: 'hello' }));
   assert.equal(edit.tool_name, 'Edit');
   assert.deepEqual([edit.tool_input.file_path, edit.tool_input.old_string, edit.tool_input.new_string],
-    ['a.txt', 'hi', 'hello']);
+    [`${WS}\\a.txt`, 'hi', 'hello']);
   const args = { CommandLine: 'echo done', WaitMsBeforeAsync: 500, toolSummary: 'echo' };
   assert.equal(fromAntigravity(measured('run_command', args), 'win32').tool_name, 'PowerShell');
   const sh = fromAntigravity(measured('run_command', args), 'linux');
@@ -79,7 +80,8 @@ test('each row of the tool map', () => {
 test('an unknown tool with a path or a command is evaluated, never deferred', () => {
   const p = fromAntigravity(measured('future_writer', { Path: 'x.txt' }));
   assert.equal(p.tool_name, 'future_writer');
-  assert.equal(p.tool_input.file_path, 'x.txt');
+  // The path the gates read is the workspace's (F1); the argument stays as the host sent it.
+  assert.equal(p.tool_input.file_path, `${WS}\\x.txt`);
   assert.equal(p.tool_input.Path, 'x.txt');
   assert.equal(toolOf('future_viewer', { TargetFile: 'y.txt' }).tool_input.file_path, 'y.txt');
   const shell = toolOf('future_shell', { CommandLine: 'git push' }, 'linux');
@@ -275,4 +277,35 @@ test('agDecision never repeats a credential-shaped string', () => {
   // Twice in a row: the mask keeps no state between calls.
   assert.doesNotMatch(agDecision('deny', key), /AKIA/);
   assert.doesNotMatch(agDecision('deny', key), /AKIA/);
+});
+
+// FINAL REVIEW F1. agy runs a hook in the folder of hooks.json, so a gate that resolved a relative
+// path against its process cwd judged `<ws>\.agents\<path>`. The lift makes every path a gate reads
+// absolute against the host's `cwd`: each path key, `agy_paths` and every `agy_candidates` entry.
+// An absolute path and a `~` path (the gates expand it) stay as given; so do the args and the bodies.
+test('every path a gate reads is the workspace\'s, never the hook cwd\'s (F1)', () => {
+  const at = (rel) => `${WS}\\${rel}`;
+  const home = '~/.gemini/config/hooks.json';
+  const abs = 'D:\\elsewhere\\x.txt';
+  const u = fromAntigravity(measured('future_tool', { Uri: '.agents/hooks.json', Path: 'a.txt', OutputFile: 'b.txt',
+    destination: 'c.txt', Home: home, Abs: abs }), 'win32', RULE_PATH_KEYS).tool_input;
+  assert.equal(u.file_path, at('a.txt'));
+  assert.deepEqual(u.agy_paths, [at('b.txt'), at('c.txt')]);
+  assert.equal(u.destination, at('c.txt'), 'a lowercase rule key the args carried');
+  assert.ok(u.agy_candidates.includes(at('.agents/hooks.json')), 'a candidate under no path key');
+  assert.ok(u.agy_candidates.includes(home), 'a ~ path is left for the gates to expand');
+  assert.ok(u.agy_candidates.includes(abs), 'an absolute path stays as given');
+  assert.ok(!u.agy_candidates.includes('.agents/hooks.json'), 'no relative candidate is left');
+  assert.equal(u.Path, 'a.txt', 'the argument stays as the host sent it');
+  assert.ok(u.content.split('\n').includes('.agents/hooks.json'), 'the body the secret scan reads is untouched');
+  // No `ruleKeys` passed: the lift's own path keys still move.
+  assert.equal(fromAntigravity(measured('write_file', { Path: 'a.txt', Content: 'x' })).tool_input.file_path, at('a.txt'));
+  // A shell `Cwd` moves where the command runs, never what a named path is relative to.
+  const sh = fromAntigravity(measured('future_shell', { CommandLine: 'x', Cwd: 'sub', Path: 'a.txt' }), 'linux', RULE_PATH_KEYS);
+  assert.equal(sh.cwd, at('sub'));
+  assert.equal(sh.tool_input.file_path, at('a.txt'));
+  // With no absolute workspace there is nothing to resolve against: as given.
+  for (const cwd of [undefined, 'rel\\ws']) {
+    assert.equal(fromAntigravity(measured('write_file', { Path: 'a.txt', Content: 'x' }, { cwd })).tool_input.file_path, 'a.txt');
+  }
 });

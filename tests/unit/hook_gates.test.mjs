@@ -2824,3 +2824,56 @@ test('antigravity: an unknown tool with no named file never meets the ownership 
     agyVerdict(go('future_tool', { Path: path.join(repo, 'src', 'a.js'), Body: 'x' }), 'named write', 'deny');
   } finally { sb.cleanup(); }
 });
+
+// FINAL REVIEW F1. agy runs a hook with its process cwd in the folder of hooks.json (`<ws>/.agents`
+// for a project install), so a RELATIVE write path resolved against the process cwd names
+// `<ws>/.agents/<path>`, a file nobody asked about: each row below gave empty stdout on agy and an
+// ask on Claude (measured). The lift makes every path the call names absolute against the payload's
+// workspace `cwd`, so each relative row asks as its absolute control does. The process cwd here is
+// `<ws>/.agents`, as agy's is; a row run from the workspace would pass by accident.
+test('antigravity: a relative write path is judged against the workspace, not the hook cwd (F1)', () => {
+  const sb = makeSandbox();
+  try {
+    const home = path.join(sb.path, 'home');
+    const ws = path.join(sb.path, 'ws');
+    const agents = path.join(ws, '.agents');
+    fs.mkdirSync(path.join(ws, '.git'), { recursive: true });
+    fs.mkdirSync(path.join(ws, '.geneseed'));
+    fs.mkdirSync(path.join(ws, 'tests'));
+    fs.mkdirSync(path.join(ws, '.claude'));
+    fs.mkdirSync(agents);
+    fs.writeFileSync(path.join(ws, '.geneseed', 'protected-checks.txt'), 'tests/a.test.mjs\n');
+    fs.writeFileSync(path.join(ws, '.geneseed', 'done-checks.txt'), 'npm test\n');
+    // The 8.3 names exist only for files that exist.
+    fs.writeFileSync(path.join(agents, 'hooks.json'), '{}');
+    fs.writeFileSync(path.join(ws, '.claude', 'settings.json'), '{}');
+    const env = { ...process.env, ...homeOverrides(home) };
+    const run = (p) => agyRun(agyPayload('write_file', { Path: p, Content: 'x' }, ws),
+      { root: agents, extra: ['--no-ownership-gate'], cwd: agents, env });
+    const rows = [
+      ['tests/a.test.mjs', /External Gate/],
+      ['.geneseed/done-checks.txt', /External Gate/],
+      ['.geneseed/protected-checks.txt', /External Gate/],
+    ];
+    if (process.platform === 'win32') {
+      // A row that drops out silently is a gate over nothing: the short names must exist here.
+      for (const short of ['.agents/HOOKS~1.JSO', '.claude/SETTIN~1.JSO']) {
+        assert.ok(fs.existsSync(path.join(ws, short)), `${short}: no 8.3 name on this volume, so the row cannot run`);
+        rows.push([short, /External Gate/]);
+      }
+      rows.push(['.agents/hooks.json::$DATA', /External Gate/]);
+    } else {
+      process.stderr.write('# F1: the 8.3 and ::$DATA rows are Windows-only, skipped here\n');
+    }
+    // Every row is run before any is judged, so a red names each relative path the gate missed.
+    const missed = rows.filter(([rel]) => run(rel).out === '').map(([rel]) => rel);
+    assert.deepEqual(missed, [], 'relative paths the gate let through');
+    for (const [rel, re] of rows) {
+      assert.match(agyVerdict(run(rel), `relative ${rel}`), re, `relative ${rel}`);
+      // Control: the same file named absolutely asks, before the fix and after it.
+      assert.match(agyVerdict(run(path.join(ws, rel)), `absolute ${rel}`), re, `absolute ${rel}`);
+    }
+    // A plain source file stays a defer either way: the fix widens nothing.
+    assertDefers(run('src/a.js'), 'relative src/a.js');
+  } finally { sb.cleanup(); }
+});

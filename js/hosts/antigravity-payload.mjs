@@ -43,6 +43,12 @@
  * in another repository would let real loss through. The host's own `cwd` is kept as
  * `workspace_cwd`, which alone decides the sovereign-repo bypass.
  *
+ * WRITE PATHS ARE THE WORKSPACE'S (final review F1). agy runs a hook with its process cwd in the
+ * folder of `hooks.json` (`<ws>/.agents`, `~/.gemini/config`), so every path the call names (each
+ * path key a gate reads, `agy_paths`, every `agy_candidates` entry) is made absolute against the
+ * host's own `cwd`: `tests/a.test.mjs` resolved against the hook's cwd named `.agents/tests/…` and
+ * passed every gate. A `~` path stays as given, for the gates to expand. The bodies do not change.
+ *
  * Imports nothing: `bin/geneseed-hook.mjs` loads it on `--host antigravity` only, and the gates
  * load it on every tool call of that host.
  */
@@ -244,6 +250,15 @@ export function toolOf(name, args, platform = process.platform, ruleKeys = [], r
 }
 
 const isAbs = (p) => /^(?:[a-zA-Z]:[\\/]|[\\/])/.test(p);
+/** `rel` under the folder `ws`, joined with the separator `ws` is spelled with. */
+const under = (ws, rel) => `${ws.replace(/[\\/]+$/, '')}${ws.includes('\\') && !ws.includes('/') ? '\\' : '/'}${rel}`;
+/**
+ * A path as the workspace `ws` reads it. An absolute one, a home-relative `~` one (the gates expand
+ * that, and a joined one would name no home) and a drive-relative `C:x` one stay as given.
+ */
+const fromWorkspace = (ws, p) => (typeof p !== 'string' || !p || isAbs(p) || /^(?:~|[a-zA-Z]:)/.test(p) ? p : under(ws, p));
+/** The path keys this lift writes, read even when a caller passes no `ruleKeys`. */
+const OWN_PATH_KEYS = ['file_path', 'path', 'target_file', 'file'];
 
 /**
  * An Antigravity hook payload as Claude's: `tool_name`/`tool_input` from `toolCall`, `session_id`
@@ -285,13 +300,23 @@ export function fromAntigravity(p, platform = process.platform, ruleKeys = []) {
   out.agy_read = READ_TOOLS.has(call.name);
   // A tool the map does not know: its secret is Law I's even when no path names its file.
   out.agy_unknown = !KNOWN.has(call.name);
+  // Every file the call names is read where the workspace reads it (final review F1): agy runs a
+  // hook in the folder of hooks.json, so a gate resolving a relative path against its own cwd would
+  // judge `<ws>/.agents/<path>`, a file nobody named. Against the host's `cwd`, never a shell `Cwd`.
+  if (typeof p.cwd === 'string' && isAbs(p.cwd)) {
+    for (const k of new Set([...OWN_PATH_KEYS, ...ruleKeys])) {
+      if (typeof tool_input[k] === 'string') tool_input[k] = fromWorkspace(p.cwd, tool_input[k]);
+    }
+    for (const k of ['agy_paths', 'agy_candidates']) {
+      if (Array.isArray(tool_input[k])) tool_input[k] = tool_input[k].map((c) => fromWorkspace(p.cwd, c));
+    }
+  }
   if (typeof tool_input.command === 'string' && typeof tool_input.cwd === 'string') {
     const ws = typeof p.cwd === 'string' ? p.cwd : '';
     // The workspace the host sent stays apart: the exclusion list is matched against it, never
     // against a folder the agent chose (`sessionDir` in ./hooks.mjs).
     if (ws) out.workspace_cwd = ws;
-    out.cwd = isAbs(tool_input.cwd) || !ws ? tool_input.cwd
-      : `${ws.replace(/[\\/]+$/, '')}${ws.includes('\\') && !ws.includes('/') ? '\\' : '/'}${tool_input.cwd}`;
+    out.cwd = isAbs(tool_input.cwd) || !ws ? tool_input.cwd : under(ws, tool_input.cwd);
   }
   return out;
 }
