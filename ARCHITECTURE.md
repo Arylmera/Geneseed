@@ -47,8 +47,26 @@ call. `bin/build-driver.mjs` is the generator.
 
 ## Dependency direction
 
-Only `js/lib/` is a strict leaf: it imports nothing but Node builtins, and every other folder
-imports it. Above it the folders are domains, not layers. Several pairs import each other —
+The module boundaries, each with what holds it:
+
+- **`js/lib/` does not import any other `js/` folder** — only Node builtins and itself. Convention:
+  no test checks it (see below).
+- **Nothing at run time depends on an npm package.** `dependencies` stays empty; vendored code is
+  imported by relative path. → [ADR 0001](docs/adr/0001-zero-runtime-dependencies.md)
+- **The generator must not import `child_process`,** directly or through anything it imports.
+  Enforced by the closure walks over `bin/build-driver.mjs` and `js/build/fold.mjs` in
+  `tests/unit/hook_cli.test.mjs`. The hook path spawns in one place only. →
+  [ADR 0002](docs/adr/0002-no-spawn-on-the-generator-and-hook-path.md)
+- **The OpenCode plugins in `adapters/` must not import from `js/` or from each other:** each is
+  one file copied into a host's plugins folder. A shared helper is copied into each plugin
+  instead, and `tests/plugins/helper_parity.test.mjs` holds every copy byte-identical to its
+  source. No test bans the import itself.
+
+Per container, the same lines are in the C4 view's
+[must-not table](docs/architecture.md#containers-c4-l2).
+
+Only `js/lib/` is a strict leaf: every other folder imports it. Above it the folders are domains,
+not layers. Several pairs import each other —
 `build/` and `hosts/` most of all, mostly through `build/source.mjs`. The measured pairs, and what
 each minority edge carries, are in [`js/README.md`](js/README.md#the-shape). This is convention,
 not an invariant: no test or doctor arm checks folder direction, `lib/`'s included. The only

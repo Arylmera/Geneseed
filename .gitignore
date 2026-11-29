@@ -64,6 +64,9 @@ docs/superpowers/
 # macOS Finder metadata
 .DS_Store
 
+# The js/ API reference `npx typedoc` builds (typedoc.json); CI uploads it, nothing commits it
+/api-docs/
+
 # c8 scratch data from a local coverage run
 /coverage/
 

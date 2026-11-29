@@ -845,7 +845,8 @@ export function localNoteProblems(root = ROOT) {
  * offline link check added mutation_testing and stale_doc_detection: 28 of 31, 88.7 (A); the checkJs
  * pass added type_safety (partial: `strict` is off): 29 of 31, 90.4; calling the web job's prettier and vitest
  * directly (the scorecard reads only the root package.json's scripts) added formatter_enforcement
- * and lifted test_suite_exists to 3 of 3: 30 of 31, 95.3. Grouped by pillar, in upstream order.
+ * and lifted test_suite_exists to 3 of 3: 30 of 31, 95.3; the typedoc step in CI added
+ * api_contracts: 31 of 31, 98.3. Grouped by pillar, in upstream order.
  * The ratchet is on `passed`, which upstream sets for any score above zero: `type_safety`
  * passes at 1.5 of 3, and a full check sliding to a partial one is
  * invisible here. A check this repo starts to pass is added by hand; one it stops passing is a
@@ -856,6 +857,7 @@ const SCORECARD_FLOOR = [
   'agent_instructions',
   'adr_presence',
   'module_boundary_docs',
+  'api_contracts',
   'ci_pipeline_exists',
   'linter_enforcement',
   'formatter_enforcement',

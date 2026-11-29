@@ -102,7 +102,7 @@ registry, sits in the tier's folder and tells the CLI and the console which inst
 | `geneseed-build` | spawn | closure walks in `tests/unit/hook_cli.test.mjs` ([ADR 0002](adr/0002-no-spawn-on-the-generator-and-hook-path.md)) |
 | `geneseed-hook` | print anything but its verdict | `fuzz/`, the golden CLI matrix |
 | `geneseed` | spawn beyond its allow-list | [ADR 0002](adr/0002-no-spawn-on-the-generator-and-hook-path.md) |
-| OpenCode plugins | import from `js/`, or throw on OpenCode 2 | `tests/plugins/helper_parity.test.mjs` |
+| OpenCode plugins | import from `js/`, or throw on OpenCode 2 | `tests/plugins/helper_parity.test.mjs` holds the copied helpers identical; no test bans the import itself |
 
 ### Build and install flow
 
