@@ -39,6 +39,13 @@ export const HOSTS = [
     removeProject: '.openclaude/ + its CLAUDE.md block',
     removeGlobal: "~/.openclaude's agents/skills + the CLAUDE.md block + settings hooks",
   },
+  {
+    id: 'antigravity',
+    label: 'Antigravity',
+    deployAdds: '.agents/ (AGENTS.md, rules, hooks.json, skills, agents)',
+    removeProject: '.agents/ (the AGENTS.md block, rules, hooks.json entry, skills, agents)',
+    removeGlobal: "~/.gemini/config's AGENTS.md block, rules, skills, agents + the hooks.json entry",
+  },
 ]
 
 // A host's row. An unknown id reads as OpenCode — the server's own default host, and what

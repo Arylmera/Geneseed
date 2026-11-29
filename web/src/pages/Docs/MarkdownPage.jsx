@@ -18,6 +18,8 @@ const INSTALL_BY_EMIT = {
   openclaude: ['install-openclaude'],
   'bob-global': ['install-bob'],
   bob: ['install-bob'],
+  'antigravity-global': ['install-antigravity'],
+  antigravity: ['install-antigravity'],
   files: ['install-agent-md'],
 }
 
