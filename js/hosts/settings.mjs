@@ -1430,18 +1430,53 @@ function antigravityClaims(groups) {
 }
 
 /**
+ * An item of an Antigravity event list with Geneseed's handlers taken out: the item itself when it
+ * names no shim, a group cut down to the handlers that do not, or null when nothing of it is left.
+ * `drop` says which handlers go.
+ */
+function withoutOurs(item, drop) {
+  const hs = handlersOf(item);
+  if (!hs) return drop(item) ? null : item;
+  const left = hs.filter((h) => !drop(h));
+  if (left.length === hs.length) return item;
+  return left.length ? { ...item, hooks: left } : null;
+}
+
+/**
+ * Our `"geneseed"` entry as it should be: `want`'s events first, each followed by the items the
+ * user put in it (no Geneseed shim in them, `withoutOurs`), then any other event the user added,
+ * and every non-event key of the entry kept as it was (`enabled` among them). A handler that names
+ * our shim is ours whatever root it carries, and is replaced by `want`'s.
+ */
+function antigravityEntry(prior, want) {
+  /** @type {Record<string, unknown>} */
+  const out = {};
+  for (const [k, v] of Object.entries(prior)) if (!Array.isArray(v)) out[k] = v;
+  const userEvents = Object.keys(prior).filter((k) => Array.isArray(prior[k]));
+  for (const event of [...new Set([...Object.keys(want), ...userEvents])]) {
+    const kept = Array.isArray(prior[event]) ? prior[event].map((i) => withoutOurs(i, shimMarked)).filter(Boolean) : [];
+    const items = [...(want[event] || []), ...kept];
+    if (items.length) out[event] = items;
+  }
+  return out;
+}
+
+/**
  * Write Geneseed's hooks into Antigravity's `hooks.json`, as its one top-level entry `"geneseed"`.
  * True when that entry is on file as wanted, false when the file was refused.
  *
- * The entry is Geneseed's, so it is replaced whole; every other top-level key is the user's and is
- * never read past its name. The one field of ours kept from the file is `enabled`: a user who
- * turned the entry off keeps it off across a rebuild, and doctor's integrity check names it.
- * When nothing changes, nothing is written, so a second merge leaves the bytes as they were.
- * Refused, never overwritten: whatever `readSettingsForMerge` refuses, and a file with comments,
- * which gets the Claude settings merge's message and the entry to paste.
+ * MERGED BY VALUE, as the Claude settings merge is: the file is parsed and written back whole in
+ * Geneseed's form (2-space indent, the platform's line ending), so every other top-level key keeps
+ * its value and its order, never read past its name, but not its bytes. Inside our entry, our
+ * handlers are replaced and what the user put there is kept (`antigravityEntry`): their own
+ * handlers and groups, and a key such as `enabled`, so a user who turned the entry off keeps it off
+ * across a rebuild, and doctor's integrity check names it. When nothing changes, nothing is
+ * written, so a second merge leaves the bytes as they were. Refused, never overwritten: whatever
+ * `readSettingsForMerge` refuses, and a file with comments, which gets the Claude settings merge's
+ * message and the entry to paste.
  *
  * `hooks.json` is never an owned file: the global one, `~/.gemini/config/hooks.json`, exists on a
- * machine before any install, and uninstall takes our entry out rather than the file.
+ * machine before any install, and uninstall takes our handlers out rather than the file.
  */
 export function mergeAntigravityHooks(p, groups) {
   const loaded = readSettingsForMerge(p, 'Hooks were not wired.');
@@ -1449,7 +1484,7 @@ export function mergeAntigravityHooks(p, groups) {
   const [config, hadComments] = loaded;
   const prior = get(config, ANTIGRAVITY_HOOK_ENTRY);
   const want = toAntigravityHooks(groups);
-  const entry = isDict(prior) && has(prior, 'enabled') ? { enabled: prior.enabled, ...want } : want;
+  const entry = antigravityEntry(isDict(prior) ? prior : {}, want);
   if (deepEquals(prior, entry)) return true;
   if (hadComments) {
     process.stderr.write(`[geneseed] ${path.basename(p)} has comments — not rewriting it `
@@ -1463,21 +1498,30 @@ export function mergeAntigravityHooks(p, groups) {
 }
 
 /**
- * Take Geneseed's `"geneseed"` entry out of Antigravity's `hooks.json`, only when one of its
- * handlers belongs to the install at `cfg` (`ownHandler`): an entry naming another root is another
- * install's. The rest of the file stays as it was, and an emptied file stays as `{}`, since the
- * global one existed before Geneseed did. A commented or unreadable file is never rewritten.
- * True when the file was rewritten.
+ * Take the install at `cfg`'s handlers (`ownHandler`) out of Antigravity's `hooks.json` entry
+ * `"geneseed"`: a handler naming another root is another install's and stays. What the user put in
+ * the entry stays too; the entry goes once no event is left in it. The rest of the file keeps its
+ * value, and an emptied file stays as `{}`, since the global one existed before Geneseed did. A
+ * commented or unreadable file is never rewritten. True when the file was rewritten.
  */
 export function unwireAntigravityHooks(p, cfg) {
   const { state, data: loaded, hadComments } = loadJsonObject(p);
   if (state !== 'ok' || hadComments) return false;
   const entry = get(loaded, ANTIGRAVITY_HOOK_ENTRY);
   if (!isDict(entry)) return false;
-  const handlers = Object.values(entry).filter(Array.isArray).flat()
-    .flatMap((item) => handlersOf(item) || [item]);
-  if (!handlers.some((h) => ownHandler(h, cfg))) return false;
-  delete loaded[ANTIGRAVITY_HOOK_ENTRY];
+  let changed = false;
+  /** @type {Record<string, unknown>} */
+  const next = {};
+  for (const [k, v] of Object.entries(entry)) {
+    if (!Array.isArray(v)) { next[k] = v; continue; }
+    const items = v.map((i) => withoutOurs(i, (h) => ownHandler(h, cfg)));
+    if (items.some((i, at) => i !== v[at])) changed = true;
+    const left = items.filter(Boolean);
+    if (left.length) next[k] = left;
+  }
+  if (!changed) return false;
+  if (Object.values(next).some(Array.isArray)) loaded[ANTIGRAVITY_HOOK_ENTRY] = next;
+  else delete loaded[ANTIGRAVITY_HOOK_ENTRY];
   try {
     atomicWriteJson(p, loaded);
   } catch (e) {

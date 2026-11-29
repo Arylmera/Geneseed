@@ -2,10 +2,14 @@
  * Antigravity's hook carrier, `<cfg>/hooks.json`: one top-level entry, `"geneseed"`, beside the
  * user's own named entries. The rules written out here:
  *
- *   - The merge adds or replaces `"geneseed"` and nothing else. A sibling entry keeps its value
- *     and its key order, and a second merge with nothing new writes nothing.
- *   - The unwire deletes `"geneseed"` when its handlers belong to this install's root, and leaves
- *     the rest of the file as it was.
+ *   - The merge adds or replaces `"geneseed"` and nothing else. The file is merged BY VALUE, as
+ *     the Claude settings merge is (AGENTS.md, "merged key by key"): a sibling entry keeps its
+ *     parsed value and its key order, not its bytes, since the whole file is re-serialised. A
+ *     second merge with nothing new writes nothing.
+ *   - A handler or group the user put inside `"geneseed"` (no Geneseed shim in it) is kept by the
+ *     merge and by the unwire, and so is any non-event key on the entry, such as `enabled`.
+ *   - The unwire takes this install's handlers out of `"geneseed"`, drops the entry once no
+ *     event is left in it, and leaves the rest of the file as it was, by value.
  *   - A file with comments is refused, with the same message the Claude settings merge prints.
  *   - Tool events are grouped (`matcher: "*"`), every other event is a flat handler list, and
  *     SubagentStop and PreCompact are dropped: a subagent fires its own Stop, and Antigravity
@@ -51,6 +55,7 @@ const fresh = (name) => {
   return d;
 };
 const readJson = (p) => JSON.parse(readFileSync(p, 'utf8'));
+const deepEq = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 const groupsFor = (cfg) => claudeHookGroups(cfg, hookRunnerEntry(), null, [], 'antigravity');
 
 /** `fn()` with stderr captured: `[result, text]`. */
@@ -114,7 +119,7 @@ test('toAntigravityHooks groups the tool events, flattens the rest and drops Sub
 
 // ---- merge and unwire, on the file ------------------------------------------------------------
 
-test('the merge keeps a sibling entry as it was, adds "geneseed", and a second merge changes nothing', () => {
+test('the merge keeps a sibling entry by value, adds "geneseed", and a second merge changes nothing', () => {
   const cfg = path.join(fresh('merge'), '.agents');
   mkdirSync(cfg, { recursive: true });
   const p = path.join(cfg, 'hooks.json');
@@ -126,10 +131,6 @@ test('the merge keeps a sibling entry as it was, adds "geneseed", and a second m
   const got = JSON.parse(text);
   assert.deepEqual(Object.keys(got), ['mine', 'geneseed'], 'the user entry stays first, ours is appended');
   assert.deepEqual(got.mine, mine);
-  // Byte for byte up to the end of "mine", the newlines aside: every settings write goes out in
-  // the platform's line ending (`writeText`), CRLF on Windows.
-  assert.ok(text.split('\r\n').join('\n').startsWith(before.slice(0, before.lastIndexOf('\n}'))),
-    'the "mine" entry is not byte-for-byte');
   for (const event of ['SessionStart', 'Stop']) {
     assert.ok(got.geneseed[event].every((h) => h.hooks === undefined && h.type === 'command'), event);
   }
@@ -144,6 +145,41 @@ test('the merge keeps a sibling entry as it was, adds "geneseed", and a second m
   assert.equal(unwireAntigravityHooks(p, cfg), true);
   assert.deepEqual(readJson(p), { mine });
   assert.equal(unwireAntigravityHooks(p, cfg), false, 'nothing of ours is left to unwire');
+});
+
+// The file is written back in Geneseed's own form (2-space indent, the platform's line ending, a
+// number as JSON.stringify spells it), so a sibling in another form keeps its value, not its bytes.
+test('a sibling entry in a non-canonical format keeps its parsed value through a merge and an unwire', () => {
+  const cfg = path.join(fresh('format'), '.agents');
+  mkdirSync(cfg, { recursive: true });
+  const p = path.join(cfg, 'hooks.json');
+  const text = '{\n\t"mine":    {"enabled":true,\n    "Stop": [ {"type":"command","command":"echo x","timeout":1.50} ],\n'
+    + '\t\t"PreToolUse":[{"matcher":"run_command","hooks":[{"type":"command","command":"echo y"}]}]}\n}';
+  writeFileSync(p, text);
+  const value = JSON.parse(text).mine;
+  mergeAntigravityHooks(p, groupsFor(cfg));
+  assert.deepEqual(readJson(p).mine, value);
+  assert.equal(unwireAntigravityHooks(p, cfg), true);
+  assert.deepEqual(readJson(p), { mine: value });
+});
+
+test('a handler the user put inside our entry survives the merge and the unwire', () => {
+  const cfg = path.join(fresh('inside'), '.agents');
+  mkdirSync(cfg, { recursive: true });
+  const p = path.join(cfg, 'hooks.json');
+  const own = { type: 'command', command: 'echo my own stop' };
+  const group = { matcher: 'run_command', hooks: [{ type: 'command', command: 'echo my own gate' }] };
+  writeFileSync(p, `${JSON.stringify({ geneseed: { Stop: [own], PreToolUse: [group], PreInvocation: [own] } }, null, 2)}\n`);
+  mergeAntigravityHooks(p, groupsFor(cfg));
+  const got = readJson(p).geneseed;
+  assert.ok(got.Stop.some((h) => deepEq(h, own)) && got.Stop.some((h) => / learn /.test(h.command ?? '')), JSON.stringify(got.Stop));
+  assert.ok(got.PreToolUse.some((g) => deepEq(g, group)) && got.PreToolUse.some((g) => g.matcher === '*'), JSON.stringify(got.PreToolUse));
+  assert.deepEqual(got.PreInvocation, [own]);
+  const again = readFileSync(p, 'utf8');
+  mergeAntigravityHooks(p, groupsFor(cfg));
+  assert.equal(readFileSync(p, 'utf8'), again, 'the user items made the merge write again');
+  assert.equal(unwireAntigravityHooks(p, cfg), true);
+  assert.deepEqual(readJson(p), { geneseed: { Stop: [own], PreToolUse: [group], PreInvocation: [own] } });
 });
 
 test('a hooks.json with comments is refused with the settings message, and left as it was', () => {
