@@ -40,7 +40,7 @@ const OUTPUT_MARK = 'Command output:';
  *     line, and N is 0;
  *   - no output line names a non-zero exit code, an `error` (any word ending so, `TypeError`
  *     included, but not `errors`) or a whole-word `failed`, in any case, but `AGY_SHELL_NOISE`.
- * Anything else is not a pass: no header (a run moved to the background, whose result wording is
+ * Anything else is not a pass: no `Command output:` section, no header (a run moved to the background, whose result wording is
  * unmeasured; a refusal), two headers, an unreadable result. shortcut: a passing test whose NAME
  * holds the word `error` reads as a failure too — the closed direction, bounded by the block cap.
  */
@@ -48,8 +48,11 @@ export function runPassed(result, status = 'DONE') {
   if (status === 'ERROR' || typeof result !== 'string') return false;
   const lines = result.split(/\r?\n/);
   const mark = lines.findIndex((l) => l.trim() === OUTPUT_MARK);
-  const head = mark === -1 ? lines : lines.slice(0, mark);
-  const body = mark === -1 ? [] : lines.slice(mark + 1);
+  // Every measured result has the section, even an output-less one (PowerShell's line is in it).
+  // Without it nothing tells header from output: unclear, so no pass.
+  if (mark === -1) return false;
+  const head = lines.slice(0, mark);
+  const body = lines.slice(mark + 1);
   const codes = head.map((l) => EXIT_RE.exec(l.trim())).filter(Boolean);
   if (codes.length !== 1 || Number(codes[0][1]) !== 0) return false;
   return !body.some((l) => {

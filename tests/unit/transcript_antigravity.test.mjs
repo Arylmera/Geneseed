@@ -94,7 +94,8 @@ test('runPassed: only a clean exit-0 result is a pass (wording pinned from real 
   const rows = [
     ['exit 0 with output, the PowerShell provider line included', ran(0, 'lint clean'), 'DONE', true],
     ['exit 0 with only the provider line', ran(0), 'DONE', true],
-    ['exit 0 and no output section', `${HEAD}Command exited with code 0.`, 'DONE', true],
+    // Every measured result has the section; without it header and output cannot be told apart.
+    ['exit 0 and no output section is unclear, so no pass', `${HEAD}Command exited with code 0.\nerror: boom`, 'DONE', false],
     ['a non-zero exit (real: `cmd /c exit 3` reads code 1)', ran(1), 'DONE', false],
     ['a negative exit', ran(-1), 'DONE', false],
     ['an `error` line on exit 0', ran(0, 'src/a.js: error: no-unused-vars'), 'DONE', false],
