@@ -1,7 +1,7 @@
 name: scorecard
 
 # THE AI HARNESS SCORECARD, WEEKLY AND ADVISORY. markmishaev76/ai-harness-scorecard grades a repo
-# on five pillars (docs, mechanical constraints, testing, review/drift, AI safeguards) with 31
+# on five pillars (docs, mechanical constraints, testing, review/drift, AI safeguards) with 32
 # deterministic checks and no LLM. The grade is a reading, not a gate: `assess` exits 0 whatever
 # the grade and the report lands in the run's summary. Only the parity step below can fail the
 # run, and a scheduled run blocks no merge.
@@ -33,7 +33,7 @@ jobs:
         run: |
           python3 -m venv "$RUNNER_TEMP/sc"
           "$RUNNER_TEMP/sc/bin/pip" install --quiet \
-            "git+https://github.com/markmishaev76/ai-harness-scorecard@5536e96227dc8278301eaff3f4ca3faaf13cf278"
+            "git+https://github.com/markmishaev76/ai-harness-scorecard@f0f684845c3e237346061247bbc9482c1dd93c93"
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: "22"

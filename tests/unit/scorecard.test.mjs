@@ -3,7 +3,7 @@
  *
  * THE ORACLE IS UPSTREAM'S PYTHON, and it is not run here: the suite must pass where Python is
  * absent (`ci.yml`'s `package-no-python`). So every expected value below was produced by
- * markmishaev76/ai-harness-scorecard at 5536e96227dc8278301eaff3f4ca3faaf13cf278
+ * markmishaev76/ai-harness-scorecard at f0f684845c3e237346061247bbc9482c1dd93c93
  * (`ai-harness-scorecard assess <dir> --format json`) and is WRITTEN OUT, with the rule beside
  * it. If a row goes red, re-run that tool on the same fixture before touching the number.
  *
@@ -209,51 +209,59 @@ test("round1 is Python's round(x, 1): exact ties to even, everything else to nea
  * Per fixture: upstream's unrounded overall (the same double, since the sums run in its order),
  * its grade, the rounded category percentages its JSON reporter printed, and every check it
  * passed with that check's score. Everything not listed failed with 0.
+ *
+ * Since f0f6848 every fixture also passes `testing.code_duplication` at 3: none holds 10
+ * eligible source lines (`src/test/` and the rest are not production source), and below that the
+ * check does not apply. It is the whole of `empty`'s 2.7.
  */
 const EXPECTED = {
   'java-gitlab': {
-    overall: 30.863636363636363,
+    overall: 32.52435064935065,
     grade: 'F',
-    pct: { documentation: 20, constraints: 45.5, testing: 38, review: 20, ai_safeguards: 20 },
+    pct: { documentation: 20, constraints: 45.5, testing: 44.6, review: 20, ai_safeguards: 20 },
     // `mvn -B test` does not match upstream's `mvn\s+test`, so the suite is a 1.5 partial;
     // `allow_failure: {exit_codes: [137]}` is truthy, so tests_blocking_ci is the 1.0 partial;
     // the schedule comes from `workflow: rules:`, a RESERVED key upstream still scans.
     passed: {
-      module_boundary_docs: 4, ci_pipeline_exists: 3, linter_enforcement: 2, formatter_enforcement: 2,
-      type_safety: 3, test_suite_exists: 1.5, coverage_measurement: 4, property_based_testing: 3,
-      tests_blocking_ci: 1, scheduled_ci: 3, small_batch_enforcement: 3,
+      'documentation.module_boundary_docs': 4, 'constraints.ci_pipeline_exists': 3,
+      'constraints.linter_enforcement': 2, 'constraints.formatter_enforcement': 2, 'constraints.type_safety': 3,
+      'testing.test_suite_exists': 1.5, 'testing.coverage_measurement': 4, 'testing.code_duplication': 3,
+      'testing.property_based_testing': 3, 'testing.tests_blocking_ci': 1, 'review.scheduled_ci': 3,
+      'ai_safeguards.small_batch_enforcement': 3,
     },
   },
   'python-gha': {
-    overall: 39.59090909090909,
-    grade: 'F',
-    pct: { documentation: 25, constraints: 36.4, testing: 60, review: 33.3, ai_safeguards: 36.7 },
+    overall: 40.66233766233766,
+    grade: 'D',
+    pct: { documentation: 25, constraints: 36.4, testing: 64.3, review: 33.3, ai_safeguards: 36.7 },
     // `on:` is the boolean key, found by upstream's `data.get(True)`; the lint job's
     // continue-on-error makes ruff a 2.0 partial.
     passed: {
-      agent_instructions: 5, ci_pipeline_exists: 3, linter_enforcement: 2, type_safety: 3,
-      test_suite_exists: 3, feature_matrix_testing: 3, coverage_measurement: 4,
-      property_based_testing: 3, tests_blocking_ci: 2, scheduled_ci: 3, mr_template: 2,
-      ai_usage_norms: 4, small_batch_enforcement: 1.5,
+      'documentation.agent_instructions': 5, 'constraints.ci_pipeline_exists': 3,
+      'constraints.linter_enforcement': 2, 'constraints.type_safety': 3, 'testing.test_suite_exists': 3,
+      'testing.feature_matrix_testing': 3, 'testing.coverage_measurement': 4, 'testing.code_duplication': 3,
+      'testing.property_based_testing': 3, 'testing.tests_blocking_ci': 2, 'review.scheduled_ci': 3,
+      'review.mr_template': 2, 'ai_safeguards.ai_usage_norms': 4, 'ai_safeguards.small_batch_enforcement': 1.5,
     },
   },
   'node-scripts': {
-    overall: 29.772727272727273,
+    overall: 31.915584415584416,
     grade: 'F',
-    pct: { documentation: 25, constraints: 59.1, testing: 20, review: 0, ai_safeguards: 33.3 },
+    pct: { documentation: 25, constraints: 59.1, testing: 28.6, review: 0, ai_safeguards: 33.3 },
     // linter (eslint) and formatter (prettier --check) pass ONLY through script resolution:
     // CI says `npm run lint` and `pnpm fmt`. `on: [push, pull_request]` is a list: no schedule.
     passed: {
-      agent_instructions: 5, ci_pipeline_exists: 3, linter_enforcement: 4, formatter_enforcement: 3,
-      type_safety: 3, test_suite_exists: 3, tests_blocking_ci: 2, ai_usage_norms: 2,
-      multiple_approach_culture: 3,
+      'documentation.agent_instructions': 5, 'constraints.ci_pipeline_exists': 3,
+      'constraints.linter_enforcement': 4, 'constraints.formatter_enforcement': 3, 'constraints.type_safety': 3,
+      'testing.test_suite_exists': 3, 'testing.code_duplication': 3, 'testing.tests_blocking_ci': 2,
+      'ai_safeguards.ai_usage_norms': 2, 'ai_safeguards.multiple_approach_culture': 3,
     },
   },
   empty: {
-    overall: 0,
+    overall: 2.6785714285714284,
     grade: 'F',
-    pct: { documentation: 0, constraints: 0, testing: 0, review: 0, ai_safeguards: 0 },
-    passed: {},
+    pct: { documentation: 0, constraints: 0, testing: 10.7, review: 0, ai_safeguards: 0 },
+    passed: { 'testing.code_duplication': 3 },
   },
 };
 
@@ -264,22 +272,24 @@ for (const [name, want] of Object.entries(EXPECTED)) {
     assert.equal(a.grade, want.grade);
     assert.deepEqual(Object.fromEntries(a.categories.map((c) => [c.id, round1(c.percentage)])), want.pct);
     const checks = flat(a);
-    assert.equal(checks.length, 31);
+    assert.equal(checks.length, 32);
     assert.deepEqual(Object.fromEntries(checks.filter((k) => k.passed).map((k) => [k.id, k.score])), want.passed);
     for (const k of checks.filter((x) => !x.passed)) assert.equal(k.score, 0, `${k.id} failed but scored`);
   });
 }
 
 test('the five pillars carry upstream weights and point totals', () => {
-  // 20/25/25/15/15, over 20/22/25/15/15 points: 31 checks, 97 points in all.
+  // 20/25/25/15/15, over 20/22/28/15/15 points: 32 checks, 100 points in all. Every id is
+  // `<pillar>.<check>` since f0f6848, which is what scorecard.yml's parity step joins on.
   const a = assessRepo(materialise('empty'));
   assert.deepEqual(a.categories.map((c) => [c.id, c.weight, c.maxScore, c.checks.length]), [
     ['documentation', 0.2, 20, 5],
     ['constraints', 0.25, 22, 7],
-    ['testing', 0.25, 25, 8],
+    ['testing', 0.25, 28, 9],
     ['review', 0.15, 15, 6],
     ['ai_safeguards', 0.15, 15, 5],
   ]);
+  for (const c of a.categories) for (const k of c.checks) assert.ok(k.id.startsWith(`${c.id}.`), k.id);
 });
 
 // ---------------------------------------------------------------------------------------------
@@ -294,7 +304,8 @@ function run(...argv) {
 test('the verb prints the grade, the pillars and the fixes, and exits 0 on an F', () => {
   const r = run(materialise('empty'));
   assert.equal(r.status, 0, 'a reading, not a gate: an F still exits 0');
-  assert.match(r.stdout, /^Grade F — 0\/100 \(0\/31 checks passing\)$/m);
+  // The one pass is `testing.code_duplication`, which does not apply to an empty tree.
+  assert.match(r.stdout, /^Grade F — 2\.7\/100 \(1\/32 checks passing\)$/m);
   assert.match(r.stdout, /Mechanical Constraints\s+0%\s+\(weight 25%\)/);
   assert.match(r.stdout, /fix: Add \.gitlab-ci\.yml or \.github\/workflows\//);
   assert.match(r.stdout, /not the harness files/);
@@ -304,10 +315,10 @@ test('--json is the whole assessment, parseable, rounded as upstream reports it'
   const r = run(materialise('node-scripts'), '--json');
   assert.equal(r.status, 0);
   const j = JSON.parse(r.stdout);
-  assert.equal(j.overallScore, 29.8);
+  assert.equal(j.overallScore, 31.9);
   assert.equal(j.grade, 'F');
-  assert.equal(j.totalChecks, 31);
-  assert.equal(j.passedChecks, 9);
+  assert.equal(j.totalChecks, 32);
+  assert.equal(j.passedChecks, 10);
   assert.deepEqual(Object.keys(j.categories[0].checks[0]).sort(),
     ['evidence', 'id', 'maxPoints', 'name', 'passed', 'remediation', 'score', 'source']);
 });

@@ -846,44 +846,49 @@ export function localNoteProblems(root = ROOT) {
  * pass added type_safety (partial: `strict` is off): 29 of 31, 90.4; calling the web job's prettier and vitest
  * directly (the scorecard reads only the root package.json's scripts) added formatter_enforcement
  * and lifted test_suite_exists to 3 of 3: 30 of 31, 95.3; the typedoc step in CI added
- * api_contracts: 31 of 31, 98.3. Grouped by pillar, in upstream order.
+ * api_contracts: 31 of 31, 98.3. Upstream f0f6848 namespaced every id by pillar and added a 32nd
+ * check, code_duplication: 32 of 32, 96.5 (A). It passes at 1 of 3 — 6.07 % of production lines
+ * sit in repeated 5-line windows (the largest blocks are the OpenCode plugins' tool-kept twins of
+ * `js/hosts/`, byte-identical on purpose: `tests/twins.mjs`), and no CI step caps duplication — so
+ * over 10 % it fails and doctor says so. Grouped by pillar, in upstream order.
  * The ratchet is on `passed`, which upstream sets for any score above zero: `type_safety`
- * passes at 1.5 of 3, and a full check sliding to a partial one is
- * invisible here. A check this repo starts to pass is added by hand; one it stops passing is a
+ * passes at 1.5 of 3 and `code_duplication` at 1 of 3, and a full check sliding to a partial one
+ * is invisible here. A check this repo starts to pass is added by hand; one it stops passing is a
  * doctor problem until fixed or deliberately removed from this list, in the same commit.
  */
 const SCORECARD_FLOOR = [
-  'architecture_doc',
-  'agent_instructions',
-  'adr_presence',
-  'module_boundary_docs',
-  'api_contracts',
-  'ci_pipeline_exists',
-  'linter_enforcement',
-  'formatter_enforcement',
-  'type_safety',
-  'dependency_auditing',
-  'conventional_commits',
-  'unsafe_code_policy',
-  'test_suite_exists',
-  'feature_matrix_testing',
-  'coverage_measurement',
-  'mutation_testing',
-  'property_based_testing',
-  'fuzz_testing',
-  'contract_tests',
-  'tests_blocking_ci',
-  'code_review_required',
-  'scheduled_ci',
-  'stale_doc_detection',
-  'mr_template',
-  'automated_review',
-  'doc_sync_check',
-  'ai_usage_norms',
-  'small_batch_enforcement',
-  'multiple_approach_culture',
-  'error_handling_policy',
-  'security_critical_marking',
+  'documentation.architecture_doc',
+  'documentation.agent_instructions',
+  'documentation.adr_presence',
+  'documentation.module_boundary_docs',
+  'documentation.api_contracts',
+  'constraints.ci_pipeline_exists',
+  'constraints.linter_enforcement',
+  'constraints.formatter_enforcement',
+  'constraints.type_safety',
+  'constraints.dependency_auditing',
+  'constraints.conventional_commits',
+  'constraints.unsafe_code_policy',
+  'testing.test_suite_exists',
+  'testing.feature_matrix_testing',
+  'testing.coverage_measurement',
+  'testing.mutation_testing',
+  'testing.code_duplication',
+  'testing.property_based_testing',
+  'testing.fuzz_testing',
+  'testing.contract_tests',
+  'testing.tests_blocking_ci',
+  'review.code_review_required',
+  'review.scheduled_ci',
+  'review.stale_doc_detection',
+  'review.mr_template',
+  'review.automated_review',
+  'review.doc_sync_check',
+  'ai_safeguards.ai_usage_norms',
+  'ai_safeguards.small_batch_enforcement',
+  'ai_safeguards.multiple_approach_culture',
+  'ai_safeguards.error_handling_policy',
+  'ai_safeguards.security_critical_marking',
 ];
 
 /** Where the README's scorecard card lives, and what doctor compares against a fresh render. */

@@ -2,10 +2,11 @@
  * `geneseed scorecard` — the AI Harness Scorecard, ported to JavaScript.
  *
  * UPSTREAM: markmishaev76/ai-harness-scorecard, pinned at commit
- * 5536e96227dc8278301eaff3f4ca3faaf13cf278, MIT License, "Copyright (c) 2026 Mark Mishaev".
+ * f0f684845c3e237346061247bbc9482c1dd93c93, MIT License, "Copyright (c) 2026 Mark Mishaev".
  * This file ports `repo_context.py`, `ci_parser.py`, `scanner.py`, `models.py` and the JSON
- * reporter; `scorecard-checks.mjs` ports `checks/*.py`. Same 31 check ids, names, points,
- * partial scores, evidence and remediation strings, same category weights and grade thresholds.
+ * reporter; `scorecard-checks.mjs` ports `checks/*.py`. Same 32 check ids (namespaced by pillar
+ * since f0f6848, e.g. `testing.code_duplication`), names, points, partial scores, evidence and
+ * remediation strings, same category weights and grade thresholds.
  *
  * WHY A PORT AND NOT THE PYTHON TOOL. The CLI runs where Python may not (`ci.yml`'s
  * `package-no-python` job proves the package needs none), and doctor's ratchet has to run
@@ -13,10 +14,14 @@
  * network, and neither does this.
  *
  * WHAT IS DELIBERATELY DIFFERENT, and only this:
- *   * Paths are normalised to `/`. Upstream keeps the OS separator, so on Windows its evidence
- *     says `docs\x.md` where this says `docs/x.md`. Matching is unaffected: Python's `fnmatch`
- *     normcases both sides on Windows, and its `*` crosses separators — which the java
- *     indicator `*` + `/pom.xml` matching a pom.xml at ANY depth relies on, and `fnmatch` keeps.
+ *   * Paths are normalised to `/`, i.e. upstream on POSIX, which is where CI's parity step runs
+ *     it. Upstream keeps the OS separator, so on Windows its evidence says `docs\x.md` where
+ *     this says `docs/x.md`. `fnmatch` matching is unaffected: Python's `fnmatch` normcases both
+ *     sides on Windows, and its `*` crosses separators — which the java indicator `*` +
+ *     `/pom.xml` matching a pom.xml at ANY depth relies on, and `fnmatch` keeps. But
+ *     `testing.code_duplication` splits the path with `PurePosixPath`, which on Windows sees a
+ *     single part, so upstream THERE never excludes `tests/`, `fixtures/`, `.claude/` and the
+ *     rest, and counts more lines. That is upstream's platform bug; this follows POSIX.
  *   * The file list is sorted by the `/` spelling, i.e. upstream's order on POSIX. Only the
  *     first-match evidence strings can tell, never a score.
  *   * YAML is read by the small subset parser in `scorecard-yaml.mjs`, not PyYAML — see its
@@ -28,9 +33,13 @@ import path from 'node:path';
 import { isDir, isFile, printErr, printOut, readText, writeText } from '../lib/fs.mjs';
 import { ALL_CHECKS } from './scorecard-checks.mjs';
 import { badgeUrl, renderSvg } from './scorecard-svg.mjs';
-import { parseYamlSubset, pyStr, pyTruthy } from './scorecard-yaml.mjs';
+import {
+  cmpCodePoints, parseYamlSubset, pyStr, pyStrip, pyTruthy,
+} from './scorecard-yaml.mjs';
 
-export { FlowMap, parseYamlSubset, pyStr, pyTruthy } from './scorecard-yaml.mjs';
+export {
+  FlowMap, PY_WS, cmpCodePoints, parseYamlSubset, pySplitlines, pyStr, pyStrip, pyTruthy,
+} from './scorecard-yaml.mjs';
 
 // ---------------------------------------------------------------------------------------------
 // ci_parser.py
@@ -84,6 +93,7 @@ function parseGitlabCi(raw, data) {
     config.jobs.push({
       name: key,
       commands: gitlabCommands(value),
+      blockingCommands: null,
       allowFailure: pyTruthy(get(value, 'allow_failure', false)),
       stage: get(value, 'stage', null),
     });
@@ -128,20 +138,74 @@ function parseGithubActions(raw, data) {
   if (!(jobs instanceof Map)) return config;
   for (const [name, job] of jobs) {
     if (!(job instanceof Map)) continue;
+    // `_create_github_job`. `blockingCommands` leaves out a step whose own `continue-on-error`
+    // is set, and spells a `uses` with its `with:` inputs, so a pattern can see the threshold an
+    // action is given: `uses: kucherenko/jscpd@v5\nwith.threshold: 5`.
     const commands = [];
+    const blockingCommands = [];
     const uses = job.get('uses');
-    if (typeof uses === 'string') commands.push(`uses: ${uses}`);
+    if (typeof uses === 'string') {
+      commands.push(`uses: ${uses}`);
+      blockingCommands.push(formatGithubAction(uses, job.get('with')));
+    }
     const steps = get(job, 'steps', []);
     for (const step of Array.isArray(steps) ? steps : []) {
       if (!(step instanceof Map)) continue;
-      if (step.has('run')) commands.push(pyStr(step.get('run')));
-      if (step.has('uses')) commands.push(`uses: ${pyStr(step.get('uses'))}`);
+      const stepAllowsFailure = allowsFailure(get(step, 'continue-on-error', false));
+      if (step.has('run')) {
+        const command = pyStr(step.get('run'));
+        commands.push(command);
+        if (!stepAllowsFailure) blockingCommands.push(command);
+      }
+      const stepUses = step.get('uses');
+      if (typeof stepUses === 'string') {
+        commands.push(`uses: ${stepUses}`);
+        if (!stepAllowsFailure) blockingCommands.push(formatGithubAction(stepUses, step.get('with')));
+      }
     }
     config.jobs.push({
-      name: pyStr(name), commands, allowFailure: pyTruthy(get(job, 'continue-on-error', false)), stage: null,
+      name: pyStr(name), commands, blockingCommands,
+      allowFailure: allowsFailure(get(job, 'continue-on-error', false)), stage: null,
     });
   }
   return config;
+}
+
+/**
+ * `_allows_failure` — GitHub's `continue-on-error`, true only for `true` or the string "true".
+ * Not `bool()`: a quoted "false" and a `${{ }}` expression are blocking here (GitLab's
+ * `allow_failure` still goes through `pyTruthy`, as upstream's still goes through `bool()`).
+ */
+function allowsFailure(value) {
+  if (typeof value === 'boolean') return value;
+  if (typeof value === 'string') return pyStrip(value).toLowerCase() === 'true';
+  return false;
+}
+
+/**
+ * `_format_github_action` — `uses: X`, then one `with.KEY: VALUE` line per input, keys sorted
+ * as `str()`s in code-point order (Python's), the sort stable.
+ *
+ * Only a block mapping is read: a flow `with: {threshold: 5}` is a `FlowMap` to the subset,
+ * which does not look inside one, so its inputs are left out where upstream lists them.
+ */
+function formatGithubAction(action, inputs) {
+  const parts = [`uses: ${action}`];
+  if (inputs instanceof Map) {
+    const items = [...inputs].map(([k, v]) => [pyStr(k), v]);
+    items.sort((a, b) => cmpCodePoints(a[0], b[0]));
+    for (const [k, v] of items) parts.push(`with.${k}: ${pyStr(v)}`);
+  }
+  return parts.join('\n');
+}
+
+/**
+ * `re.compile(pattern, re.IGNORECASE)`. A LEADING inline `(?s)` — which Python applies to the
+ * whole pattern, every `|` alternative included, and which JS refuses as syntax — becomes the
+ * `s` flag. No other inline flag occurs in upstream's patterns.
+ */
+function compilePy(pattern) {
+  return pattern.startsWith('(?s)') ? new RegExp(pattern.slice(4), 'is') : new RegExp(pattern, 'i');
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -171,7 +235,7 @@ const FNMATCH_CACHE = new Map();
 /**
  * `fnmatch(path.lower(), pattern.lower())`: anchored, `*` crossing `/`, `?` one character.
  *
- * ponytail: no `[...]` classes — none of the 31 checks' patterns uses one. Add the class branch
+ * ponytail: no `[...]` classes — none of the checks' file patterns uses one. Add the class branch
  * of `fnmatch.translate` when a pattern needs it.
  */
 function fnmatch(name, pattern) {
@@ -257,14 +321,15 @@ export class RepoContext {
   }
 
   ciHasCommand(pattern) {
-    const re = new RegExp(pattern, 'i');
+    const re = compilePy(pattern);
     return this.ciConfigs.some((ci) => ci.jobs.some((j) => this.matchesCommand(j.commands, re)));
   }
 
+  /** A blocking job's blocking steps: GitHub jobs carry `blockingCommands`, GitLab's do not. */
   ciHasBlockingCommand(pattern) {
-    const re = new RegExp(pattern, 'i');
+    const re = compilePy(pattern);
     return this.ciConfigs.some((ci) => ci.jobs.some(
-      (j) => !j.allowFailure && this.matchesCommand(j.commands, re),
+      (j) => !j.allowFailure && this.matchesCommand(j.blockingCommands ?? j.commands, re),
     ));
   }
 
