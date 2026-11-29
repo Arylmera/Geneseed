@@ -142,9 +142,10 @@ const PERMITTED = [
   ['js/inspect/scorecard-checks.mjs', 'PY_LITERAL', "'mutmut_config.py'", 1,
     'A MUTMUT CONFIG in the scored repo: upstream mutation_testing gives its partial score on it, '
     + 'so the port must look for the same file name. Matched, never run.'],
-  ['js/inspect/scorecard-checks.mjs', 'PY_LITERAL', "'.py'", 1,
-    'A FILE EXTENSION upstream contract_tests accepts for a contract/golden/fixture file in the '
-    + 'scored repo — one of six it lists. A substring test on a path, not a file to execute.'],
+  ['js/inspect/scorecard-checks.mjs', 'PY_LITERAL', "'.py'", 2,
+    'A FILE EXTENSION in the scored repo, twice: one of the six upstream contract_tests accepts for '
+    + 'a contract/golden/fixture file, and one of the source suffixes upstream code_duplication '
+    + 'reads lines from. A test on a path\'s name, never a file to execute.'],
   // The done gate's inference (2026-10-29): a pyproject.toml implies `pytest` only where pytest
   // shows, and a root conftest.py is one of the signs. Both copies (hook and OpenCode twin).
   ['js/hosts/done-checks.mjs', 'PY_LITERAL', "'conftest.py'", 1,

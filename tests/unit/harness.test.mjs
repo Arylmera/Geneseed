@@ -2753,7 +2753,7 @@ test('the scorecard ratchet skips outside a checkout and sees a floor check that
   assert.deepEqual(noGit, [], 'the scorecard ratchet ran in a tree with no .git — it would fail every install');
   assert.deepEqual(noWorkflows, [],
     'the scorecard ratchet ran in a tree with no .github/workflows — it would fail every npm install');
-  assert.ok(problems.some((p) => p.startsWith('[scorecard] security_critical_marking no longer passes')),
+  assert.ok(problems.some((p) => p.startsWith('[scorecard] ai_safeguards.security_critical_marking no longer passes')),
     `a floor check that stopped passing went unreported: ${JSON.stringify(problems)}`);
 });
 
