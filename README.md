@@ -269,7 +269,7 @@ is **identical on every host**. What differs is how much of it the host can
 | Capability | OpenCode | Claude Code | Bob | OpenClaude | Antigravity |
 | --- | :---: | :---: | :---: | :---: | :---: |
 | **Instructions file** | `AGENT.md` + `opencode.json` | `CLAUDE.md` | `AGENTS.md` + `rules/geneseed.md` | `CLAUDE.md` (in `.openclaude/` per repo) | `AGENTS.md` + `rules/geneseed-<n>.md` (in `.agents/` per repo) |
-| **Agents** (capability specialists) | ✅ native | ✅ | ✅ | ✅ | ✅ |
+| **Agents** (capability specialists) | ✅ native | ✅ | ✅ | ✅ | ✅ written; the host listing them is not verified live |
 | **Skills** (byte-identical) | ✅ | ✅ | ✅ | ✅ | ✅ |
 | **Memory & Notebook** | ✅ | ✅ | ✅ | ✅ | ✅ |
 | **Context injection** | ⚙️ plugin | 🪝 hook | 🪝 hook¹ | 🪝 hook³ | 🪝 hook⁴ |
@@ -277,7 +277,7 @@ is **identical on every host**. What differs is how much of it the host can
 | **Git-gate consent** (process 5) | ⚙️ plugin | 🪝 hook | 🪝 hook¹ (warn) | 🪝 hook³ | 🪝 hook⁴ (`force_ask`) |
 | **Rule-gate consent** (process 1) | ⚙️ plugin² | 🪝 hook | 🪝 hook¹ (exit 2) | 🪝 hook³ | 🪝 hook⁴ (`force_ask`) |
 | **Laws I / IV at the boundary** | ⚙️ plugin (block) | 🪝 hook (ask) | 🪝 hook¹ (exit 2) | 🪝 hook³ (ask) | 🪝 hook⁴ (`force_ask`) |
-| **Sovereign-repo excludes** | ⚙️ plugin | ✅ `claudeMdExcludes` | ✅ rules-shadow | ✅ `claudeMdExcludes` | ➖ |
+| **Sovereign-repo excludes** | ⚙️ plugin | ✅ `claudeMdExcludes` | ✅ rules-shadow | ✅ `claudeMdExcludes` | 🪝 hooks stand down; the preamble still loads (see the host matrix) |
 | **MCP server wiring** | ✅ `mcp` | ✅ `mcpServers` | ✅ `mcp.json` | ✅ `mcpServers` | ✅ `mcpServers` |
 | **Colour themes** | ✅ full palette | ➖ | ➖ | ➖ | ➖ |
 | **LSP · workflow runner · primary-agent · `/`-commands** | ✅ | ➖ | ➖ | ➖ | ➖ |

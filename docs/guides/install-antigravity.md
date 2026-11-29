@@ -18,7 +18,7 @@ Antigravity (`agy`) is Claude-shaped, so it gets the same agents and skills. Per
 - `.agents/AGENTS.md`: the harness preamble. The root `AGENTS.md` is never written; it stays yours.
 - `.agents/rules/geneseed-<n>.md`: the rest of the preamble, each file `trigger: always_on` and at most 22,000 bytes. Antigravity cuts a rules file silently at 24,000 bytes, so the preamble is split before it gets there.
 - `.agents/hooks.json`: one `"geneseed"` entry, merged by value, so your own hooks stay. It bakes absolute paths, so the install git-ignores it.
-- `.agents/skills/` and `.agents/agents/`.
+- `.agents/skills/` and `.agents/agents/`. The agents are written; that Antigravity lists them to the model is not verified live.
 
 Globally the same layout goes under `~/.gemini/config/`.
 

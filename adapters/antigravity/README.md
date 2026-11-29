@@ -20,7 +20,8 @@ Under `.agents/`:
   22,000 bytes, because the host truncates a rule file silently at 24,000.
 - `hooks.json`: one `"geneseed"` entry, merged by value. It bakes absolute paths, so the
   install git-ignores it.
-- `skills/` and `agents/`.
+- `skills/` and `agents/`. The agents are written; that Antigravity lists them to the model
+  is not verified live.
 
 ### Global (`--emit antigravity-global`)
 

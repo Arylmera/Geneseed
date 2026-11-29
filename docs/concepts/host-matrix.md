@@ -11,9 +11,9 @@ Every [host](hosts.md) gets the same content. This table is what each one lets G
 | Capability | OpenCode | Claude Code | Bob | OpenClaude | Antigravity |
 | --- | :---: | :---: | :---: | :---: | :---: |
 | Instructions file | `AGENT.md` via `opencode.json` | `CLAUDE.md` | `AGENTS.md` + `rules/geneseed.md` | `CLAUDE.md` (`.openclaude/` per repo) | `.agents/AGENTS.md` + `.agents/rules/geneseed-<n>.md` (global: the same under `~/.gemini/config/`) |
-| Agents · Skills · Memory · Notebook | ✅ | ✅ | ✅ | ✅ | ✅ skills and agents; no `/oldname` alias skills, no user-only skills, `model` and `effort` overrides ignored |
+| Agents · Skills · Memory · Notebook | ✅ | ✅ | ✅ | ✅ | ✅ skills; agents are written, but the host listing them is not verified live. No `/oldname` alias skills, no user-only skills, `model` and `effort` overrides ignored |
 | Project context loaded at session start | ⚙️ plugin | 🪝 hook | 🪝 hook¹ | 🪝 hook² | 🪝 hook (`SessionStart`) |
-| Your `user-rules.md` handed to each sub-agent | — (later) | 🪝 hook | — (no `SubagentStart`) | 🪝 hook² | ➖ no `SubagentStart` event |
+| Your `user-rules.md` handed to each sub-agent | — (later) | 🪝 hook | — (no `SubagentStart`) | 🪝 hook² | 🪝 hook (the sub-agent's own `SessionStart`) |
 | Memory written back at session end (learn) | ⚙️ plugin | 🪝 hook | ➖ wired, inert: Bob's `Stop` carries no transcript¹ | 🪝 hook² | 🪝 hook: `agy` over stdin, one claim per session⁷ |
 | Live sessions in the web console's [Activity view](../reference/plugin-activity.md) | ⚙️ plugin | 🪝 hook, files per subagent, context size | 🪝 hook, per tool call only (no transcript, no context size, subagent files not attributed)¹ | 🪝 hook, files per subagent, context size² | ➖ no activity hook is written |
 | Real data loss (force-push to `main`, discarding uncommitted work, `rm` of untracked files…) | ⚙️ block³ · 🔒 ask (reflog, gc) | 🪝 ask | 🪝 block¹ | 🪝 ask² | 🪝 ask (`force_ask`)⁶ |
@@ -21,7 +21,7 @@ Every [host](hosts.md) gets the same content. This table is what each one lets G
 | Consent before every commit and push | 🔒 permission ask | 🪝 ask | 🪝 warning¹ | 🪝 ask² | 🪝 ask (`force_ask`)⁶ |
 | Standing-rule write needs your call | 🔒 ask³ | 🪝 ask | 🪝 block¹ | 🪝 ask² | 🪝 ask (`force_ask`)⁶ |
 | User-only skills hidden from the model | 🔒 `permission.skill` deny | ✅ `disable-model-invocation` | ✅ `/`-command, no skill | ✅ `disable-model-invocation` | ➖ none installed: the host has no hidden-skill flag |
-| Sovereign-repo exclusions⁵ | ⚙️ plugins stand down | ✅ `claudeMdExcludes` | ✅ rules shadow stub | ✅ `claudeMdExcludes` | ➖ no exclude file is written for it |
+| Sovereign-repo exclusions⁵ | ⚙️ plugins stand down | ✅ `claudeMdExcludes` | ✅ rules shadow stub | ✅ `claudeMdExcludes` | 🪝 the gates, `context` and learn stand down in an excluded repo (`excludes.json`); ➖ the preamble has no exclusion, because the host still loads `AGENTS.md` and the rules files⁸ |
 | Subagent depth capped at two ([Foreman mode](foreman-mode.md)) | ✅ `subagent_depth` | ✅ `env` setting | ✅ one level, set by Bob itself: a subagent cannot spawn another | ➖ no cap in the host | ➖ not verified |
 | MCP servers (Geneseed reads and lists them, never writes them) | ✅ `mcp` | ✅ `mcpServers` | ✅ `mcp.json` | ✅ `mcpServers` | ✅ `mcpServers` |
 | Colour themes · LSP · workflow runner · primary agent · `/`-commands | ✅ | ➖ | ➖ | ➖ | ➖ |
@@ -35,6 +35,7 @@ Every [host](hosts.md) gets the same content. This table is what each one lets G
 ⁵ A linked git worktree of an excluded repo is excluded too: the hooks and plugins follow its `.git` file back to the main repository. `claudeMdExcludes` is the exception — it lives in the gitignored `settings.local.json`, which a worktree never gets — so `geneseed exclude add` and `exclude list` print the snippet to commit yourself. See [Exclusions](exclusions.md).
 ⁶ **Antigravity**: the gate is in code. One fused `tool-gate --host antigravity` runs on `PreToolUse` with the matcher `*`, from the install's `hooks.json` (one `"geneseed"` entry, merged by value; the project file is git-ignored because it bakes absolute paths). It reads Antigravity's own payload (`toolCall`, PascalCase arguments) and answers `{"decision": "force_ask"}`, which prompts you in an interactive session and is refused automatically in a headless `agy -p` run, or `{"decision": "deny"}` for a block. Reads are an allowlist of known read tools; any other tool is evaluated whole, and a reason never echoes a credential. The done gate is a `continue` on `Stop`, only when the turn ended with `terminationReason` `NO_TOOL_CALL`.
 ⁷ **Antigravity learn** runs `agy` over stdin (`stream-json`) with `--disable-slash-commands --mode plan`. Secrets are redacted and tool output is left out of what it reads. There is one claim per session, and a `Stop` skipped while a claim is live waits for the next one, so a session's very last turn may go undistilled. Every `agy` turn end is a learn trigger, so a user-level `$GENESEED_LLM` that names another vendor spends that vendor's quota on each `agy` turn.
+⁸ **Antigravity exclusions**: `geneseed exclude add` lists the folder in `excludes.json`, which the gates, `context` and learn read by the session's own folder (the hook itself runs in the folder of `hooks.json`). Unlike `claudeMdExcludes` or Bob's shadow stub, nothing stops Antigravity loading the preamble from `.agents/AGENTS.md` and `.agents/rules/`, and `exclude add` writes nothing for it, so the preamble stays in an excluded repo.
 
 ## What is verified
 
