@@ -888,6 +888,8 @@ function subagentRules(root, hookRoot, host) {
  * The budget holds for the whole line, so a render whose JSON runs over is redone with the budget
  * scaled by how far it ran, as `subagentRules` does. Injected steps persist in the host's history,
  * so this is SessionStart's alone. Returns the line, or null when no pass converged.
+ * The budget counts CHARACTERS, not bytes, as `cost` and `subagentRules` do: a byte limit would
+ * shrink a CJK context three-fold on a cap the host has not shown to be byte-based.
  */
 function injectDocument(render) {
   let budget = OUTPUT_BUDGET;
@@ -927,10 +929,12 @@ export function cmdContext(args) {
   if (globalHookStandingDown(hookRoot, root, args.host, 'context')) return 0;
   // A sub-agent starts without its rules rather than without its Activity record: a throw here
   // would exit 1 and skip `trackActivity` (spec 2026-11-08, failure table).
-  // Antigravity runs a SessionStart of its own for a sub-agent, so this event never reaches it; if
-  // it ever did, only the injectSteps document may print on that host's stdout, and this is not one.
+  // Antigravity injects on SessionStart ONLY: its injected steps persist in the conversation history,
+  // so a PreCompact, UserPromptSubmit or SubagentStart (a sub-agent gets a SessionStart of its own)
+  // that printed the document would pile it up. A MISSING event (empty or non-JSON stdin, a person
+  // running the hook by hand) still prints: no host sends one, and a hand run wants the output.
+  if (host === 'antigravity' && args.event && args.event !== 'SessionStart') return 0;
   if (args.event === 'SubagentStart') {
-    if (host === 'antigravity') return 0;
     try { return subagentRules(root, hookRoot, host); } catch { return 0; }
   }
   const [carrierFile, carrier] = hookRoot ? installCarrierFile(hookRoot, host) : ['', ''];
@@ -960,7 +964,12 @@ export function cmdContext(args) {
   if (!session.length && !eager.length && !lazy.length) {
     err(`[context] nothing to load for ${root} `
       + '(no docs discovered, no manifest entries).\n');
-    if (heads.length) out(`${heads.join('\n')}\n`);
+    if (heads.length) {
+      if (host === 'antigravity') {
+        const line = injectDocument(() => heads.join('\n'));
+        if (line) out(`${line}\n`);
+      } else out(`${heads.join('\n')}\n`);
+    }
     return 0;
   }
 

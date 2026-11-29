@@ -72,3 +72,38 @@ test('nothing but the document reaches stdout: a SubagentStart prints nothing th
     assert.match(doc.injectSteps[0].systemMessage.systemMessage, /RULEMARK/);
   });
 });
+
+test('a repo with no docs still prints one injectSteps document (the heads-only path)', async () => {
+  await withSandbox('ag-context-heads-', (tmp) => {
+    const proj = path.join(tmp, 'docless');
+    mkdirSync(proj, { recursive: true });
+    writeFileSync(path.join(proj, 'package.json'), '{"name":"x","scripts":{"test":"node --test"}}\n');
+    const git = spawnSync('git', ['init', '-q', proj], { encoding: 'utf8' });
+    assert.equal(git.status, 0, git.stderr);
+    const { stdout } = context(tmp, start(proj));
+    const doc = JSON.parse(stdout);
+    assert.deepEqual(Object.keys(doc), ['injectSteps']);
+    assert.match(doc.injectSteps[0].systemMessage.systemMessage, /Done gate|Runtime floor/);
+  });
+});
+
+test('only SessionStart injects: other events print nothing, a missing event still does', async () => {
+  await withSandbox('ag-context-events-', (tmp) => {
+    const proj = fixture(tmp, '# EAGERMARK\n');
+    for (const hookEventName of ['PreCompact', 'UserPromptSubmit', 'PreInvocation', 'Stop']) {
+      assert.equal(context(tmp, { ...start(proj), hookEventName }).stdout, '', hookEventName);
+    }
+    // No event (a person running the hook by hand, or a payload that does not parse): output kept.
+    const { hookEventName: _drop, ...bare } = start(proj);
+    assert.match(JSON.parse(context(tmp, bare).stdout).injectSteps[0].systemMessage.systemMessage, /EAGERMARK/);
+  });
+});
+
+test('the budget is counted in characters: a CJK context stays within it', async () => {
+  await withSandbox('ag-context-cjk-', (tmp) => {
+    const proj = fixture(tmp, `# EAGERMARK\n${'\u6f22\u5b57 "text"\n'.repeat(3000)}`);
+    const { stdout } = context(tmp, start(proj));
+    JSON.parse(stdout);
+    assert.ok(stdout.length + 2 <= OUTPUT_BUDGET, `${stdout.length} characters`);
+  });
+});
