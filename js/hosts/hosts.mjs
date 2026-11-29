@@ -609,8 +609,9 @@ export const HOSTS = [
   { host: 'claude', family: 'claude', configDir: claudeConfigDir, projectMarker: '.claude', agentFile: 'CLAUDE.md', catalog: { skills: true, agents: true } },
   { host: 'bob', family: 'claude', configDir: bobConfigDir, projectMarker: '.bob', agentFile: 'AGENTS.md', catalog: { skills: true, agents: false } },
   { host: 'openclaude', family: 'claude', configDir: openclaudeConfigDir, projectMarker: '.openclaude', agentFile: 'CLAUDE.md', catalog: { skills: true, agents: true }, carrierInLayer: true },
-  // Agent discovery is not verified live yet, so `agents: false` until it is seen.
-  { host: 'antigravity', family: 'claude', configDir: antigravityConfigDir, projectMarker: '.agents', agentFile: 'AGENTS.md', catalog: { skills: true, agents: false }, carrierInLayer: true },
+  // `agents: true` was seen live (agy 1.5.20, 2026-11-29): with no tool call, the model named every
+  // `.agents/agents/*.md` as an `invoke_subagent` type, so the carrier's §3 Agents table would be a second copy.
+  { host: 'antigravity', family: 'claude', configDir: antigravityConfigDir, projectMarker: '.agents', agentFile: 'AGENTS.md', catalog: { skills: true, agents: true }, carrierInLayer: true },
 ];
 
 /**

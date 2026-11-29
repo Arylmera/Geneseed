@@ -16,7 +16,7 @@ import test from 'node:test';
 import { EMITS } from '../../js/build/args.mjs';
 import { NATIVE_ROOT } from '../../js/hosts/hooks-context.mjs';
 import { GATE_CONFIG_MARKERS } from '../../js/hosts/hooks.mjs';
-import { HOSTS, carriersFor, hookProjectDir } from '../../js/hosts/hosts.mjs';
+import { HOSTS, carriersFor, hookProjectDir, hostCatalogsNatively } from '../../js/hosts/hosts.mjs';
 import { EMIT_FOR, EMIT_HOST_SCOPE } from '../../js/hosts/installs.mjs';
 import { mcpConfigFor } from '../../js/hosts/mcp.mjs';
 import { PROBED_VERB } from '../../js/inspect/checks-probe.mjs';
@@ -70,6 +70,8 @@ test('mcpConfigFor names a file for every host at both scopes', () => {
 // Bob's or the user's. Its global dir is ~/.gemini/config and it has no settings file.
 test('Antigravity: its carrier files and its MCP config paths', () => {
   assert.equal(HOSTS.find((h) => h.host === 'antigravity').carrierInLayer, true);
+  // Both kinds are catalogued natively: agy 1.5.20 listed the `.agents/agents` files to the model (T9, live).
+  assert.deepEqual(hostCatalogsNatively('antigravity'), { skills: true, agents: true });
   assert.deepEqual(carriersFor('antigravity'), [path.join('.agents', 'AGENTS.md'), 'AGENTS.md',
     path.join('.agents', 'rules', 'geneseed-2.md'), path.join('rules', 'geneseed-2.md')]);
   const root = path.join(os.tmpdir(), 'geneseed-host-tables');
