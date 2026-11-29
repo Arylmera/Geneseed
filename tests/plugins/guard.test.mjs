@@ -541,11 +541,13 @@ test("denies another host's Geneseed-only state; leaves shared config to OpenCod
       path.join(f.repo, ".openclaude", "AGENT.md"), path.join(f.repo, ".bob", ".geneseed-emit"),
       path.join(f.repo, "pkg", ".claude", "excludes.json"),
       path.join(tmp, "gatecfg-nogit", ".claude", "AGENT.md"),
-      // Antigravity's hook wiring and its carrier's overflow chunks (any chunk number).
-      path.join(f.repo, ".agents", "hooks.json"), path.join(f.repo, ".agents", "rules", "geneseed-2.md"),
+      // Antigravity's carrier overflow chunks (any chunk number).
+      path.join(f.repo, ".agents", "rules", "geneseed-2.md"),
       path.join(f.repo, ".agents", "rules", "geneseed-17.md")]) await gateConfigDenied(p)
-    // Asked by OpenCode itself (permission.edit), so the guard must let it through.
+    // Asked by OpenCode itself (permission.edit), so the guard must let it through. Antigravity's
+    // project hook wiring, `.agents/hooks.json`, is one of them (final review M6).
     for (const p of [path.join(f.repo, ".claude", "settings.json"), path.join(f.repo, ".claude", "settings.local.json"),
+      path.join(f.repo, ".agents", "hooks.json"),
       path.join(f.repo, ".bob", "settings.json"), path.join(f.repo, "pkg", ".bob", "settings", "settings.json"),
       path.join(f.repo, "AGENT.md"), path.join(path.dirname(CFG), "AGENT.md"),
       path.join(CFG, "excludes.json"), path.join(CFG, "opencode.json"), path.join(CFG, "opencode.jsonc"),
@@ -616,8 +618,10 @@ test("the AGENT.md under $GENESEED_HARNESS is gate configuration", async () => {
   }
 })
 
-// The guard's lists are hooks.mjs's minus exactly what L1's native ask covers: the hook settings and
-// opencode.json(c) names, and the `.opencode` marker. `rules/geneseed.md` is Bob's, two levels under
+// The guard's lists are hooks.mjs's minus exactly what L1's native ask covers: the hook settings, the
+// hook wiring `hooks.json` (`.agents/hooks.json` is asked natively, final review M6; the guard names
+// Antigravity's global one beside the list) and the opencode.json(c) names, and the `.opencode`
+// marker. `rules/geneseed.md` is Bob's, two levels under
 // a marker, which the guard's one-level list cannot name; Antigravity's `rules/geneseed-<n>.md`
 // chunks are matched by a pattern beside the list in both files, not by an entry in it.
 test("the guard's gate-config lists are js/hosts/hooks.mjs's minus OpenCode's own", async () => {
@@ -626,7 +630,7 @@ test("the guard's gate-config lists are js/hosts/hooks.mjs's minus OpenCode's ow
   const pick = (src, name) => src.match(new RegExp(`const ${name} = (.*?);?\\r?\\n`))?.[1]
   const list = (src, name) => JSON.parse(pick(src, name).replace(/'/g, '"'))
   assert.deepEqual(list(guardSrc, "GATE_CONFIG_FILES"),
-    list(hookSrc, "GATE_CONFIG_FILES").filter((f) => !/settings|opencode|rules\//.test(f)))
+    list(hookSrc, "GATE_CONFIG_FILES").filter((f) => !/settings|opencode|rules\/|^hooks\.json$/.test(f)))
   // The hook derives its markers from the host table (tests/unit/hook_gates.test.mjs writes the
   // four out), so the list is read from the module; the guard's stays a literal in its one file.
   const { GATE_CONFIG_MARKERS } = await import("../../js/hosts/hooks.mjs")
@@ -943,7 +947,7 @@ test("a shell write reaches what permission.edit asks about, since no ask covers
     for (const p of [path.join(f.repo, "opencode.json"), path.join(f.repo, "pkg", "opencode.jsonc"),
       path.join(f.repo, ".claude", "settings.json"), path.join(f.repo, ".claude", "settings.local.json"),
       path.join(f.repo, ".bob", "settings", "settings.json"), path.join(f.repo, ".claude", "excludes.json"),
-      path.join(f.home, "bin", "geneseed-hook"), path.join(CFG, "plugins", "geneseed-guard.js"), path.join(CFG, "excludes.json")]) {
+      path.join(f.repo, ".agents", "hooks.json"), path.join(f.home, "bin", "geneseed-hook"), path.join(CFG, "plugins", "geneseed-guard.js"), path.join(CFG, "excludes.json")]) {
       assert.match(await run(p) ?? "", /controls the gates that watch the agent[\s\S]*\(External Gate\)/, p)
     }
     // The same files through an edit tool stay OpenCode's native ask, and a near miss is no hit.

@@ -1888,9 +1888,12 @@ function toolGate(args) {
   // tool and Claude/OpenClaude route their `Skill|Agent|Task` matcher here (js/hosts/usage.mjs). Only the
   // COUNT stands down beside a live project install, whose own tool-gate counts the call; the
   // gates below still run once per install, as before.
-  const projectDir = HOST === 'antigravity' ? sessionDir(payload) : payload && payload.cwd;
-  recordUse(args.root, payload, undefined, () => usageStandingDown(args.root,
-    hookProjectDir(projectDir), args.host, 'tool-gate'));
+  // On Antigravity the payload's workspace comes FIRST, as learn's does (final review M5): an agy
+  // started from a Claude Code terminal inherits a CLAUDE_PROJECT_DIR that names another project.
+  const ws = payload && (payload.workspace_cwd ?? payload.cwd);
+  const projectDir = HOST === 'antigravity' && typeof ws === 'string' && path.isAbsolute(ws) ? ws
+    : hookProjectDir(payload && payload.cwd);
+  recordUse(args.root, payload, undefined, () => usageStandingDown(args.root, projectDir, args.host, 'tool-gate'));
   const ti = (payload && payload.tool_input) || {};
   // On Antigravity a tool's vocabulary is not known in advance, and a call that carries both a
   // command line and a file (with a body) is judged by both halves, as a Context Mode call is.

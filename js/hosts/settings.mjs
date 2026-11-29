@@ -485,7 +485,9 @@ export function opencodeEditAsks(cfgDir, global, agentRel = null, doctrines = nu
     // `<cfg>/AGENT.md` in a project install too: the guard reads it BEFORE the project's own carrier
     // (`CARRIER_DIRS`), so a file planted there would set its gate markers and rule exclusions.
     'AGENT.md', ...(global ? ['config.json'] : [])].map((f) => `${cfg}/${f}`),
-  ...['.claude', '.openclaude', '.bob', '.agents'].flatMap((m) => [`${m}/settings.json`, `${m}/settings.local.json`]),
+  ...['.claude', '.openclaude', '.bob'].flatMap((m) => [`${m}/settings.json`, `${m}/settings.local.json`]),
+  // Antigravity wires its hooks in `.agents/hooks.json` and has no `settings.json` (final review M6).
+  '.agents/hooks.json',
   '.bob/settings/settings.json',
   // Persist Insight: the rule stores, which the guard no longer releases on a re-issue. The coined
   // names match anywhere, as the guard and Claude's rule gate match them. Memory is written freely

@@ -202,6 +202,11 @@ test('agy done gate: executionNum 0 with a missing check prints one `continue` v
     assert.equal(verdict.decision, 'continue');
     assert.match(verdict.reason, /Verify Before Asserting/);
     assert.match(verdict.reason, /npm run lint/);
+    // The pass the reason describes is `runPassed`'s (final review M1): an exit 0 in the header and
+    // none of `FAILURE_LINES`. A line that merely says "error" or "failed" overrules nothing.
+    assert.match(verdict.reason, /`Command exited with code 0\.` in its header/);
+    assert.match(verdict.reason, /no TAP `not ok`, no `# fail` with a non-zero count and no `npm ERR!` or `npm error` line/);
+    assert.doesNotMatch(verdict.reason, /says error or failed/);
     assert.match(r.ledger, /"verb":"done-gate","rule":"law-3"/);
   } finally { p.cleanup(); }
 });

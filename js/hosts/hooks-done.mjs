@@ -785,8 +785,10 @@ export function doneGate(meta, args, install, read = tailReader()) {
         + `checks from ${DONE_LIST} have not passed since the last edit: ${list(owed)}. `
         + (pending ? `Still running in the background, with no completion seen: ${pending}; a launch is no pass. ` : '')
         + (failed ? `Run in the background and reported a failure: ${failed}. ` : '')
+        // `runPassed`'s rule (./transcript-antigravity.mjs, `FAILURE_LINES`), in words.
         + (agy ? 'Run them unpiped and let each finish (a run counts only when its result says '
-          + '`Command exited with code 0.` and no output line says error or failed), '
+          + '`Command exited with code 0.` in its header, with no TAP `not ok`, no `# fail` with a non-zero '
+          + 'count and no `npm ERR!` or `npm error` line after it), '
           : 'Run them unpiped, or wait for the background run to complete with exit 0, ')
         + 'or say plainly that they were not run and why.',
     })}\n`);

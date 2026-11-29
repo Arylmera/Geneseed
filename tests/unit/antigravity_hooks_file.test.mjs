@@ -373,3 +373,38 @@ test('a global agy learn stands down on the PAYLOAD cwd project install, not the
   assert.equal(stop(elsewhere, 'c-elsewhere').status, 0);
   assert.equal(calls(), 1, 'outside that project the global install learns');
 });
+
+// Final review M5: the usage COUNT's stand-down reads the same project as learn's (T6 c4, I1), the
+// payload's `cwd` first. An agy started from a Claude Code terminal inherits that session's
+// CLAUDE_PROJECT_DIR, which names another project: read first, it made a global install count a
+// call the workspace's own project install counts too, and stand down for a project it is not in.
+test("a global agy tool-gate's usage count stands down on the PAYLOAD cwd project install, not CLAUDE_PROJECT_DIR (M5)", () => {
+  const repo = fresh('usage-standdown');
+  emit('antigravity', repo);
+  const glob = fresh('usage-global');
+  mkdirSync(path.join(glob, 'notebook'), { recursive: true });
+  writeFileSync(path.join(glob, GLOBAL_MANIFEST), '{}');
+  const elsewhere = fresh('usage-elsewhere');
+  const ledger = path.join(glob, 'notebook', 'usage.jsonl');
+  const count = () => (existsSync(ledger) ? readFileSync(ledger, 'utf8').trim().split('\n').filter(Boolean).length : 0);
+  const base = { ...process.env, ...homeOverrides(path.join(elsewhere, 'home')) };
+  for (const k of ['GENESEED_NO_USAGE', 'GENESEED_STACK_GLOBAL', 'GENESEED_LEARN_CHILD', 'CLAUDE_PROJECT_DIR']) delete base[k];
+  const call = (cwd, claudeDir) => {
+    const env = { ...base, ...(claudeDir ? { CLAUDE_PROJECT_DIR: claudeDir } : {}) };
+    const r = spawnHook(['tool-gate', '--root', glob, '--host', 'antigravity', '--no-ownership-gate'],
+      JSON.stringify({ hookEventName: 'PreToolUse', conversationId: 'c-usage', cwd,
+        toolCall: { name: 'invoke_subagent', args: { Prompt: 'look around' }, id: 'i' } }), { env, cwd: elsewhere });
+    assert.equal(r.status, 0, r.stderr);
+  };
+  // [payload cwd, CLAUDE_PROJECT_DIR, does the global count it]
+  for (const [cwd, claudeDir, counts, what] of [
+    [repo, null, false, 'in the project, no CLAUDE_PROJECT_DIR'],
+    [elsewhere, null, true, 'outside it, no CLAUDE_PROJECT_DIR'],
+    [repo, elsewhere, false, 'in the project, CLAUDE_PROJECT_DIR elsewhere'],
+    [elsewhere, repo, true, 'outside it, CLAUDE_PROJECT_DIR naming the project'],
+  ]) {
+    const before = count();
+    call(cwd, claudeDir);
+    assert.equal(count() - before, counts ? 1 : 0, what);
+  }
+});

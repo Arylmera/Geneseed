@@ -1954,8 +1954,8 @@ test('opencodeEditAsks: each tail bare and */-prefixed; the AGENT.md key follows
       '.opencode/AGENT.md',
       '.claude/settings.json', '.claude/settings.local.json', '.openclaude/settings.json',
       '.openclaude/settings.local.json', '.bob/settings.json', '.bob/settings.local.json',
-      // `.agents` as the guard plugin's copy of this list has it.
-      '.agents/settings.json', '.agents/settings.local.json',
+      // Antigravity's hook wiring is `.agents/hooks.json`; it has no `settings.json` (final review M6).
+      '.agents/hooks.json',
       '.bob/settings/settings.json',
       // Persist Insight: the two coined rule names anywhere. Memory is written freely (2026-11-08), so no memory key.
       'user-rules.md', 'user-rules.draft.md',

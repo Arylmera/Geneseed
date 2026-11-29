@@ -2146,8 +2146,9 @@ function repoRel(p) {
 // the edit: this guard must not deny those, or the ask never shows. What stays a deny here is
 // Geneseed-only state of the OTHER hosts, which no user edits through OpenCode — their
 // `excludes.json`, `AGENT.md` and manifests, found by the parent's folder name — and an `AGENT.md`
-// under `$GENESEED_HARNESS`, a carrier the emit cannot name.
-const GATE_CONFIG_FILES = ['excludes.json', 'AGENT.md', '.geneseed-manifest.json', '.geneseed-emit', 'hooks.json'];
+// under `$GENESEED_HARNESS`, a carrier the emit cannot name. A project's `.agents/hooks.json` is
+// asked natively too (final review M6); Antigravity's global one is no native ask, so it stays a deny.
+const GATE_CONFIG_FILES = ['excludes.json', 'AGENT.md', '.geneseed-manifest.json', '.geneseed-emit'];
 const GATE_CONFIG_MARKERS = ['.claude', '.openclaude', '.bob', '.agents'];
 // Antigravity's carrier overflow, `<marker>/rules/geneseed-<n>.md` at any chunk number (the hook's
 // `CARRIER_CHUNK_RE`): two levels under the marker, so it is matched beside the one-level list.
@@ -2172,7 +2173,7 @@ function gateConfig(p) {
         && GATE_CONFIG_FILES.some((f) => fold(path.join(dir, f)) === t)) return true
       if (CARRIER_CHUNK_RE.test(path.basename(target)) && nocase(path.basename(dir)) === nocase("rules")
         && GATE_CONFIG_MARKERS.some((m) => nocase(m) === nocase(path.basename(path.dirname(dir))))) return true
-      if (agy.includes(fold(dir)) && GATE_CONFIG_FILES.some((f) => fold(path.join(dir, f)) === t)) return true
+      if (agy.includes(fold(dir)) && [...GATE_CONFIG_FILES, "hooks.json"].some((f) => fold(path.join(dir, f)) === t)) return true
       if (agy.includes(fold(path.dirname(dir))) && CARRIER_CHUNK_RE.test(path.basename(target))
         && nocase(path.basename(dir)) === nocase("rules")) return true
     }
@@ -2242,8 +2243,8 @@ function nativeAskFile(p) {
   try {
     const cfg = path.dirname(PLUGIN_DIR)
     const name = path.basename(cfg)
-    const tails = ["opencode.json", "opencode.jsonc", ...[".claude", ".openclaude", ".bob", ".agents"].flatMap((m) =>
-      [`${m}/settings.json`, `${m}/settings.local.json`]), ".bob/settings/settings.json", ".geneseed/bin/*",
+    const tails = ["opencode.json", "opencode.jsonc", ...[".claude", ".openclaude", ".bob"].flatMap((m) =>
+      [`${m}/settings.json`, `${m}/settings.local.json`]), ".agents/hooks.json", ".bob/settings/settings.json", ".geneseed/bin/*",
     ...["excludes.json", ".geneseed-manifest.json", ".geneseed-emit", "plugins/*", "plugin/*", "agents/*.md", "agent/*.md",
       "mode/*.md", "modes/*.md", "tool/*", "tools/*", "AGENT.md", "config.json"]
       .map((f) => `${name}/${f}`), ...agentAskTails(cfg)]
