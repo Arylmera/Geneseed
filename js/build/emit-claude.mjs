@@ -229,11 +229,12 @@ export function emitClaudeRender(cfg, job) {
   // Project hygiene, claim-on-create: an existing (possibly user-authored) .gitignore is
   // never rewritten, but one we created stays owned across re-emits. The hook file is
   // machine-specific (it names this user's hook shim): Claude's is the personal
-  // settings.local.json; Bob documents no local variant, so its settings.json is ignored.
+  // settings.local.json; Bob documents no local variant, so its settings.json is ignored, and
+  // Antigravity's hooks.json is ignored for the same reason.
   if (scope === 'project') {
     const gi = path.join(cfgDir, '.gitignore');
     const giLines = (host === 'claude' || host === 'openclaude' ? ['settings.local.json']
-      : host === 'bob' ? ['settings.json'] : [])
+      : host === 'bob' ? ['settings.json'] : host === 'antigravity' ? ['hooks.json'] : [])
       .concat(['context.json', WIKI_FILE, 'agent-overrides.json']);
     if (!existsSync(gi)) {
       // `!existsSync(gi)` is exactly the case a DANGLING symlink also satisfies — it reads
@@ -379,12 +380,19 @@ function claudeWire(job, claudeMdText, hasAgentText, doctrines = null, excludeRu
     managedBlockRemove(victim);
   }
 
-  // Antigravity wires nothing into a settings file: its hooks live in `hooks.json`, written by the
-  // hooks writer (plan Task 4, which then records `managed.settings_file = 'hooks.json'`). Until
-  // then `managed.settings_file` stays unset, which the driver's VERIFY reads as "nothing to
-  // re-read" while `settingsFile` (js/hosts/hosts.mjs) falls back to `settings.json`, a file this
-  // host never has: uninstall's unwire of it is a no-op.
-  if (host === 'antigravity') return managed;
+  // Antigravity wires nothing into a settings file: its hooks live in `<cfgDir>/hooks.json`, as the
+  // one entry `"geneseed"` (`mergeAntigravityHooks`, which `mergeClaudeSettings` routes to). The
+  // file is recorded, so `settingsFile` (js/hosts/hosts.mjs) sends uninstall, deactivate,
+  // reactivate and the driver's VERIFY to it, and none of them makes a `settings.json`. It is never
+  // an owned file: the global one, `~/.gemini/config/hooks.json`, exists before any install. None
+  // of the settings keys below (env, listing, excludes) has a meaning there.
+  if (host === 'antigravity') {
+    managed.settings_file = 'hooks.json';
+    const [, claims] = mergeClaudeSettings(path.join(cfgDir, managed.settings_file),
+      get(old, 'settings_hooks'), hookOpts, doctrines, excludeRules, host, cfgDir, gates);
+    managed.settings_hooks = claims;
+    return managed;
+  }
 
   // Hooks embed machine-absolute paths. At PROJECT scope for Claude and OpenClaude they go
   // into settings.local.json — the personal, untracked file — never the team-shared

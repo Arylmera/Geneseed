@@ -1,0 +1,273 @@
+/**
+ * Antigravity's hook carrier, `<cfg>/hooks.json`: one top-level entry, `"geneseed"`, beside the
+ * user's own named entries. The rules written out here:
+ *
+ *   - The merge adds or replaces `"geneseed"` and nothing else. A sibling entry keeps its value
+ *     and its key order, and a second merge with nothing new writes nothing.
+ *   - The unwire deletes `"geneseed"` when its handlers belong to this install's root, and leaves
+ *     the rest of the file as it was.
+ *   - A file with comments is refused, with the same message the Claude settings merge prints.
+ *   - Tool events are grouped (`matcher: "*"`), every other event is a flat handler list, and
+ *     SubagentStop and PreCompact are dropped: a subagent fires its own Stop, and Antigravity
+ *     has no compaction event.
+ *   - A gate verb runs on PreToolUse alone. On any other event the payload carries no tool call,
+ *     and the gate asks on every one (task 3 review, M1).
+ *   - The manifest names `hooks.json` as the settings file, so uninstall, deactivate and
+ *     reactivate all go to it, and no `.agents/settings.json` is ever created.
+ *   - `AGENTS.md` at the project root is shared with Bob: uninstalling one host leaves the block
+ *     in place while the other install still claims the file.
+ */
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import path from 'node:path';
+import test, { after } from 'node:test';
+import { fileURLToPath } from 'node:url';
+
+import { cellEnv, makeSandbox, restoreProcessHome, sandboxProcessHome } from '../helpers/sandbox.mjs';
+import {
+  claudeHookGroups, mergeAntigravityHooks, settingsIntegrityCheck, toAntigravityHooks,
+  unwireAntigravityHooks,
+} from '../../js/hosts/settings.mjs';
+import { GLOBAL_MANIFEST, liveRecordedHooks } from '../../js/hosts/hosts.mjs';
+import { installState } from '../../js/hosts/installs.mjs';
+import { hookRunnerEntry } from '../../js/hosts/shim.mjs';
+import { installDeactivate, installReactivate } from '../../js/maintain/uninstall.mjs';
+import { managedBlockRead } from '../../js/lib/managed-block-file.mjs';
+
+const ROOT = path.dirname(path.dirname(path.dirname(fileURLToPath(import.meta.url))));
+const DRIVER = path.join(ROOT, 'bin', 'build-driver.mjs');
+const CLI = path.join(ROOT, 'bin', 'geneseed-cli.mjs');
+const HOME = sandboxProcessHome();
+const sb = makeSandbox('agy-hooks-');
+after(() => { sb.cleanup(); restoreProcessHome(); });
+
+const GATE_VERBS = ['tool-gate', 'git-gate', 'rule-gate'];
+let n = 0;
+const fresh = (name) => {
+  const d = path.join(sb.path, `${name}-${(n += 1)}`);
+  mkdirSync(d, { recursive: true });
+  return d;
+};
+const readJson = (p) => JSON.parse(readFileSync(p, 'utf8'));
+const groupsFor = (cfg) => claudeHookGroups(cfg, hookRunnerEntry(), null, [], 'antigravity');
+
+/** `fn()` with stderr captured: `[result, text]`. */
+function captureErr(fn) {
+  const write = process.stderr.write;
+  let text = '';
+  process.stderr.write = (s) => { text += String(s); return true; };
+  try { return [fn(), text]; } finally { process.stderr.write = write; }
+}
+
+function run(args, cwd = ROOT) {
+  const r = spawnSync(process.execPath, args, { cwd, env: cellEnv(HOME), encoding: 'utf8', windowsHide: true });
+  assert.equal(r.status, 0, `${args.join(' ')}\n${r.stdout}\n${r.stderr}`);
+  return r;
+}
+const emit = (host, out) => run([DRIVER, '--emit', host, '--theme', 'neutral', '--out', out]);
+
+// ---- the shape ------------------------------------------------------------------------------
+
+test('the antigravity groups: SessionStart, one fused PreToolUse tool-gate and Stop, each naming the host', () => {
+  const cfg = path.join(fresh('groups'), '.agents');
+  const groups = groupsFor(cfg);
+  assert.deepEqual(Object.keys(groups).sort(), ['PreToolUse', 'SessionStart', 'Stop']);
+  assert.equal(groups.PreToolUse.length, 1);
+  assert.equal(groups.PreToolUse[0].hooks.length, 1);
+  assert.match(groups.PreToolUse[0].hooks[0].command, / tool-gate --root "/);
+  assert.equal(groups.PreToolUse[0].matcher, undefined, 'the fused gate reads the payload, it takes no matcher');
+  for (const [event, gs] of Object.entries(groups)) {
+    for (const h of gs.flatMap((g) => g.hooks)) {
+      assert.match(h.command, / --host antigravity(?:\s|$)/, `${event}: ${h.command}`);
+      // M1: a gate verb anywhere but PreToolUse asks on every call, since that payload has no tool call.
+      if (event !== 'PreToolUse') {
+        for (const v of GATE_VERBS) assert.ok(!h.command.includes(` ${v} `), `${v} on ${event}`);
+      }
+    }
+  }
+});
+
+test('toAntigravityHooks groups the tool events, flattens the rest and drops SubagentStop and PreCompact', () => {
+  // Claude's whole set, so the dropping is tested on events the antigravity branch never emits.
+  const claude = claudeHookGroups(path.join(fresh('conv'), '.claude'), hookRunnerEntry());
+  const agy = toAntigravityHooks(claude);
+  assert.deepEqual(Object.keys(agy).sort(), ['PreToolUse', 'SessionStart', 'Stop']);
+  for (const g of agy.PreToolUse) {
+    assert.equal(g.matcher, '*');
+    assert.ok(Array.isArray(g.hooks) && g.hooks.length > 0);
+  }
+  for (const event of ['SessionStart', 'Stop']) {
+    for (const h of agy[event]) {
+      assert.equal(h.hooks, undefined, `${event} must be a flat handler list`);
+      assert.equal(h.type, 'command');
+      assert.equal(typeof h.command, 'string');
+    }
+  }
+  assert.equal(agy.SubagentStop, undefined);
+  assert.equal(agy.PreCompact, undefined);
+  // A PostToolUse group, had one been emitted, is grouped like PreToolUse.
+  const post = toAntigravityHooks({ PostToolUse: [{ hooks: [{ type: 'command', command: 'x' }] }] });
+  assert.deepEqual(post, { PostToolUse: [{ matcher: '*', hooks: [{ type: 'command', command: 'x' }] }] });
+});
+
+// ---- merge and unwire, on the file ------------------------------------------------------------
+
+test('the merge keeps a sibling entry as it was, adds "geneseed", and a second merge changes nothing', () => {
+  const cfg = path.join(fresh('merge'), '.agents');
+  mkdirSync(cfg, { recursive: true });
+  const p = path.join(cfg, 'hooks.json');
+  const mine = { Stop: [{ command: 'x' }] };
+  const before = `${JSON.stringify({ mine }, null, 2)}\n`;
+  writeFileSync(p, before);
+  mergeAntigravityHooks(p, groupsFor(cfg));
+  const text = readFileSync(p, 'utf8');
+  const got = JSON.parse(text);
+  assert.deepEqual(Object.keys(got), ['mine', 'geneseed'], 'the user entry stays first, ours is appended');
+  assert.deepEqual(got.mine, mine);
+  // Byte for byte up to the end of "mine", the newlines aside: every settings write goes out in
+  // the platform's line ending (`writeText`), CRLF on Windows.
+  assert.ok(text.split('\r\n').join('\n').startsWith(before.slice(0, before.lastIndexOf('\n}'))),
+    'the "mine" entry is not byte-for-byte');
+  for (const event of ['SessionStart', 'Stop']) {
+    assert.ok(got.geneseed[event].every((h) => h.hooks === undefined && h.type === 'command'), event);
+  }
+  assert.equal(got.geneseed.PreToolUse.length, 1);
+  assert.equal(got.geneseed.PreToolUse[0].matcher, '*');
+  const all = Object.values(got.geneseed).flat().flatMap((e) => e.hooks ?? [e]);
+  assert.ok(all.length >= 3 && all.every((h) => h.command.includes(' --host antigravity')), JSON.stringify(all));
+
+  mergeAntigravityHooks(p, groupsFor(cfg));
+  assert.equal(readFileSync(p, 'utf8'), text, 'a second merge must write the same bytes');
+
+  assert.equal(unwireAntigravityHooks(p, cfg), true);
+  assert.deepEqual(readJson(p), { mine });
+  assert.equal(unwireAntigravityHooks(p, cfg), false, 'nothing of ours is left to unwire');
+});
+
+test('a hooks.json with comments is refused with the settings message, and left as it was', () => {
+  const cfg = path.join(fresh('comments'), '.agents');
+  mkdirSync(cfg, { recursive: true });
+  const p = path.join(cfg, 'hooks.json');
+  const commented = '// my hooks\n{ "mine": { "Stop": [ { "command": "x" } ] } }\n';
+  writeFileSync(p, commented);
+  const [, said] = captureErr(() => mergeAntigravityHooks(p, groupsFor(cfg)));
+  assert.match(said, /hooks\.json has comments — not rewriting it \(your edits are kept\)\. Merge this into it by hand:/);
+  assert.ok(said.includes('"geneseed"'), said);
+  assert.equal(readFileSync(p, 'utf8'), commented);
+  assert.equal(unwireAntigravityHooks(p, cfg), false);
+  assert.equal(readFileSync(p, 'utf8'), commented);
+});
+
+test('the unwire leaves a "geneseed" entry that names another root alone', () => {
+  const cfg = path.join(fresh('other'), '.agents');
+  mkdirSync(cfg, { recursive: true });
+  const p = path.join(cfg, 'hooks.json');
+  mergeAntigravityHooks(p, groupsFor(path.join(sb.path, 'elsewhere', '.agents')));
+  const text = readFileSync(p, 'utf8');
+  assert.equal(unwireAntigravityHooks(p, cfg), false);
+  assert.equal(readFileSync(p, 'utf8'), text);
+});
+
+test('an "enabled": false the user set on our entry survives a re-merge', () => {
+  const cfg = path.join(fresh('enabled'), '.agents');
+  mkdirSync(cfg, { recursive: true });
+  const p = path.join(cfg, 'hooks.json');
+  mergeAntigravityHooks(p, groupsFor(cfg));
+  const off = readJson(p);
+  off.geneseed = { enabled: false, ...off.geneseed };
+  writeFileSync(p, `${JSON.stringify(off, null, 2)}\n`);
+  mergeAntigravityHooks(p, groupsFor(cfg));
+  assert.equal(readJson(p).geneseed.enabled, false);
+});
+
+// ---- the install's lifecycle ------------------------------------------------------------------
+
+test('a project emit wires .agents/hooks.json, records it, and never writes .agents/settings.json', () => {
+  const repo = fresh('emit');
+  const cfg = path.join(repo, '.agents');
+  mkdirSync(cfg, { recursive: true });
+  const mine = { mine: { Stop: [{ type: 'command', command: 'echo mine' }] } };
+  writeFileSync(path.join(cfg, 'hooks.json'), `${JSON.stringify(mine, null, 2)}\n`);
+  emit('antigravity', repo);
+  emit('antigravity', repo);
+  const hooks = readJson(path.join(cfg, 'hooks.json'));
+  assert.deepEqual(Object.keys(hooks), ['mine', 'geneseed']);
+  assert.deepEqual(hooks.mine, mine.mine);
+  assert.ok(!existsSync(path.join(cfg, 'settings.json')), '.agents/settings.json must never exist');
+  const managed = readJson(path.join(cfg, GLOBAL_MANIFEST)).managed;
+  assert.equal(managed.settings_file, 'hooks.json');
+  assert.ok(Array.isArray(managed.settings_hooks) && managed.settings_hooks.length === 3, JSON.stringify(managed.settings_hooks));
+  assert.ok(!readJson(path.join(cfg, GLOBAL_MANIFEST)).owned.includes('hooks.json'),
+    'hooks.json is the user\'s file too: never an owned file uninstall would delete');
+  // G7: it bakes this machine's absolute paths.
+  assert.ok(readFileSync(path.join(cfg, '.gitignore'), 'utf8').split(/\r?\n/).includes('hooks.json'));
+  // G4: the readers know the hooks.json shape.
+  const live = liveRecordedHooks(cfg);
+  assert.ok(live.some(([event, h]) => event === 'PreToolUse' && h.command.includes(' tool-gate --root')), JSON.stringify(live));
+  assert.ok(live.some(([event]) => event === 'Stop'));
+  const [problems] = captureErr(() => settingsIntegrityCheck(path.join(cfg, 'hooks.json'), managed, 'present'));
+  assert.deepEqual(problems, []);
+  // A disabled entry is not run: the readers say so.
+  const off = { ...hooks, geneseed: { ...hooks.geneseed, enabled: false } };
+  writeFileSync(path.join(cfg, 'hooks.json'), `${JSON.stringify(off, null, 2)}\n`);
+  assert.deepEqual(liveRecordedHooks(cfg), []);
+  const [offProblems] = captureErr(() => settingsIntegrityCheck(path.join(cfg, 'hooks.json'), managed, 'present'));
+  assert.ok(offProblems.length > 0, 'a disabled geneseed entry must read as missing');
+  writeFileSync(path.join(cfg, 'hooks.json'), `${JSON.stringify(hooks, null, 2)}\n`);
+
+  run([CLI, 'uninstall', '--target', repo, '--yes']);
+  assert.deepEqual(readJson(path.join(cfg, 'hooks.json')), mine, 'uninstall takes "geneseed" and nothing else');
+  assert.ok(!existsSync(path.join(cfg, 'settings.json')));
+  const [gone] = captureErr(() => settingsIntegrityCheck(path.join(cfg, 'hooks.json'), managed, 'absent'));
+  assert.deepEqual(gone, []);
+});
+
+test('deactivate unwires hooks.json, reactivate wires it again, and neither creates settings.json', () => {
+  const repo = fresh('toggle');
+  const cfg = path.join(repo, '.agents');
+  emit('antigravity', repo);
+  const p = path.join(cfg, 'hooks.json');
+  const mine = { Stop: [{ type: 'command', command: 'echo mine' }] };
+  writeFileSync(p, `${JSON.stringify({ mine, ...readJson(p) }, null, 2)}\n`);
+
+  const [off] = captureErr(() => installDeactivate(repo, 'antigravity', 'project'));
+  assert.ok(off.ok, JSON.stringify(off));
+  assert.deepEqual(readJson(p), { mine });
+  assert.equal(installState(repo, 'antigravity', 'project'), 'disabled');
+
+  const [on] = captureErr(() => installReactivate(repo, 'antigravity', 'project'));
+  assert.ok(on.ok, JSON.stringify(on));
+  const back = readJson(p);
+  assert.deepEqual(Object.keys(back), ['mine', 'geneseed']);
+  assert.ok(back.geneseed.PreToolUse[0].hooks[0].command.includes(' tool-gate --root '));
+  assert.ok(!existsSync(path.join(cfg, 'settings.json')), 'reactivate must not create .agents/settings.json');
+  assert.ok(liveRecordedHooks(cfg).some(([event]) => event === 'PreToolUse'));
+});
+
+// ---- Q-e: the project AGENTS.md is shared with Bob --------------------------------------------
+
+for (const [first, second] of [['bob', 'antigravity'], ['antigravity', 'bob']]) {
+  test(`uninstalling ${first} keeps the AGENTS.md block that ${second} still claims`, () => {
+    const repo = fresh(`shared-${first}`);
+    emit(second, repo);
+    emit(first, repo);
+    const carrier = path.join(repo, 'AGENTS.md');
+    assert.notEqual(managedBlockRead(carrier), null);
+    const marker = { bob: '.bob', antigravity: '.agents' };
+    // A marker dir as the target names the host (`uninstallResolve`).
+    run([CLI, 'uninstall', '--target', path.join(repo, marker[first]), '--yes']);
+    assert.equal(installState(repo, first, 'project'), 'absent');
+    assert.equal(installState(repo, second, 'project'), 'active');
+    assert.notEqual(managedBlockRead(carrier), null, `${second}'s carrier block went with ${first}`);
+    // The other install still validates: its hooks are live and on file as recorded.
+    const cfg = path.join(repo, marker[second]);
+    assert.ok(liveRecordedHooks(cfg).length > 0);
+    const managed = readJson(path.join(cfg, GLOBAL_MANIFEST)).managed;
+    const [problems] = captureErr(() => settingsIntegrityCheck(path.join(cfg, managed.settings_file), managed, 'present'));
+    assert.deepEqual(problems, []);
+    // The last one out takes the block.
+    run([CLI, 'uninstall', '--target', path.join(repo, marker[second]), '--yes']);
+    assert.equal(managedBlockRead(carrier), null);
+  });
+}

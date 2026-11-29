@@ -42,7 +42,9 @@ import {
   indexOfDeepEqual, get, has, isDict, readJsonc,
 } from '../lib/json.mjs';
 import { SHIM_MARK, claudeHookShell, hookPrefix, shimHome } from './shim.mjs';
-import { GLOBAL_MANIFEST, ownHookVerb } from './hosts.mjs';
+import {
+  ANTIGRAVITY_HOOK_ENTRY, ANTIGRAVITY_HOOKS_FILE, GLOBAL_MANIFEST, hooksOnFile, ownHookVerb,
+} from './hosts.mjs';
 import { gitRootOf } from './gitref.mjs';
 import { askDecision } from './hooks-prims.mjs';
 import { LEARN_MODEL_RE, LEARN_SESSION } from './learn-command.mjs';
@@ -483,7 +485,7 @@ export function opencodeEditAsks(cfgDir, global, agentRel = null, doctrines = nu
     // `<cfg>/AGENT.md` in a project install too: the guard reads it BEFORE the project's own carrier
     // (`CARRIER_DIRS`), so a file planted there would set its gate markers and rule exclusions.
     'AGENT.md', ...(global ? ['config.json'] : [])].map((f) => `${cfg}/${f}`),
-  ...['.claude', '.openclaude', '.bob'].flatMap((m) => [`${m}/settings.json`, `${m}/settings.local.json`]),
+  ...['.claude', '.openclaude', '.bob', '.agents'].flatMap((m) => [`${m}/settings.json`, `${m}/settings.local.json`]),
   '.bob/settings/settings.json',
   // Persist Insight: the rule stores, which the guard no longer releases on a re-issue. The coined
   // names match anywhere, as the guard and Claude's rule gate match them. Memory is written freely
@@ -910,6 +912,33 @@ export function claudeHookGroups(cfg, hookOpts, doctrines = null, excluded = [],
   // `globalHookStandingDown`, project-bypasses-global): `context` and
   // `git-gate` read it, `learn` reads `--memory`'s parent. `rule-gate` and Bob's `tool-gate`
   // do not stand down: both still run once per install (host-compat B4 fixed only the three).
+  if (host === 'antigravity') {
+    // ANTIGRAVITY'S HOOK CONTRACT, as measured on `agy` 1.5.20 (it loaded `<ws>/.agents/hooks.json`):
+    // the events are SessionStart, PreToolUse, PostToolUse, Stop and Pre/PostInvocation, and a gate
+    // answers in stdout JSON, `{"decision": "force_ask" | "deny"}` (`--host antigravity`,
+    // js/hosts/hooks.mjs). Bob's shape otherwise: ONE fused `tool-gate` on PreToolUse, which reads
+    // the payload's `toolCall` (js/hosts/antigravity-payload.mjs) instead of matching on a tool
+    // name, so a tool Antigravity adds is still judged. `toAntigravityHooks` gives it the matcher
+    // `*`. Only measured events are written: no UserPromptSubmit or SessionEnd (no such event),
+    // no SubagentStop (a subagent fires its own Stop), no PreCompact (no compaction event).
+    // A gate verb sits on PreToolUse alone: on another event the payload has no tool call, and
+    // the gate asks on every one (task 3 review, M1).
+    // No launch-failure tail on the gate, as on Bob: what Antigravity does with a hook that exits
+    // non-zero with nothing on stdout is not measured. `|| exit 0` on the others works under the
+    // `cmd /s /c` Antigravity runs hooks with on Windows (measured), and under sh.
+    const a = ' --host antigravity';
+    const nc = consentRuleOn(doctrines, excluded) ? (ownBranchPass === false ? ' --strict-consent' : '') : ' --no-consent';
+    const flags = `${nc}${secretsGate === false ? ' --no-secrets-gate' : ''}`
+      + `${deletionGate === false ? ' --no-deletion-gate' : ''}${ownershipGate === false ? ' --no-ownership-gate' : ''}`
+      + `${externalGate === false ? ' --no-external-gate' : ''}${testNote === false ? ' --no-test-note' : ''}`;
+    return {
+      SessionStart: [{ hooks: [{ type: 'command', command: `${run} context --root "${cfg}"${a} || exit 0` }] }],
+      PreToolUse: [{ hooks: [{ type: 'command',
+        command: `${run} tool-gate --root "${cfg}"${a}${flags}${ruleFlags('tool-gate', doctrines, excluded)}` }] }],
+      Stop: [{ hooks: [{ type: 'command', command: `${run} learn ${mem}${a}`
+        + `${doneGate === false ? ' --no-done-gate' : ''}${testNote === false ? ' --no-test-note' : ''} || exit 0` }] }],
+    };
+  }
   if (host === 'bob') {
     // BOB'S OWN HOOK CONTRACT, per its hooks doc and 2.0.2 changelog:
     // FIVE events — SessionStart, UserPromptSubmit,
@@ -1254,6 +1283,12 @@ function rewriteOwn(hooks, cfg, decide) {
 export function mergeClaudeSettings(p, priorHooks = null, hookOpts = {},
   doctrines = null, excluded = [], host = 'claude', cfgDir = path.dirname(p), gates = {}) {
   const prior = (priorHooks || []).filter(isDict);
+  // Antigravity's carrier is not a settings file: `mergeAntigravityHooks` owns one entry of it.
+  // Routed here so reactivate, which re-merges through this function, reaches it too.
+  if (host === 'antigravity' || path.basename(p) === ANTIGRAVITY_HOOKS_FILE) {
+    const canonical = claudeHookGroups(cfgDir, hookOpts, doctrines, excluded, 'antigravity', gates);
+    return [p, mergeAntigravityHooks(p, canonical) ? antigravityClaims(canonical) : prior];
+  }
   const loaded = readSettingsForMerge(p, 'Hooks were not wired.');
   if (!loaded) return [p, prior];
   const [config, hadComments] = loaded;
@@ -1337,6 +1372,8 @@ export function mergeClaudeSettings(p, priorHooks = null, hookOpts = {},
  * can report reality instead of assuming success.
  */
 export function unwireClaudeSettings(p, added, cfg = null) {
+  // Antigravity's `hooks.json` has its own unwire, which finds our entry by the install's root.
+  if (path.basename(p) === ANTIGRAVITY_HOOKS_FILE) return cfg ? unwireAntigravityHooks(p, cfg) : false;
   const recs = (added || []).filter(isDict);
   if (!recs.length && !cfg) return false;
   // Every state but a comment-free object declines: an unwire never rewrites what it could not
@@ -1350,6 +1387,97 @@ export function unwireClaudeSettings(p, added, cfg = null) {
   if (cfg && rewriteOwn(hooks, cfg, () => null)) changed = true;
   if (!recs.length && !changed) return false;
   if (!Object.keys(hooks).length) delete loaded.hooks;
+  try {
+    atomicWriteJson(p, loaded);
+  } catch (e) {
+    if (!isOsError(e)) throw e;
+    return false;
+  }
+  return true;
+}
+
+/** Antigravity's events and their form: a tool event holds groups, every other event flat handlers. */
+const ANTIGRAVITY_EVENTS = Object.freeze({ PreToolUse: 'grouped', PostToolUse: 'grouped', SessionStart: 'flat', Stop: 'flat' });
+
+/**
+ * Claude-shaped hook groups (`claudeHookGroups`) in Antigravity's `hooks.json` form. A tool event
+ * becomes `{matcher: "*", hooks}`, every other event a flat handler list. An event outside
+ * `ANTIGRAVITY_EVENTS` is dropped: SubagentStop (a subagent fires its own Stop), PreCompact (there
+ * is no compaction event), and any event Antigravity was not measured to fire.
+ */
+export function toAntigravityHooks(groups) {
+  /** @type {Record<string, object[]>} */
+  const out = {};
+  for (const [event, gs] of Object.entries(groups || {})) {
+    const form = ANTIGRAVITY_EVENTS[event];
+    if (!form || !Array.isArray(gs)) continue;
+    out[event] = gs.flatMap((g) => {
+      const hs = handlersOf(g) || [];
+      return form === 'grouped' ? [{ matcher: '*', hooks: hs }] : hs;
+    });
+  }
+  return out;
+}
+
+/**
+ * The claims of an Antigravity merge, in the manifest's `{event, group}` form, as `hooksOnFile`
+ * (./hosts.mjs) reads them back: a group as written, a flat handler wrapped as `{hooks: [h]}`.
+ * One form for every host is what lets `liveRecordedHooks` and `settingsIntegrityCheck` read them.
+ */
+function antigravityClaims(groups) {
+  return Object.entries(toAntigravityHooks(groups)).flatMap(([event, items]) => items
+    .map((item) => ({ event, group: Array.isArray(get(item, 'hooks')) ? item : { hooks: [item] } })));
+}
+
+/**
+ * Write Geneseed's hooks into Antigravity's `hooks.json`, as its one top-level entry `"geneseed"`.
+ * True when that entry is on file as wanted, false when the file was refused.
+ *
+ * The entry is Geneseed's, so it is replaced whole; every other top-level key is the user's and is
+ * never read past its name. The one field of ours kept from the file is `enabled`: a user who
+ * turned the entry off keeps it off across a rebuild, and doctor's integrity check names it.
+ * When nothing changes, nothing is written, so a second merge leaves the bytes as they were.
+ * Refused, never overwritten: whatever `readSettingsForMerge` refuses, and a file with comments,
+ * which gets the Claude settings merge's message and the entry to paste.
+ *
+ * `hooks.json` is never an owned file: the global one, `~/.gemini/config/hooks.json`, exists on a
+ * machine before any install, and uninstall takes our entry out rather than the file.
+ */
+export function mergeAntigravityHooks(p, groups) {
+  const loaded = readSettingsForMerge(p, 'Hooks were not wired.');
+  if (!loaded) return false;
+  const [config, hadComments] = loaded;
+  const prior = get(config, ANTIGRAVITY_HOOK_ENTRY);
+  const want = toAntigravityHooks(groups);
+  const entry = isDict(prior) && has(prior, 'enabled') ? { enabled: prior.enabled, ...want } : want;
+  if (deepEquals(prior, entry)) return true;
+  if (hadComments) {
+    process.stderr.write(`[geneseed] ${path.basename(p)} has comments — not rewriting it `
+      + '(your edits are kept). Merge this into it by hand:\n'
+      + `${JSON.stringify({ [ANTIGRAVITY_HOOK_ENTRY]: want }, null, 2)}\n`);
+    return false;
+  }
+  config[ANTIGRAVITY_HOOK_ENTRY] = entry;
+  atomicWriteJson(p, config);
+  return true;
+}
+
+/**
+ * Take Geneseed's `"geneseed"` entry out of Antigravity's `hooks.json`, only when one of its
+ * handlers belongs to the install at `cfg` (`ownHandler`): an entry naming another root is another
+ * install's. The rest of the file stays as it was, and an emptied file stays as `{}`, since the
+ * global one existed before Geneseed did. A commented or unreadable file is never rewritten.
+ * True when the file was rewritten.
+ */
+export function unwireAntigravityHooks(p, cfg) {
+  const { state, data: loaded, hadComments } = loadJsonObject(p);
+  if (state !== 'ok' || hadComments) return false;
+  const entry = get(loaded, ANTIGRAVITY_HOOK_ENTRY);
+  if (!isDict(entry)) return false;
+  const handlers = Object.values(entry).filter(Array.isArray).flat()
+    .flatMap((item) => handlersOf(item) || [item]);
+  if (!handlers.some((h) => ownHandler(h, cfg))) return false;
+  delete loaded[ANTIGRAVITY_HOOK_ENTRY];
   try {
     atomicWriteJson(p, loaded);
   } catch (e) {
@@ -1634,9 +1762,12 @@ export function unwireClaudeExcludes(p, excludes) {
 // rebuild first, or its hooks read as the user's own.
 export const GENESEED_HOOK_SNIFF = [SHIM_MARK];
 
-/** `_build_settings._settings_hook_groups` — flatten `hooks` to [event, group] pairs. */
-function settingsHookGroups(loaded) {
-  const hooks = get(loaded, 'hooks');
+/**
+ * `_build_settings._settings_hook_groups` — flatten the file's hooks to [event, group] pairs.
+ * `hooksOnFile` (./hosts.mjs) reads a Claude `hooks` key or Antigravity's `hooks.json` entries.
+ */
+function settingsHookGroups(p, loaded) {
+  const hooks = hooksOnFile(p, loaded);
   if (!isDict(hooks)) return [];
   const out = [];
   for (const [event, groups] of Object.entries(hooks)) {
@@ -1680,7 +1811,7 @@ export function settingsIntegrityCheck(p, managed, expect = 'present') {
     return flush();
   }
 
-  const presentGroups = settingsHookGroups(loaded);
+  const presentGroups = settingsHookGroups(p, loaded);
   const recordedHooks = (get(m, 'settings_hooks') || []).filter(isDict);
   // BY HANDLER, not by group: a recorded group is on file when each of its Geneseed handlers'
   // commands still runs under that event, whatever else the user did to the group (a `timeout`

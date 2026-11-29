@@ -55,8 +55,8 @@ import {
   registeredTargets,
 } from '../hosts/installs.mjs';
 import {
-  CLAUDE_STYLE, DISABLED_STASH, GLOBAL_MANIFEST, HOSTS, VERSION_MARKER, expanduser, isHostGlobalDir, opencodeConfigDir,
-  resolvePath, settingsFile,
+  CLAUDE_STYLE, DISABLED_STASH, GLOBAL_MANIFEST, HOSTS, VERSION_MARKER, expanduser, isHostGlobalDir, isSharedCarrier,
+  opencodeConfigDir, resolvePath, settingsFile,
 } from '../hosts/hosts.mjs';
 import { mcpLoad } from '../hosts/mcp.mjs';
 import {
@@ -321,6 +321,29 @@ function claudeMdPath(cfg, managed) {
   return resolvePath(path.join(cfg, rel));
 }
 
+/**
+ * Does another ACTIVE Claude-style install still claim this install's carrier file? Bob and
+ * Antigravity both write the project root's `AGENTS.md`, and they write the same managed block,
+ * so the second emit's block is the first host's preamble too. Uninstalling one must leave it for
+ * the other; the last one out takes it. Only a shared carrier (`isSharedCarrier`) and only a
+ * sibling marker dir of the same root: a global install's carrier sits in its own dir. A disabled
+ * sibling has stashed its block and writes it back on reactivate, so it claims nothing live.
+ */
+function carrierClaimedElsewhere(cfg, managed) {
+  if (!managed.claude_md) return false;
+  const file = claudeMdPath(cfg, managed);
+  if (!isSharedCarrier(file)) return false;
+  const root = path.dirname(cfg);
+  return HOSTS.some((spec) => {
+    if (!CLAUDE_STYLE.includes(spec.host) || !spec.projectMarker) return false;
+    const other = path.join(root, spec.projectMarker);
+    if (comparePaths(other, cfg) === 0 || !isFile(path.join(other, GLOBAL_MANIFEST))) return false;
+    if (isDir(path.join(other, DISABLED_STASH, spec.host))) return false;
+    const theirs = managedOf(claudeReadManifest(other));
+    return Boolean(theirs.claude_md) && comparePaths(claudeMdPath(other, theirs), file) === 0;
+  });
+}
+
 /** A manifest's `managed` map, or `{}` — the Python's `isinstance(..., dict)` guard. */
 function managedOf(man) {
   return isDict(man.managed) ? man.managed : {};
@@ -358,8 +381,10 @@ export function claudeUninstall(cfg, archiveMemory, force = false) {
   // supposedly-uninstalled repo could keep firing Geneseed's hooks. Loud, never fatal.
   settingsIntegrityCheck(sf, managed, 'absent');
   // Always EXCISE, never whole-file delete: even where Geneseed created CLAUDE.md the user
-  // may have added prose since. The file goes only if the excision leaves it empty.
-  managedBlockRemove(claudeMdPath(cfg, managed));
+  // may have added prose since. The file goes only if the excision leaves it empty. Not while
+  // another install still claims the same carrier: Bob and Antigravity share the project root's
+  // AGENTS.md, and its block is the other host's preamble too.
+  if (!carrierClaimedElsewhere(cfg, managed)) managedBlockRemove(claudeMdPath(cfg, managed));
   if (failed.length) warnMarkersKept();
   else for (const m of REVERSAL_MARKERS) unlinkQuiet(path.join(cfg, m));
   let archived = null;

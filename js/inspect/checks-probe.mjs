@@ -145,11 +145,9 @@ export function probesFor(host, command, cwd) {
 /**
  * The shell a host runs this handler under, as `{ exe, argv, label, verbatim }` — or null when
  * that shell is not on this machine. Mirrors the emit's own rule: an explicit
- * `shell: "powershell"` wins; Bob runs `cmd /c` on Windows; Claude/OpenClaude run Git Bash
- * there (`claudeGitBashPath`, the rule `claudeHookShell` uses); `sh -c` everywhere else.
- * Antigravity takes the Claude rule for now: which shell it runs a `hooks.json` command under on
- * Windows is unverified (its `run_command` TOOL runs PowerShell, which says nothing of its hooks),
- * and its hooks are wired with Task 4 of the antigravity plan, so `gateProbe` finds none before then.
+ * `shell: "powershell"` wins; Bob and Antigravity run `cmd /s /c` on Windows (Antigravity's
+ * measured on `agy` 1.5.20 with a `hooks.json` command); Claude/OpenClaude run Git Bash there
+ * (`claudeGitBashPath`, the rule `claudeHookShell` uses); `sh -c` everywhere else.
  */
 function probeShell(host, handler, platform = process.platform, env = process.env) {
   const cmd = handler.command;
@@ -159,7 +157,7 @@ function probeShell(host, handler, platform = process.platform, env = process.en
       : null;
   }
   if (platform !== 'win32') return { exe: which('sh') || '/bin/sh', argv: ['-c', cmd], label: 'sh' };
-  if (host === 'bob') {
+  if (host === 'bob' || host === 'antigravity') {
     // `/s /c "<cmd>"` with verbatim arguments: cmd strips the outer quotes and keeps the
     // command's own quoting. Node's default quoting would turn its `"` into `\"`, which cmd
     // does not unescape.

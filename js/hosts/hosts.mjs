@@ -263,6 +263,7 @@ export function ownHookVerb(command, cfg) {
  * from its manifest's `managed.settings_hooks` whose command the settings file that manifest
  * names still carries under the same event — the manifest is a claim, the settings file is what
  * the host runs. A user who deletes `hooks` by hand keeps the manifest (re-review, Important).
+ * Antigravity's `hooks.json` is read through `hooksOnFile`, its named-entry shape.
  * Absent, unparseable or COMMENTED settings fail `JSON.parse` and answer `[]`. Shared by
  * `projectWiresVerb` and the hook-shell drift check (`hookShellProblems`).
  *
@@ -280,10 +281,41 @@ export function liveRecordedHooks(cfg) {
     .filter((h) => typeof h?.command === 'string' && RUNS_HOOK_VERB.test(h.command))
     .map((h) => [r.event, h]));
   if (!wanted.length) return [];
-  const hooks = readJson(settingsFile(cfg, managed))?.hooks;
+  const file = settingsFile(cfg, managed);
+  const hooks = hooksOnFile(file, readJson(file));
   const live = (event, command) => Array.isArray(hooks?.[event]) && hooks[event]
     .some((g) => Array.isArray(g?.hooks) && g.hooks.some((h) => h?.command === command));
   return wanted.filter(([event, h]) => live(event, h.command));
+}
+
+/** Antigravity's hook carrier, `<cfg>/hooks.json`, and the one top-level entry Geneseed writes there. */
+export const ANTIGRAVITY_HOOKS_FILE = 'hooks.json';
+export const ANTIGRAVITY_HOOK_ENTRY = 'geneseed';
+
+/**
+ * The hooks a parsed settings file carries, in Claude's grouped form `{event: [{matcher?, hooks}]}`,
+ * or undefined. A Claude-shaped file answers its `hooks` key. Antigravity's `hooks.json` has no such
+ * key: its top level is named entries (`{"<name>": {"enabled"?, "<event>": [...]}}`), a tool event
+ * holds groups and every other event a flat handler list. Every entry that runs is read, so a copy of
+ * our command under another name still shows; an entry set `"enabled": false` runs nothing and is
+ * skipped. A flat handler comes back wrapped as `{hooks: [h]}`, the form its claim is recorded in.
+ */
+export function hooksOnFile(file, loaded) {
+  if (path.basename(String(file)) !== ANTIGRAVITY_HOOKS_FILE) return loaded?.hooks;
+  if (!loaded || typeof loaded !== 'object' || Array.isArray(loaded)) return undefined;
+  /** @type {Record<string, object[]>} */
+  const out = {};
+  for (const entry of Object.values(loaded)) {
+    if (!entry || typeof entry !== 'object' || Array.isArray(entry) || entry.enabled === false) continue;
+    for (const [event, list] of Object.entries(entry)) {
+      if (!Array.isArray(list)) continue;
+      for (const item of list) {
+        if (!item || typeof item !== 'object' || Array.isArray(item)) continue;
+        (out[event] ??= []).push(Array.isArray(item.hooks) ? item : { hooks: [item] });
+      }
+    }
+  }
+  return out;
 }
 
 /**
@@ -300,6 +332,7 @@ function projectWiresVerb(cand, verb) {
  * The file this install's hooks were actually wired into.
  *
  * `settings.local.json` for a Claude or OpenClaude PROJECT install (personal, untracked),
+ * `hooks.json` for Antigravity, which keeps its hooks in no settings file (`ANTIGRAVITY_HOOKS_FILE`),
  * `settings.json` everywhere else (including Bob's, which documents no local variant), and
  * the manifest is the authority — this reads `managed.settings_file`, it does not re-derive
  * the rule. Every lifecycle path must target the file the EMIT wrote, or the hooks linger in
