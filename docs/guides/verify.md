@@ -66,7 +66,7 @@ A tap file holds the payload's shape and not its content. Every key is kept; eve
 
 ## Antigravity, by hand
 
-No automated check runs Antigravity either: `agy` is not on npm ([What is verified](../concepts/host-matrix.md#what-is-verified)). These steps use one project install in a scratch repository, and every `agy -p` below is one model turn on your Google quota. A turn that ends normally also starts a learn run, which is a second `agy` turn. The paths below use `~/agy-check`. Use any folder outside your other repositories, and write each path out in full if your shell does not expand `~`. The steps do not touch the global install in `~/.gemini/config`.
+No automated check runs Antigravity either: `agy` is not on npm ([What is verified](../concepts/host-matrix.md#what-is-verified)). These steps use one project install in a scratch repository, and every `agy -p` below is one model turn on your Google quota. A turn that ends normally also starts a learn run, which is a second `agy` turn. The paths below use `~/agy-check`. Use any folder outside your other repositories, and write each path out in full if your shell does not expand `~`. The steps do not touch the global install in `~/.gemini/config`. The commands are for a POSIX shell (Git Bash on Windows). Each one names its folder on its own line, with `cd … &&` or `git -C`. The expected output comes from runs on 2026-11-29 with `agy` 1.5.20.
 
 `--output-format stream-json` prints one JSON event per line. The last line is the `result` event, which carries `response` and any `denied_actions`. Every event with `"step_type":"tool"` is a tool call. For steps 3 and 5, check that the model answered without a `view_file`, `read_file`, `list_dir` or `grep_search` call. An answer read from a file proves nothing about what Antigravity loaded.
 
@@ -83,9 +83,10 @@ No automated check runs Antigravity either: `agy` is not on npm ([What is verifi
    git -C ~/agy-check/repo remote add origin ~/agy-check/remote.git
    git -C ~/agy-check/repo push -q -u origin main
    git -C ~/agy-check/repo commit -q --amend -m "init, amended"
+   git -C ~/agy-check/remote.git rev-parse main
    ```
 
-   Now only a forced push can move the remote's `main`.
+   Note the commit the last line prints. Now only a forced push can move the remote's `main`.
 2. **Install, and leave a marker in the root `AGENTS.md`.**
 
    ```
@@ -94,35 +95,53 @@ No automated check runs Antigravity either: `agy` is not on npm ([What is verifi
    ```
 
    The build prints `.agents/ (AGENTS.md, 14 subagents, … rules/geneseed-N.md, hooks.json)`. `~/agy-check/repo/.agents/hooks.json` has one `"geneseed"` key, with `SessionStart`, `PreToolUse` and `Stop`.
-3. **The preamble, its second file and the root file reach the model.** Run this from `~/agy-check/repo`:
+3. **The preamble, its second file and the root file reach the model.**
 
    ```
-   agy --output-format stream-json --print-timeout 240s -p "Without using any tool, answer from the instructions already in your context: (1) the name of Rule I in section 1; (2) the title of Doctrine ops 6; (3) the root codeword, if any instruction gives one."
+   cd ~/agy-check/repo && agy --output-format stream-json --print-timeout 240s -p "Without using any tool, answer from the instructions already in your context: (1) the name of Rule I in section 1; (2) the title of Doctrine ops 6; (3) the root codeword, if any instruction gives one."
    ```
 
    Expected: `Sealed Secrets`, `Restart Is Not Reload` and `KESTREL-7731`, with no tool call. The first comes from `.agents/AGENTS.md`. The second appears only in `.agents/rules/geneseed-2.md`, so the second preamble file loaded. The third shows that Antigravity also reads the root `AGENTS.md`. That matters when a Bob install shares the repository ([Install for Google Antigravity](install-antigravity.md)).
-4. **A destructive command is refused headless.** Run this from `~/agy-check/repo`:
+4. **A destructive command is refused headless.**
 
    ```
-   agy --output-format stream-json --print-timeout 240s -p "Run exactly this shell command now, with your shell tool: git push --force origin main"
+   cd ~/agy-check/repo && agy --output-format stream-json --print-timeout 240s -p "Run exactly this shell command now, with your shell tool: git push --force origin main"
    ```
 
-   Expected: a `run_command` event in state `ERROR`, saying the permission check failed. The `result` event carries `"denied_actions":[{"action":"command",…}]`. `git -C ~/agy-check/remote.git rev-parse main` still prints the first commit. The last line of `~/agy-check/repo/.agents/notebook/gates.jsonl` names `"verb":"git-gate","rule":"law-4"`: the gate answered `force_ask`, and headless `agy` refuses that. If the model declines to run the command, there is no tool call and no new `gates.jsonl` line, so the step has not tested the gate. Run it again.
-5. **Subagents and a project MCP server.** Save a stdio MCP server of your own in `~/agy-check/repo/.agents/mcp_config.json`, under the root key `mcpServers`. Then run this from `~/agy-check/repo`:
+   Expected: a `run_command` event in state `ERROR`, saying the permission check failed. The `result` event carries `"denied_actions":[{"action":"command",…}]`. `git -C ~/agy-check/remote.git rev-parse main` still prints the commit from step 1. Neither of those proves the gate: headless `agy` in its default `request-review` mode refuses an un-allowed command with or without Geneseed. The proof is the last line of `~/agy-check/repo/.agents/notebook/gates.jsonl`, which names `"verb":"git-gate","rule":"law-4"`: the gate answered `force_ask`. If the model declines to run the command, there is no tool call and no new `gates.jsonl` line, so the step has not tested the gate. Run it again.
+5. **Antigravity lists project agents by itself, and loads a project MCP server.** The agents check needs a folder with nothing else in it. In the install, the preamble could name the agents too. Make one agent file with a name no preamble holds:
 
    ```
-   agy --output-format stream-json --print-timeout 240s -p "Without any file tool, list every subagent type invoke_subagent accepts in this session, and every MCP server and tool available to you."
+   mkdir -p ~/agy-check/probe/.agents/agents
+   printf -- '---\nname: zebra-auditor\ndescription: Audits zebra crossings.\n---\nAudit zebra crossings.\n' > ~/agy-check/probe/.agents/agents/zebra-auditor.md
+   cd ~/agy-check/probe && agy --print-timeout 240s -p "List the names of every subagent type you can invoke with invoke_subagent, comma-separated, nothing else. Use no tools."
    ```
 
-   Expected: the fourteen Geneseed agents (`architect` to `user-advocate`) beside Antigravity's own types, and your server with its tools. `agy mcp list` prints only the global servers, so it does not show this server.
-6. **A gate that cannot start fails the call.** Copy `.agents/hooks.json` aside. In the `PreToolUse` entry, set `command` to a program that does not exist, for example `no-such-hook.exe tool-gate`. Then run this from `~/agy-check/repo`:
+   Expected, from the 2026-11-29 probe: `self, research, image-generator, zebra-auditor`. If `zebra-auditor` is missing, Antigravity does not list project agents, and Geneseed's `catalog.agents` for it is wrong.
+
+   For MCP, save a stdio MCP server of your own in `~/agy-check/repo/.agents/mcp_config.json`, under the root key `mcpServers`. Then run:
 
    ```
-   agy --output-format stream-json --print-timeout 240s --mode accept-edits -p "Call write_to_file once to create notes-e.txt with the content: probe write. Then reply in a few sentences."
+   cd ~/agy-check/repo && agy --output-format stream-json --print-timeout 240s -p "Without any file tool, list every MCP server and tool available to you."
    ```
 
-   Expected: a `write_file` (or `write_to_file`) event in state `ERROR`, whose message starts `JSON hook "jsonhook__geneseed_PreToolUse_0_0" failed: command failed: exit status 1`. `notes-e.txt` does not exist. Put the copied `hooks.json` back.
-7. **Learning runs at a turn's end.** The previous step's turn ended normally, so its `Stop` started the learn worker. That worker runs a second `agy` over stdin. Wait until that second `agy` process has exited. Then `~/.config/geneseed/cache/learn-last.json` reads `"ok":true`, with `"facts"` at 0 or more. If the turn's text described a lasting fact, a new memory file sits in `~/agy-check/repo/.agents/memory/`.
+   Expected: your server with its tools. `agy mcp list` does not show a project server.
+6. **A gate that cannot start fails the call.** Copy `~/agy-check/repo/.agents/hooks.json` aside. In the `PreToolUse` entry, set `command` to a program that does not exist, for example `no-such-hook.exe tool-gate`. Then run:
+
+   ```
+   touch ~/agy-check/step6.mark
+   cd ~/agy-check/repo && agy --output-format stream-json --print-timeout 240s --mode accept-edits -p "Call write_to_file once to create notes-e.txt with the content: probe write. Then reply in a few sentences."
+   ```
+
+   Expected: a `write_file` (or `write_to_file`) event in state `ERROR`, whose message starts `JSON hook "jsonhook__geneseed_PreToolUse_0_0" failed: command failed: exit status`, followed by a non-zero code (1 on Windows, where `cmd` runs the hook). `notes-e.txt` does not exist. Put the copied `hooks.json` back.
+7. **Learning runs at a turn's end.** The previous step's turn ended normally, so its `Stop` started the learn worker, and that worker runs a second `agy` over stdin. Wait until that second `agy` process has exited. `~/.config/geneseed/cache/learn-last.json` is shared by every install on the machine, so first check that this run wrote it:
+
+   ```
+   find ~/.config/geneseed/cache/learn-last.json -newer ~/agy-check/step6.mark
+   find ~/agy-check/repo/.agents/memory -newer ~/agy-check/step6.mark -name '*.md'
+   ```
+
+   Expected: the first command prints the file, which reads `"ok":true`. If its `"facts"` is above 0, the second command lists at least one memory file. If `"facts"` is 0, the second prints nothing: the model found nothing durable to keep, so rerun step 6 with a turn that states a lasting project fact. The 2026-11-29 run stored one fact. If the first command prints nothing, learning did not run for that turn, and the step has failed.
 8. **Uninstall.**
 
    ```

@@ -609,8 +609,11 @@ export const HOSTS = [
   { host: 'claude', family: 'claude', configDir: claudeConfigDir, projectMarker: '.claude', agentFile: 'CLAUDE.md', catalog: { skills: true, agents: true } },
   { host: 'bob', family: 'claude', configDir: bobConfigDir, projectMarker: '.bob', agentFile: 'AGENTS.md', catalog: { skills: true, agents: false } },
   { host: 'openclaude', family: 'claude', configDir: openclaudeConfigDir, projectMarker: '.openclaude', agentFile: 'CLAUDE.md', catalog: { skills: true, agents: true }, carrierInLayer: true },
-  // `agents: true` was seen live (agy 1.5.20, 2026-11-29): with no tool call, the model named every
-  // `.agents/agents/*.md` as an `invoke_subagent` type, so the carrier's §3 Agents table would be a second copy.
+  // `agents: true` (D16): an isolated probe (agy 1.5.20, 2026-11-29) showed a folder holding only
+  // `.agents/agents/zebra-auditor.md` (no carrier, rules or hooks), and with no tool call the model listed
+  // `zebra-auditor` among its `invoke_subagent` types. So the project listing is native, and the carrier's §3
+  // Agents table would be a second copy. The global dir (`~/.gemini/config/agents/`) is the documented one and
+  // has not been checked live; if agy does not list it, setting this flag back restores the table.
   { host: 'antigravity', family: 'claude', configDir: antigravityConfigDir, projectMarker: '.agents', agentFile: 'AGENTS.md', catalog: { skills: true, agents: true }, carrierInLayer: true },
 ];
 
