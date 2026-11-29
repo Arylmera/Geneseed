@@ -15,7 +15,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 
-import { antigravityTurn, runPassed } from '../../js/hosts/transcript-antigravity.mjs';
+import { antigravityMessages, antigravityTurn, runPassed } from '../../js/hosts/transcript-antigravity.mjs';
 import { homeOverrides, makeSandbox } from '../helpers/sandbox.mjs';
 import { spawnHook } from '../helpers/hook_run.mjs';
 
@@ -363,4 +363,31 @@ test('agy done gate: the inferred advisory goes to stderr and stdout stays empty
     assert.equal(r.out, '', `stdout must stay empty, got ${JSON.stringify(r.out)}`);
     assert.match(r.err, /\[done-gate\] advisory/);
   } finally { p.cleanup(); }
+});
+
+// ---- antigravityMessages: the whole session as the distil's notes (Task 7, amended G8) ---------------------------
+
+test('antigravityMessages: USER, MODEL and TOOL by name only, in file order; SYSTEM_MESSAGE and output never', () => {
+  const text = jsonl(
+    userInput(0, 'why does it fail'),
+    planner(1, [runCall('npm test'), writeCall('a.txt')], 'let me look'),
+    generic(2, ran(1, 'not ok 1 - x')),
+    generic(3, 'secret output ghp_0123456789abcdefghij0123456789abcdef'),
+    step(4, 'SYSTEM_SDK', 'SYSTEM_MESSAGE', { content: 'a hook continuation' }),
+    planner(5, [], 'it was the locale'),
+    generic(6, 'an orphan result no call asked for'),
+    userInput(7, 'thanks'),
+  );
+  assert.deepEqual(antigravityMessages(text), [
+    'USER: why does it fail',
+    'MODEL: let me look',
+    'TOOL: run_command',
+    'TOOL: write_file',
+    'MODEL: it was the locale',
+    'USER: thanks',
+  ]);
+  // The list for a longer file starts with the list for a shorter one: the cursor counts across turns.
+  const more = `${text}\n${jsonl(planner(8, [], 'you are welcome'))}`;
+  assert.deepEqual(antigravityMessages(more).slice(0, 6), antigravityMessages(text));
+  assert.equal(antigravityMessages(`${text}\n{torn`).length, 6, 'a torn line is skipped');
 });

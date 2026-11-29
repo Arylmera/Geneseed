@@ -73,14 +73,7 @@ const textOf = (step) => (typeof step.content === 'string' ? step.content : '');
  * @returns {{ prompt: string, promptStep: number, calls: { name: string, args: object, result: string|null, status: string, step: number, ok: boolean }[] } | null}
  */
 export function antigravityTurn(text, platform = process.platform, whole = true) {
-  const steps = [];
-  for (const line of String(text).split(/\r?\n/)) {
-    if (!line.trim()) continue;
-    try {
-      const o = JSON.parse(line);
-      if (o && typeof o === 'object' && !Array.isArray(o)) steps.push(o);
-    } catch { /* a torn last line is not evidence */ }
-  }
+  const steps = parseSteps(text);
   let start = -1;
   for (let i = steps.length - 1; i >= 0; i -= 1) {
     if (steps[i].type === 'USER_INPUT') { start = i; break; }
@@ -89,27 +82,22 @@ export function antigravityTurn(text, platform = process.platform, whole = true)
   const prompt = start === -1 ? '' : textOf(steps[start]);
   const promptStep = start === -1 ? -1 : typeof steps[start].step_index === 'number' ? steps[start].step_index : start;
   const calls = [];
-  const waiting = [];
-  for (let i = start + 1; i < steps.length; i += 1) {
-    const s = steps[i];
-    // The model spoke again: whatever is still waiting got no result, and keeps `result: null`.
-    if (s.type === 'PLANNER_RESPONSE') waiting.length = 0;
-    if (s.type === 'PLANNER_RESPONSE' && Array.isArray(s.tool_calls)) {
-      for (const c of s.tool_calls) {
-        if (!c || typeof c !== 'object' || typeof c.name !== 'string') continue;
-        let mapped;
-        try {
-          const { tool_name, tool_input } = toolOf(c.name, c.args, platform);
-          mapped = { name: tool_name, args: tool_input };
-        } catch {
-          mapped = { name: c.name, args: c.args && typeof c.args === 'object' ? c.args : {} };
-        }
-        const call = { ...mapped, result: null, status: '', ok: false, step: typeof s.step_index === 'number' ? s.step_index : i };
-        calls.push(call);
-        waiting.push(call);
+  const byRaw = new Map();
+  for (const { step: s, index: i, calls: raw, answers } of pairSteps(steps, start + 1)) {
+    for (const c of raw) {
+      let mapped;
+      try {
+        const { tool_name, tool_input } = toolOf(c.name, c.args, platform);
+        mapped = { name: tool_name, args: tool_input };
+      } catch {
+        mapped = { name: c.name, args: c.args && typeof c.args === 'object' ? c.args : {} };
       }
-    } else if (s.type === 'GENERIC' && waiting.length) {
-      const call = waiting.shift();
+      const call = { ...mapped, result: null, status: '', ok: false, step: typeof s.step_index === 'number' ? s.step_index : i };
+      calls.push(call);
+      byRaw.set(c, call);
+    }
+    if (answers) {
+      const call = byRaw.get(answers);
       call.result = textOf(s);
       call.status = typeof s.status === 'string' ? s.status : '';
     }
@@ -123,47 +111,70 @@ export function antigravityTurn(text, platform = process.platform, whole = true)
   return { prompt, promptStep, calls };
 }
 
-/** The most of one tool result a distil reads, in code points: the head of it, never a whole build log. */
-const TOOL_CHARS = 400;
+/** An agy transcript TEXT as its steps, one JSON object per line; a torn line (a last line mid-write) is skipped. */
+function parseSteps(text) {
+  const steps = [];
+  for (const line of String(text).split(/\r?\n/)) {
+    if (!line.trim()) continue;
+    try {
+      const o = JSON.parse(line);
+      if (o && typeof o === 'object' && !Array.isArray(o)) steps.push(o);
+    } catch { /* a torn last line is not evidence */ }
+  }
+  return steps;
+}
+
+/**
+ * THE PAIRING RULE, written once for `antigravityTurn` and `antigravityMessages` (fix round 1, M1): the steps from
+ * `from` on, each as `{ step, index, calls, answers }`. `calls` is a `PLANNER_RESPONSE`'s well-formed raw tool calls
+ * (`{ name: string, args }`, a malformed one dropped), `answers` the raw call a `GENERIC` step is the result of, or
+ * null. The calls of one planner step get their results in order. A new planner step or a `USER_INPUT` means the
+ * model or the person spoke again: whatever still waits got no result, and no later result answers it.
+ */
+function pairSteps(steps, from = 0) {
+  const out = [];
+  const waiting = [];
+  for (let i = from; i < steps.length; i += 1) {
+    const s = steps[i];
+    if (s.type === 'PLANNER_RESPONSE' || s.type === 'USER_INPUT') waiting.length = 0;
+    const calls = s.type === 'PLANNER_RESPONSE' && Array.isArray(s.tool_calls)
+      ? s.tool_calls.filter((c) => c && typeof c === 'object' && typeof c.name === 'string') : [];
+    waiting.push(...calls);
+    out.push({ step: s, index: i, calls, answers: s.type === 'GENERIC' ? waiting.shift() ?? null : null });
+  }
+  return out;
+}
+
 const REQUEST_RE = /^<USER_REQUEST>\s*([\s\S]*?)\s*<\/USER_REQUEST>$/;
 
 /**
  * A WHOLE agy transcript TEXT as the notes a distil reads (js/hosts/hooks-learn.mjs): one entry per step that
  * has text, in file order, `USER: …` (a `USER_INPUT`, its `<USER_REQUEST>` wrapper taken off), `MODEL: …` (a
- * `PLANNER_RESPONSE`'s words) and `TOOL: <call>: …` (a `GENERIC` result, its first TOOL_CHARS code points, named
- * after the call it answers, paired as `antigravityTurn` pairs them). A `SYSTEM_MESSAGE` is no entry: it holds a
- * Stop hook's continuation or an injected note, never the session's own words.
+ * `PLANNER_RESPONSE`'s words) and `TOOL: <name>` for each `GENERIC` result, named after the call it answers
+ * (`pairSteps`). A result with no call to name is no entry.
+ *
+ * THE TOOL'S NAME ONLY, NEVER ITS OUTPUT (amended G8, I4): Claude's flattener sends no tool output either (its
+ * `contentText` keeps text blocks), and a command's output is where a printed credential or a binary file's bytes
+ * would come from. A `SYSTEM_MESSAGE` is no entry: it holds a Stop hook's continuation or an injected note, never
+ * the session's own words.
  *
  * Every turn, not the current one: learn's cursor (`freshWindow`) counts entries across the whole session, so the
- * list for a longer file always starts with the list for a shorter one. A torn line is skipped.
+ * list for a longer file always starts with the list for a shorter one.
  * @param {string} text
  * @returns {string[]}
  */
 export function antigravityMessages(text) {
   const acc = [];
-  const waiting = [];
-  for (const line of String(text).split(/\r?\n/)) {
-    if (!line.trim()) continue;
-    let s;
-    try { s = JSON.parse(line); } catch { continue; }
-    if (!s || typeof s !== 'object' || Array.isArray(s)) continue;
+  for (const { step: s, answers } of pairSteps(parseSteps(text))) {
     const body = textOf(s).trim();
     if (s.type === 'USER_INPUT') {
-      waiting.length = 0;
       const m = REQUEST_RE.exec(body);
       const said = (m ? m[1] : body).trim();
       if (said) acc.push(`USER: ${said}`);
     } else if (s.type === 'PLANNER_RESPONSE') {
-      waiting.length = 0;
       if (body) acc.push(`MODEL: ${body}`);
-      for (const c of Array.isArray(s.tool_calls) ? s.tool_calls : []) {
-        if (c && typeof c === 'object' && typeof c.name === 'string') waiting.push(c.name);
-      }
-    } else if (s.type === 'GENERIC') {
-      const call = waiting.shift();
-      const cps = Array.from(body);
-      const head = cps.length > TOOL_CHARS ? `${cps.slice(0, TOOL_CHARS).join('')} …` : body;
-      if (head) acc.push(`TOOL: ${call ? `${call}: ` : ''}${head}`);
+    } else if (s.type === 'GENERIC' && answers) {
+      acc.push(`TOOL: ${answers.name}`);
     }
   }
   return acc;

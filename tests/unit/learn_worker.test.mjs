@@ -624,7 +624,9 @@ test('antigravity Stop distils (G2): USER/MODEL/TOOL lines, then the cursor hold
     const prompt = fs.readFileSync(r.echo, 'utf8');
     assert.match(prompt, /^USER: why does the build fail on windows/m);
     assert.match(prompt, /^MODEL: cp1252 is the console code page/m);
-    assert.match(prompt, /^TOOL: .*Command exited with code 0/m);
+    // Amended G8 (I4): a TOOL line names the tool, never its output, as Claude's flattener sends none.
+    assert.match(prompt, /^TOOL: run_command$/m);
+    assert.doesNotMatch(prompt, /Command exited|ok 1 - builds/, 'no tool output reaches the prompt');
     assert.doesNotMatch(prompt, /hook continuation/, 'a SYSTEM_MESSAGE is not part of the notes');
     // Nothing new since: the cursor and MIN_NOTES_CHARS keep the next Stop from calling the model.
     assert.equal(r.stop().status, 0);
