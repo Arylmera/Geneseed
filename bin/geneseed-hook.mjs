@@ -376,8 +376,10 @@ async function main(argv) {
     const mod = await spec.load();
     // Antigravity's payload reader, for its gates alone: no other host's tool call parses it, and
     // a gate on this host refuses to judge without it (`readPayload`).
+    // `learn` gets the transcript reader too, for the done gate on agy's Stop.
     if (parsed.args.host === 'antigravity' && typeof mod.liftAntigravityWith === 'function') {
-      mod.liftAntigravityWith((await import('../js/hosts/antigravity-payload.mjs')).fromAntigravity);
+      mod.liftAntigravityWith((await import('../js/hosts/antigravity-payload.mjs')).fromAntigravity,
+        verb === 'learn' ? (await import('../js/hosts/transcript-antigravity.mjs')).antigravityTurn : undefined);
     }
     // Awaited: `activity` is async (its slash counter imports on demand); the rest return a number.
     rc = await mod[spec.fn](parsed.args);

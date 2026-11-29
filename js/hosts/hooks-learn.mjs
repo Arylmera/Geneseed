@@ -27,7 +27,7 @@ import {
 } from './hosts.mjs';
 import { sharedPaths } from '../lib/machine-dir.mjs';
 import { readStdin, splitLines, splitWords, tailReader } from './hooks-prims.mjs';
-import { doneGate } from './hooks-done.mjs';
+import { antigravityTurnWith, doneGate } from './hooks-done.mjs';
 import { recordOwnWrites, storeReport } from './store-watch.mjs';
 import {
   existingSlugs, readFacts, writeMemories, consolidateMemory, appendAgentLesson, writeLearnLast, appendGateLog, gateEntries,
@@ -620,6 +620,19 @@ function subagentEnded(meta, args, read, install, { agent, report }) {
   recordAgentRun(install, agent, meta, { done: !ran ? null : judged ? 'ended' : 'not-judged', report, read });
 }
 
+/**
+ * Antigravity's payload lift (`fromAntigravity`, ./antigravity-payload.mjs) and transcript reader
+ * (`antigravityTurn`, ./transcript-antigravity.mjs), handed in by `bin/geneseed-hook.mjs` on
+ * `--host antigravity` only, as the gates get theirs (`liftAntigravityWith`, ./hooks.mjs): no other
+ * host's Stop loads either. agy's Stop sends `hookEventName`, `conversationId` and `transcriptPath`,
+ * so unlifted it reads as no hook call at all, and its JSON as notes to distil.
+ */
+let AGY_LIFT = null;
+export function liftAntigravityWith(lift, turn) {
+  AGY_LIFT = typeof lift === 'function' ? lift : null;
+  antigravityTurnWith(turn);
+}
+
 export function cmdLearn(args) {
   // B2: stand straight down inside a model-CLI child `runLlm` just spawned (see its comment).
   // Checked before anything else — a child never gets as far as reading its own stdin, let
@@ -659,7 +672,10 @@ export function cmdLearn(args) {
   if (install && globalHookStandingDown(install, hookProjectDir(), args.host, 'learn')) return 0;
 
   const raw = args.file ? readText(args.file) : readStdin();
-  const meta = hookMeta(raw);
+  let meta = hookMeta(raw);
+  if (args.host === 'antigravity' && AGY_LIFT) {
+    try { meta = AGY_LIFT(meta) || meta; } catch { /* a Stop has no tool call to fail on: kept as read */ }
+  }
   // A genuine lifecycle-hook call names its own event — `hook_event_name` (Claude/OpenClaude)
   // or `event` (Bob, whose docs give the Stop payload as `{"event":"Stop","session_id":...}`).
   // A MANUAL invocation (plain notes text, a `--file`, or a hand-typed JSON note such as
@@ -712,7 +728,8 @@ export function cmdLearn(args) {
       transcript: typeof meta.transcript_path === 'string' ? meta.transcript_path : null,
       cwd: meta.cwd, host: args.host || 'claude', ruleStore: !args.noRuleStore,
     });
-    if (said && (verdict === 'advisory' || args.host === 'bob')) err(`[geneseed] ${said}\n`);
+    // Antigravity's Stop reads `{decision, reason}` alone (protojson): no `systemMessage` there.
+    if (said && (verdict === 'advisory' || args.host === 'bob' || args.host === 'antigravity')) err(`[geneseed] ${said}\n`);
     else if (said) out(`${JSON.stringify({ systemMessage: said })}\n`);
   }
 

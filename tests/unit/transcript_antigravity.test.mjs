@@ -1,0 +1,269 @@
+// The done gate on Google Antigravity (`agy`): its transcript reader
+// (`js/hosts/transcript-antigravity.mjs`) and the gate driven through the real hook binary.
+//
+// Every fixture is HAND-WRITTEN in the shape measured on agy 1.5.20 (2026-11): one JSON step per
+// line, `step_index`, `source`, `type`, `status`, `content`, and `tool_calls: [{ name, args }]` on a
+// PLANNER_RESPONSE. The `run_command` result text is the host's own wording, copied from real
+// results: `Command exited with code N.`, a blank line, `Command output:`, then the output, which on
+// Windows opens with PowerShell's provider line (`AGY_SHELL_NOISE`) on every run, green or red.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+
+import { AGY_SHELL_NOISE, antigravityTurn, runPassed } from '../../js/hosts/transcript-antigravity.mjs';
+import { homeOverrides, makeSandbox } from '../helpers/sandbox.mjs';
+import { spawnHook } from '../helpers/hook_run.mjs';
+
+const HEAD = 'Created At: 2026-11-29T11:51:16+01:00\nCompleted At: 2026-11-29T11:51:19+01:00\n'
+  + 'Created At: 2026-11-29T11:51:16+01:00\nCompleted At: 2026-11-29T11:51:19+01:00\n';
+/** A `run_command` result as agy writes it. */
+const ran = (code, ...out) => `${HEAD}Command exited with code ${code}.\n\nCommand output:\n`
+  + `${[AGY_SHELL_NOISE, ...out].join('\r\n')}\r\n`;
+
+const step = (i, source, type, extra = {}) => ({ step_index: i, source, type, status: 'DONE',
+  created_at: '2026-11-29T10:51:00Z', ...extra });
+const userInput = (i, text) => step(i, 'USER_EXPLICIT', 'USER_INPUT', { content: `<USER_REQUEST>\n${text}\n</USER_REQUEST>` });
+const planner = (i, calls, content = '') => step(i, 'MODEL', 'PLANNER_RESPONSE',
+  calls.length ? { content, tool_calls: calls } : { content });
+const generic = (i, content, status = 'DONE') => step(i, 'MODEL', 'GENERIC', { content, status });
+const jsonl = (...steps) => steps.map((s) => JSON.stringify(s)).join('\n');
+
+const writeCall = (p) => ({ name: 'write_file', args: { Path: p, Content: 'hi' } });
+const runCall = (cmd) => ({ name: 'run_command', args: { CommandLine: cmd, WaitMsBeforeAsync: 5000, toolSummary: 'run' } });
+
+// ---- the reader ----------------------------------------------------------------------------
+
+test('antigravityTurn: a 6-step turn holds 2 calls, each paired with the GENERIC step after it', () => {
+  const file = 'C:\\proj\\a.js';
+  const text = jsonl(
+    userInput(0, 'edit a.js then lint'),
+    step(1, 'SYSTEM_SDK', 'SYSTEM_MESSAGE', { content: 'injected by a SessionStart hook' }),
+    planner(2, [writeCall(file), runCall('npm run lint')]),
+    generic(3, `${HEAD}Created file.`),
+    generic(4, ran(0, 'lint clean')),
+    planner(5, [], 'Done.'),
+  );
+  const turn = antigravityTurn(text, 'win32');
+  assert.match(turn.prompt, /edit a\.js then lint/);
+  assert.equal(turn.calls.length, 2);
+  assert.deepEqual(turn.calls.map((c) => c.name), ['Write', 'PowerShell']);
+  assert.equal(turn.calls[0].args.file_path, file);
+  assert.equal(turn.calls[1].args.command, 'npm run lint');
+  assert.match(turn.calls[0].result, /Created file\.$/);
+  assert.equal(turn.calls[1].result, ran(0, 'lint clean'));
+  assert.equal(turn.calls[1].status, 'DONE');
+  // The map is the payload lift's: off Windows the same call is Bash.
+  assert.equal(antigravityTurn(text, 'linux').calls[1].name, 'Bash');
+});
+
+test('antigravityTurn: the last USER_INPUT opens the turn; a tail without one says read more', () => {
+  const text = jsonl(
+    userInput(0, 'one'), planner(1, [writeCall('/p/a.js')]), generic(2, 'Created file.'),
+    userInput(3, 'two'), planner(4, [runCall('ls')]), generic(5, ran(0, 'a.js')),
+    // A Stop hook's continuation is a SYSTEM_MESSAGE: it opens nothing.
+    step(6, 'SYSTEM', 'SYSTEM_MESSAGE', { content: 'Stop hook blocked termination: run the checks' }),
+    planner(7, [runCall('npm test')]),
+  );
+  const turn = antigravityTurn(text, 'linux');
+  assert.match(turn.prompt, /two/);
+  assert.deepEqual(turn.calls.map((c) => [c.name, c.args.command]), [['Bash', 'ls'], ['Bash', 'npm test']]);
+  // `npm test` has no result step yet.
+  assert.equal(turn.calls[1].result, null);
+  // A sub-agent's transcript opens on a SYSTEM_MESSAGE: whole, it is one turn; a tail is not enough.
+  const child = jsonl(step(0, 'SYSTEM', 'SYSTEM_MESSAGE', { content: '[Message] sender=parent' }),
+    planner(1, [writeCall('/p/b.js')]), generic(2, 'Created file.'));
+  assert.equal(antigravityTurn(child, 'linux').calls.length, 1);
+  assert.equal(antigravityTurn(child, 'linux', false), null);
+});
+
+test('antigravityTurn: a malformed call or a torn line hides nothing else', () => {
+  const text = `${jsonl(
+    userInput(0, 'go'),
+    // `run_command` with no CommandLine: `toolOf` refuses it; it is kept under its own name.
+    planner(1, [{ name: 'run_command', args: {} }, writeCall('/p/a.js')]),
+    generic(2, 'Encountered error in step execution: bad args', 'ERROR'),
+    generic(3, 'Created file.'),
+  )}\n{"step_index":4,"type":"PLANN`;
+  const turn = antigravityTurn(text, 'linux');
+  assert.deepEqual(turn.calls.map((c) => c.name), ['run_command', 'Write']);
+  assert.equal(turn.calls[0].status, 'ERROR');
+});
+
+test('runPassed: only a clean exit-0 result is a pass (wording pinned from real agy results)', () => {
+  const rows = [
+    ['exit 0 with output, the PowerShell provider line included', ran(0, 'lint clean'), 'DONE', true],
+    ['exit 0 with only the provider line', ran(0), 'DONE', true],
+    ['exit 0 and no output section', `${HEAD}Command exited with code 0.`, 'DONE', true],
+    ['a non-zero exit (real: `cmd /c exit 3` reads code 1)', ran(1), 'DONE', false],
+    ['a negative exit', ran(-1), 'DONE', false],
+    ['an `error` line on exit 0', ran(0, 'src/a.js: error: no-unused-vars'), 'DONE', false],
+    ['a `failed` line on exit 0', ran(0, '1 test failed'), 'DONE', false],
+    ['an `Error` in any case', ran(0, 'TypeError: x is not a function'), 'DONE', false],
+    ['an exit code quoted in the output', ran(0, 'child exited with code 2'), 'DONE', false],
+    ['the provider line alone is noise, but altered it counts', ran(0, AGY_SHELL_NOISE.replace('FileSystem', 'Registry')), 'DONE', false],
+    ['two exit headers', `${HEAD}Command exited with code 0.\nCommand exited with code 0.\n\nCommand output:\nok`, 'DONE', false],
+    ['no exit header (a run moved to the background, or a refusal)', `${HEAD}Command is running in the background.`, 'DONE', false],
+    ['a refused step', `${HEAD}Encountered error in step execution: tool call denied by pre-tool hook: no`, 'ERROR', false],
+    ['an ERROR step even with an exit-0 header', ran(0, 'ok'), 'ERROR', false],
+    ['no result yet', null, '', false],
+    ['`# fail 0`, a TAP summary, is no failure', ran(0, '# pass 12', '# fail 0'), 'DONE', true],
+  ];
+  for (const [what, result, status, want] of rows) assert.equal(runPassed(result, status), want, what);
+});
+
+// ---- the gate, through the real hook binary ------------------------------------------------
+
+/**
+ * A git project with a done list, an install, and `stop(payloadExtra)` that runs one agy Stop
+ * through `learn --host antigravity` with a camelCase payload. One sandbox for every stop, so the
+ * cap's record carries over from one stop to the next, as it does for a real conversation.
+ */
+function agyProject({ checks = 'npm run lint\n', files = {} } = {}) {
+  const sb = makeSandbox();
+  const proj = path.join(sb.path, 'proj');
+  fs.mkdirSync(path.join(proj, '.git'), { recursive: true });
+  for (const [rel, text] of Object.entries(files)) fs.writeFileSync(path.join(proj, rel), text);
+  if (checks !== null) {
+    fs.mkdirSync(path.join(proj, '.geneseed'), { recursive: true });
+    fs.writeFileSync(path.join(proj, '.geneseed', 'done-checks.txt'), checks);
+  }
+  const install = path.join(sb.path, 'install');
+  fs.mkdirSync(path.join(install, 'notebook'), { recursive: true });
+  const transcript = path.join(sb.path, 'brain', 'c1', '.system_generated', 'logs', 'transcript_full.jsonl');
+  fs.mkdirSync(path.dirname(transcript), { recursive: true });
+  const env = { ...process.env, ...homeOverrides(path.join(sb.path, 'home')) };
+  delete env.GENESEED_LLM;
+  delete env.GENESEED_LEARN_CHILD;
+  const ledger = () => {
+    try { return fs.readFileSync(path.join(install, 'notebook', 'gates.jsonl'), 'utf8'); } catch { return ''; }
+  };
+  return {
+    proj,
+    cleanup: () => sb.cleanup(),
+    /** One Stop over `steps` (functions get the project dir); `extra` overrides payload fields. */
+    stop(steps, extra = {}) {
+      fs.writeFileSync(transcript, jsonl(...steps.map((s) => (typeof s === 'function' ? s(proj) : s))));
+      const payload = { conversationId: 'c1', cwd: proj, hookEventName: 'Stop', executionNum: 0,
+        terminationReason: 'NO_TOOL_CALL', fullyIdle: true, continuationActive: false, error: '',
+        transcriptPath: transcript, lastUserInput: 'edit a.js then lint', modelName: 'gemini-4-neon-high',
+        workspacePaths: [proj], artifactDirectoryPath: path.dirname(path.dirname(path.dirname(transcript))), ...extra };
+      const p = spawnHook(['learn', '--memory', path.join(install, 'memory'), '--host', 'antigravity'],
+        JSON.stringify(payload), { cwd: proj, env });
+      return { rc: p.status, out: p.stdout, err: p.stderr, ledger: ledger() };
+    },
+  };
+}
+
+const editTurn = (...after) => [
+  userInput(0, 'edit a.js then lint'),
+  (proj) => planner(1, [writeCall(path.join(proj, 'a.js'))]),
+  generic(2, `${HEAD}Created file.`),
+  ...after,
+];
+const lint = (i, result, status = 'DONE') => [planner(i, [runCall('npm run lint')]), generic(i + 1, result, status)];
+
+test('agy done gate: executionNum 0 with a missing check prints one `continue` verdict', () => {
+  const p = agyProject();
+  try {
+    const r = p.stop(editTurn(planner(3, [], 'Done.')));
+    assert.equal(r.rc, 0, r.err);
+    const verdict = JSON.parse(r.out);
+    // Protojson: `decision` and `reason`, nothing else.
+    assert.deepEqual(Object.keys(verdict).sort(), ['decision', 'reason']);
+    assert.equal(verdict.decision, 'continue');
+    assert.match(verdict.reason, /Verify Before Asserting/);
+    assert.match(verdict.reason, /npm run lint/);
+    assert.match(r.ledger, /"verb":"done-gate","rule":"law-3"/);
+  } finally { p.cleanup(); }
+});
+
+test('agy done gate: executionNum 1 with no block on record prints nothing', () => {
+  const p = agyProject();
+  try {
+    const r = p.stop(editTurn(planner(3, [], 'Done.')), { executionNum: 1 });
+    assert.equal(r.rc, 0, r.err);
+    assert.equal(r.out, '', 'a stop inside the host\'s continuation loop with no record must not block');
+    assert.match(r.err, /cap reached/);
+  } finally { p.cleanup(); }
+});
+
+test('agy done gate: a check that passed after the edit lets the turn end; a red one does not', () => {
+  const rows = [
+    ['exit 0, the provider line included', ran(0, 'lint clean'), 'DONE', false],
+    ['exit 1', ran(1, 'src/a.js: 1 problem'), 'DONE', true],
+    ['exit 0 but an `error` line', ran(0, 'error: Parsing error'), 'DONE', true],
+    ['refused by a pre-tool hook', `${HEAD}Encountered error in step execution: tool call denied by pre-tool hook: x`, 'ERROR', true],
+  ];
+  for (const [what, result, status, blocks] of rows) {
+    const p = agyProject();
+    try {
+      const r = p.stop(editTurn(...lint(3, result, status), planner(5, [], 'Done.')));
+      assert.equal(r.rc, 0, `${what}: ${r.err}`);
+      if (blocks) assert.equal(JSON.parse(r.out).decision, 'continue', what);
+      else assert.equal(r.out, '', `${what}: stdout must stay empty`);
+    } finally { p.cleanup(); }
+  }
+});
+
+test('agy done gate: a refused write changed nothing, so nothing is owed', () => {
+  const p = agyProject();
+  try {
+    const r = p.stop([userInput(0, 'go'), (proj) => planner(1, [writeCall(path.join(proj, 'a.js'))]),
+      generic(2, `${HEAD}Encountered error in step execution: tool call denied by pre-tool hook: no`, 'ERROR'),
+      planner(3, [], 'Refused.')]);
+    assert.equal(r.out, '', r.err);
+  } finally { p.cleanup(); }
+});
+
+// Measured (agy 1.5.20, two real runs): when a sub-agent's message wakes the parent, the parent's
+// `executionNum` starts again at 0 under the same `lastUserInput`. The record decides then: no new
+// edit, no new block, so the gate cannot loop on the host's restarts.
+test('agy done gate: the cap holds when executionNum restarts at 0 in the same turn', () => {
+  const p = agyProject();
+  try {
+    const steps = editTurn(planner(3, [], 'Done.'));
+    assert.equal(JSON.parse(p.stop(steps).out).decision, 'continue', 'the first stop blocks');
+    const again = p.stop(steps, { executionNum: 1 });
+    assert.equal(again.out, '', 'the continuation that ran nothing ends');
+    const woken = p.stop(steps, { executionNum: 0 });
+    assert.equal(woken.out, '', 'a restart at 0 with no new edit must not block again');
+    assert.match(woken.err, /cap reached/);
+    assert.match(woken.ledger, /"verb":"done-gate-cap","rule":"law-3"/);
+    // A NEW edit in the woken continuation owes the proof again: one more block.
+    const edited = p.stop([...steps, (proj) => planner(4, [writeCall(path.join(proj, 'b.js'))]),
+      generic(5, `${HEAD}Created file.`)], { executionNum: 0 });
+    assert.equal(JSON.parse(edited.out).decision, 'continue');
+    // Another prompt is another turn: its own count.
+    const next = p.stop(steps, { lastUserInput: 'something else' });
+    assert.equal(JSON.parse(next.out).decision, 'continue');
+  } finally { p.cleanup(); }
+});
+
+// Measured (agy 1.5.20, two real `invoke_subagent` runs): the child runs as its own conversation,
+// with its own SessionStart and Stop, and its `lastUserInput` is "" in both, where the parent's is
+// the person's prompt. Every other field has the same shape. So the gate skips the child.
+test('agy done gate: a sub-agent\'s stop (empty lastUserInput) is not judged', () => {
+  const p = agyProject();
+  try {
+    const r = p.stop([step(0, 'SYSTEM', 'SYSTEM_MESSAGE', { content: '[Message] sender=parent content=edit a.js' }),
+      (proj) => planner(1, [writeCall(path.join(proj, 'a.js'))]), generic(2, `${HEAD}Created file.`),
+      planner(3, [], 'Done.')], { conversationId: 'child', lastUserInput: '' });
+    assert.equal(r.rc, 0, r.err);
+    assert.equal(r.out, '');
+    assert.match(r.err, /sub-agent/);
+    assert.equal(r.ledger, '');
+  } finally { p.cleanup(); }
+});
+
+// G6: an inferred check is advisory, and on this host the advisory goes to stderr, never stdout:
+// agy's Stop reads `{decision, reason}` alone.
+test('agy done gate: the inferred advisory goes to stderr and stdout stays empty', () => {
+  const p = agyProject({ checks: null, files: { 'package.json': JSON.stringify({ scripts: { lint: 'eslint .' } }) } });
+  try {
+    const r = p.stop(editTurn(planner(3, [], 'Done.')));
+    assert.equal(r.rc, 0, r.err);
+    assert.equal(r.out, '', `stdout must stay empty, got ${JSON.stringify(r.out)}`);
+    assert.match(r.err, /\[done-gate\] advisory/);
+  } finally { p.cleanup(); }
+});
