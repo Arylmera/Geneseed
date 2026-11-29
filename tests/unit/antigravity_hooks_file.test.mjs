@@ -362,7 +362,8 @@ test('a global agy learn stands down on the PAYLOAD cwd project install, not the
   const env = { ...process.env, ...homeOverrides(path.join(elsewhere, 'home')), GENESEED_LLM: `node ${FAKE_LLM}`,
     FAKE_LLM_LOG: log, GENESEED_LEARN_INLINE: '1' };
   delete env.GENESEED_LEARN_CHILD;
-  delete env.CLAUDE_PROJECT_DIR;
+  // I1: an agy started from a Claude Code terminal inherits CLAUDE_PROJECT_DIR; on agy the payload cwd wins.
+  env.CLAUDE_PROJECT_DIR = fresh('unrelated');
   delete env.GENESEED_STACK_GLOBAL;
   const stop = (cwd, id) => spawnHook(['learn', '--memory', path.join(glob, 'memory'), '--host', 'antigravity', '--no-done-gate'],
     JSON.stringify({ hookEventName: 'Stop', conversationId: id, transcriptPath: t, cwd }), { env, cwd: elsewhere });

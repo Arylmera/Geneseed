@@ -778,7 +778,10 @@ export function cmdLearn(args) {
   if (agy && AGY_LIFT) {
     try { meta = AGY_LIFT(meta) || meta; } catch { /* a Stop has no tool call to fail on: kept as read */ }
   }
-  if (install && agy && globalHookStandingDown(install, hookProjectDir(meta.cwd), args.host, 'learn')) return 0;
+  // The payload's own cwd FIRST (I1): an agy started from a Claude Code terminal inherits that session's
+  // CLAUDE_PROJECT_DIR, which names another project. `hookProjectDir` only when the payload names no absolute cwd.
+  const agyProject = typeof meta.cwd === 'string' && path.isAbsolute(meta.cwd) ? meta.cwd : hookProjectDir();
+  if (install && agy && globalHookStandingDown(install, agyProject, args.host, 'learn')) return 0;
   // A genuine lifecycle-hook call names its own event — `hook_event_name` (Claude/OpenClaude)
   // or `event` (Bob, whose docs give the Stop payload as `{"event":"Stop","session_id":...}`).
   // A MANUAL invocation (plain notes text, a `--file`, or a hand-typed JSON note such as
