@@ -928,6 +928,11 @@ export function claudeHookGroups(cfg, hookOpts, doctrines = null, excluded = [],
   // `globalHookStandingDown`, project-bypasses-global): `context` and
   // `git-gate` read it, `learn` reads `--memory`'s parent. `rule-gate` and Bob's `tool-gate`
   // do not stand down: both still run once per install (host-compat B4 fixed only the three).
+  // `--learn-model` (O13): the model learn distils with, or `session`, baked here instead of the settings `env`
+  // (js/hosts/learn-command.mjs says why). Absent means no learning. Checked again against LEARN_MODEL_RE, since
+  // this string runs in a shell; a value that fails is left out (the emit has already fallen back to `session`).
+  const lm = typeof learnModel === 'string' && (learnModel === LEARN_SESSION || LEARN_MODEL_RE.test(learnModel))
+    ? ` --learn-model ${learnModel}` : '';
   if (host === 'antigravity') {
     // ANTIGRAVITY'S HOOK CONTRACT, as measured on `agy` 1.5.20 (it loaded `<ws>/.agents/hooks.json`):
     // the events are SessionStart, PreToolUse, PostToolUse, Stop and Pre/PostInvocation, and a gate
@@ -947,7 +952,7 @@ export function claudeHookGroups(cfg, hookOpts, doctrines = null, excluded = [],
       SessionStart: [{ hooks: [{ type: 'command', command: `${run} context --root "${cfg}"${a} || exit 0` }] }],
       PreToolUse: [{ hooks: [{ type: 'command',
         command: `${run} tool-gate --root "${cfg}"${a}${toolGateFlags(gates, doctrines, excluded)}` }] }],
-      Stop: [{ hooks: [{ type: 'command', command: `${run} learn ${mem}${a}`
+      Stop: [{ hooks: [{ type: 'command', command: `${run} learn ${mem}${a}${lm}`
         + `${doneGate === false ? ' --no-done-gate' : ''}${testNote === false ? ' --no-test-note' : ''} || exit 0` }] }],
     };
   }
@@ -1040,11 +1045,6 @@ export function claudeHookGroups(cfg, hookOpts, doctrines = null, excluded = [],
     + down;
   // `--no-rule-store` on learn: with process 1 off a rule write runs with no prompt, so the change
   // report must not count it as approved (`storeReport`). Bob's learn reports every change already.
-  // `--learn-model` (O13): the model learn distils with, or `session`, baked here instead of the settings `env`
-  // (js/hosts/learn-command.mjs says why). Absent means no learning. Checked again against LEARN_MODEL_RE, since
-  // this string runs in a shell; a value that fails is left out (the emit has already fallen back to `session`).
-  const lm = typeof learnModel === 'string' && (learnModel === LEARN_SESSION || LEARN_MODEL_RE.test(learnModel))
-    ? ` --learn-model ${learnModel}` : '';
   const learn = `${run} learn ${mem}${h}${lm}${doneGate === false ? ' --no-done-gate' : ''}`
     + `${testNote === false ? ' --no-test-note' : ''}${ruleFlags('learn', doctrines, excluded)} || exit 0`;
   const activity = `${run} activity --root "${cfg}"${h} || exit 0`;

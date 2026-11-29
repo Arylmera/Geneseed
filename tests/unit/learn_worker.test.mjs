@@ -10,7 +10,8 @@ import path from 'node:path';
 
 import { wireClaudeEnv, unwireClaudeEnv } from '../../js/hosts/settings.mjs';
 import { learnModelArg } from '../../js/build/emit-claude.mjs';
-import { learnCommandFor } from '../../js/hosts/learn-command.mjs';
+import { cliOf, learnCommandFor } from '../../js/hosts/learn-command.mjs';
+import { splitWords } from '../../js/hosts/hooks-prims.mjs';
 import { leanArgv } from '../../js/hosts/hooks-learn.mjs';
 import { commandOnPath, learnCommandNotes } from '../../js/inspect/doctor.mjs';
 import { learnInstalls } from '../../js/inspect/status.mjs';
@@ -111,6 +112,12 @@ test('learnModelArg + learnCommandFor: the command the learn hook runs', () => {
     // Bedrock and Vertex ids keep their `.` `:` `@`.
     ['a Bedrock id rides whole', ['light', 'claude', { light: 'us.anthropic.claude-haiku-4-5-20251001-v1:0' }], 'claude -p --model us.anthropic.claude-haiku-4-5-20251001-v1:0'],
     ['a Vertex id rides whole', ['light', 'claude', { light: 'claude-haiku-4-5@20251001' }], 'claude -p --model claude-haiku-4-5@20251001'],
+    // Antigravity (G8): `agy` with no prompt in the command; `spawnPlan` adds it as `-p=<prompt>`. No tier default.
+    ['antigravity light, no map = session', ['light', 'antigravity'], 'agy --output-format text'],
+    ['antigravity light, the map names a model', ['light', 'antigravity', { light: 'gemini-4-neon-high' }],
+      'agy --output-format text --model gemini-4-neon-high'],
+    ['antigravity off = nothing', ['off', 'antigravity'], null],
+    ['antigravity: a shell character falls back to session', ['light', 'antigravity', { light: 'x$(id)' }], 'agy --output-format text'],
   ];
   for (const [what, [learn, host, map], want] of rows) {
     assert.equal(learnCommandFor(host, learnModelArg(learn, host, map ?? {}, {})), want, what);
@@ -567,5 +574,88 @@ test('the gate log records each run: a created fact, a failed call, a prose repl
     assert.equal(rows[3].reason, 'nothing stored');
     // The log is no fact: the index never lists it.
     assert.doesNotMatch(fs.readFileSync(path.join(r.inst, 'memory', 'MEMORY.md'), 'utf8'), /gate-log/);
+  } finally { r.sb.cleanup(); }
+});
+
+// ---- Antigravity (Task 7): learn through `agy -p` --------------------------------------------------------------
+
+test('learnCommandFor antigravity: agy, its text output, the model under the model-id rule', () => {
+  assert.equal(cliOf('antigravity'), 'agy');
+  assert.deepEqual(splitWords(learnCommandFor('antigravity', 'gemini-4-neon-high')),
+    ['agy', '--output-format', 'text', '--model', 'gemini-4-neon-high']);
+  assert.deepEqual(splitWords(learnCommandFor('antigravity', 'session')), ['agy', '--output-format', 'text']);
+  for (const bad of ['x$(id)', 'a;b', 'a b', '`x`', 'a|b']) assert.equal(learnCommandFor('antigravity', bad), null, bad);
+  // The prompt never rides in the command itself.
+  assert.ok(!splitWords(learnCommandFor('antigravity', 'gemini-4-neon-high')).includes('-p'));
+});
+
+/** An agy transcript, one step per line, in the shape measured on agy 1.5.20. */
+const agyStep = (i, type, content, extra = {}) => JSON.stringify({ step_index: i, source: type === 'USER_INPUT' ? 'USER_EXPLICIT' : 'MODEL',
+  type, status: 'DONE', created_at: '2026-11-29T10:51:00Z', content, ...extra });
+const agyTurn = (i, ask, answer) => [
+  agyStep(i, 'USER_INPUT', `<USER_REQUEST>\n${ask}\n</USER_REQUEST>`),
+  agyStep(i + 1, 'PLANNER_RESPONSE', '', { tool_calls: [{ name: 'run_command', args: { CommandLine: 'npm test' } }] }),
+  agyStep(i + 2, 'GENERIC', 'Command exited with code 0.\n\nCommand output:\nok 1 - builds'),
+  agyStep(i + 3, 'SYSTEM_MESSAGE', 'a hook continuation the distil must not read'),
+  agyStep(i + 4, 'PLANNER_RESPONSE', answer),
+].join('\n');
+
+function agyRig(extra = {}) {
+  const r = rig(extra);
+  const echo = path.join(r.sb.path, 'prompt.txt');
+  fs.writeFileSync(r.transcript, `${agyTurn(0, 'why does the build fail on windows '.repeat(6), 'cp1252 is the console code page')}\n`);
+  const env = { ...r.env, FAKE_LLM_ECHO: echo };
+  const stop = (args = []) => spawnHook(['learn', '--memory', path.join(r.inst, 'memory'), '--host', 'antigravity', '--no-done-gate', ...args],
+    JSON.stringify({ hookEventName: 'Stop', conversationId: 'agy-conv-1', transcriptPath: r.transcript, cwd: r.sb.path }),
+    { env, cwd: r.sb.path });
+  return { ...r, env, echo, stop };
+}
+
+test('antigravity Stop distils (G2): USER/MODEL/TOOL lines, then the cursor holds a repeat Stop', () => {
+  const r = agyRig({ GENESEED_LEARN_INLINE: '1' });
+  try {
+    assert.equal(r.stop().status, 0);
+    assert.equal(r.calls().length, 1, 'the Stop ran one distil');
+    assert.ok(fs.existsSync(r.fact), 'the fact was written');
+    const prompt = fs.readFileSync(r.echo, 'utf8');
+    assert.match(prompt, /^USER: why does the build fail on windows/m);
+    assert.match(prompt, /^MODEL: cp1252 is the console code page/m);
+    assert.match(prompt, /^TOOL: .*Command exited with code 0/m);
+    assert.doesNotMatch(prompt, /hook continuation/, 'a SYSTEM_MESSAGE is not part of the notes');
+    // Nothing new since: the cursor and MIN_NOTES_CHARS keep the next Stop from calling the model.
+    assert.equal(r.stop().status, 0);
+    assert.equal(r.calls().length, 1, 'no second call for the same turn');
+    // A tiny new turn is still under MIN_NOTES_CHARS: no call either.
+    fs.appendFileSync(r.transcript, `${agyTurn(10, 'ok', 'done')}\n`);
+    r.stop();
+    assert.equal(r.calls().length, 1, 'a trivial turn waits');
+  } finally { r.sb.cleanup(); }
+});
+
+test('antigravity: the detached learn-worker reads an agy transcript (no --host on its argv)', () => {
+  const r = agyRig();
+  try {
+    fs.mkdirSync(r.jobs, { recursive: true });
+    const file = path.join(r.jobs, 'job-agy.json');
+    fs.writeFileSync(file, JSON.stringify({ v: 1, event: 'Stop', host: 'antigravity', memory: path.join(r.inst, 'memory'),
+      transcript: r.transcript, agents: [], session: 'agy-conv-2' }));
+    assert.equal(spawnHook(['learn-worker', file], '', { env: r.env }).status, 0);
+    assert.ok(fs.existsSync(r.fact), 'the worker distilled the agy transcript');
+    assert.match(fs.readFileSync(r.echo, 'utf8'), /^USER: why does the build fail/m);
+  } finally { r.sb.cleanup(); }
+});
+
+test('antigravity Stop with no --learn-model and no $GENESEED_LLM distils nothing; a Claude Stop still never does', () => {
+  const r = agyRig({ GENESEED_LEARN_INLINE: '1' });
+  try {
+    delete r.env.GENESEED_LLM;
+    assert.equal(r.stop().status, 0);
+    assert.equal(r.calls().length, 0);
+    // Claude's Stop is unchanged: no model after a turn (D8).
+    const c = rig({ GENESEED_LEARN_INLINE: '1' });
+    try {
+      c.run({ session_id: 's', transcript_path: c.transcript, cwd: c.sb.path, hook_event_name: 'Stop' });
+      assert.equal(c.calls().length, 0);
+    } finally { c.sb.cleanup(); }
   } finally { r.sb.cleanup(); }
 });

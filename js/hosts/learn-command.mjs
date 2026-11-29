@@ -27,8 +27,8 @@ export const LEARN_SESSION = 'session';
 export const LEARN_MODEL_RE = /^[A-Za-z0-9][A-Za-z0-9._:/@-]{0,199}$/;
 
 /** The CLI a host runs its learn child with, or null for a host that does not learn this way. */
-const cliOf = (host) => (host === 'openclaude' ? 'openclaude' : host === 'opencode' ? 'opencode'
-  : host === 'claude' || !host ? 'claude' : null);
+export const cliOf = (host) => (host === 'openclaude' ? 'openclaude' : host === 'opencode' ? 'opencode'
+  : host === 'antigravity' ? 'agy' : host === 'claude' || !host ? 'claude' : null);
 
 /**
  * The model command for `host` and a `--learn-model` value: `<cli> -p --model <m>`, `<cli> -p` for `session`,
@@ -38,11 +38,16 @@ const cliOf = (host) => (host === 'openclaude' ? 'openclaude' : host === 'openco
  * OpenCode's is `opencode run --model <provider/model>`, and plain `opencode run` for `session` (the user's own
  * default). No settings file wires it: OpenCode distils inside its plugin. The console's cleanup job names it
  * (`--host opencode --learn-model <m>`), and learn runs it isolated (./opencode-run.mjs).
+ *
+ * Antigravity's is `agy --output-format text [--model <m>]`, with NO prompt in it: `agy -p` takes its prompt as
+ * the flag's own value, never on stdin with text output (measured, agy 1.5.20), so learn adds it at run time as one
+ * `-p=<prompt>` argument and keeps the whole command line under the Windows cap (`spawnPlan`, `learnPromptFor`,
+ * js/hosts/hooks-learn.mjs).
  */
 export function learnCommandFor(host, learnModel) {
   const cli = cliOf(host);
   if (!cli || typeof learnModel !== 'string' || !learnModel) return null;
-  const head = cli === 'opencode' ? 'opencode run' : `${cli} -p`;
+  const head = cli === 'opencode' ? 'opencode run' : cli === 'agy' ? 'agy --output-format text' : `${cli} -p`;
   if (learnModel === LEARN_SESSION) return head;
   return LEARN_MODEL_RE.test(learnModel) ? `${head} --model ${learnModel}` : null;
 }

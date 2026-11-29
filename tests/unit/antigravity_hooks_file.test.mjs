@@ -29,7 +29,7 @@ import path from 'node:path';
 import test, { after } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
-import { cellEnv, makeSandbox, restoreProcessHome, sandboxProcessHome } from '../helpers/sandbox.mjs';
+import { cellEnv, homeOverrides, makeSandbox, restoreProcessHome, sandboxProcessHome } from '../helpers/sandbox.mjs';
 import {
   claudeHookGroups, mergeAntigravityHooks, settingsIntegrityCheck, toAntigravityHooks,
   unwireAntigravityHooks,
@@ -39,6 +39,8 @@ import { installState } from '../../js/hosts/installs.mjs';
 import { hookRunnerEntry } from '../../js/hosts/shim.mjs';
 import { installDeactivate, installReactivate } from '../../js/maintain/uninstall.mjs';
 import { managedBlockRead } from '../../js/lib/managed-block-file.mjs';
+import { FAKE_LLM } from '../helpers/cli_golden.mjs';
+import { spawnHook } from '../helpers/hook_run.mjs';
 
 const ROOT = path.dirname(path.dirname(path.dirname(fileURLToPath(import.meta.url))));
 const DRIVER = path.join(ROOT, 'bin', 'build-driver.mjs');
@@ -325,3 +327,48 @@ for (const [first, second] of [['bob', 'antigravity'], ['antigravity', 'bob']]) 
     assert.deepEqual(problems, []);
   });
 }
+
+// ---- Task 7 (G2): learn on agy --------------------------------------------------------------------------------
+
+test('the agy Stop carries --learn-model when one is set, and none when learning is off', () => {
+  const cfg = path.join(fresh('lm'), '.agents');
+  const stop = (gates) => claudeHookGroups(cfg, hookRunnerEntry(), null, [], 'antigravity', gates).Stop[0].hooks[0].command;
+  assert.match(stop({ learnModel: 'gemini-4-neon-high' }), / learn --memory "[^"]+" --host antigravity --learn-model gemini-4-neon-high /);
+  assert.match(stop({ learnModel: 'session' }), / --learn-model session /);
+  assert.doesNotMatch(stop({}), /--learn-model/);
+  assert.doesNotMatch(stop({ learnModel: 'x$(id)' }), /--learn-model/, 'an unsafe id never rides in the command');
+});
+
+test('a project emit bakes the learn model into the agy Stop and records the agy command', () => {
+  const repo = fresh('emit-lm');
+  emit('antigravity', repo);
+  const cfg = path.join(repo, '.agents');
+  const stop = readJson(path.join(cfg, 'hooks.json')).geneseed.Stop;
+  assert.ok(JSON.stringify(stop).includes('--learn-model session'), JSON.stringify(stop));
+  assert.equal(readJson(path.join(cfg, GLOBAL_MANIFEST)).managed.learn_command, 'agy --output-format text');
+});
+
+test('a global agy learn stands down on the PAYLOAD cwd project install, not the hook process cwd (T6 c4)', () => {
+  const repo = fresh('standdown');
+  emit('antigravity', repo);
+  const glob = fresh('global-inst');
+  mkdirSync(path.join(glob, 'memory'), { recursive: true });
+  writeFileSync(path.join(glob, GLOBAL_MANIFEST), '{}');
+  const elsewhere = fresh('elsewhere');
+  const t = path.join(elsewhere, 'transcript_full.jsonl');
+  writeFileSync(t, `${JSON.stringify({ step_index: 0, type: 'USER_INPUT', status: 'DONE', content: 'why '.repeat(80) })}\n`
+    + `${JSON.stringify({ step_index: 1, type: 'PLANNER_RESPONSE', status: 'DONE', content: 'because '.repeat(30) })}\n`);
+  const log = path.join(elsewhere, 'calls.log');
+  const env = { ...process.env, ...homeOverrides(path.join(elsewhere, 'home')), GENESEED_LLM: `node ${FAKE_LLM}`,
+    FAKE_LLM_LOG: log, GENESEED_LEARN_INLINE: '1' };
+  delete env.GENESEED_LEARN_CHILD;
+  delete env.CLAUDE_PROJECT_DIR;
+  delete env.GENESEED_STACK_GLOBAL;
+  const stop = (cwd, id) => spawnHook(['learn', '--memory', path.join(glob, 'memory'), '--host', 'antigravity', '--no-done-gate'],
+    JSON.stringify({ hookEventName: 'Stop', conversationId: id, transcriptPath: t, cwd }), { env, cwd: elsewhere });
+  const calls = () => (existsSync(log) ? readFileSync(log, 'utf8').trim().split('\n').filter(Boolean).length : 0);
+  assert.equal(stop(repo, 'c-in-repo').status, 0);
+  assert.equal(calls(), 0, 'the project install in the payload cwd learns on its own Stop');
+  assert.equal(stop(elsewhere, 'c-elsewhere').status, 0);
+  assert.equal(calls(), 1, 'outside that project the global install learns');
+});

@@ -122,3 +122,49 @@ export function antigravityTurn(text, platform = process.platform, whole = true)
   }
   return { prompt, promptStep, calls };
 }
+
+/** The most of one tool result a distil reads, in code points: the head of it, never a whole build log. */
+const TOOL_CHARS = 400;
+const REQUEST_RE = /^<USER_REQUEST>\s*([\s\S]*?)\s*<\/USER_REQUEST>$/;
+
+/**
+ * A WHOLE agy transcript TEXT as the notes a distil reads (js/hosts/hooks-learn.mjs): one entry per step that
+ * has text, in file order, `USER: …` (a `USER_INPUT`, its `<USER_REQUEST>` wrapper taken off), `MODEL: …` (a
+ * `PLANNER_RESPONSE`'s words) and `TOOL: <call>: …` (a `GENERIC` result, its first TOOL_CHARS code points, named
+ * after the call it answers, paired as `antigravityTurn` pairs them). A `SYSTEM_MESSAGE` is no entry: it holds a
+ * Stop hook's continuation or an injected note, never the session's own words.
+ *
+ * Every turn, not the current one: learn's cursor (`freshWindow`) counts entries across the whole session, so the
+ * list for a longer file always starts with the list for a shorter one. A torn line is skipped.
+ * @param {string} text
+ * @returns {string[]}
+ */
+export function antigravityMessages(text) {
+  const acc = [];
+  const waiting = [];
+  for (const line of String(text).split(/\r?\n/)) {
+    if (!line.trim()) continue;
+    let s;
+    try { s = JSON.parse(line); } catch { continue; }
+    if (!s || typeof s !== 'object' || Array.isArray(s)) continue;
+    const body = textOf(s).trim();
+    if (s.type === 'USER_INPUT') {
+      waiting.length = 0;
+      const m = REQUEST_RE.exec(body);
+      const said = (m ? m[1] : body).trim();
+      if (said) acc.push(`USER: ${said}`);
+    } else if (s.type === 'PLANNER_RESPONSE') {
+      waiting.length = 0;
+      if (body) acc.push(`MODEL: ${body}`);
+      for (const c of Array.isArray(s.tool_calls) ? s.tool_calls : []) {
+        if (c && typeof c === 'object' && typeof c.name === 'string') waiting.push(c.name);
+      }
+    } else if (s.type === 'GENERIC') {
+      const call = waiting.shift();
+      const cps = Array.from(body);
+      const head = cps.length > TOOL_CHARS ? `${cps.slice(0, TOOL_CHARS).join('')} …` : body;
+      if (head) acc.push(`TOOL: ${call ? `${call}: ` : ''}${head}`);
+    }
+  }
+  return acc;
+}

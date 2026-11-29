@@ -7,7 +7,14 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 
-import { spawnPlan } from '../../js/hosts/hooks-learn.mjs';
+import os from 'node:os';
+
+import {
+  AGY_ARGV_MAX, argvChars, learnPromptFor, liftAntigravityWith, readNotes, spawnPlan,
+} from '../../js/hosts/hooks-learn.mjs';
+import { antigravityMessages, antigravityTurn } from '../../js/hosts/transcript-antigravity.mjs';
+import { learnCommandFor } from '../../js/hosts/learn-command.mjs';
+import { splitWords } from '../../js/hosts/hooks-prims.mjs';
 import { resolveCommand } from '../../js/lib/proc.mjs';
 import { commandOnPath } from '../../js/inspect/doctor.mjs';
 import { FAKE_LLM } from '../helpers/cli_golden.mjs';
@@ -157,5 +164,72 @@ test('a command planted in the working folder is not run when PATH holds none (W
     delete childEnv.GENESEED_LEARN_CHILD;
     spawnHook(['learn-worker', file], '', { env: childEnv, cwd: repo });
     assert.ok(!fs.existsSync(marker), 'the planted plantedcmd.exe was run');
+  } finally { sb.cleanup(); }
+});
+
+// ---- Antigravity (Task 7, G8): agy takes its prompt as ONE `-p=<prompt>` argument --------------------------------
+
+test('spawnPlan agy: agy.exe runs directly, the prompt is one -p= argument, the cwd is the temp folder', () => {
+  present.add(path.join(BIN, 'agy.exe'));
+  try {
+    const words = splitWords(learnCommandFor('antigravity', 'gemini-4-neon-high'));
+    const prompt = 'line one\n"quoted" & %PATH% <notes>';
+    assert.deepEqual(plan(words, prompt), {
+      file: path.join(BIN, 'agy.exe'), args: ['--output-format', 'text', '--model', 'gemini-4-neon-high', `-p=${prompt}`],
+      input: undefined, verbatim: false, refuse: null, cwd: os.tmpdir(),
+    });
+    // The help probe (no prompt) adds nothing.
+    assert.deepEqual(plan(['agy', '--help'], null).args, ['--help']);
+    // A prompt over the command-line cap is refused, never handed to CreateProcess.
+    assert.match(plan(words, 'x'.repeat(AGY_ARGV_MAX)).refuse ?? '', /too long for agy's command line/);
+  } finally { present.delete(path.join(BIN, 'agy.exe')); }
+  // Off Windows: the same argv.
+  assert.deepEqual(spawnPlan(['agy', '--output-format', 'text'], 'hi', { platform: 'linux' }).args, ['--output-format', 'text', '-p=hi']);
+});
+
+test('spawnPlan agy: an agy that is only a .cmd/.bat shim is refused (the prompt would sit on the cmd.exe line)', () => {
+  present.add(path.join(NPM, 'agy.cmd'));
+  try {
+    const p = plan(['agy', '--output-format', 'text'], 'a & echo pwned');
+    assert.match(p.refuse ?? '', /agy must be an .exe/);
+  } finally { present.delete(path.join(NPM, 'agy.cmd')); }
+});
+
+test('argvChars counts what the Windows command line holds: quotes and backslashes twice, a separator and quotes per word', () => {
+  assert.equal(argvChars(['ab']), 5);
+  assert.equal(argvChars(['a"b']), 3 + 1 + 3);
+  assert.equal(argvChars(['a\\b', 'c']), (3 + 1 + 3) + (1 + 3));
+});
+
+test('a 200 KB agy transcript: the argv stays under 28 000 characters, and the prompt says it was cut', () => {
+  const sb = makeSandbox();
+  try {
+    const t = path.join(sb.path, 'transcript_full.jsonl');
+    const lines = [];
+    for (let i = 0; lines.join('\n').length < 200_000; i += 3) {
+      lines.push(JSON.stringify({ step_index: i, type: 'USER_INPUT', status: 'DONE', content: `question ${i} "with quotes" C:\\path\\ ${'é'.repeat(200)}` }));
+      lines.push(JSON.stringify({ step_index: i + 1, type: 'PLANNER_RESPONSE', status: 'DONE', content: `answer ${i} ${'x'.repeat(300)}` }));
+      lines.push(JSON.stringify({ step_index: i + 2, type: 'GENERIC', status: 'DONE', content: `tool out ${'\\"'.repeat(200)}` }));
+    }
+    fs.writeFileSync(t, lines.join('\n'));
+    const payload = { transcript_path: t };
+    // What bin/geneseed-hook.mjs hands in on `--host antigravity`.
+    liftAntigravityWith(null, antigravityTurn, antigravityMessages);
+    const notes = readNotes(JSON.stringify(payload), payload, undefined, 'antigravity');
+    assert.ok(notes.length > 10_000, `the notes read: ${notes.length}`);
+    const facts = new Map(Array.from({ length: 300 }, (_, i) => [`fact-${i}`, { desc: `a stored fact number ${i} ${'d'.repeat(40)}`, topic: 't', mtime: i }]));
+    present.add(path.join(BIN, 'agy.exe'));
+    try {
+      const words = splitWords(learnCommandFor('antigravity', 'gemini-4-neon-high'));
+      const prompt = learnPromptFor(words, notes.repeat(3), facts);
+      const p = plan(words, prompt);
+      assert.equal(p.refuse, null);
+      const total = argvChars([p.file, ...p.args]);
+      assert.ok(total <= AGY_ARGV_MAX, `argv is ${total} characters`);
+      assert.ok(total > AGY_ARGV_MAX - 4000, `the budget is used, not thrown away: ${total}`);
+      assert.match(prompt, /cut to fit agy's command line/);
+      // Claude's prompt for the same notes is not cut.
+      assert.doesNotMatch(learnPromptFor(['claude', '-p'], notes, facts), /cut to fit/);
+    } finally { present.delete(path.join(BIN, 'agy.exe')); }
   } finally { sb.cleanup(); }
 });

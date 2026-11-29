@@ -325,7 +325,7 @@ export function emitClaudeRender(cfg, job) {
  * @param {(line: string) => void} [report]
  */
 export function learnModelArg(learn, host, map = {}, env = {}, report = (_line) => {}) {
-  if (host !== 'claude' && host !== 'openclaude') return null;
+  if (host !== 'claude' && host !== 'openclaude' && host !== 'antigravity') return null;
   const { model, from } = learnModel(learn, map, env, host);
   if (from === 'off' || from === 'n/a') return null;
   if (!model) return LEARN_SESSION;
@@ -407,9 +407,14 @@ function claudeWire(job, claudeMdText, hasAgentText, doctrines = null, excludeRu
   // of the settings keys below (env, listing, excludes) has a meaning there.
   if (host === 'antigravity') {
     managed.settings_file = 'hooks.json';
+    // The learn model rides in the Stop hook's argv, as on Claude (O13): `agy --output-format text [--model <m>]`.
+    const agyLearn = learnModelArg(gates.learn, host, loadTierMap(cfgDir, () => {}), process.env,
+      (line) => process.stderr.write(line));
     const [, claims] = mergeClaudeSettings(path.join(cfgDir, managed.settings_file),
-      get(old, 'settings_hooks'), hookOpts, doctrines, excludeRules, host, cfgDir, gates);
+      get(old, 'settings_hooks'), hookOpts, doctrines, excludeRules, host, cfgDir, { ...gates, learnModel: agyLearn });
     managed.settings_hooks = claims;
+    const agyCommand = learnCommandFor(host, agyLearn);
+    if (agyCommand) managed.learn_command = agyCommand;
     return managed;
   }
 
