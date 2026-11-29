@@ -347,10 +347,27 @@ test('a path that is not a directory is refused with exit 1', () => {
  * `GIT_DIR` and `GIT_INDEX_FILE`, which would aim it at this checkout), no system or global
  * config, and no split index — which `trackedFiles` refuses, and which a config could turn on.
  */
+const codeLine = (tag, i) => `export const ${tag}${i} = compute(${i}, '${tag}', [1, 2, 3, 4], { key: ${i} });`;
+const lines = (tag) => `${Array.from({ length: 12 }, (_, i) => codeLine(tag, i)).join('\n')}\n`;
+
+/** `git` in `dir`, isolated as the docblock below says; identity set for the one commit a submodule needs. */
+function gitIn(dir) {
+  const env = Object.fromEntries(Object.entries(cellEnv(SB.path)).filter(([k]) => !/^GIT_/i.test(k)));
+  Object.assign(env, { GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: path.join(SB.path, 'no-gitconfig') });
+  return (...args) => spawnSync('git', ['-c', 'core.splitIndex=false', '-c', 'user.name=t', '-c', 'user.email=t@t',
+    '-c', 'commit.gpgsign=false', '-c', 'protocol.file.allow=always', ...args],
+  { cwd: dir, encoding: 'utf8', windowsHide: true, env });
+}
+
+function writeTree(dir, files) {
+  for (const [rel, text] of Object.entries(files)) {
+    mkdirSync(path.dirname(path.join(dir, rel)), { recursive: true });
+    writeFileSync(path.join(dir, rel), text, 'utf8');
+  }
+}
+
 function checkoutWithIgnoredCopies(name) {
   const dir = path.join(SB.path, name);
-  const line = (tag, i) => `export const ${tag}${i} = compute(${i}, '${tag}', [1, 2, 3, 4], { key: ${i} });`;
-  const lines = (tag) => `${Array.from({ length: 12 }, (_, i) => line(tag, i)).join('\n')}\n`;
   for (const [rel, text] of Object.entries({
     '.gitignore': '/notebook/\n/.github/workflows/local.yml\n',
     '.github/workflows/local.yml': 'on: push\njobs:\n  d:\n    runs-on: ubuntu-latest\n    steps:\n      - run: npx jscpd --threshold 5 src\n',
@@ -362,10 +379,7 @@ function checkoutWithIgnoredCopies(name) {
     mkdirSync(path.dirname(path.join(dir, rel)), { recursive: true });
     writeFileSync(path.join(dir, rel), text, 'utf8');
   }
-  const env = Object.fromEntries(Object.entries(cellEnv(SB.path)).filter(([k]) => !/^GIT_/i.test(k)));
-  Object.assign(env, { GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: path.join(SB.path, 'no-gitconfig') });
-  const git = (...args) => spawnSync('git', ['-c', 'core.splitIndex=false', ...args],
-    { cwd: dir, encoding: 'utf8', windowsHide: true, env });
+  const git = gitIn(dir);
   assert.equal(git('init', '-q').status, 0, 'git init failed');
   assert.equal(git('add', '.').status, 0, 'git add failed');
   assert.equal(git('ls-files', 'notebook', '.github/workflows/local.yml').stdout, '',
@@ -427,4 +441,67 @@ test('--svg renders the card from the tracked files, as doctor compares it', () 
   assert.equal(readText(card), renderSvg(assessRepo(dir, { trackedOnly: true })));
   assert.notEqual(renderSvg(assessRepo(dir)), renderSvg(assessRepo(dir, { trackedOnly: true })),
     'the walk and the tracked set score the same here, so the card proves nothing');
+});
+
+test('a subfolder of a checkout is scored from the tracked files under it', () => {
+  // The scored folder has no `.git` of its own: the index is the repository root's.
+  const dir = checkoutWithIgnoredCopies('sub-root');
+  const pkg = path.join(dir, 'pkg');
+  writeTree(pkg, { 'a.mjs': lines('beta'), 'notebook/one.mjs': lines('copy'), 'notebook/two.mjs': lines('copy') });
+  const git = gitIn(dir);
+  assert.equal(git('add', 'pkg/a.mjs').status, 0);
+  // CONTROL: the walk sees pkg/notebook/'s copies.
+  assert.match(duplicationOf(assessRepo(pkg)).evidence, /^Code duplication: 66\.67% \(24\/36 lines\)/);
+  const clone = new RepoContext(pkg, { trackedOnly: true });
+  assert.deepEqual(clone.fileTree, ['a.mjs'], 'the subfolder was not scored from its tracked files');
+  assert.equal(clone.scope.why, null);
+});
+
+test('a submodule is scored from its own index, as a recursive clone would bring it', () => {
+  const dir = checkoutWithIgnoredCopies('with-submodule');
+  const lib = path.join(SB.path, 'lib-upstream');
+  writeTree(lib, { '.gitignore': '/scratch/\n', 'core.mjs': lines('gamma') });
+  const g = gitIn(lib);
+  for (const args of [['init', '-q'], ['add', '.'], ['commit', '-q', '-m', 'core']]) {
+    assert.equal(g(...args).status, 0, `lib: git ${args.join(' ')} failed`);
+  }
+  const git = gitIn(dir);
+  const added = git('submodule', 'add', '-q', lib, 'libs/core');
+  assert.equal(added.status, 0, `git submodule add failed: ${added.stderr}`);
+  writeTree(path.join(dir, 'libs', 'core'), { 'scratch/junk.mjs': lines('junk') });
+  const clone = new RepoContext(dir, { trackedOnly: true });
+  assert.ok(clone.fileTree.includes('libs/core/core.mjs'), `the submodule's tracked file was dropped: ${clone.fileTree.join(', ')}`);
+  assert.ok(!clone.fileTree.includes('libs/core/scratch/junk.mjs'), "the submodule's ignored file counted");
+  assert.ok(!clone.fileTree.includes('libs/core'), 'the gitlink itself was listed as a file');
+});
+
+test('when the tracked set cannot be had, the walk is used and every reader is told why', () => {
+  // A folder in no repository: --svg still writes the card, from the walk, and says so.
+  const loose = path.join(SB.path, 'loose');
+  writeTree(loose, { 'src/a.mjs': lines('delta') });
+  const card = path.join(loose, 'card.svg');
+  const r = run(loose, '--svg', card);
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stderr, /^\[scorecard\] note: scored every file on disk — not inside a git repository$/m);
+  assert.equal(new RepoContext(loose, { trackedOnly: true }).scope.why, 'not inside a git repository');
+  // Doctor: a worktree-shaped `.git` naming a missing gitdir, so no index can be read. Each floor
+  // failure carries the reason, so the reader knows the score is not the committed one.
+  const fake = path.join(SB.path, 'fake-worktree');
+  writeTree(fake, { '.git': 'gitdir: elsewhere\n', '.github/workflows/ci.yml': 'on: push\n' });
+  const problems = scorecardProblems(fake);
+  const arch = problems.find((p) => p.startsWith('[scorecard] documentation.architecture_doc no longer passes'));
+  assert.ok(arch, `the ratchet did not run: ${JSON.stringify(problems)}`);
+  assert.match(arch, / \(scored every file on disk — git tracks no file yet\)$/);
+  // The plain reading asked for nothing tracked, so it has nothing to say.
+  assert.equal(run(loose).stderr, '');
+});
+
+test('--tracked gives the text and --json readings the tracked set doctor scores', () => {
+  const dir = checkoutWithIgnoredCopies('tracked-flag');
+  const json = (...a) => duplicationOf(JSON.parse(run(dir, '--json', ...a).stdout)).evidence;
+  assert.match(json(), /^Code duplication: 66\.67% \(24\/36 lines\)/, 'the control walk lost the copies');
+  assert.match(json('--tracked'), /^Code duplication: 0\.00% \(0\/12 lines\)/);
+  assert.match(run(dir, '--tracked').stdout, /Code Duplication/);
+  // The scope is not part of the JSON: upstream's shape stays byte for byte.
+  assert.ok(!('scope' in JSON.parse(run(dir, '--json', '--tracked').stdout)));
 });

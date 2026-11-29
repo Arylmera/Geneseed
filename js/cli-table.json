@@ -2104,12 +2104,27 @@
           ],
           "dest": "svg",
           "metavar": "PATH",
-          "help": "write the scorecard as an SVG card (grade + one bar per pillar) to PATH instead of printing — the README card is docs/assets/scorecard.svg",
+          "help": "write the scorecard as an SVG card (grade + one bar per pillar) to PATH instead of printing — the README card is docs/assets/scorecard.svg; scores only the files git tracks, as doctor does",
           "choices": null,
           "default": null,
           "required": false,
           "nargs": null,
           "is_flag": false,
+          "type": null,
+          "hidden": false
+        },
+        {
+          "names": [
+            "--tracked"
+          ],
+          "dest": "tracked",
+          "metavar": null,
+          "help": "score only the files git tracks (submodules included), as doctor and --svg do — the reading behind a doctor failure; without it, every file on disk, as upstream",
+          "choices": null,
+          "default": false,
+          "required": false,
+          "nargs": "0",
+          "is_flag": true,
           "type": null,
           "hidden": false
         }

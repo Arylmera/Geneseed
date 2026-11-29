@@ -23,7 +23,7 @@ import { formatRepr, formatValue } from '../lib/json.mjs';
 import { splitLines } from '../lib/udiff.mjs';
 import { HOOK_PINNED } from './checks-constitution.mjs';
 import { ENTITY_STATUSES } from './inventory.mjs';
-import { assessRepo } from './scorecard.mjs';
+import { assessRepo, scopeNote } from './scorecard.mjs';
 import { badgeUrl, renderSvg } from './scorecard-svg.mjs';
 import { isDir, isFile, rglob, srcStems, within } from './scan.mjs';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
@@ -917,9 +917,13 @@ export function scorecardProblems(root = ROOT) {
   if (isFile(readme) && !readText(readme).includes(`(${badgeUrl(a)})`)) {
     stale.push(`[scorecard] README.md's scorecard badge does not show the current score — set it to ${badgeUrl(a)}`);
   }
+  // A floor failure scored off something other than the tracked set says so: a split index or
+  // a missing gitdir must not pass for the committed repository's score.
+  const note = scopeNote(a.scope);
   return stale.concat(SCORECARD_FLOOR.filter((id) => !checks.get(id)?.passed).map((id) => {
     const k = checks.get(id);
     return `[scorecard] ${id} no longer passes — it is in SCORECARD_FLOOR (js/inspect/checks-repo.mjs)`
-      + (k ? `: ${k.evidence}. Fix: ${k.remediation}` : ', and the scorecard has no such check');
+      + (k ? `: ${k.evidence}. Fix: ${k.remediation}` : ', and the scorecard has no such check')
+      + (note ? ` (${note})` : '');
   }));
 }
