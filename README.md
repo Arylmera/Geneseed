@@ -269,7 +269,7 @@ is **identical on every host**. What differs is how much of it the host can
 | Capability | OpenCode | Claude Code | Bob | OpenClaude | Antigravity |
 | --- | :---: | :---: | :---: | :---: | :---: |
 | **Instructions file** | `AGENT.md` + `opencode.json` | `CLAUDE.md` | `AGENTS.md` + `rules/geneseed.md` | `CLAUDE.md` (in `.openclaude/` per repo) | `AGENTS.md` + `rules/geneseed-<n>.md` (in `.agents/` per repo) |
-| **Agents** (capability specialists) | ✅ native | ✅ | ✅ | ✅ | ✅ written; the host listing them is not verified live |
+| **Agents** (capability specialists) | ✅ native | ✅ | ✅ | ✅ | ✅ written; whether the host lists them: [What is verified](docs/concepts/host-matrix.md#what-is-verified) |
 | **Skills** (byte-identical) | ✅ | ✅ | ✅ | ✅ | ✅ |
 | **Memory & Notebook** | ✅ | ✅ | ✅ | ✅ | ✅ |
 | **Context injection** | ⚙️ plugin | 🪝 hook | 🪝 hook¹ | 🪝 hook³ | 🪝 hook⁴ |
