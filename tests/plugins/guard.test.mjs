@@ -563,6 +563,24 @@ test("denies another host's Geneseed-only state; leaves shared config to OpenCod
   })
 })
 
+// Final review F2: Antigravity's global dir is `~/.gemini/config`, whose name is no marker, so its
+// hook wiring, exclusion list and carrier chunks passed the guard (and every hook host). The hook
+// anchors it by the host table's `antigravityConfigDir`, this twin by the same path, and no native
+// ask covers it, so the guard denies. The same names one folder off stay a pass.
+test("Antigravity's global gate config is denied (F2)", async () => {
+  const { antigravityConfigDir } = await import("../../js/hosts/hosts.mjs")
+  const agy = antigravityConfigDir()
+  const f = await gateConfigFixture("gatecfg-agy")
+  await withHome(f.home, async () => {
+    for (const p of [path.join(agy, "hooks.json"), path.join(agy, "excludes.json"),
+      path.join(agy, "rules", "geneseed-2.md"), path.join(agy, "rules", "geneseed-17.md")]) await gateConfigDenied(p)
+    for (const p of [path.join(agy, "notes.json"), path.join(path.dirname(agy), "hooks.json"),
+      path.join(agy, "sub", "hooks.json")]) {
+      assert.equal(await blocked("write", { filePath: p, content: "x" }), false, p)
+    }
+  })
+})
+
 test("gate config matches case and separator variants on Windows", { skip: process.platform !== "win32" }, async () => {
   const f = await gateConfigFixture("gatecfg-case")
   await withHome(f.home, async () => {

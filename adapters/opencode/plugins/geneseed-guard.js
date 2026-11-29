@@ -2152,6 +2152,9 @@ const GATE_CONFIG_MARKERS = ['.claude', '.openclaude', '.bob', '.agents'];
 // Antigravity's carrier overflow, `<marker>/rules/geneseed-<n>.md` at any chunk number (the hook's
 // `CARRIER_CHUNK_RE`): two levels under the marker, so it is matched beside the one-level list.
 const CARRIER_CHUNK_RE = /^geneseed-\d+\.md$/i
+// Antigravity's global dir, whose name (`config`) is no marker (final review F2). The hook reads it
+// from the host table (`antigravityConfigDir` in js/hosts/hosts.mjs), which a plugin cannot import.
+const agyGlobalDir = () => path.join(homedir(), ".gemini", "config")
 function gateConfig(p) {
   if (EXTERNAL_GATE_OFF) return false
   try {
@@ -2159,6 +2162,7 @@ function gateConfig(p) {
     const cfg = path.dirname(PLUGIN_DIR)
     const carriers = CARRIER_DIRS.filter((d) => ![fold(cfg), fold(path.dirname(cfg))].includes(fold(d)))
       .map((d) => fold(path.join(d, "AGENT.md")))
+    const agy = [fold(agyGlobalDir()), fold(resolvePath(agyGlobalDir()))]
     for (const target of [path.resolve(p), resolvePath(p)]) {
       const t = fold(target)
       if (carriers.includes(t)) return true
@@ -2168,6 +2172,9 @@ function gateConfig(p) {
         && GATE_CONFIG_FILES.some((f) => fold(path.join(dir, f)) === t)) return true
       if (CARRIER_CHUNK_RE.test(path.basename(target)) && nocase(path.basename(dir)) === nocase("rules")
         && GATE_CONFIG_MARKERS.some((m) => nocase(m) === nocase(path.basename(path.dirname(dir))))) return true
+      if (agy.includes(fold(dir)) && GATE_CONFIG_FILES.some((f) => fold(path.join(dir, f)) === t)) return true
+      if (agy.includes(fold(path.dirname(dir))) && CARRIER_CHUNK_RE.test(path.basename(target))
+        && nocase(path.basename(dir)) === nocase("rules")) return true
     }
   } catch { /* an unresolvable path is no hit, like `protectedIn` */ }
   return false

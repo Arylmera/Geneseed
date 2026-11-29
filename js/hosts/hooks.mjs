@@ -1415,7 +1415,7 @@ function protectedIn(target) {
 /**
  * External Gate's other half: the GATES' OWN configuration. A file the agent can edit that turns
  * a gate off is a gate the agent can switch off, so a write to one asks like a protected check
- * (audit 2026-10-28, R4/C5). Three anchors, each matched by exact name, never by folder prefix:
+ * (audit 2026-10-28, R4/C5). Four anchors, each matched by exact name, never by folder prefix:
  *   * the install root (`--root`): the hook wiring (`settings.json`, `settings.local.json`, Bob
  *     global's `settings/settings.json` — `claudeWire`), `excludes.json` (`sovereignBypass`), the
  *     `AGENT.md` gate markers (`Done gate: off`, read by `cmdContext`; every marker is read back
@@ -1431,6 +1431,10 @@ function protectedIn(target) {
  *     `disableAllHooks`, which Claude applies live, and a forged project manifest + settings makes
  *     a global gate stand down; and any `opencode.json(c)`, a name only OpenCode's config wears
  *     (OpenCode reads it from every dir up to the git root);
+ *   * the homes no marker names, read as the install root is: the machine tier (`machineDir()`)
+ *     and Antigravity's global dir (`~/.gemini/config`, from the host table's `configDir`, whose
+ *     name is `config`: final review F2), so its `hooks.json`, `excludes.json` and carrier chunks
+ *     are gate config from every host's session, as `~/.claude/settings.json` is;
  *   * the machine-wide hook shim dir (`$GENESEED_HOME/bin`, `shimHome` in `./shim.mjs`, inlined
  *     because that module is not on this path) — every Claude/Bob hook command runs through it.
  * Read twice like `protectedCheck`, so a link into one of these never loosens the gate. On Bob
@@ -1449,6 +1453,20 @@ const CARRIER_CHUNK_RE = /^geneseed-\d+\.md$/i;
 // Every host's project dir, read from the host table so a new host's settings are gate
 // configuration the day it gets a row. Exported for the tests that write the list out.
 export const GATE_CONFIG_MARKERS = HOSTS.map((h) => h.projectMarker);
+// Antigravity's global dir, `~/.gemini/config`, is a home whose name is no marker (`config`), so it
+// is anchored by the host table's own resolver (final review F2). Resolved once per home, not per
+// call: a call can carry up to `MAX_STRINGS` candidates. A resolver that throws anchors nothing.
+const AGY_ROW = HOSTS.find((h) => h.host === 'antigravity');
+let agyGlobal = { key: null, dir: null };
+function agyGlobalDir() {
+  const key = `${process.env.HOME}|${process.env.USERPROFILE}`;
+  if (agyGlobal.key !== key) {
+    let dir = null;
+    try { dir = AGY_ROW.configDir(); } catch { /* no home to anchor */ }
+    agyGlobal = { key, dir };
+  }
+  return agyGlobal.dir;
+}
 function gateConfig(p, root) {
   let bin = null;
   try {
@@ -1461,8 +1479,10 @@ function gateConfig(p, root) {
       if (bin && t.startsWith(bin + path.sep)) return true;
       if (/^opencode\.jsonc?$/.test(path.basename(t))) return true;
       const up = [path.dirname(target), path.dirname(path.dirname(target))];
-      // The machine tier is a home too, so the shared `excludes.json` is gated like a host's (a home, not a `.claude`-style marker).
-      const homes = [...roots, machineDir(), ...up.filter((d) => GATE_CONFIG_MARKERS.some((m) => normcase(m) === normcase(path.basename(d))))];
+      // The machine tier is a home too, so the shared `excludes.json` is gated like a host's (a home, not a `.claude`-style marker),
+      // and so is Antigravity's global dir.
+      const agy = agyGlobalDir();
+      const homes = [...roots, machineDir(), ...(agy ? [agy] : []), ...up.filter((d) => GATE_CONFIG_MARKERS.some((m) => normcase(m) === normcase(path.basename(d))))];
       if (homes.some((h) => GATE_CONFIG_FILES.some((f) => normcase(path.join(h, f)) === t))) return true;
       if (CARRIER_CHUNK_RE.test(path.basename(target)) && normcase(path.basename(up[0])) === 'rules'
         && homes.some((h) => normcase(h) === normcase(up[1]))) return true;

@@ -2877,3 +2877,70 @@ test('antigravity: a relative write path is judged against the workspace, not th
     assertDefers(run('src/a.js'), 'relative src/a.js');
   } finally { sb.cleanup(); }
 });
+
+// FINAL REVIEW F2. Every host's GLOBAL gate config is gate config from every hook host's project
+// session: its hook wiring, its exclusion list, its carrier's managed block and its rules chunks.
+// Each hook host's global dir is anchored by its marker name (`~/.claude`, `~/.bob`, `~/.openclaude`),
+// but Antigravity's is `~/.gemini/config`, whose name is `config`: all of its files passed silently
+// from Claude, OpenClaude, Bob and an agy project session (measured). The table is keyed by the host
+// table, so a host added without its row fails here. The verdict is the session host's refusal: an
+// ask on Claude and OpenClaude, a block (exit 2) on Bob, a `force_ask` on Antigravity.
+// A hook-settings write turns `disableAllHooks` on (Bob passes one that leaves Geneseed's wiring
+// alone); a carrier write adds a managed block (a write outside it is the user's own).
+// OpenCode's rows are a recorded GAP, not this branch's: its global `AGENT.md` and `excludes.json`
+// are judged by its own guard, and no hook host anchors `~/.config/opencode`, so all of them defer
+// (measured on this branch's head and before it); Bob never reads `opencode.json` by design.
+test("every host's global gate config is refused from every hook host's project session (F2)", async () => {
+  const { HOSTS } = await import('../../js/hosts/hosts.mjs');
+  const BLOCK = '<!-- BEGIN GENESEED -->\nx\n<!-- END GENESEED -->\n';
+  const OFF = '{"disableAllHooks": true}';
+  const ALL = ['claude', 'bob', 'openclaude', 'antigravity'];
+  // [file under the home, body, the session hosts that refuse it]
+  const GLOBAL = {
+    opencode: [['.config/opencode/opencode.json', '{}', ['claude', 'openclaude', 'antigravity']],
+      ['.config/opencode/AGENT.md', 'x', []], ['.config/opencode/excludes.json', '[]', []]],
+    claude: [['.claude/settings.json', OFF, ALL], ['.claude/excludes.json', '[]', ALL], ['.claude/CLAUDE.md', BLOCK, ALL]],
+    bob: [['.bob/settings/settings.json', OFF, ALL], ['.bob/excludes.json', '[]', ALL], ['.bob/rules/geneseed.md', 'x', ALL]],
+    openclaude: [['.openclaude/settings.json', OFF, ALL], ['.openclaude/excludes.json', '[]', ALL],
+      ['.openclaude/CLAUDE.md', BLOCK, ALL]],
+    antigravity: [['.gemini/config/hooks.json', OFF, ALL], ['.gemini/config/excludes.json', '[]', ALL],
+      ['.gemini/config/AGENTS.md', BLOCK, ALL], ['.gemini/config/rules/geneseed-2.md', 'x', ALL],
+      ['.gemini/config/rules/geneseed-17.md', 'x', ALL]],
+  };
+  assert.deepEqual(Object.keys(GLOBAL).sort(), HOSTS.map((h) => h.host).sort(), 'one row per host of the host table');
+  assert.deepEqual(ALL, HOSTS.filter((h) => h.family === 'claude').map((h) => h.host), 'the hook hosts');
+  const sb = makeSandbox();
+  try {
+    const home = path.join(sb.path, 'home');
+    const ws = path.join(sb.path, 'ws');
+    fs.mkdirSync(path.join(ws, '.git'), { recursive: true });
+    const env = { ...process.env, ...homeOverrides(home) };
+    for (const v of ['OPENCODE_CONFIG_DIR', 'BOB_CONFIG_DIR', 'OPENCLAUDE_CONFIG_DIR', 'CLAUDE_CONFIG_DIR']) delete env[v];
+    const marker = Object.fromEntries(HOSTS.map((h) => [h.host, h.projectMarker]));
+    for (const m of ALL) fs.mkdirSync(path.join(ws, marker[m]), { recursive: true });
+    const judge = (session, target, body) => {
+      const agy = session === 'antigravity';
+      const stdin = agy ? agyPayload('write_file', { Path: target, Content: body }, ws)
+        : JSON.stringify({ hook_event_name: 'PreToolUse', session_id: 's', cwd: ws, tool_name: 'Write',
+          tool_input: { file_path: target, content: body } });
+      const r = hookRun('tool-gate', { host: session === 'claude' ? null : session, stdin, env,
+        root: path.join(ws, marker[session]), extra: ['--no-ownership-gate'], cwd: agy ? path.join(ws, '.agents') : ws });
+      if (session === 'bob') return r.rc === 2;
+      return /"(?:ask|force_ask)"/.test(r.out);
+    };
+    const wrong = [];
+    for (const [owner, rows] of Object.entries(GLOBAL)) {
+      for (const [rel, body, refusing] of rows) {
+        for (const session of ALL) {
+          const got = judge(session, path.join(home, rel), body);
+          if (got !== refusing.includes(session)) wrong.push(`${session} session, ${owner}'s ${rel}: ${got ? 'refused' : 'passed'}`);
+        }
+      }
+    }
+    // The home spelled `~`, as an agent writes it: the lift leaves it for the gate to expand.
+    for (const session of ALL) {
+      if (!judge(session, '~/.gemini/config/hooks.json', OFF)) wrong.push(`${session} session, ~/.gemini/config/hooks.json: passed`);
+    }
+    assert.deepEqual(wrong, [], 'verdicts that differ from the table');
+  } finally { sb.cleanup(); }
+});
