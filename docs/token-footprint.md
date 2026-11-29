@@ -144,7 +144,7 @@ conversation was measured too (harness on, resumed without it, resumed with it a
 | OpenCode 2 | keeps it in the system prompt (68,273) | loads it a second time (118,720) |
 
 On Claude Code and OpenCode 2 a toggle therefore costs more than it saves. A plain resume,
-with the same configuration, adds only the new message on all four hosts.
+with the same configuration, adds only the new message on every host measured here.
 
 **Why not a ready-made excluded folder.** An [excluded folder](concepts/exclusions.md) is for a
 repo that brings its own setup, not for saving tokens. On Claude Code and OpenClaude it

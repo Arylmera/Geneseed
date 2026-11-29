@@ -40,7 +40,8 @@ The same layout under `~/.gemini/config/`.
   passes on exit code 0 in the header with no TAP `not ok`, `# fail [1-9]` or `npm ERR!` line.
   A subagent that edited files is judged on its own transcript.
 - **Learn.** `agy` over stdin `stream-json` with `--disable-slash-commands --mode plan`.
-  Secrets are redacted and tool output is excluded. One claim per session; a skipped `Stop`
+  Credential-shaped strings (Law I's pattern) are redacted, but a PEM key's base64 body is not,
+  and tool output is excluded. One claim per session; a skipped `Stop`
   waits for the next one, so a session's last turn may go undistilled. Every `agy` turn end is
   a learn trigger, so a user-level `$GENESEED_LLM` naming another vendor spends that vendor's
   quota on each `agy` turn.

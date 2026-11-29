@@ -82,8 +82,8 @@ arms, the forge merges at once.
 
 ## On each host
 
-The rule is text in the `ship` and `factory` skills. No Geneseed gate guards a merge command, so all
-four hosts behave the same:
+The rule is text in the `ship` and `factory` skills. No Geneseed gate guards a merge command, so every
+host behaves the same:
 
 | Host | What guards `gh pr merge` / `glab mr merge` |
 |---|---|
@@ -91,6 +91,7 @@ four hosts behave the same:
 | OpenClaude | Same as Claude Code |
 | OpenCode | Nothing: the permission globs cover only `git commit*` and `git push*` |
 | Bob | Nothing: consent is a log line |
+| Antigravity | Nothing: its `tool-gate` matches only `git commit` and `git push`, as on Claude Code |
 
 An MCP merge tool (a GitHub MCP server's merge, or a host's own auto-merge tool) is not a shell
 command, so no shell gate sees it on any host. The forge's required checks and reviews are the
