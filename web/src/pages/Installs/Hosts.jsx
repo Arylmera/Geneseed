@@ -22,10 +22,6 @@ import { editCount, keptCount } from '../../lib/format.js'
 // attach to the right install.
 const installKey = (host, root) => `${host} ${root}`
 
-// The hosts whose project install keeps its data under a marker folder (js/hosts/hosts.mjs
-// CLAUDE_STYLE): the claude-family rows of HOSTS.
-const CLAUDE_STYLE = ['claude', 'bob', 'openclaude']
-
 const STATE = { active: ['Active', 'ok'], disabled: ['Disabled', 'warn'] }
 
 // A project install inside a `.claude/worktrees/` folder: a finished worktree's leftover, which
@@ -528,17 +524,16 @@ export default function Hosts({
   }
 
   // Where an install's memory/ and notebook/ live, so the confirm names what "delete"
-  // removes: a Claude-style project keeps them under its marker folder, any other install
+  // removes: a project of a marker-folder host keeps them under that folder, any other install
   // in its root.
   // shortcut: mirrors installDataDir; upgrade when /api/installs carries data_dir
   // Joined with the separator the path already uses, so a Windows path reads as one.
   const memPath = (inst, store) => {
     const sep = inst.path.includes('\\') && !inst.path.includes('/') ? '\\' : '/'
     const root = inst.path.replace(/[\\/]+$/, '')
-    const data =
-      inst.scope === 'project' && CLAUDE_STYLE.includes(inst.host)
-        ? `${root}${sep}.${inst.host}`
-        : root
+    // The marker folder is the host's own (HOSTS row), not `.${id}`: Antigravity keeps its data in `.agents`.
+    const marker = inst.scope === 'project' ? hostInfo(inst.host).marker : null
+    const data = marker ? `${root}${sep}${marker}` : root
     return `${data}${sep}${store}`
   }
 

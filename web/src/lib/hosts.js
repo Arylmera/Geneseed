@@ -9,6 +9,9 @@
 //   deployAdds    — what a per-repo deploy puts into the folder (the deploy form's note)
 //   removeProject — what `remove` deletes from a per-repo install
 //   removeGlobal  — what `remove` deletes from the global (config-dir) install
+//   marker        — the folder a PROJECT install keeps its data under (the host's projectMarker in
+//                   js/hosts/hosts.mjs), or none when the data sits in the repo root. Never derive it
+//                   from the id: Antigravity's is `.agents`, not `.antigravity`.
 export const HOSTS = [
   {
     id: 'opencode',
@@ -20,6 +23,7 @@ export const HOSTS = [
   },
   {
     id: 'claude',
+    marker: '.claude',
     label: 'Claude Code',
     deployAdds: '.claude/ + CLAUDE.md',
     removeProject: '.claude/ + the CLAUDE.md block',
@@ -27,6 +31,7 @@ export const HOSTS = [
   },
   {
     id: 'bob',
+    marker: '.bob',
     label: 'BOB (IBM)',
     deployAdds: '.bob/ + AGENTS.md',
     removeProject: '.bob/ + the AGENTS.md block',
@@ -34,6 +39,7 @@ export const HOSTS = [
   },
   {
     id: 'openclaude',
+    marker: '.openclaude',
     label: 'OpenClaude',
     deployAdds: '.openclaude/ + its CLAUDE.md',
     removeProject: '.openclaude/ + its CLAUDE.md block',
@@ -41,10 +47,12 @@ export const HOSTS = [
   },
   {
     id: 'antigravity',
+    marker: '.agents',
     label: 'Antigravity',
     deployAdds: '.agents/ (AGENTS.md, rules, hooks.json, skills, agents)',
     removeProject: '.agents/ (the AGENTS.md block, rules, hooks.json entry, skills, agents)',
-    removeGlobal: "~/.gemini/config's AGENTS.md block, rules, skills, agents + the hooks.json entry",
+    removeGlobal:
+      "~/.gemini/config's AGENTS.md block, rules, skills, agents + the hooks.json entry",
   },
 ]
 

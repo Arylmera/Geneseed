@@ -162,7 +162,7 @@ describe('Docs host selector', () => {
     expect(hostButtons()).toEqual([])
   })
 
-  it('lists the four hosts', async () => {
+  it('lists the hosts', async () => {
     render(<Docs page="clone" overview={{}} />)
     await waitFor(() => expect(texts('.lib-rows .lr-name').length).toBe(3))
     expect(hostButtons().map((b) => b.textContent)).toEqual([
@@ -170,6 +170,7 @@ describe('Docs host selector', () => {
       'Claude Code',
       'BOB (IBM)',
       'OpenClaude',
+      'Antigravity',
     ])
   })
 

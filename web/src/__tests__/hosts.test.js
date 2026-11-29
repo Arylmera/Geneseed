@@ -5,12 +5,13 @@ import { HARNESSES, docsHostOf } from '../hooks/useHarness.js'
 // lib/hosts.js replaced four ternary chains over host ids. These rows are the chains'
 // answers, written out, so the table cannot quietly disagree with what they said.
 describe('host facts', () => {
-  it('lists the four hosts in deploy-picker order', () => {
+  it('lists the hosts in deploy-picker order', () => {
     expect(HOSTS.map((h) => [h.id, h.label])).toEqual([
       ['opencode', 'OpenCode'],
       ['claude', 'Claude Code'],
       ['bob', 'BOB (IBM)'],
       ['openclaude', 'OpenClaude'],
+      ['antigravity', 'Antigravity'],
     ])
   })
 
@@ -37,12 +38,24 @@ describe('host facts', () => {
     expect(removeLayer(host, scope)).toBe(layer)
   })
 
+  // The folder a project install keeps its data under is the host's own, never `.<id>`.
+  it.each([
+    ['claude', '.claude'],
+    ['bob', '.bob'],
+    ['openclaude', '.openclaude'],
+    ['antigravity', '.agents'],
+    ['opencode', undefined],
+  ])('%s keeps a project install under %s', (id, marker) => {
+    expect(hostInfo(id).marker).toBe(marker)
+  })
+
   it('names what a per-repo deploy adds', () => {
     expect(HOSTS.map((h) => hostInfo(h.id).deployAdds)).toEqual([
       '.opencode/ + AGENT.md',
       '.claude/ + CLAUDE.md',
       '.bob/ + AGENTS.md',
       '.openclaude/ + its CLAUDE.md',
+      '.agents/ (AGENTS.md, rules, hooks.json, skills, agents)',
     ])
   })
 })
@@ -54,6 +67,7 @@ describe('docs host', () => {
       { id: 'claude', label: 'Claude Code' },
       { id: 'bob', label: 'BOB (IBM)' },
       { id: 'openclaude', label: 'OpenClaude' },
+      { id: 'antigravity', label: 'Antigravity' },
     ])
   })
 
