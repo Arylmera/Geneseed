@@ -905,7 +905,7 @@ const SCORECARD_CARD = 'docs/assets/scorecard.svg';
  */
 export function scorecardProblems(root = ROOT) {
   if (!existsSync(path.join(root, '.git')) || !isDir(path.join(root, '.github', 'workflows'))) return [];
-  const a = assessRepo(root);
+  const a = assessRepo(root, { trackedOnly: true });
   const checks = new Map(a.categories.flatMap((c) => c.checks).map((k) => [k.id, k]));
   // THE README CARD IS A RENDER OF THIS SAME ASSESSMENT, compared byte for byte: a card that no
   // longer matches the score is the stale-number problem the badges have, caught the same way.
