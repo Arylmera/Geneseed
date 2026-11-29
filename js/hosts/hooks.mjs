@@ -1672,8 +1672,11 @@ function diffReplaced(diff) {
 }
 
 // Exported for the payload lift's tests: Antigravity reads an unknown tool's files by these keys too.
-export const RULE_PATH_KEYS = ['file_path', 'path', 'notebook_path', 'target_file', 'target', 'file', 'filename', 'destination', 'dest',
+// Exported by a statement of its own, below the list: inline, the list's own entries would match
+// the module-specifier scan of tests/unit/dependency_policy.test.mjs (it reads 'from', then a quote).
+const RULE_PATH_KEYS = ['file_path', 'path', 'notebook_path', 'target_file', 'target', 'file', 'filename', 'destination', 'dest',
   'new_path', 'new_name', 'old_path', 'source', 'from', 'to'];
+export { RULE_PATH_KEYS };
 // Exported for the in-process timing rows, as `gitDecide` is.
 export function ruleDecide(args, payload) {
   const ti = (payload && payload.tool_input) || {};
