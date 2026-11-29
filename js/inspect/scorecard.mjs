@@ -68,11 +68,15 @@ function loadYaml(file) {
   return [raw, data instanceof Map ? data : null];
 }
 
-/** `parse_ci_configs` — `.gitlab-ci.yml`, then `.github/workflows/*.yml`, then `*.yaml`. */
-export function parseCiConfigs(root) {
+/**
+ * `parse_ci_configs` — `.gitlab-ci.yml`, then `.github/workflows/*.yml`, then `*.yaml`.
+ * @param {string} root
+ * @param {((rel: string) => boolean) | null} [keep] `RepoContext.isTracked`; null reads them all
+ */
+export function parseCiConfigs(root, keep = null) {
   const configs = [];
   const gitlab = path.join(root, '.gitlab-ci.yml');
-  if (isFile(gitlab)) {
+  if (isFile(gitlab) && (!keep || keep('.gitlab-ci.yml'))) {
     const c = parseGitlabCi(...loadYaml(gitlab));
     if (c) configs.push(c);
   }
@@ -81,7 +85,7 @@ export function parseCiConfigs(root) {
     let names = [];
     try { names = readdirSync(wf); } catch { /* unreadable: no workflows */ }
     for (const suffix of ['.yml', '.yaml']) {
-      for (const n of names.filter((x) => x.endsWith(suffix)).sort()) {
+      for (const n of names.filter((x) => x.endsWith(suffix) && (!keep || keep(`.github/workflows/${x}`))).sort()) {
         const c = parseGithubActions(...loadYaml(path.join(wf, n)));
         if (c) configs.push(c);
       }
@@ -285,16 +289,27 @@ export class RepoContext {
    * @param {string} root
    * @param {{ trackedOnly?: boolean }} [opts] trackedOnly: keep only the paths in git's index.
    *   No readable index, or an empty one, leaves the walk whole: there is no tracked set to
-   *   score, and an empty card would describe nothing.
+   *   score, and an empty card would describe nothing. Every disk read goes through the same
+   *   set — the file list, `hasDir`, `readFile` (and so `package.json`'s scripts) and the CI
+   *   configs — or an untracked workflow would still score. On Windows the match ignores case,
+   *   as git's `core.ignorecase` does: the index keeps a name's case, the disk may not
+   *   (`foldCase` in `js/maintain/backup.mjs`, the other reader of this set, does the same).
    */
   constructor(root, { trackedOnly = false } = {}) {
     this.path = path.resolve(root);
     this.fileTree = scanFileTree(this.path);
     const tracked = trackedOnly ? trackedFiles(this.path) : null;
-    if (tracked?.size) this.fileTree = this.fileTree.filter((f) => tracked.has(f));
+    /** @type {((rel: string) => boolean) | null} null: the whole walk, upstream's reading */
+    this.isTracked = null;
+    if (tracked?.size) {
+      const fold = (s) => (process.platform === 'win32' ? s.toLowerCase() : s);
+      const keys = new Set([...tracked].map(fold));
+      this.isTracked = (rel) => keys.has(fold(rel.replaceAll('\\', '/')));
+      this.fileTree = this.fileTree.filter(this.isTracked);
+    }
     this.languages = Object.keys(LANGUAGE_INDICATORS)
       .filter((lang) => LANGUAGE_INDICATORS[lang].some((p) => this.hasFile(p))).sort();
-    this.ciConfigs = parseCiConfigs(this.path);
+    this.ciConfigs = parseCiConfigs(this.path, this.isTracked);
     this.scripts = this.loadScripts();
   }
 
@@ -311,11 +326,19 @@ export class RepoContext {
     return out;
   }
 
+  /** Tracked-only, a directory counts when it holds a tracked file, as it would in a clone. */
   hasDir(...patterns) {
-    return patterns.find((p) => isDir(path.join(this.path, p))) ?? null;
+    const fold = (s) => (process.platform === 'win32' ? s.toLowerCase() : s);
+    const holdsTracked = (p) => {
+      const prefix = fold(`${p.replace(/\/+$/, '')}/`);
+      return this.fileTree.some((f) => fold(f).startsWith(prefix));
+    };
+    return patterns.find((p) => isDir(path.join(this.path, p))
+      && (!this.isTracked || holdsTracked(p))) ?? null;
   }
 
   readFile(rel) {
+    if (this.isTracked && !this.isTracked(rel)) return null;
     const full = path.join(this.path, rel);
     if (!isFile(full)) return null;
     try { return readText(full); } catch { return null; }

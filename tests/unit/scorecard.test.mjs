@@ -14,7 +14,7 @@
  */
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, readdirSync, renameSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import test, { after } from 'node:test';
 import { fileURLToPath } from 'node:url';
@@ -339,15 +339,21 @@ test('a path that is not a directory is refused with exit 1', () => {
 /**
  * A checkout with one tracked source file and, under a git-ignored `notebook/`, two identical
  * ones: the shape of a developer's scratch folder. Each line holds well over 10 tokens, so every
- * 5-line window clears the 50-token floor. Only the index is written (`git add`): the tracked
- * set is read off it, and no commit is needed.
+ * 5-line window clears the 50-token floor. A git-ignored `.github/workflows/local.yml` runs a
+ * blocking jscpd: a CI config only the disk has. Only the index is written (`git add`): the
+ * tracked set is read off it, and no commit is needed.
+ *
+ * git runs with no `GIT_*` variable from the parent (a suite launched from a git hook carries
+ * `GIT_DIR` and `GIT_INDEX_FILE`, which would aim it at this checkout), no system or global
+ * config, and no split index — which `trackedFiles` refuses, and which a config could turn on.
  */
 function checkoutWithIgnoredCopies(name) {
   const dir = path.join(SB.path, name);
   const line = (tag, i) => `export const ${tag}${i} = compute(${i}, '${tag}', [1, 2, 3, 4], { key: ${i} });`;
   const lines = (tag) => `${Array.from({ length: 12 }, (_, i) => line(tag, i)).join('\n')}\n`;
   for (const [rel, text] of Object.entries({
-    '.gitignore': '/notebook/\n',
+    '.gitignore': '/notebook/\n/.github/workflows/local.yml\n',
+    '.github/workflows/local.yml': 'on: push\njobs:\n  d:\n    runs-on: ubuntu-latest\n    steps:\n      - run: npx jscpd --threshold 5 src\n',
     '.github/workflows/ci.yml': 'on: push\njobs:\n  t:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo ok\n',
     'src/a.mjs': lines('alpha'),
     'notebook/one.mjs': lines('copy'),
@@ -356,10 +362,14 @@ function checkoutWithIgnoredCopies(name) {
     mkdirSync(path.dirname(path.join(dir, rel)), { recursive: true });
     writeFileSync(path.join(dir, rel), text, 'utf8');
   }
-  const git = (...args) => spawnSync('git', args, { cwd: dir, encoding: 'utf8', windowsHide: true, env: cellEnv(SB.path) });
+  const env = Object.fromEntries(Object.entries(cellEnv(SB.path)).filter(([k]) => !/^GIT_/i.test(k)));
+  Object.assign(env, { GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: path.join(SB.path, 'no-gitconfig') });
+  const git = (...args) => spawnSync('git', ['-c', 'core.splitIndex=false', ...args],
+    { cwd: dir, encoding: 'utf8', windowsHide: true, env });
   assert.equal(git('init', '-q').status, 0, 'git init failed');
   assert.equal(git('add', '.').status, 0, 'git add failed');
-  assert.equal(git('ls-files', 'notebook').stdout, '', 'the fixture tracks notebook/ — the fault is not planted');
+  assert.equal(git('ls-files', 'notebook', '.github/workflows/local.yml').stdout, '',
+    'the fixture tracks an ignored path — the fault is not planted');
   return dir;
 }
 
@@ -367,17 +377,45 @@ const duplicationOf = (a) => a.categories.flatMap((c) => c.checks).find((k) => k
 
 test("doctor's scorecard ratchet ignores git-ignored files; the plain reading still walks them", () => {
   const dir = checkoutWithIgnoredCopies('ignored-copies');
-  // THE CONTROL: the upstream walk sees the ignored copies — 24 of 36 lines duplicated, a fail.
-  // Without it, the assertion below would pass on a fixture that plants nothing.
+  // THE CONTROL: the upstream walk sees both ignored inputs — the copies (24 of 36 lines
+  // duplicated) and the ignored workflow's blocking jscpd. Without it, the assertions below
+  // would pass on a fixture that plants nothing.
   const walked = duplicationOf(assessRepo(dir));
-  assert.equal(walked.passed, false, `the walk did not see the ignored copies: ${walked.evidence}`);
-  assert.match(walked.evidence, /^Code duplication: 66\.67% \(24\/36 lines\)/);
-  // Scored as a clone would be: the 12 tracked lines, none repeated.
+  assert.match(walked.evidence, /^Code duplication: 66\.67% \(24\/36 lines\); CI control: blocking duplication limit found$/);
+  // Scored as a clone would be: the 12 tracked lines, none repeated, and no CI control.
   const tracked = duplicationOf(assessRepo(dir, { trackedOnly: true }));
-  assert.match(tracked.evidence, /^Code duplication: 0\.00% \(0\/12 lines\)/);
+  assert.match(tracked.evidence, /^Code duplication: 0\.00% \(0\/12 lines\); CI control: no duplication control found$/);
   const problems = scorecardProblems(dir);
+  // The arm ran: this bare fixture fails other floor checks. An early return would pass below.
+  assert.ok(problems.some((p) => p.startsWith('[scorecard] documentation.architecture_doc no longer passes')),
+    `the ratchet did not run on the fixture: ${JSON.stringify(problems)}`);
   assert.ok(!problems.some((p) => p.includes('testing.code_duplication')),
     `doctor scored the git-ignored notebook/: ${JSON.stringify(problems)}`);
+});
+
+test('tracked-only, every disk read skips what git ignores: directories, files, CI configs', () => {
+  const dir = checkoutWithIgnoredCopies('ignored-reads');
+  const walk = new RepoContext(dir);
+  const clone = new RepoContext(dir, { trackedOnly: true });
+  // Each pair is control, then subject: the walk sees the ignored path, the tracked set must not.
+  assert.equal(walk.hasDir('notebook'), 'notebook');
+  assert.equal(clone.hasDir('notebook'), null, 'a directory holding only ignored files counted');
+  assert.equal(clone.hasDir('src'), 'src', 'a directory holding a tracked file stopped counting');
+  assert.notEqual(walk.readFile('notebook/one.mjs'), null);
+  assert.equal(clone.readFile('notebook/one.mjs'), null, 'an ignored file was read');
+  assert.equal(walk.ciConfigs.length, 2);
+  assert.equal(clone.ciConfigs.length, 1, 'the ignored workflow was parsed');
+  assert.ok(walk.ciHasBlockingCommand(String.raw`\bjscpd\b`), 'the control workflow plants nothing');
+  assert.ok(!clone.ciHasBlockingCommand(String.raw`\bjscpd\b`), 'the ignored workflow scored');
+});
+
+test('on Windows a tracked file whose case differs on disk still counts, as git sees it', {
+  skip: process.platform !== 'win32' && 'git folds case only where the file system does',
+}, () => {
+  const dir = checkoutWithIgnoredCopies('case-folded');
+  renameSync(path.join(dir, 'src', 'a.mjs'), path.join(dir, 'src', 'A.mjs'));
+  const clone = new RepoContext(dir, { trackedOnly: true });
+  assert.ok(clone.fileTree.includes('src/A.mjs'), `the re-cased file was dropped: ${clone.fileTree.join(', ')}`);
 });
 
 test('--svg renders the card from the tracked files, as doctor compares it', () => {
