@@ -149,3 +149,23 @@ test('a real Claude global emit wires the user rules for its Adepts', () => {
     assert.equal(got.blocks.find((b) => b.id === 'user-rules').delivery, 'wired');
   } finally { restoreProcessHome(); sb.cleanup(); }
 });
+
+// Antigravity has no SubagentStart: a sub-agent fires its own SessionStart, where `context` injects
+// the user rules, so the delivery is read from that hook in `hooks.json`.
+test('on Antigravity the rules reach an Adept through its own SessionStart', () => {
+  const sb = makeSandbox('loadout-agy-');
+  sandboxProcessHome();
+  try {
+    const d = sb.path;
+    seed(d, CTX);
+    fs.renameSync(path.join(d, 'CLAUDE.md'), path.join(d, 'AGENTS.md'));
+    const group = { hooks: [{ type: 'command', command: CTX }] };
+    const rules = () => agentLoadout({ host: 'antigravity', root: d, dir: d, agent: 'rev' })?.blocks.find((b) => b.id === 'user-rules');
+    fs.writeFileSync(path.join(d, GLOBAL_MANIFEST), JSON.stringify({ managed: { settings_file: 'hooks.json',
+      settings_hooks: [{ event: 'SessionStart', group }] } }));
+    fs.writeFileSync(path.join(d, 'hooks.json'), JSON.stringify({ geneseed: { SessionStart: [group.hooks[0]] } }));
+    assert.deepEqual([rules().delivery, rules().chars], ['wired', 7]);
+    fs.writeFileSync(path.join(d, 'hooks.json'), JSON.stringify({ geneseed: {} }));
+    assert.deepEqual([rules().delivery, rules().chars], ['not-wired', 0]);
+  } finally { restoreProcessHome(); sb.cleanup(); }
+});

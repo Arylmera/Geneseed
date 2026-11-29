@@ -200,13 +200,17 @@ function rootSections(text) {
 
 /**
  * Is the user-rules hook wired for a sub-agent of this install? `'wired'` when the emitted settings
- * run `context` on SubagentStart, `'not-wired'` for an install emitted before (it runs `activity`
+ * run `context` on SubagentStart (on Antigravity, on the sub-agent's own SessionStart), `'not-wired'` for an install emitted before (it runs `activity`
  * there: re-emit), `'no-event'` for a host with no SubagentStart wiring at all (OpenCode until its
  * slice lands, and Bob, whose strict schema has no such event).
  */
 export function subagentDelivery(host, dir) {
-  // Antigravity is not listed: no SubagentStart event is wired for it (its subagents are judged on
-  // their own transcript at Stop), so 'no-event' is the true answer.
+  // Antigravity has no SubagentStart event: a sub-agent fires its own SessionStart, where `context`
+  // injects the session files (the user rules among them). So the hook that delivers is SessionStart's.
+  if (host === 'antigravity') {
+    return liveRecordedHooks(dir).some(([event, h]) => event === 'SessionStart' && h.command.includes(' context --'))
+      ? 'wired' : 'not-wired';
+  }
   if (host !== 'claude' && host !== 'openclaude') return 'no-event';
   return liveRecordedHooks(dir).some(([event, h]) => event === 'SubagentStart' && h.command.includes(' context --'))
     ? 'wired' : 'not-wired';
