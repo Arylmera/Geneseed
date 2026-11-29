@@ -16,7 +16,12 @@
 /** Our per-file cap, bytes of UTF-8, frontmatter included. The host's is 24 000. */
 export const CARRIER_FILE_CAP = 22000;
 
-const bytes = (s) => Buffer.byteLength(s, 'utf8');
+/**
+ * What `s` weighs on disk, UTF-8, when each line ends in `eol`: `writeText` writes the platform's
+ * line ending, so on Windows every line feed of the text is two bytes in the file the host reads.
+ */
+const sizer = (eol) => (s) => Buffer.byteLength(s, 'utf8')
+  + (eol === '\n' ? 0 : (s.split('\n').length - 1) * (eol.length - 1));
 
 /** `text` split before every line that starts with `## `, so each piece is one section. */
 function sections(text) {
@@ -31,7 +36,7 @@ function sections(text) {
 }
 
 /** Pieces of `piece`, each at most `room` bytes: whole lines, or characters for an over-long line. */
-function cutLines(piece, room) {
+function cutLines(piece, room, bytes) {
   const out = [];
   let cur = '';
   const flush = () => { if (cur) { out.push(cur); cur = ''; } };
@@ -54,10 +59,13 @@ function cutLines(piece, room) {
  * @param {number} [headerBytes] what each of chunks 2..n gains from its file (the rules frontmatter)
  * @param {number} [firstHeaderBytes] what chunk 1 gains from its file: the user's own text in
  *   `AGENTS.md` around the managed block, and the block's two delimiter lines
- * @returns {string[]} always at least one chunk
+ * @param {string} [eol] the line ending the file will be written with; every line feed counts as its length
+ * @returns {string[]} always at least one chunk. When `firstHeaderBytes` leaves chunk 1 no room at
+ *   all, chunk 1 is the empty string and the text starts in chunk 2: the caller names the problem.
  */
-export function splitCarrier(text, capBytes = CARRIER_FILE_CAP, headerBytes = 0, firstHeaderBytes = headerBytes) {
-  const chunks = [];
+export function splitCarrier(text, capBytes = CARRIER_FILE_CAP, headerBytes = 0, firstHeaderBytes = headerBytes, eol = '\n') {
+  const bytes = sizer(eol);
+  const chunks = firstHeaderBytes >= capBytes ? [''] : [];
   let cur = '';
   const room = () => capBytes - (chunks.length === 0 ? firstHeaderBytes : headerBytes);
   const flush = () => { chunks.push(cur); cur = ''; };
@@ -70,7 +78,7 @@ export function splitCarrier(text, capBytes = CARRIER_FILE_CAP, headerBytes = 0,
     const pieces = [];
     let rest = section;
     while (rest) {
-      const [head] = cutLines(rest, room());
+      const [head] = cutLines(rest, room(), bytes);
       pieces.push(head);
       rest = rest.slice(head.length);
       if (rest) chunks.push(pieces.pop());

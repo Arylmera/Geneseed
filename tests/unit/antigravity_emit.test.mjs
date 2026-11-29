@@ -17,6 +17,8 @@ const sb = makeSandbox('agy-emit-');
 after(() => sb.cleanup());
 
 const lf = (p) => readFileSync(p, 'utf8').split('\r\n').join('\n');
+// The cap is on the file as written: CRLF line endings count on Windows.
+const size = (p) => readFileSync(p).length;
 
 function emit(out) {
   const home = path.join(sb.path, 'home');
@@ -36,12 +38,12 @@ test('the user prose around the block counts against AGENTS.md, and a shrink pru
 
   const first = lf(agents);
   assert.ok(first.startsWith(prose), 'the user text must survive in front of the block');
-  assert.ok(Buffer.byteLength(first, 'utf8') <= 22_000, `AGENTS.md is ${Buffer.byteLength(first, 'utf8')} bytes`);
+  assert.ok(size(agents) <= 22_000, `AGENTS.md is ${size(agents)} bytes`);
   const rules = path.join(out, '.agents', 'rules');
   assert.ok(existsSync(path.join(rules, 'geneseed-2.md')) && existsSync(path.join(rules, 'geneseed-3.md')),
     'with 12 800 bytes of user prose the carrier needs three files');
   for (const n of ['geneseed-2.md', 'geneseed-3.md']) {
-    assert.ok(Buffer.byteLength(lf(path.join(rules, n)), 'utf8') <= 22_000, n);
+    assert.ok(size(path.join(rules, n)) <= 22_000, `${n} is ${size(path.join(rules, n))} bytes`);
   }
 
   // The user clears their prose: the carrier fits in two files, and the third is retired.
@@ -49,4 +51,19 @@ test('the user prose around the block counts against AGENTS.md, and a shrink pru
   emit(out);
   assert.ok(existsSync(path.join(rules, 'geneseed-2.md')));
   assert.ok(!existsSync(path.join(rules, 'geneseed-3.md')), 'a retired chunk file must be pruned');
+});
+
+test('an AGENTS.md already past the cap leaves the block empty and says so on stderr', () => {
+  const out = path.join(sb.path, 'oversize');
+  mkdirSync(out, { recursive: true });
+  const agents = path.join(out, 'AGENTS.md');
+  writeFileSync(agents, 'a line the user wrote and keeps\n'.repeat(900)); // ~28 800 bytes
+  const home = path.join(sb.path, 'home');
+  mkdirSync(home, { recursive: true });
+  const r = spawnSync(process.execPath, [DRIVER, '--emit', 'antigravity', '--theme', 'neutral', '--out', out],
+    { cwd: ROOT, env: cellEnv(home), encoding: 'utf8', windowsHide: true });
+  assert.equal(r.status, 0, `${r.stdout}\n${r.stderr}`);
+  assert.ok(r.stderr.includes('outside the Geneseed block') && r.stderr.includes(agents), r.stderr);
+  assert.ok(!lf(agents).includes('## 1. '), 'chunk 1 must be empty, not one stray character of the carrier');
+  assert.ok(existsSync(path.join(out, '.agents', 'rules', 'geneseed-2.md')));
 });

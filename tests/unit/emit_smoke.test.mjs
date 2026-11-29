@@ -726,8 +726,8 @@ test('the Bob project rules stub stays a stub', () => {
 // the host's 24 000-byte read cap (it truncates silently), so the per-carrier floor and ceiling
 // above (whole-carrier size) do not describe it. Its own shape is asserted here instead.
 const AGY_CAP = 22_000;
-// On Windows `writeText` makes the file CRLF; the cap is counted on the LF text the splitter saw.
-const lfBytes = (p) => Buffer.byteLength(readTextPy(p), 'utf8');
+// The cap is on the bytes the host reads: the file as written, CRLF line endings included on Windows.
+const lfBytes = (p) => statSync(p).size;
 const AGY = {
   antigravity: (b) => ({ carrier: path.join(b.bases.out, 'AGENTS.md'), layer: path.join(b.bases.out, '.agents') }),
   'antigravity-global': (b) => ({
@@ -778,5 +778,28 @@ test('the Antigravity native layer: skills and agents, no hidden skill, no alias
     const agents = readdirSync(path.join(layer, 'agents')).filter((n) => n.endsWith('.md'));
     assert.equal(agents.length, N_AGENTS);
     for (const a of agents) assert.ok(!/^model:/m.test(readTextPy(path.join(layer, 'agents', a))), `${mode} ${a}: has a model`);
+  }
+});
+
+test('the Antigravity carrier keeps every heading once, and its rules files name paths from the workspace root', () => {
+  const headings = (t) => t.split('\n').filter((l) => l.startsWith('## ')).sort();
+  for (const mode of Object.keys(AGY)) {
+    const b = ok(mode, 'full');
+    const { carrier, layer } = AGY[mode](b);
+    const rules = readdirSync(path.join(layer, 'rules')).filter((n) => /^geneseed-\d+\.md$/.test(n)).sort();
+    const bodies = rules.map((n) => readTextPy(path.join(layer, 'rules', n)));
+    // The unsplit carrier is the Claude one for the same footprint: same template, same sections.
+    const whole = readTextPy(path.join(ok('claude', 'full').bases.out, 'CLAUDE.md'));
+    assert.deepEqual(headings([readTextPy(carrier), ...bodies].join('\n')), headings(whole),
+      `--emit ${mode}: a section heading was lost or doubled by the split`);
+    if (mode === 'antigravity') {
+      // A project's rules files are read from the workspace root: a backticked path climbing out of
+      // the repo (`../context.json`) points at nothing. Only link targets, which resolve from the
+      // file itself, may start with `../`.
+      for (const [i, body] of bodies.entries()) {
+        assert.ok(!/`\.\.\//.test(body), `${rules[i]}: a backticked path starts with ../`);
+        assert.ok(body.includes('`.agents/'), `${rules[i]}: names no .agents/ path at all`);
+      }
+    }
   }
 });

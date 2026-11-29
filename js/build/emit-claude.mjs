@@ -37,6 +37,7 @@ import {
 } from './stubs.mjs';
 import { writeVersion } from './version.mjs';
 import { existsSync, mkdirSync } from 'node:fs';
+import { EOL } from 'node:os';
 
 /**
  * What an Antigravity rules file carries before its chunk: the frontmatter without which the host
@@ -58,13 +59,30 @@ const AGY_LINK_MARK = 'zqgspfx/';
  */
 function agyFirstHeaderBytes(claudeMd) {
   const [begin, end] = blockDelimiters();
-  let outside = 0;
+  let outside = '';
   if (existsSync(claudeMd)) {
     const text = readText(claudeMd);
     const span = blockSpan(text);
-    outside = Buffer.byteLength(span ? text.slice(0, span[0]) + text.slice(span[1]) : text, 'utf8');
+    outside = span ? text.slice(0, span[0]) + text.slice(span[1]) : text;
   }
-  return outside + Buffer.byteLength(begin, 'utf8') + Buffer.byteLength(end, 'utf8') + 5;
+  // Counted as written: `writeText` gives every line the platform's ending, and the blank lines
+  // around the block are the generous end of what `managedBlockWrite` adds.
+  return agyBytes(`${outside}\n\n${begin}\n\n${end}\n`);
+}
+
+/** What `text` weighs in the file `writeText` makes of it: UTF-8, with the platform's line endings. */
+const agyBytes = (text) => Buffer.byteLength(EOL === '\n' ? text : text.replaceAll('\n', EOL), 'utf8');
+
+/**
+ * The carrier's store links as a rules file needs them. A link target resolves from the file, and
+ * a rules file sits one folder below the stores, so inside `](...)` the mark becomes `../`. Prose
+ * (a backticked path the model opens from the workspace root) takes the same prefix `AGENTS.md`
+ * carries, which is right from the root and from the config dir alike.
+ */
+function agyRulesText(chunk, lawsPrefix) {
+  return chunk
+    .replace(/(\]\()([^)\s]*)\)/g, (_m, open, target) => `${open}${target.replaceAll(AGY_LINK_MARK, '../')})`)
+    .replaceAll(AGY_LINK_MARK, lawsPrefix);
 }
 
 // ---------------------------------------------------------------------------
@@ -156,6 +174,9 @@ export function emitClaudeRender(cfg, job) {
   // where Bob runs commands, so a committed `.bob/` stays valid on a teammate's checkout;
   // globally there is no workspace to be relative to, so it is absolute — and `/`-separated,
   // like the `/<file>` a pointer appends, so one path never mixes both separators.
+  // Antigravity takes the same choice for the same reason: its skill pages carry the skill's text
+  // and no directory (nothing measured says otherwise), so an unresolved `<this-skill-directory>`
+  // would be a path the model cannot open.
   const skillDirOf = !isBob && !isAgy ? null
     : scope === 'project' ? (name) => relPosix(path.dirname(cfgDir), path.join(cfgDir, 'skills', name))
       : (name) => path.join(cfgDir, 'skills', name).split(path.sep).join('/');
@@ -250,12 +271,17 @@ export function emitClaudeRender(cfg, job) {
       if (Buffer.byteLength(lawsPrefix, 'utf8') > AGY_LINK_MARK.length) {
         throw new Error(`the store prefix ${JSON.stringify(lawsPrefix)} is longer than the carrier split allows for`);
       }
-      const chunks = splitCarrier(claudeMdText, undefined, Buffer.byteLength(AGY_RULES_HEADER, 'utf8'),
-        agyFirstHeaderBytes(claudeMd));
+      const firstHeader = agyFirstHeaderBytes(claudeMd);
+      const chunks = splitCarrier(claudeMdText, undefined, agyBytes(AGY_RULES_HEADER), firstHeader, EOL);
+      if (chunks[0] === '') {
+        process.stderr.write(`[geneseed] WARN: ${claudeMd} already weighs ${firstHeader} bytes outside the `
+          + 'Geneseed block, with no room under the 22 000-byte cap: Antigravity cuts every AGENTS.md at '
+          + '24 000 bytes, so the block holds nothing. Move that text into another file.\n');
+      }
       chunks.slice(1).forEach((chunk, i) => {
         const rel = `rules/geneseed-${i + 2}.md`;
         claimAndWrite(cfgDir, path.join(cfgDir, rel), rel,
-          AGY_RULES_HEADER + chunk.replaceAll(AGY_LINK_MARK, '../'), owned);
+          AGY_RULES_HEADER + agyRulesText(chunk, lawsPrefix), owned);
       });
       claudeMdText = chunks[0].replaceAll(AGY_LINK_MARK, lawsPrefix);
     }
@@ -354,8 +380,10 @@ function claudeWire(job, claudeMdText, hasAgentText, doctrines = null, excludeRu
   }
 
   // Antigravity wires nothing into a settings file: its hooks live in `hooks.json`, written by the
-  // hooks writer (plan Task 4). Returning here leaves `managed.settings_file` unset, which the
-  // driver's VERIFY and uninstall's `settingsFile` both read as "no settings file".
+  // hooks writer (plan Task 4, which then records `managed.settings_file = 'hooks.json'`). Until
+  // then `managed.settings_file` stays unset, which the driver's VERIFY reads as "nothing to
+  // re-read" while `settingsFile` (js/hosts/hosts.mjs) falls back to `settings.json`, a file this
+  // host never has: uninstall's unwire of it is a no-op.
   if (host === 'antigravity') return managed;
 
   // Hooks embed machine-absolute paths. At PROJECT scope for Claude and OpenClaude they go

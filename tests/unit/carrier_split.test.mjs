@@ -70,3 +70,16 @@ test('sections are packed greedily and a heading starts the next chunk, never a 
 test('empty text is one empty chunk', () => {
   assert.deepEqual(splitCarrier(''), ['']);
 });
+
+test('a CRLF file counts every line feed twice', () => {
+  const text = `${'v'.repeat(99)}\n`.repeat(500); // 100 bytes a line as LF, 101 as CRLF
+  const chunks = splitCarrier(text, 22000, 0, 0, '\r\n');
+  assert.equal(chunks.join(''), text);
+  // 217 lines of 101 bytes is 21 917, and a 218th would make 22 018: 217 + 217 + 66 lines
+  assert.deepEqual(chunks.map((c) => bytes(c) + c.split('\n').length - 1), [21917, 21917, 6666]);
+});
+
+test('a first chunk with no room at all is empty and the text starts in chunk 2', () => {
+  assert.deepEqual(splitCarrier('# A\nbody\n## B\nmore\n', 22000, 0, 22000), ['', '# A\nbody\n## B\nmore\n']);
+  assert.deepEqual(splitCarrier('# A\n', 100, 0, 5000), ['', '# A\n']);
+});
