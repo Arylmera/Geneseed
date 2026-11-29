@@ -18,7 +18,7 @@ Antigravity (`agy`) is Claude-shaped, so it gets the same agents and skills. Per
 - `.agents/AGENTS.md`: the harness preamble. The root `AGENTS.md` is never written; it stays yours.
 - `.agents/rules/geneseed-<n>.md`: the rest of the preamble, each file `trigger: always_on` and at most 22,000 bytes. Antigravity cuts a rules file silently at 24,000 bytes, so the preamble is split before it gets there.
 - `.agents/hooks.json`: one `"geneseed"` entry, merged by value, so your own hooks stay. It bakes absolute paths, so the install git-ignores it.
-- `.agents/skills/` and `.agents/agents/`. The agents are written; whether Antigravity lists them to the model is under [What is verified](../concepts/host-matrix.md#what-is-verified).
+- `.agents/skills/` and `.agents/agents/`. Antigravity offers each agent to the model as a subagent type, so the preamble has no agents table of its own.
 
 Globally the same layout goes under `~/.gemini/config/`.
 
@@ -30,6 +30,12 @@ Globally the same layout goes under `~/.gemini/config/`.
 - **Learning.** `agy` distils the session over stdin (`stream-json`), run with `--disable-slash-commands --mode plan`. Secrets are redacted and tool output is left out. There is one claim per session; a `Stop` skipped while a claim is live waits for the next one, so a session's very last turn may go undistilled. Every `agy` turn end is a learn trigger, so a `$GENESEED_LLM` in your user environment that names another vendor spends that vendor's quota on each `agy` turn.
 - **Skills.** `/oldname` alias skills are not installed, because Antigravity has no flag to hide a skill from the model. User-only skills are not installed either.
 - **Agents.** The `model` and `effort` overrides in `agent-overrides.json` are ignored on this host.
+- **A gate that cannot start.** If the `PreToolUse` command cannot run (a moved Node, a deleted shim), Antigravity fails the tool call and passes the hook's error to the model, so nothing runs until you rebuild. The `SessionStart` and `Stop` commands end in `|| exit 0`, so a broken context or learn hook never stops a turn.
+- **MCP.** Antigravity reads a project `.agents/mcp_config.json` (root key `mcpServers`) in a session. `agy mcp list` shows only the global `~/.gemini/config/mcp_config.json`, so a project server is missing from that list even though the model can use it.
+
+## Beside a Bob install
+
+Antigravity reads the root `AGENTS.md` as well as `.agents/AGENTS.md`. A Bob project install writes its own preamble block, about 32 KB, into that root file. In a repository with both installs, Antigravity loads Bob's block as a second copy of the preamble, cut at 24,000 bytes. That costs tokens at every session start, and the cut copy ends partway through the rules. To avoid it, install only one of the two hosts per repository, or install Bob globally.
 
 Antigravity is not on npm, so there is no canary for it. For what was checked against it, and when, see [What is verified](../concepts/host-matrix.md#what-is-verified).
 
