@@ -645,6 +645,26 @@ test('antigravity: the detached learn-worker reads an agy transcript (no --host 
   } finally { r.sb.cleanup(); }
 });
 
+// The real CreateProcess round trip of `-p=<prompt>`: a command named `agy.exe` (a copy of this node) runs the fake
+// model, so `spawnPlan` takes its agy path and the multi-line, quoted prompt must arrive as ONE argument, whole.
+test('an agy.exe gets the whole prompt as one -p= argument (Windows only)', { skip: process.platform !== 'win32' }, () => {
+  const r = agyRig({ GENESEED_LEARN_INLINE: '1' });
+  try {
+    const agy = path.join(r.sb.path, 'agy.exe');
+    fs.copyFileSync(process.execPath, agy);
+    fs.appendFileSync(r.transcript, `${agyTurn(10, 'quote "this" and C:\\path\\ too '.repeat(8), 'a "quoted" answer ending in \\')}\n`);
+    r.env.GENESEED_LLM = `${agy} ${FAKE_LLM}`;
+    assert.equal(r.stop().status, 0);
+    assert.equal(r.calls().length, 1);
+    assert.ok(fs.existsSync(r.fact), 'the fake model answered and the fact was written');
+    const got = fs.readFileSync(r.echo, 'utf8');
+    assert.ok(got.startsWith('-p='), 'the prompt is the -p= argument');
+    assert.match(got, /^USER: quote "this" and C:\\path\\ too/m);
+    assert.match(got, /^MODEL: a "quoted" answer ending in \\$/m);
+    assert.match(got, /<\/notes>\r?\n\r?\nEND OF NOTES\./, 'the prompt arrived whole, to its last line');
+  } finally { r.sb.cleanup(); }
+});
+
 test('antigravity Stop with no --learn-model and no $GENESEED_LLM distils nothing; a Claude Stop still never does', () => {
   const r = agyRig({ GENESEED_LEARN_INLINE: '1' });
   try {
