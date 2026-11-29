@@ -122,7 +122,7 @@ export { EXCLUDES_FILE };
  */
 export const EXCLUDES_STUB = `\
 {
-  "_comment": "Folders where this global Geneseed install goes dormant (hooks silent, preamble suppressed). Managed by \`geneseed exclude add|remove|list\`; safe to edit by hand. Paths are absolute.",
+  "_comment": "Folders where this global Geneseed install goes dormant (hooks silent, preamble suppressed; on Antigravity, which has no exclusion for its preamble, the hooks go silent and the preamble stays). Managed by \`geneseed exclude add|remove|list\`; safe to edit by hand. Paths are absolute.",
   "excludes": []
 }
 `;
