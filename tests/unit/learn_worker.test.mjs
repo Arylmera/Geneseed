@@ -686,3 +686,52 @@ test('antigravity Stop with no --learn-model and no $GENESEED_LLM distils nothin
     } finally { c.sb.cleanup(); }
   } finally { r.sb.cleanup(); }
 });
+
+// ---- Fix round 1, I3 (controller ruling): one distil per agy session at a time ----------------------------------
+
+const claimOf = (r, session = 'agy-conv-1') => path.join(r.jobs, `claim-${session}.json`);
+const jobsLeft = (r) => (fs.existsSync(r.jobs) ? fs.readdirSync(r.jobs).filter((n) => n.startsWith('job-')).length : 0);
+
+test('antigravity: a second Stop while the session distils starts nothing; the claim goes with the run', async () => {
+  const r = agyRig({ FAKE_LLM_DELAY_MS: '3000' });
+  try {
+    assert.equal(r.stop().status, 0);
+    assert.ok(fs.existsSync(claimOf(r)), 'the first Stop claims the session');
+    // The worker has read the transcript once its model is called: the next turn is past what it mines.
+    assert.ok(await until(() => r.calls().length === 1), 'the first worker is in its model call');
+    fs.appendFileSync(r.transcript, `${agyTurn(10, 'and the same failure on macos '.repeat(8), 'the locale again')}\n`);
+    assert.equal(r.stop().status, 0, 'the second Stop returns at once');
+    assert.ok(await until(() => !fs.existsSync(claimOf(r)) && jobsLeft(r) === 0), 'the worker ran and released the claim');
+    assert.equal(r.calls().length, 1, 'one model call: the second Stop started no second worker');
+    // Released: the next Stop distils what the skipped one left (turn 2 is past the cursor).
+    assert.equal(r.stop().status, 0);
+    assert.ok(await until(() => r.calls().length === 2 && !fs.existsSync(claimOf(r))), 'the next Stop distils');
+    assert.match(fs.readFileSync(r.echo, 'utf8'), /^USER: and the same failure on macos/m);
+  } finally { r.sb.cleanup(); }
+});
+
+test('antigravity: a live claim holds an inline Stop; a stale one (past the model timeout) is taken over', () => {
+  const r = agyRig({ GENESEED_LEARN_INLINE: '1', GENESEED_LLM_TIMEOUT: '30' });
+  try {
+    fs.mkdirSync(r.jobs, { recursive: true });
+    fs.writeFileSync(claimOf(r), '{}\n');
+    r.stop();
+    assert.equal(r.calls().length, 0, 'a live claim: nothing runs');
+    const old = new Date(Date.now() - 10 * 60 * 1000);
+    fs.utimesSync(claimOf(r), old, old);
+    r.stop();
+    assert.equal(r.calls().length, 1, 'a stale claim: the run goes ahead');
+    assert.ok(!fs.existsSync(claimOf(r)), 'and releases the claim it took');
+  } finally { r.sb.cleanup(); }
+});
+
+test('Claude takes no claim: a claim file for its session changes nothing (byte-identical)', () => {
+  const r = rig({ GENESEED_LEARN_INLINE: '1' });
+  try {
+    fs.mkdirSync(r.jobs, { recursive: true });
+    fs.writeFileSync(path.join(r.jobs, 'claim-s.json'), '{}\n');
+    r.run({ session_id: 's', transcript_path: r.transcript, cwd: r.sb.path, hook_event_name: 'PreCompact' });
+    assert.equal(r.calls().length, 1, 'PreCompact distils as before');
+    assert.ok(fs.existsSync(path.join(r.jobs, 'claim-s.json')), 'and leaves a file it never took alone');
+  } finally { r.sb.cleanup(); }
+});

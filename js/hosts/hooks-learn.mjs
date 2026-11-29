@@ -1106,16 +1106,19 @@ function startDistil(meta, args, install, hookEvent, llm) {
     v: 1, event: hookEvent, host: args.host || 'claude', memory: args.memory ?? null, transcript, agents,
     session: typeof meta.session_id === 'string' && meta.session_id ? meta.session_id : null,
   };
+  // agy's Stop fires at every turn's end: a session already distilling starts nothing more (`claimSession`).
+  if (job.host === 'antigravity' && job.session && !claimSession(job.session)) return 0;
   const dropQueue = () => { if (queue) { try { unlinkSync(queue); } catch { /* the sweep gets it */ } } };
   const dir = jobDir();
   if (process.env.GENESEED_LEARN_INLINE) {
-    runJob(job, llm);
+    try { runJob(job, llm); } finally { releaseJob(job); }
     dropQueue();
     return 0;
   }
   // Never inline on a real hook event: it would hold the session on the model (D12). No folder to put the job
   // in, or no install to name its store: skip, say so, and let status and doctor say so too.
   if (!install || !dir) {
+    releaseJob(job);
     const why = !install ? 'no Geneseed install found for this hook' : 'no machine cache folder';
     err(`[learn] ${why} - distil skipped.
 `);
@@ -1133,10 +1136,47 @@ function startDistil(meta, args, install, hookEvent, llm) {
     spawnWorker(file);
     dropQueue();
   } catch (e) {
+    releaseJob(job);
     err(`[learn] could not start the distil worker: ${e instanceof Error ? e.message : e}\n`);
     writeLearnLast(false, `could not start the distil worker: ${e instanceof Error ? e.message : e}`);
   }
   return 0;
+}
+
+/**
+ * THE SESSION CLAIM, antigravity only (fix round 1, I3, controller ruling). agy has no PreCompact or SessionEnd, so
+ * its Stop starts a distil at every turn's end, and two quick turns started two workers over the same notes: two
+ * model calls, the first turn in both prompts. `claim-<session>.json` in the job folder, created exclusively
+ * (`wx`), is the session's one run in flight; a Stop that finds it live starts nothing, and its turn waits past the
+ * cursor for the next Stop. The run removes it when it ends (`releaseJob`), a throw included. A claim older than the
+ * model timeout plus 30 s is a run that died without releasing it, and is taken over. Claude never takes one: its
+ * distils run once per compaction and once per session end.
+ */
+const CLAIM_GRACE_S = 30;
+const claimFile = (session) => { const dir = jobDir(); return dir ? path.join(dir, `claim-${sessionKey(session)}.json`) : null; };
+function claimSession(session) {
+  const file = claimFile(session);
+  if (!file) return true;
+  try { mkdirSync(path.dirname(file), { recursive: true }); } catch { return true; }
+  for (let round = 0; round < 2; round += 1) {
+    try {
+      closeSync(openSync(file, 'wx'));
+      return true;
+    } catch (e) {
+      if (/** @type {NodeJS.ErrnoException} */ (e).code !== 'EEXIST') return true;   // no claim possible: run as before
+      let age = 0;
+      try { age = Date.now() - statSync(file).mtimeMs; } catch { continue; }   // released meanwhile: try again
+      if (age <= (llmTimeoutSeconds() + CLAIM_GRACE_S) * 1000) return false;
+      try { unlinkSync(file); } catch { return false; }
+    }
+  }
+  return false;
+}
+/** The claim a job's run holds, removed: antigravity jobs only, the path derived from the session, never from the job. */
+function releaseJob(job) {
+  if (job?.host !== 'antigravity' || typeof job.session !== 'string' || !job.session) return;
+  const file = claimFile(job.session);
+  if (file) { try { unlinkSync(file); } catch { /* already gone */ } }
 }
 
 /**
@@ -1286,7 +1326,7 @@ export async function cmdLearnWorker(args) {
       if (job.host === 'antigravity' && !AGY_MESSAGES) {
         try { AGY_MESSAGES = (await import('./transcript-antigravity.mjs')).antigravityMessages; } catch { /* read as Claude's: nothing distils */ }
       }
-      runJob(job, process.env.GENESEED_LLM);
+      try { runJob(job, process.env.GENESEED_LLM); } finally { releaseJob(job); }
     }
   } catch (e) {
     // An unreadable job is no job, but the last verdict must not go on saying the run before it was fine.
