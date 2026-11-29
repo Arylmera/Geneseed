@@ -1225,10 +1225,18 @@ function readCursor(session) {
     return Number.isInteger(n) && n >= 0 ? n : 0;
   } catch { return 0; }
 }
-function writeCursor(session, n) {
+/**
+ * MONOTONIC (fix round 1, I3, every host): `seen` is the cursor this run read when it began. If the file still holds
+ * it, no other run moved it meanwhile and `n` is written, which also brings a cursor past a shrunk transcript back
+ * into range (`freshWindow` started over). If another run moved it, the larger of the two stays: a slower run never
+ * writes a lower cursor over a faster one's.
+ */
+function writeCursor(session, n, seen = readCursor(session)) {
   try {
+    const now = readCursor(session);
+    const next = now === seen ? n : Math.max(now, n);
     mkdirSync(jobDir(), { recursive: true });
-    writeFileSync(cursorFile(session), `${JSON.stringify({ n })}\n`);
+    writeFileSync(cursorFile(session), `${JSON.stringify({ n: next })}\n`);
   } catch { /* a cursor is a favour: without it the next run re-mines */ }
 }
 const CONTEXT_CHARS = 2000;
@@ -1250,13 +1258,14 @@ function distilTranscript(job, memDir, llm) {
   }
   let all = [];
   try { all = flattenMessages(readText(job.transcript), job.host); } catch { /* an unreadable transcript has nothing new */ }
-  const { context, fresh, next } = freshWindow(all, readCursor(session));
+  const seen = readCursor(session);
+  const { context, fresh, next } = freshWindow(all, seen);
   const freshText = fresh.join('\n\n');
   if (freshText.length < MIN_NOTES_CHARS) return;
   const kept = tail(freshText, MAX_NOTES_CHARS);
   const notes = windowNotes(tail(context.join('\n\n'), CONTEXT_CHARS), kept);
   distil(notes, memDir, llm, event);
-  if (!run?.fail) writeCursor(session, next);
+  if (!run?.fail) writeCursor(session, next, seen);
 }
 
 function runJobIn(job, llm) {
