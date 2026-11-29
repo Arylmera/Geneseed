@@ -2606,6 +2606,43 @@ test('antigravity: a known tool with malformed or renamed args fails closed (I1)
   }
 });
 
+// Review round 2 (C2b), each case measured on the real entry as an allow before the fix: an unknown
+// tool names its file under any form of the rule gate's path keys, and a secret with no path asks.
+test('antigravity: an unknown tool is judged by every path key, and by a secret alone (C2b)', () => {
+  const sb = makeSandbox();
+  try {
+    const key = ['AK', 'IA', 'IOSFODNN7', 'EXAMPLE'].join('');
+    const repo = path.join(sb.path, 'repo');
+    fs.mkdirSync(path.join(repo, '.git'), { recursive: true });
+    const env = { ...process.env, GENESEED_HOME: path.join(sb.path, 'gshome') };
+    const flags = ['--no-ownership-gate'];
+    const hooks = path.join(repo, '.agents', 'hooks.json');
+    for (const k of ['Destination', 'NewPath', 'Filename', 'OutputFile']) {
+      assert.match(agyVerdict(agyRun(agyPayload('future_tool', { [k]: hooks, Body: 'x' }, repo), { extra: flags, env }),
+        `${k} hooks.json`), /External Gate/, k);
+    }
+    for (const k of ['Destination', 'OutputFile', 'Uri']) {
+      assert.match(agyVerdict(agyRun(agyPayload('future_tool', { [k]: 'src/a.js', Body: `k = "${key}"` }), { extra: flags }),
+        `${k} secret`), /Sealed Secrets|credential/i, k);
+    }
+    for (const [name, args] of [['create_file', { Text: `k = "${key}"` }],
+      ['call_mcp_tool', { ServerName: 'fs', Arguments: { data: { text: `k = "${key}"` } } }]]) {
+      assert.match(agyVerdict(agyRun(agyPayload(name, args), { extra: flags }), `${name} pathless secret`),
+        /Sealed Secrets|credential/i, name);
+    }
+    // No secret and no path: nothing to judge, no noise.
+    assertDefers(agyRun(agyPayload('future_tool', { Body: 'hello' }), { extra: flags }), 'pathless, secretless');
+    // `--no-secrets-gate` stands the pathless scan down like the other.
+    assertDefers(agyRun(agyPayload('create_file', { Text: `k = "${key}"` }), { extra: [...flags, '--no-secrets-gate'] }),
+      'pathless secret, scan off');
+    // Other hosts are unchanged: a pathless body defers, even with the marker forged into the payload.
+    for (const host of [null, 'bob']) {
+      assertDefers(hookRun('rule-gate', { host, extra: flags, stdin: JSON.stringify({ tool_name: 'future_tool',
+        tool_input: { content: `k = "${key}"` }, agy_unknown: true }) }), `${host || 'claude'} pathless`);
+    }
+  } finally { sb.cleanup(); }
+});
+
 // A global install's hook runs with its cwd in `~/.gemini/config` (the folder of hooks.json), so
 // the workspace is the payload's `cwd`: that is what the exclusion list is matched against.
 test('antigravity: an excluded workspace stands the gate down by the payload cwd', () => {

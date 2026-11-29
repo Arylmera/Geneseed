@@ -17,7 +17,9 @@
  * does not know has EVERY string of its args, at any depth up to `MAX_DEPTH`, joined into `content`,
  * and every path-like key (`Path`, `File`, `FilePath`, `AbsolutePath`, `Target…`) named as a path:
  * its body keys are unknown, so all of them are read (`call_mcp_tool`'s nested `Arguments` too).
- * The originals stay in `tool_input` as given.
+ * The originals stay in `tool_input` as given. Any case or spelling of the rule gate's own path
+ * keys (`Destination`, `NewPath`) names a file too, and such a tool is marked `agy_unknown`: on this
+ * host its secret asks even when no path was found (review round 2, C2b).
  *
  * READS ARE AN ALLOWLIST. `agy_read` is true for the read-only tools named in `READ_TOOLS` alone, and
  * the rule gate skips its write checks for those and nothing else: a bodyless `create_file` of
@@ -70,15 +72,24 @@ const KNOWN = new Set(['run_command', 'run_workflow', 'write_file', 'write_to_fi
 
 /** How deep an unknown tool's args are read, as the hook tap bounds its walk (js/hosts/hook-tap.mjs). */
 const MAX_DEPTH = 12;
-// A key naming a file: `Path`, `File`, `FilePath`, `AbsolutePath`, any `Target…` but text (`TargetContent`).
-const PATHY_RE = /^(?:path|file|file_?path|absolute_?path|target(?!_?content$)\w*)$/i;
+// A key naming a file: any `…Path`/`…File`/`…Filename` (`Path`, `FilePath`, `OutputFile`), any
+// `Target…` but text (`TargetContent`).
+const PATHY_RE = /^(?:target(?!_?content$)\w*|\w*(?:path|file|file_?name)s?)$/i;
+/** A key in any case and spelling: `new_path`, `NewPath` and `newPath` are one key. */
+const keyForm = (k) => k.toLowerCase().replace(/[_-]/g, '');
 
-/** Every string under `v`: `paths` for a path-like key, `texts` for the rest. Too deep THROWS. */
-function strings(v, key, depth, texts, paths) {
+/**
+ * Every string under `v`: `paths` for a path-like key (`PATHY_RE`, or any form of a key in
+ * `pathKeys`), `texts` for the rest. Too deep THROWS.
+ */
+function strings(v, key, depth, texts, paths, pathKeys = new Set()) {
   if (depth > MAX_DEPTH) throw malformed('tool', `nests its arguments deeper than ${MAX_DEPTH} levels`);
-  if (typeof v === 'string') { (key !== null && PATHY_RE.test(key) ? paths : texts).push(v); return; }
-  if (Array.isArray(v)) { for (const x of v) strings(x, key, depth + 1, texts, paths); return; }
-  if (v && typeof v === 'object') for (const [k, x] of Object.entries(v)) strings(x, k, depth + 1, texts, paths);
+  if (typeof v === 'string') {
+    (key !== null && (PATHY_RE.test(key) || pathKeys.has(keyForm(key))) ? paths : texts).push(v);
+    return;
+  }
+  if (Array.isArray(v)) { for (const x of v) strings(x, key, depth + 1, texts, paths, pathKeys); return; }
+  if (v && typeof v === 'object') for (const [k, x] of Object.entries(v)) strings(x, k, depth + 1, texts, paths, pathKeys);
 }
 
 /** `run_command` runs PowerShell on Windows (observed: PowerShell provider error text), else a POSIX shell. */
@@ -89,7 +100,7 @@ const shellOf = (platform) => (platform === 'win32' ? 'PowerShell' : 'Bash');
  * map does not know, `content` is every non-path string of its args, and its path-like keys are
  * paths (`file_path` the first, the rest in `agy_paths`, which the rule gate reads too).
  */
-function withBodies(input, args, known) {
+function withBodies(input, args, known, pathKeys = new Set()) {
   const out = { ...input };
   if (known) {
     const content = allStr(args, CONTENT_KEYS);
@@ -97,7 +108,7 @@ function withBodies(input, args, known) {
   } else {
     const texts = [];
     const paths = [];
-    strings(args, null, 0, texts, paths);
+    strings(args, null, 0, texts, paths, pathKeys);
     if (texts.length) out.content = texts.join('\n');
     const all = [...new Set([...(out.file_path === undefined ? [] : [out.file_path]), ...paths].filter(Boolean))];
     if (all.length) {
@@ -133,10 +144,14 @@ const NEEDS_PATH = new Set(['write_file', 'write_to_file', 'edit_file', 'replace
  * @param {string} name  `toolCall.name`
  * @param {object} args  `toolCall.args`
  * @param {string} [platform]  picks `PowerShell` or `Bash` for a shell call
+ * @param {string[]} [ruleKeys]  the rule gate's path keys (`RULE_PATH_KEYS`, js/hosts/hooks.mjs):
+ *   any case or spelling of one names a file of an unknown tool. This module imports nothing, so
+ *   the gate passes its own list in (`readPayload`); a caller that judges writes must pass it too.
  * @returns {{ tool_name: string, tool_input: object }}
  */
-export function toolOf(name, args, platform = process.platform) {
+export function toolOf(name, args, platform = process.platform, ruleKeys = []) {
   const n = String(name);
+  const pathKeys = new Set(ruleKeys.map(keyForm));
   if (args !== undefined && (!args || typeof args !== 'object' || Array.isArray(args))) {
     throw malformed(n, 'carries args that are not an object');
   }
@@ -154,7 +169,7 @@ export function toolOf(name, args, platform = process.platform) {
   for (const [from, to] of PATH_ALIASES) if (typeof a[from] === 'string' && a[from] && a[from] !== file) at[to] = a[from];
   if (command !== undefined) {
     // Any path and body it also carries stay readable: tool-gate judges such a call by both halves.
-    const input = withBodies({ ...a, ...at, command }, a, known);
+    const input = withBodies({ ...a, ...at, command }, a, known, pathKeys);
     if (typeof a.Cwd === 'string' && a.Cwd) input.cwd = a.Cwd;
     else delete input.cwd;
     return { tool_name: shellOf(platform), tool_input: input };
@@ -184,12 +199,12 @@ export function toolOf(name, args, platform = process.platform) {
     }
     case 'sed_file': case 'notebook_edit':
       // Their body keys are unverified: read like an unknown tool's.
-      return { tool_name: 'Edit', tool_input: withBodies({ ...a, ...at }, a, false) };
+      return { tool_name: 'Edit', tool_input: withBodies({ ...a, ...at }, a, false, pathKeys) };
     case 'invoke_subagent':
       return { tool_name: 'Task', tool_input: { ...a, ...(str(a.Prompt) === undefined ? {} : { prompt: a.Prompt }) } };
     default:
       // The name as given, every string read: with a path it reaches the rule gate as a write.
-      return { tool_name: n, tool_input: withBodies({ ...a, ...at }, a, false) };
+      return { tool_name: n, tool_input: withBodies({ ...a, ...at }, a, false, pathKeys) };
   }
 }
 
@@ -204,14 +219,15 @@ const isAbs = (p) => /^(?:[a-zA-Z]:[\\/]|[\\/])/.test(p);
  * turns that into a `force_ask` naming it. A changed payload shape must never read as "no tool
  * call, nothing to judge". Any other absence (`{}`, a Stop) passes through.
  */
-export function fromAntigravity(p, platform = process.platform) {
+export function fromAntigravity(p, platform = process.platform, ruleKeys = []) {
   if (!p || typeof p !== 'object') return p;
   const out = { ...p };
   if (out.session_id === undefined && typeof p.conversationId === 'string') out.session_id = p.conversationId;
   if (out.transcript_path === undefined && typeof p.transcriptPath === 'string') out.transcript_path = p.transcriptPath;
   if (out.hook_event_name === undefined && typeof p.hookEventName === 'string') out.hook_event_name = p.hookEventName;
-  // `agy_read` is this lift's to set, never the payload's.
+  // `agy_read` and `agy_unknown` are this lift's to set, never the payload's.
   delete out.agy_read;
+  delete out.agy_unknown;
   if (out.tool_name !== undefined || out.tool_input !== undefined) return out;
   const call = p.toolCall;
   if (call === undefined) {
@@ -221,10 +237,12 @@ export function fromAntigravity(p, platform = process.platform) {
   if (!call || typeof call !== 'object' || typeof call.name !== 'string' || !call.name) {
     throw new Error('the Antigravity toolCall carries no tool name');
   }
-  const { tool_name, tool_input } = toolOf(call.name, call.args, platform);
+  const { tool_name, tool_input } = toolOf(call.name, call.args, platform, ruleKeys);
   out.tool_name = tool_name;
   out.tool_input = tool_input;
   out.agy_read = READ_TOOLS.has(call.name);
+  // A tool the map does not know: its secret is Law I's even when no path names its file.
+  out.agy_unknown = !KNOWN.has(call.name);
   if (typeof tool_input.command === 'string' && typeof tool_input.cwd === 'string') {
     const ws = typeof p.cwd === 'string' ? p.cwd : '';
     // The workspace the host sent stays apart: the exclusion list is matched against it, never

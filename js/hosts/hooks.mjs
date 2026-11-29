@@ -632,7 +632,7 @@ function readPayload() {
   // Fail closed: an entry that forgot to load the reader must not judge the raw shape, in which
   // no gate below finds a tool call and every call would defer.
   if (!LIFT) throw new Error('the Antigravity payload reader is not loaded');
-  const lifted = LIFT(payload);
+  const lifted = LIFT(payload, process.platform, RULE_PATH_KEYS);
   // Every Antigravity gate runs on PreToolUse alone, so a non-empty payload that names no tool
   // call is a shape this reader does not know, whatever its event name says: ask, never defer.
   if (lifted && typeof lifted === 'object' && lifted.tool_name === undefined && Object.keys(payload).length) {
@@ -1671,7 +1671,8 @@ function diffReplaced(diff) {
   return halves.length ? halves.join('\n') : diff;
 }
 
-const RULE_PATH_KEYS = ['file_path', 'path', 'notebook_path', 'target_file', 'target', 'file', 'filename', 'destination', 'dest',
+// Exported for the payload lift's tests: Antigravity reads an unknown tool's files by these keys too.
+export const RULE_PATH_KEYS = ['file_path', 'path', 'notebook_path', 'target_file', 'target', 'file', 'filename', 'destination', 'dest',
   'new_path', 'new_name', 'old_path', 'source', 'from', 'to'];
 // Exported for the in-process timing rows, as `gitDecide` is.
 export function ruleDecide(args, payload) {
@@ -1682,7 +1683,7 @@ export function ruleDecide(args, payload) {
   // `agy_paths`: the further path-like keys of an Antigravity tool the payload lift does not know.
   const paths = [...new Set([...RULE_PATH_KEYS.map((k) => ti[k]), ...(Array.isArray(ti.agy_paths) ? ti.agy_paths : [])]
     .filter((v) => typeof v === 'string' && v))];
-  if (!paths.length) return 0;
+  if (!paths.length) return HOST === 'antigravity' && payload && payload.agy_unknown === true ? agyPathlessSecret(args, ti, payload) : 0;
   // A task worker past the relay ceiling writes nothing more: it commits and hands off.
   const relay = relayDue(payload, args.root);
   if (relay !== null) return deny(args, 'rule-gate', 'relay', relayReason(relay));
@@ -1744,6 +1745,19 @@ export function ruleDecide(args, payload) {
     { name: ruleGateTarget(stored, args.root, payload && payload.cwd), pairs: askPairs(payload, stored) });
 }
 export const cmdRuleGate = guardGate(ruleGate, 'rule-gate');
+
+/**
+ * Antigravity only, for a tool its payload lift does not know (`agy_unknown`): no key named a file,
+ * yet the call carries text (every string of its args, joined into `content`). Its arguments are
+ * unknown, so a credential there may well be written somewhere, and Law I asks for it whatever the
+ * path (review round 2, C2b). Every other check needs a path, so the rest stays a defer.
+ */
+function agyPathlessSecret(args, ti, payload) {
+  if (args.noSecretsGate) return 0;
+  const body = [ti.content, ti.new_string].filter((v) => typeof v === 'string').join('\n');
+  if (!body || !SECRET_RE.test(body)) return 0;
+  return ask(args, 'rule-gate', 'law-1', 'secret', { name: String(payload.tool_name) });
+}
 
 // ======================================================================================
 // tool-gate — both gates behind one command

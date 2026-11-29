@@ -14,6 +14,7 @@ import assert from 'node:assert/strict';
 
 import { agDecision } from '../../js/hosts/hooks-prims.mjs';
 import { fromAntigravity, toolOf } from '../../js/hosts/antigravity-payload.mjs';
+import { RULE_PATH_KEYS } from '../../js/hosts/hooks.mjs';
 
 const WS = 'C:\\Users\\me\\proj';
 const measured = (name, args, extra = {}) => ({
@@ -175,4 +176,27 @@ test('a known tool with malformed or renamed args throws (fail closed)', () => {
   }
   // A read that names nothing reads nothing: no throw.
   assert.deepEqual(toolOf('read_file', undefined).tool_input, {});
+});
+
+// Review round 2 (C2b): the rule gate's own path keys, in any case or spelling, name an unknown
+// tool's files; `agy_unknown` marks the tools the map does not know, for the pathless secret scan.
+test("an unknown tool's path keys include every form of the rule gate's RULE_PATH_KEYS", () => {
+  const ti = toolOf('future_tool', { Destination: 'd', NewPath: 'n', OutputFile: 'o', dest: 'e', Source: 's', Body: 'b' },
+    'linux', RULE_PATH_KEYS).tool_input;
+  assert.deepEqual([ti.file_path, ...(ti.agy_paths || [])].sort(), ['d', 'e', 'n', 'o', 's']);
+  assert.equal(ti.content, 'b');
+  for (const k of RULE_PATH_KEYS) {
+    const pascal = k.split('_').map((w) => w[0].toUpperCase() + w.slice(1)).join('');
+    assert.equal(toolOf('future_tool', { [pascal]: 'x' }, 'linux', RULE_PATH_KEYS).tool_input.file_path, 'x', pascal);
+  }
+});
+
+test('agy_unknown marks a tool neither read nor known, and is never believed from the payload', () => {
+  const lift = (name, args, extra = {}) => fromAntigravity({ ...extra, toolCall: { name, args } }, 'linux');
+  assert.equal(lift('create_file', { Text: 't' }).agy_unknown, true);
+  assert.equal(lift('call_mcp_tool', {}).agy_unknown, true);
+  assert.equal(lift('write_file', { Path: 'p', Content: 'c' }).agy_unknown, false);
+  assert.equal(lift('view_file', { Path: 'p' }).agy_unknown, false);
+  assert.equal(lift('run_command', { CommandLine: 'ls' }, { agy_unknown: true }).agy_unknown, false);
+  assert.equal('agy_unknown' in fromAntigravity({ agy_unknown: true, tool_name: 'Write', tool_input: {} }), false);
 });
