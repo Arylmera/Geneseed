@@ -7,7 +7,6 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import os from 'node:os';
 
 import { wireClaudeEnv, unwireClaudeEnv } from '../../js/hosts/settings.mjs';
 import { learnModelArg } from '../../js/build/emit-claude.mjs';
@@ -768,7 +767,8 @@ test('Claude takes no claim: a claim file for its session changes nothing (byte-
 
 test('antigravity Stop in an excluded repo distils nothing, though the hook runs elsewhere; an unexcluded one distils', () => {
   const r = agyRig({ GENESEED_LEARN_INLINE: '1' });
-  const hookDir = fs.mkdtempSync(path.join(os.tmpdir(), 'agy-hookdir-'));
+  const hook = makeSandbox('agy-hookdir-');
+  const hookDir = hook.path;
   try {
     // Outside the excluded repo: the hook's process cwd is the folder of hooks.json, not the session's repo.
     const stopFrom = () => spawnHook(['learn', '--memory', path.join(r.inst, 'memory'), '--host', 'antigravity', '--no-done-gate'],
@@ -780,5 +780,5 @@ test('antigravity Stop in an excluded repo distils nothing, though the hook runs
     fs.writeFileSync(path.join(r.inst, 'excludes.json'), JSON.stringify({ excludes: [] }));
     assert.equal(stopFrom().status, 0);
     assert.equal(r.calls().length, 1, 'with the exclusion gone the same Stop distils');
-  } finally { r.sb.cleanup(); fs.rmSync(hookDir, { recursive: true, force: true }); }
+  } finally { r.sb.cleanup(); hook.cleanup(); }
 });
