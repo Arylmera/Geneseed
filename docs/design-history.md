@@ -1334,7 +1334,8 @@ Geneseed did make are listed in [Why Geneseed works this way](understand/design-
   The ticket-tracker skills had no tracker to serve.
 - **TypeScript `strict` mode** (not pursued, 2026-10-09). It would take thousands of annotations
   for a scorecard gain under two points. Gaming the scorecard's API-docs check with a bare
-  `jsdoc.json` was refused outright.
+  `jsdoc.json` was refused outright. The check is now met honestly: on 2026-11-29 CI started to
+  build a real typedoc reference of `js/`, with warnings treated as errors.
 - **A tool matcher on Bob's gate hook** (2026-09, reconfirmed in the 2026-10 host review). Bob's
   tool list drifts from its own changelog, so an allow-list would let a new write tool through,
   and a deny-list needs a regex dialect Bob's docs never confirm; the gain would be speed only.

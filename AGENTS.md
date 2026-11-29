@@ -30,6 +30,13 @@ npm run typecheck
 JSDoc annotation, and `strict` is off (`tsconfig.json` says why).
 
 ```bash
+npm run docs:api
+```
+
+Builds the `js/` API reference into `api-docs/` (ignored) with typedoc. Any warning is an error:
+run it after you change a doc comment's `{@link}` or rename a symbol that one points to.
+
+```bash
 node tests/heavy.mjs suite
 ```
 

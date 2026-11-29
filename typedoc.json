@@ -1,0 +1,17 @@
+{
+  "$schema": "https://typedoc.org/schema.json",
+  "name": "Geneseed internals",
+  "entryPoints": ["js"],
+  "entryPointStrategy": "expand",
+  "tsconfig": "tsconfig.json",
+  "readme": "js/README.md",
+  "out": "api-docs",
+  "treatWarningsAsErrors": true,
+  "highlightLanguages": ["bash", "bat", "console", "javascript", "json", "jsonc", "powershell", "text", "typescript", "yaml"],
+  "externalSymbolLinkMappings": {
+    "@types/node": {
+      "\"fs\".exists": "https://nodejs.org/api/fs.html#fsexistspath-callback",
+      "\"fs\".read": "https://nodejs.org/api/fs.html#fsreadfd-buffer-offset-length-position-callback"
+    }
+  }
+}

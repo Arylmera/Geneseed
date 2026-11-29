@@ -89,6 +89,20 @@ jobs:
       - name: typecheck
         if: ${{ !cancelled() && (matrix.shard == '' || matrix.shard == '2/3') }}
         run: npm run typecheck
+      # THE API REFERENCE OF js/, BUILT FROM ITS JSDoc. typedoc.json sets `treatWarningsAsErrors`,
+      # so a `{@link}` to a symbol that no longer exists, or a comment typedoc cannot place, turns
+      # this step red. js/ is internal (package.json exports nothing but itself); the public
+      # surface is the CLI. The reference is for contributors, so it is uploaded, not committed.
+      - name: api docs (typedoc)
+        if: ${{ !cancelled() && matrix.shard == '' && matrix.node == '22' }}
+        run: npx typedoc
+      - name: upload the api docs
+        if: ${{ !cancelled() && matrix.shard == '' && matrix.node == '22' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: api-docs
+          path: api-docs/
+          retention-days: 14
       # ON BOTH OPERATING SYSTEMS, which is stronger than the gate this replaces: the same
       # sweep used to run here from the reference and, bare, from a Linux-only cell job.
       # The one Node test that drives `doctor --all` out of the checkout root is skipped when
