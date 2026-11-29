@@ -95,11 +95,17 @@
  * `continuationActive` stayed false through about 20 forced continues, so the `active` flag of the
  * cap is `executionNum > 0` (it counts the host's continues, 0 to 10, and starts at 0 again when
  * a sub-agent's message wakes the agent). The cap's turn key is the conversation (`session_id`) and a
- * hash of `lastUserInput`, so a restart at 0 in the same turn finds the record, and the record
- * decides. A block is `{"decision":"continue","reason"}`, the one verdict that re-enters agy's loop;
+ * hash of `lastUserInput` with the opening USER_INPUT's `step_index`, so a restart at 0 in the same
+ * turn finds the record, and the record decides, while the same words sent again are a new turn.
+ * No task notification exists there, so `notes` stays 0 and a turn's ceiling is CAP_BLOCKS (3) per
+ * prompt, never a fresh count per continuation. With no writable cap file (or no install) nothing is
+ * on record, so a wake that restarts at 0 may block once more: bounded by the host's wakes, not
+ * driven by the gate. A block answers only a Stop whose `terminationReason` is `NO_TOOL_CALL`, the
+ * one value measured (a turn that ended on its own); a cancelled or failed turn is never sent back. A block is `{"decision":"continue","reason"}`, the one verdict that re-enters agy's loop;
  * the advisory, which agy's protojson Stop cannot carry as `systemMessage`, goes to stderr. A
- * sub-agent runs as its own conversation with its own Stop, and its `lastUserInput` is empty
- * (two real `invoke_subagent` runs, SessionStart and Stop alike), so that stop is not judged.
+ * sub-agent runs as its own conversation with its own Stop and transcript, and its `lastUserInput`
+ * is empty (two real `invoke_subagent` runs): it is judged on that transcript like any turn, with
+ * no USER_INPUT step there, so the whole transcript is its turn (controller ruling I4).
  */
 import { createHash } from 'node:crypto';
 import { mkdirSync, readdirSync, readFileSync, realpathSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
@@ -516,7 +522,7 @@ function agyTurnOf(text, whole, lastUserInput) {
     calls.push({ id, name: c.name, input: c.args });
     if (c.result !== null) results.set(id, !c.ok);
   });
-  const key = typeof lastUserInput === 'string' ? lastUserInput : t.prompt;
+  const key = `${typeof lastUserInput === 'string' ? lastUserInput : t.prompt}\u0000${t.promptStep}`;
   return { calls, results, originals: new Map(), background: new Set(), finished: new Map(), cwd: null,
     opening: `agy:${createHash('sha256').update(key).digest('hex').slice(0, 32)}`, notes: 0, lastText: '' };
 }
@@ -650,11 +656,8 @@ export function doneGate(meta, args, install, read = tailReader()) {
     const listed = Boolean(here && here.blocking && here.checks.length);
     const file = sub ? meta.agent_transcript_path : meta.transcript_path;
     const agy = args.host === 'antigravity';
-    if (agy && (meta.lastUserInput === '' || !AGY_TURN)) {
-      if (listed) {
-        err(AGY_TURN ? '[done-gate] Antigravity sub-agent stop (empty lastUserInput) — not judged; its parent owes the checks.\n'
-          : '[done-gate] the Antigravity transcript reader is not loaded — turn not judged.\n');
-      }
+    if (agy && !AGY_TURN) {
+      if (listed) err('[done-gate] the Antigravity transcript reader is not loaded — turn not judged.\n');
       return null;
     }
     // Bob's Stop payload carries no transcript (learn's I2): nothing to judge, and a listed gate
@@ -747,6 +750,12 @@ export function doneGate(meta, args, install, read = tailReader()) {
       return said.length || weakened.length ? advise(...said) : null;
     }
     // agy: `continuationActive` never turned true in a real loop; `executionNum` counts its continues.
+    // agy: only a turn that ended on its own (`NO_TOOL_CALL`, the one value measured) is sent back.
+    if (agy && meta.terminationReason !== 'NO_TOOL_CALL') {
+      err(`[done-gate] Antigravity stop with terminationReason ${JSON.stringify(meta.terminationReason ?? null)} — `
+        + `not sent back; unproven since the last edit: ${list(owed)}\n`);
+      return settle();
+    }
     const active = agy ? typeof meta.executionNum === 'number' && meta.executionNum > 0 : meta.stop_hook_active === true;
     const capPath = install ? capFile(install, meta) : null;
     const verdict = bg.map(([l, st]) => `${l}=${st}`).sort().join('\n');

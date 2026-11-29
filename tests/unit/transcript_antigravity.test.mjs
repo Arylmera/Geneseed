@@ -167,6 +167,7 @@ function agyProject({ checks = 'npm run lint\n', files = {} } = {}) {
   };
   return {
     proj,
+    install,
     cleanup: () => sb.cleanup(),
     /** One Stop over `steps` (functions get the project dir); `extra` overrides payload fields. */
     stop(steps, extra = {}) {
@@ -268,19 +269,87 @@ test('agy done gate: the cap holds when executionNum restarts at 0 in the same t
   } finally { p.cleanup(); }
 });
 
-// Measured (agy 1.5.20, two real `invoke_subagent` runs): the child runs as its own conversation,
-// with its own SessionStart and Stop, and its `lastUserInput` is "" in both, where the parent's is
-// the person's prompt. Every other field has the same shape. So the gate skips the child.
-test('agy done gate: a sub-agent\'s stop (empty lastUserInput) is not judged', () => {
+// I4 (controller ruling, replacing the skip): a sub-agent runs as its own conversation with its own
+// Stop and an empty `lastUserInput` (measured, agy 1.5.20), and is judged on its own transcript.
+test('agy done gate: a sub-agent\'s stop is judged on its own transcript', () => {
+  const opening = step(0, 'SYSTEM', 'SYSTEM_MESSAGE', { content: '[Message] sender=parent content=edit a.js' });
+  const childEdit = (proj) => planner(1, [writeCall(path.join(proj, 'a.js'))]);
+  const child = { conversationId: 'child', lastUserInput: '' };
+  const rows = [
+    ['an edit and no check', [opening, childEdit, generic(2, `${HEAD}Created file.`), planner(3, [], 'Done.')], true],
+    ['an edit and a passing check', [opening, childEdit, generic(2, `${HEAD}Created file.`), ...lint(3, ran(0, 'clean')),
+      planner(5, [], 'Done.')], false],
+    ['no edit', [opening, planner(1, [{ name: 'read_file', args: { Path: 'a.js' } }]), generic(2, '1: seed'),
+      planner(3, [], 'Done.')], false],
+  ];
+  for (const [what, steps, blocks] of rows) {
+    const p = agyProject();
+    try {
+      const r = p.stop(steps, child);
+      assert.equal(r.rc, 0, `${what}: ${r.err}`);
+      if (blocks) assert.equal(JSON.parse(r.out).decision, 'continue', what);
+      else assert.equal(r.out, '', `${what}: stdout must stay empty`);
+      assert.doesNotMatch(r.err, /parent owes/, what);
+    } finally { p.cleanup(); }
+  }
+});
+
+// I1 through the gate: `npm run lint` with no result, then an exit-0 `echo ok`, owes the lint.
+test('agy done gate: a check with no result is owed even when a later call passed', () => {
   const p = agyProject();
   try {
-    const r = p.stop([step(0, 'SYSTEM', 'SYSTEM_MESSAGE', { content: '[Message] sender=parent content=edit a.js' }),
-      (proj) => planner(1, [writeCall(path.join(proj, 'a.js'))]), generic(2, `${HEAD}Created file.`),
-      planner(3, [], 'Done.')], { conversationId: 'child', lastUserInput: '' });
+    const r = p.stop(editTurn(planner(3, [runCall('npm run lint')]), planner(4, [runCall('echo ok')]),
+      generic(5, ran(0, 'ok')), planner(6, [], 'Done.')));
+    assert.equal(JSON.parse(r.out).decision, 'continue');
+  } finally { p.cleanup(); }
+});
+
+// Measured Stops all carry `terminationReason: "NO_TOOL_CALL"`; any other (a cancel, an error) is
+// unmeasured, and `continue` must not answer it.
+test('agy done gate: a stop that is not NO_TOOL_CALL is never answered with continue', () => {
+  for (const reason of ['USER_CANCELLED', 'ERROR', undefined]) {
+    const p = agyProject();
+    try {
+      const r = p.stop(editTurn(planner(3, [], 'Done.')), { terminationReason: reason });
+      assert.equal(r.rc, 0, r.err);
+      assert.equal(r.out, '', `terminationReason ${reason}: stdout must stay empty`);
+      assert.match(r.err, /terminationReason/);
+    } finally { p.cleanup(); }
+  }
+});
+
+// M4: the same words sent again later in one conversation are another turn (the USER_INPUT step).
+test('agy done gate: the same prompt sent again is a new turn for the cap', () => {
+  const p = agyProject();
+  try {
+    // Spend the turn's cap: a block per new edit, CAP_BLOCKS (3) of them, then a fourth edit is capped.
+    let steps = editTurn();
+    const more = (i, f) => [(proj) => planner(i, [writeCall(path.join(proj, f))]), generic(i + 1, `${HEAD}Created file.`)];
+    assert.equal(JSON.parse(p.stop(steps).out).decision, 'continue');
+    steps = [...steps, ...more(3, 'b.js')];
+    assert.equal(JSON.parse(p.stop(steps).out).decision, 'continue');
+    steps = [...steps, ...more(5, 'c.js')];
+    assert.equal(JSON.parse(p.stop(steps).out).decision, 'continue');
+    steps = [...steps, ...more(7, 'd.js')];
+    assert.equal(p.stop(steps).out, '', 'a fourth block in one turn: capped');
+    // The same words again, as a new USER_INPUT step: a new turn, with a cap of its own.
+    const again = [...steps, userInput(9, 'edit a.js then lint'), ...more(10, 'e.js')];
+    assert.equal(JSON.parse(p.stop(again).out).decision, 'continue', 'a new USER_INPUT step is a new turn');
+  } finally { p.cleanup(); }
+});
+
+// M3: the change report is no `systemMessage` on agy (protojson): it goes to stderr.
+test('agy learn: the store change report goes to stderr, never stdout', () => {
+  const p = agyProject({ checks: null });
+  try {
+    fs.writeFileSync(path.join(p.install, 'user-rules.md'), 'rules');
+    const quiet = [userInput(0, 'hi'), planner(1, [], 'Hello.')];
+    assert.equal(p.stop(quiet).out, '', 'the first stop writes the baseline');
+    fs.appendFileSync(path.join(p.install, 'user-rules.md'), ' changed');
+    const r = p.stop(quiet);
     assert.equal(r.rc, 0, r.err);
-    assert.equal(r.out, '');
-    assert.match(r.err, /sub-agent/);
-    assert.equal(r.ledger, '');
+    assert.equal(r.out, '', `stdout must stay empty, got ${JSON.stringify(r.out)}`);
+    assert.match(r.err, /Geneseed change report: 1 rule or memory file/);
   } finally { p.cleanup(); }
 });
 
