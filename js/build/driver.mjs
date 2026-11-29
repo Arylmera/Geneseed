@@ -546,8 +546,8 @@ function emitClaudeCore(cfg, args, { cfgDir, claudeMd, scope, host, out, hookOpt
   // deleting this call is byte-identical in all 259 cells. `test_verify_reports_an_orphaned
   // _geneseed_hook` plants the fault that makes it speak.
   phaseLog('VERIFY');
-  // Antigravity writes no settings file (its hooks go in hooks.json, Task 4's writer), so there
-  // is nothing to re-read; `managed.settings_file` is unset for it alone.
+  // Antigravity records `hooks.json` here, its hook carrier (`mergeAntigravityHooks`), and the
+  // check reads that file's shape (`hooksOnFile`). An install with nothing recorded is skipped.
   if (managed.settings_file) {
     settingsIntegrityCheck(path.join(cfgDir, managed.settings_file), managed, 'present');
   }
@@ -634,7 +634,7 @@ const CLAUDE_SHAPED = {
   // Antigravity (`agy`), `~/.gemini/config`. The host reads `AGENTS.md` and every `rules/*.md` but
   // cuts each file at 24 000 bytes without a word, so the carrier is split (js/build/carrier-split.mjs):
   // chunk 1 in the `AGENTS.md` block, the rest in `rules/geneseed-N.md`. Hooks go in `hooks.json`
-  // (Task 4's writer), never a settings file.
+  // (`mergeAntigravityHooks`), never a settings file.
   'antigravity-global': {
     host: 'antigravity', configDir: antigravityConfigDir, carrier: 'AGENTS.md',
     summary: (at, r) => `[geneseed] antigravity-global -> ${at}: ${r.nAgents} subagents, `

@@ -419,9 +419,9 @@ test('Antigravity probe: its payload shape, and the verdict reads only its own r
   assert.match(probeVerdict('antigravity', allow, allow), /^registered but not refusing/);
 });
 
-// The probe's own payloads against the real gate. `gateProbe` finds a gate through the recorded
-// hooks, and Antigravity's hooks.json is not wired yet (Task 4), so the pair is run straight
-// through the hook entry here, with the hook's cwd in the config dir as Antigravity sets it.
+// The probe's own payloads against the real gate, run straight through the hook entry with the
+// hook's cwd in the config dir as Antigravity sets it. This needs no emit, so it does not hang on
+// how `gateProbe` finds a gate (the recorded hooks in `hooks.json`).
 test('Antigravity probe: the shipped tool-gate refuses the bad payload and passes the good one', () => {
   const sb = makeSandbox();
   try {
