@@ -89,9 +89,11 @@ test('an unknown tool with a path or a command is evaluated, never deferred', ()
 
 test('every PascalCase body lands under the key the secret scan reads, for every tool', () => {
   for (const name of ['sed_file', 'notebook_edit', 'future_tool', 'write_file', 'edit_file']) {
-    const c = toolOf(name, { Path: 'f', Content: 'C1' }).tool_input;
-    assert.equal(c.content, 'C1', `${name} Content`);
-    assert.equal(toolOf(name, { Path: 'f', CodeContent: 'C2' }).tool_input.content, 'C2', `${name} CodeContent`);
+    // An unknown-shaped tool's `content` holds its path as well (review round 3, I2), so the body
+    // is asserted as one line of it.
+    const lines = (args) => toolOf(name, args).tool_input.content.split('\n');
+    assert.ok(lines({ Path: 'f', Content: 'C1' }).includes('C1'), `${name} Content`);
+    assert.ok(lines({ Path: 'f', CodeContent: 'C2' }).includes('C2'), `${name} CodeContent`);
     assert.equal(toolOf(name, { Path: 'f', Replacement: 'R1' }).tool_input.new_string, 'R1', `${name} Replacement`);
     assert.equal(toolOf(name, { Path: 'f', ReplacementContent: 'R2' }).tool_input.new_string, 'R2',
       `${name} ReplacementContent`);
@@ -157,7 +159,8 @@ test('an unknown tool: every string at any depth is content, every path-like key
   const ti = toolOf('call_mcp_tool', { ServerName: 's', Arguments: { file_path: 'a.txt', nested: [{ text: 'deep' }] }, Text: 't' }).tool_input;
   assert.equal(ti.file_path, 'a.txt');
   for (const want of ['deep', 't', 's']) assert.ok(ti.content.split('\n').includes(want), want);
-  assert.ok(!ti.content.split('\n').includes('a.txt'), 'a path is no body');
+  // A path is never exempt from the secret scan (review round 3, I2): it is a path AND text.
+  assert.ok(ti.content.split('\n').includes('a.txt'), 'a path stays in the scanned text');
   const two = toolOf('future_tool', { File: 'a', TargetFile: 'b', Body: 'x' }).tool_input;
   assert.deepEqual([two.file_path, ...two.agy_paths].sort(), ['a', 'b']);
   // Past the depth bound it cannot be read whole, so it is not judged as if it could.
@@ -184,7 +187,7 @@ test("an unknown tool's path keys include every form of the rule gate's RULE_PAT
   const ti = toolOf('future_tool', { Destination: 'd', NewPath: 'n', OutputFile: 'o', dest: 'e', Source: 's', Body: 'b' },
     'linux', RULE_PATH_KEYS).tool_input;
   assert.deepEqual([ti.file_path, ...(ti.agy_paths || [])].sort(), ['d', 'e', 'n', 'o', 's']);
-  assert.equal(ti.content, 'b');
+  assert.deepEqual(ti.content.split('\n').sort(), ['b', 'd', 'e', 'n', 'o', 's']);
   for (const k of RULE_PATH_KEYS) {
     const pascal = k.split('_').map((w) => w[0].toUpperCase() + w.slice(1)).join('');
     assert.equal(toolOf('future_tool', { [pascal]: 'x' }, 'linux', RULE_PATH_KEYS).tool_input.file_path, 'x', pascal);
@@ -199,4 +202,10 @@ test('agy_unknown marks a tool neither read nor known, and is never believed fro
   assert.equal(lift('view_file', { Path: 'p' }).agy_unknown, false);
   assert.equal(lift('run_command', { CommandLine: 'ls' }, { agy_unknown: true }).agy_unknown, false);
   assert.equal('agy_unknown' in fromAntigravity({ agy_unknown: true, tool_name: 'Write', tool_input: {} }), false);
+});
+
+test('a value read as a path stays in the text the secret scan reads (I2)', () => {
+  const ti = toolOf('future_tool', { Path: 'src/a.js', Profile: 'P', Keyfile: 'K', Destination: 'D' }, 'linux', RULE_PATH_KEYS).tool_input;
+  for (const v of ['src/a.js', 'P', 'K', 'D']) assert.ok(ti.content.split('\n').includes(v), v);
+  assert.equal(ti.file_path, 'src/a.js');
 });

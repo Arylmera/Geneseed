@@ -2643,6 +2643,29 @@ test('antigravity: an unknown tool is judged by every path key, and by a secret 
   } finally { sb.cleanup(); }
 });
 
+// Review round 3 (I2), measured on the real entry as an allow: a value taken as a path stays in the
+// text Law I scans, so a secret under `Profile`, `Keyfile` or a path key itself still asks.
+test('antigravity: a path-like value is never exempt from the secret scan (I2)', () => {
+  const key = ['AK', 'IA', 'IOSFODNN7', 'EXAMPLE'].join('');
+  const flags = ['--no-ownership-gate'];
+  for (const [what, args] of [['Profile beside Path', { Path: 'src/a.js', Profile: `k="${key}"` }],
+    ['Keyfile beside Path', { Path: 'src/a.js', Keyfile: key }], ['Destination only', { Destination: `k="${key}"` }]]) {
+    assert.match(agyVerdict(agyRun(agyPayload('future_tool', args), { extra: flags }), what), /Sealed Secrets|credential/i, what);
+  }
+  // Round-2 probe rows not pinned elsewhere: a gate-config target under `File` or a nested `path`.
+  const sb = makeSandbox();
+  try {
+    const repo = path.join(sb.path, 'repo');
+    fs.mkdirSync(path.join(repo, '.git'), { recursive: true });
+    const env = { ...process.env, GENESEED_HOME: path.join(sb.path, 'gshome') };
+    const hooks = path.join(repo, '.agents', 'hooks.json');
+    for (const [name, args] of [['future_tool', { File: hooks, Body: 'x' }],
+      ['call_mcp_tool', { ServerName: 's', ToolName: 'write_file', Arguments: { path: hooks, content: 'x' } }]]) {
+      assert.match(agyVerdict(agyRun(agyPayload(name, args, repo), { extra: flags, env }), name), /External Gate/, name);
+    }
+  } finally { sb.cleanup(); }
+});
+
 // A global install's hook runs with its cwd in `~/.gemini/config` (the folder of hooks.json), so
 // the workspace is the payload's `cwd`: that is what the exclusion list is matched against.
 test('antigravity: an excluded workspace stands the gate down by the payload cwd', () => {

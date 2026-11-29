@@ -97,7 +97,7 @@ const shellOf = (platform) => (platform === 'win32' ? 'PowerShell' : 'Bash');
 
 /**
  * `tool_input` with the bodies set: each joined from every key that can carry it. For a tool the
- * map does not know, `content` is every non-path string of its args, and its path-like keys are
+ * map does not know, `content` is every string of its args, paths included, and its path-like keys are
  * paths (`file_path` the first, the rest in `agy_paths`, which the rule gate reads too).
  */
 function withBodies(input, args, known, pathKeys = new Set()) {
@@ -109,7 +109,9 @@ function withBodies(input, args, known, pathKeys = new Set()) {
     const texts = [];
     const paths = [];
     strings(args, null, 0, texts, paths, pathKeys);
-    if (texts.length) out.content = texts.join('\n');
+    // A path candidate is text too: a key read as a path (`Profile`, `Keyfile`, `Destination`) may
+    // hold a credential, and no value is exempt from the secret scan (review round 3, I2).
+    if (texts.length || paths.length) out.content = [...texts, ...paths].join('\n');
     const all = [...new Set([...(out.file_path === undefined ? [] : [out.file_path]), ...paths].filter(Boolean))];
     if (all.length) {
       out.file_path = all[0];
