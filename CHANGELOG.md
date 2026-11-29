@@ -8,14 +8,6 @@ label. For the capability ↔ spec map, see [SHIPPED.md](SHIPPED.md).
 
 ## [Unreleased]
 
-### Added
-
-- CI builds an API reference of `js/` from its JSDoc with typedoc (`npm run docs:api`, config in `typedoc.json`). Any warning fails the step, for example a `{@link}` to a symbol that is gone. The reference is uploaded as the `api-docs` artifact and not committed. typedoc is a devDependency only, so the package still has zero runtime dependencies.
-
-### Changed
-
-- `ARCHITECTURE.md` now lists the module boundaries and what holds each one: `js/lib/` is a leaf (by convention), there are no runtime npm dependencies, the generator does not spawn, and the OpenCode plugins stay standalone. The C4 table in `docs/architecture.md` no longer says a test bans plugin imports from `js/`. No test does that: the test only holds the copied helpers identical.
-
 ## [6.4.1] — 2026-11-28
 
 ### Changed
