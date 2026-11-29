@@ -4268,10 +4268,11 @@
         "[neutral claude] dead link './nowhere.md' in .claude\\memory\\README.md",
         "[neutral bob] unresolved token {{NOPE}} in .bob\\memory\\README.md",
         "[neutral openclaude] dead link './nowhere.md' in .openclaude\\memory\\README.md",
+        "[neutral antigravity] unresolved token {{NOPE}} in .agents\\memory\\README.md",
         "tip: dead links to skills mean your source is incomplete"
       ],
       "expect_re": [
-        "\\[doctor\\] 12 problem\\(s\\) across 1 theme\\(s\\)"
+        "\\[doctor\\] 14 problem\\(s\\) across 1 theme\\(s\\)"
       ],
       "id": "doctor/an-unresolved-token-and-a-dead-link-reach-every-emit-scan",
       "steps": [
