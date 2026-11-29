@@ -124,6 +124,8 @@ function listedChars(file, fallbackName, hidden = () => false) {
  * by name, so nothing is skipped. Bob documents no such key: nothing is skipped either.
  */
 function userOnlyTest(host, root) {
+  // Antigravity is not listed: it installs no user-only skills at all (no hidden-skill flag), so
+  // nothing in its layer is hidden from the model by name.
   if (host === 'claude' || host === 'openclaude') {
     return (_name, fm) => fm.get('disable-model-invocation') === 'true';
   }
@@ -203,6 +205,8 @@ function rootSections(text) {
  * slice lands, and Bob, whose strict schema has no such event).
  */
 export function subagentDelivery(host, dir) {
+  // Antigravity is not listed: no SubagentStart event is wired for it (its subagents are judged on
+  // their own transcript at Stop), so 'no-event' is the true answer.
   if (host !== 'claude' && host !== 'openclaude') return 'no-event';
   return liveRecordedHooks(dir).some(([event, h]) => event === 'SubagentStart' && h.command.includes(' context --'))
     ? 'wired' : 'not-wired';

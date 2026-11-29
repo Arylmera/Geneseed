@@ -20,7 +20,7 @@
 | --- | --- | --- |
 | Install | [Install](guides/install.md) | First time — one command, and the page for each host |
 | Install | [From a clone](guides/install-clone.md) | npm is out of reach, or you want to change the harness |
-| Install | [OpenCode](guides/install-opencode.md) · [Claude Code](guides/install-claude-code.md) · [OpenClaude](guides/install-openclaude.md) · [IBM Bob](guides/install-bob.md) · [Any AGENT.md tool](guides/install-agent-md.md) | Installing for one host, global or per repo |
+| Install | [OpenCode](guides/install-opencode.md) · [Claude Code](guides/install-claude-code.md) · [OpenClaude](guides/install-openclaude.md) · [IBM Bob](guides/install-bob.md) · [Google Antigravity](guides/install-antigravity.md) · [Any AGENT.md tool](guides/install-agent-md.md) | Installing for one host, global or per repo |
 | Install | [Without the wizard](guides/install-scripted.md) | A script, a CI job, a shell with no terminal |
 | Install | [Run geneseed from anywhere](guides/run-anywhere.md) | Putting the CLI on your PATH from a clone |
 | Set up | [Choose your setup](guides/choose-your-setup.md) · [Doctrine packs and single rules](guides/setup-doctrines.md) · [Footprint, loop trust and changing later](guides/setup-footprint.md) | Theme, posture, mode; doctrine packs and single rules; footprint, loop trust, changing a choice |

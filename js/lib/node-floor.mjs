@@ -13,8 +13,9 @@
  * Node every gated call used to run unjudged with nobody told. The gate now asks, with the
  * gate-error wording a gate that failed to load uses (`verbFailed`, bin/geneseed-hook.mjs). Not on
  * Bob: it ignores stdout and has no ask tier, and exit 2 there would refuse every tool, reads
- * included, so Bob keeps the stderr sentence and exit 0. Every other verb and binary prints
- * nothing on stdout.
+ * included, so Bob keeps the stderr sentence and exit 0. Antigravity reads a different document
+ * (`{"decision", "reason"}`, no `hookSpecificOutput`), so it gets `FLOOR_ASK_AGY`: Claude's would
+ * read there as no verdict at all. Every other verb and binary prints nothing on stdout.
  */
 import path from 'node:path';
 
@@ -45,6 +46,15 @@ export const FLOOR_ASK = '{"hookSpecificOutput": {"hookEventName": "PreToolUse",
   + 'If you allow it, this call runs with no check at all."}}\n';
 
 /**
+ * The same ask in Antigravity's dialect (`agDecision('force_ask', ...)`, js/hosts/hooks-prims.mjs),
+ * written out for the same reason. `force_ask`, never `ask`: a plain `ask` was let through in headless `agy -p`.
+ */
+export const FLOOR_ASK_AGY = '{"decision":"force_ask","reason":"Geneseed gate error: the check failed with '
+  + '\\"a Node older than 22.7\\", so nothing judged this call.\\nSafe choice: Deny, then run geneseed doctor.\\n'
+  + 'It asks because a gate that crashed cannot say this call is safe.\\n'
+  + 'If you allow it, this call runs with no check at all."}\n';
+
+/**
  * What a binary started as `argv` (`process.argv`) prints and exits with on Node `version`, or
  * null at or above the floor. Pure, so the table in tests/unit/node_floor.test.mjs can state every
  * case without an old Node to run. Only syntax every ESM-capable Node parses.
@@ -58,8 +68,9 @@ export function floorVerdict(version, argv) {
   if (!path.basename(argv[1] || '').startsWith('geneseed-hook')) return { stderr: stderr, stdout: '', code: 1 };
   const rest = argv.slice(3);
   const bob = rest.some(function (tok, i) { return tok === '--host=bob' || (tok === 'bob' && rest[i - 1] === '--host'); });
+  const agy = rest.some(function (tok, i) { return tok === '--host=antigravity' || (tok === 'antigravity' && rest[i - 1] === '--host'); });
   const asks = GATE_VERBS.indexOf(argv[2]) !== -1 && !bob;
-  return { stderr: stderr, stdout: asks ? FLOOR_ASK : '', code: 0 };
+  return { stderr: stderr, stdout: asks ? (agy ? FLOOR_ASK_AGY : FLOOR_ASK) : '', code: 0 };
 }
 
 const verdict = floorVerdict(process.versions.node, process.argv);

@@ -1,6 +1,6 @@
 ---
 group: guides
-order: 7
+order: 8
 title: "Install for any AGENT.md tool"
 kind: "concept"
 section: "Install"
@@ -18,7 +18,7 @@ Some of these tools also load skills. Their own docs list where:
 
 - **Codex CLI** loads a root `AGENTS.md` and `~/.codex/AGENTS.md`, and skills from `~/.codex/skills` or `.agents/skills`.
 - **Cursor** loads `AGENTS.md`, and skills from `.cursor/skills`, `.agents/skills` or `.claude/skills`.
-- **Gemini CLI** reads `GEMINI.md` by default. Set `context.fileName` in its `settings.json` to include `AGENTS.md`. Skills load from `.gemini/skills` or `.agents/skills`.
+- **Gemini CLI** is retired; its successor, Google Antigravity, is a full host with its own install: see [Install for Antigravity](install-antigravity.md). The CLI itself read `GEMINI.md` by default, and skills from `.gemini/skills` or `.agents/skills`.
 
 Copy or symlink the bundle's `skills/` to `.agents/skills/` and all three of them see it.
 

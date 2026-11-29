@@ -186,6 +186,7 @@ const baseOf = (p) => (typeof p === 'string' && p ? path.basename(p.replace(/\\/
 function relPath(p, { cwd, root, host }) {
   if (!baseOf(p) || !root || !cwd) return null;
   try {
+    // Bob only. Antigravity is not here at all: its hooks.json wires no `activity` hook (SessionStart, PreToolUse and Stop only).
     const abs = path.resolve(cwd, host === 'bob' ? p.replace(/^~/, os.homedir()) : p);
     const rel = path.relative(root, abs);
     if (!rel || rel === '..' || rel.startsWith(`..${path.sep}`) || path.isAbsolute(rel)) return null;
@@ -353,6 +354,7 @@ export function applyHookEvent(prev, prevDetail, payload, now, { host = 'claude'
   if (!ev && tool) ev = 'PreToolUse';
   if (!KNOWN.has(ev)) return null;
   const compact = ev === 'SessionStart' && p.source === 'compact';
+  // Bob only (it sends no transcript). Antigravity wires no `activity` hook, so it never reaches this.
   if (host === 'bob' && ev === 'SessionStart' && !compact) return null;
   const nowMs = Math.round(now * 1000);
   const det = prevDetail || {};

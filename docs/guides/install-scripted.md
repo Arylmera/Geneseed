@@ -1,6 +1,6 @@
 ---
 group: guides
-order: 8
+order: 9
 title: "Install without the wizard"
 kind: "concept"
 section: "Install"

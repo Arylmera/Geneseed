@@ -91,6 +91,7 @@ export function learnCommandNotes(installs, env = process.env, onPath = commandO
   const seen = new Set();
   const notes = [];
   for (const { host, settingsEnv = [], baked = null } of installs) {
+    // Antigravity is checked: it learns through `$GENESEED_LLM` or the baked `agy` command like Claude.
     if (host === 'opencode' || host === 'bob') continue;
     // The user's `$GENESEED_LLM` wins in the hook; else the command its `--learn-model` gives, as recorded (O13).
     const llm = [...settingsEnv].reverse().find((e) => e && typeof e === 'object' && e.GENESEED_LLM)?.GENESEED_LLM

@@ -1,6 +1,6 @@
 ---
 group: guides
-order: 9
+order: 10
 title: "Run geneseed from anywhere"
 kind: "concept"
 section: "Install"

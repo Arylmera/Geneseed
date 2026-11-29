@@ -759,6 +759,9 @@ export function installState(root, host = 'opencode', scope = 'global') {
  * share the repo). There is no clean fix: excluding the root file would hide the user's OWN
  * content in it too, so the only thing `status`/`doctor` can do is say the doubling exists.
  *
+ * Antigravity is not a third source: its project carrier is `.agents/AGENTS.md` inside its own
+ * layer (`carrierInLayer`), which OpenClaude never reads, and it leaves the root file untouched.
+ *
  * `installState` on the two hosts is enough — a claude/bob PROJECT install is 'active' only
  * once it has actually written its own `.claude`/`.bob` manifest, which is exactly when it has
  * also written the root carrier.

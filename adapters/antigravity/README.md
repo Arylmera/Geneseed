@@ -1,0 +1,49 @@
+# Google Antigravity adapter
+
+> [← Back to README](../../README.md) · [Install guide](../../docs/guides/install-antigravity.md) · [Bob adapter](../bob/README.md) · [Claude Code adapter](../claude-code/README.md)
+
+Google Antigravity (`agy`) is **Claude-shaped**: a project `.agents/` layer, an `AGENTS.md`
+instructions file, `SKILL.md` skills, subagents and a `hooks.json`. So the Antigravity emit
+**reuses the Claude engine**; only the marker dir (`.agents`), the instructions filename
+(`AGENTS.md`), the hook dialect and the carrier layout change. Nothing is installed by hand:
+`geneseed setup` (or `geneseed build --emit antigravity` / `--emit antigravity-global`) writes it all.
+
+## What the emit writes
+
+### Per repo (`--emit antigravity`)
+
+Under `.agents/`:
+
+- `AGENTS.md`: the preamble, as a delimited managed block. The root `AGENTS.md` is never
+  written and stays yours.
+- `rules/geneseed-<n>.md`: the rest of the preamble, `trigger: always_on`, each file at most
+  22,000 bytes, because the host truncates a rule file silently at 24,000.
+- `hooks.json`: one `"geneseed"` entry, merged by value. It bakes absolute paths, so the
+  install git-ignores it.
+- `skills/` and `agents/`.
+
+### Global (`--emit antigravity-global`)
+
+The same layout under `~/.gemini/config/`.
+
+## Antigravity-isms the engine handles
+
+- **Verdicts.** The gate answers `{"decision", "reason"}` on stdout. Our ask is `force_ask`,
+  which prompts in an interactive session and is refused automatically in headless `agy -p`; a
+  block is `deny`. A plain `ask` is never written: it was let through in `-p`.
+- **One fused gate.** `tool-gate` runs on `PreToolUse` with the matcher `*`. Reads are an
+  allowlist of known read tools; any other tool is evaluated whole, with no secret echoed in
+  the reason.
+- **Context.** `SessionStart` returns `injectSteps`.
+- **Done gate.** `Stop` returns `continue`, only on `terminationReason` `NO_TOOL_CALL`. A check
+  passes on exit code 0 in the header with no TAP `not ok`, `# fail [1-9]` or `npm ERR!` line.
+  A subagent that edited files is judged on its own transcript.
+- **Learn.** `agy` over stdin `stream-json` with `--disable-slash-commands --mode plan`.
+  Secrets are redacted and tool output is excluded. One claim per session; a skipped `Stop`
+  waits for the next one, so a session's last turn may go undistilled. Every `agy` turn end is
+  a learn trigger, so a user-level `$GENESEED_LLM` naming another vendor spends that vendor's
+  quota on each `agy` turn.
+- **Not installed.** `/oldname` alias skills and user-only skills (the host has no hidden-skill
+  flag). Agent `model` and `effort` overrides are ignored.
+- **No canary.** `agy` is not on npm. What was checked, and when:
+  [What is verified](../../docs/concepts/host-matrix.md#what-is-verified).

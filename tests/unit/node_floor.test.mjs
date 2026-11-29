@@ -5,8 +5,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 
-import { belowFloor, floorVerdict, FLOOR_ASK, NODE_FLOOR } from '../../js/lib/node-floor.mjs';
-import { askDecision, gateSafe } from '../../js/hosts/hooks-prims.mjs';
+import { belowFloor, floorVerdict, FLOOR_ASK, FLOOR_ASK_AGY, NODE_FLOOR } from '../../js/lib/node-floor.mjs';
+import { agDecision, askDecision, gateSafe } from '../../js/hosts/hooks-prims.mjs';
 import { ROOT } from '../../js/build/source.mjs';
 
 test('belowFloor compares versions numerically against 22.7.0', () => {
@@ -47,6 +47,11 @@ const FLOOR_ASK_TEXT = '{"hookSpecificOutput": {"hookEventName": "PreToolUse", "
   + 'It asks because a gate that crashed cannot say this call is safe.\\n'
   + 'If you allow it, this call runs with no check at all."}}\n';
 
+const FLOOR_ASK_AGY_TEXT = '{"decision":"force_ask","reason":"Geneseed gate error: the check failed with '
+  + '\\"a Node older than 22.7\\", so nothing judged this call.\\nSafe choice: Deny, then run geneseed doctor.\\n'
+  + 'It asks because a gate that crashed cannot say this call is safe.\\n'
+  + 'If you allow it, this call runs with no check at all."}\n';
+
 test('floorVerdict: stderr for everyone, an ask only from a gate verb off Bob, exit 1 only outside the hook', () => {
   const HOOK = '/x/bin/geneseed-hook.mjs';
   for (const [argv, stdout, code] of [
@@ -57,6 +62,9 @@ test('floorVerdict: stderr for everyone, an ask only from a gate verb off Bob, e
     [[HOOK, 'tool-gate', '--root', '/r', '--host', 'openclaude'], FLOOR_ASK_TEXT, 0],
     [[HOOK, 'tool-gate', '--root', '/r', '--host', 'bob'], '', 0],
     [[HOOK, 'tool-gate', '--host=bob', '--root', '/r'], '', 0],
+    // Antigravity reads its own verdict document, in either spelling.
+    [[HOOK, 'tool-gate', '--root', '/r', '--host', 'antigravity'], FLOOR_ASK_AGY_TEXT, 0],
+    [[HOOK, 'tool-gate', '--host=antigravity', '--root', '/r'], FLOOR_ASK_AGY_TEXT, 0],
     // A root that happens to be called bob names no host.
     [[HOOK, 'git-gate', '--root', 'bob'], FLOOR_ASK_TEXT, 0],
     [[HOOK, 'context', '--root', '/r'], '', 0],
@@ -81,6 +89,12 @@ test('the floor ask is the gate-error ask askDecision builds', () => {
   assert.equal(FLOOR_ASK,
     askDecision(gateSafe('gate-error', 'ask', { name: `a Node older than ${NODE_FLOOR.replace(/\.0$/, '')}` })));
   assert.equal(JSON.parse(FLOOR_ASK).hookSpecificOutput.permissionDecision, 'ask');
+});
+
+test('the Antigravity floor ask is the force_ask agDecision builds', () => {
+  assert.equal(FLOOR_ASK_AGY, FLOOR_ASK_AGY_TEXT);
+  assert.equal(FLOOR_ASK_AGY, agDecision('force_ask',
+    gateSafe('gate-error', 'ask', { name: `a Node older than ${NODE_FLOOR.replace(/\.0$/, '')}` })));
 });
 
 test('the floor is the first import of all three binaries', () => {

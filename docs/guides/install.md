@@ -61,6 +61,7 @@ The wizard runs one of these for you. Use them directly when you script an insta
 - [Claude Code](install-claude-code.md): global or per repo, with hooks.
 - [OpenClaude](install-openclaude.md): Claude Code's pieces under OpenClaude's own folder.
 - [IBM Bob](install-bob.md): global or per repo.
+- [Google Antigravity](install-antigravity.md): global or per repo, under `.agents/`.
 - [Any AGENT.md tool](install-agent-md.md): the plain bundle, or a machine with no runtime.
 
 No npm? Install [from a clone](install-clone.md). Scripting it? See [Install without the wizard](install-scripted.md).

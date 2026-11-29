@@ -721,7 +721,16 @@ larger change than this list.
     last entry because the menu is answered by number; the host's display name, and its row in
     the "is it installed" detection table (`HOST_TOOLS` in `js/maintain/profile-apply.mjs`).
 13. `js/inspect/cost.mjs` (`userOnlyTest`, `catalogueChars`), `js/inspect/excludes.mjs` and
-    `js/inspect/status.mjs`: each branches on the host id.
+    `js/inspect/status.mjs`: each branches on the host id. So do `js/lib/node-floor.mjs` (the
+    ask a gate prints below the Node floor, in the host's own verdict dialect), `js/inspect/doctor.mjs`
+    (`learnCommandNotes`), `js/hosts/activity.mjs` (Bob's path and SessionStart special cases),
+    `js/hosts/installs.mjs` (`openclaudeDualHarnessRoot`, which asks whether a host shares the root
+    file OpenClaude reads), `js/maintain/setup.mjs` (the project-emit list that asks for a repo
+    root, and `TOOL_NAME`) and `js/hosts/memory-files.mjs` (`learnState`). Decide each, and when
+    the host is left out, say why in a comment.
+    A host whose project carrier sits inside its own layer (`carrierInLayer` on its `HOSTS` row,
+    as OpenClaude and Antigravity have it) never touches a root file, so the shared-carrier code
+    (the managed block, the dual-harness note) does not apply to it.
 14. `tests/host_canary.mjs`: a `HOSTS` entry if the host is on npm. If it is not, say so in
     the docblock and in `## What is verified`, and write the by-hand steps into
     `docs/guides/verify.md`. `GENESEED_HOOK_TAP` records what the host really sends.
