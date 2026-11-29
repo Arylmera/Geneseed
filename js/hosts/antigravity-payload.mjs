@@ -21,6 +21,13 @@
  * keys (`Destination`, `NewPath`) names a file too, and such a tool is marked `agy_unknown`: on this
  * host its secret asks even when no path was found (review round 2, C2b).
  *
+ * THE UNKNOWN-TOOL RULE IS CLOSED (review round 4, controller ruling R1-R2). Rounds 1-3 each widened a
+ * heuristic over key names, and each left the next shape open. So for such a tool EVERY string of
+ * its `toolCall` but `name` and `id` counts: values and object keys, `args` and any key beside it,
+ * capped at `MAX_DEPTH` levels and `MAX_STRINGS` strings (past either, it THROWS). Each string is
+ * scanned and each is a path candidate (`agy_candidates`) for the rule gate's gate-config, External
+ * Gate and rule-store checks. A call with no `args` but other keys THROWS (F3).
+ *
  * READS ARE AN ALLOWLIST. `agy_read` is true for the read-only tools named in `READ_TOOLS` alone, and
  * the rule gate skips its write checks for those and nothing else: a bodyless `create_file` of
  * `.agents/hooks.json` is judged as the write it is (review round 1, C1). The marker is the lift's,
@@ -72,6 +79,13 @@ const KNOWN = new Set(['run_command', 'run_workflow', 'write_file', 'write_to_fi
 
 /** How deep an unknown tool's args are read, as the hook tap bounds its walk (js/hosts/hook-tap.mjs). */
 const MAX_DEPTH = 12;
+/**
+ * How many strings (keys included) an unknown tool's call is read for. Each one is a path candidate
+ * the rule gate resolves on disk (about 1 ms each, measured), so this bounds a call's cost near 3 s;
+ * the host's own timeout behaviour is unmeasured. Past it the lift THROWS, and the gate asks, as past
+ * `MAX_DEPTH`.
+ */
+const MAX_STRINGS = 2000;
 // A key naming a file: any `…Path`/`…File`/`…Filename` (`Path`, `FilePath`, `OutputFile`), any
 // `Target…` but text (`TargetContent`).
 const PATHY_RE = /^(?:target(?!_?content$)\w*|\w*(?:path|file|file_?name)s?)$/i;
@@ -80,16 +94,22 @@ const keyForm = (k) => k.toLowerCase().replace(/[_-]/g, '');
 
 /**
  * Every string under `v`: `paths` for a path-like key (`PATHY_RE`, or any form of a key in
- * `pathKeys`), `texts` for the rest. Too deep THROWS.
+ * `pathKeys`), `texts` for the rest, and each object key into `keys` when it is given (a
+ * credential can be a key: review round 4, F1). Too deep THROWS.
  */
-function strings(v, key, depth, texts, paths, pathKeys = new Set()) {
+function strings(v, key, depth, texts, paths, pathKeys = new Set(), keys = null) {
   if (depth > MAX_DEPTH) throw malformed('tool', `nests its arguments deeper than ${MAX_DEPTH} levels`);
   if (typeof v === 'string') {
     (key !== null && (PATHY_RE.test(key) || pathKeys.has(keyForm(key))) ? paths : texts).push(v);
     return;
   }
-  if (Array.isArray(v)) { for (const x of v) strings(x, key, depth + 1, texts, paths, pathKeys); return; }
-  if (v && typeof v === 'object') for (const [k, x] of Object.entries(v)) strings(x, k, depth + 1, texts, paths, pathKeys);
+  if (Array.isArray(v)) { for (const x of v) strings(x, key, depth + 1, texts, paths, pathKeys, keys); return; }
+  if (v && typeof v === 'object') {
+    for (const [k, x] of Object.entries(v)) {
+      if (keys) keys.push(k);
+      strings(x, k, depth + 1, texts, paths, pathKeys, keys);
+    }
+  }
 }
 
 /** `run_command` runs PowerShell on Windows (observed: PowerShell provider error text), else a POSIX shell. */
@@ -97,10 +117,14 @@ const shellOf = (platform) => (platform === 'win32' ? 'PowerShell' : 'Bash');
 
 /**
  * `tool_input` with the bodies set: each joined from every key that can carry it. For a tool the
- * map does not know, `content` is every string of its args, paths included, and its path-like keys are
- * paths (`file_path` the first, the rest in `agy_paths`, which the rule gate reads too).
+ * map does not know, the rule is CLOSED (review round 4, controller ruling R1-R2): every string of
+ * its call (`args` and `rest`, the other keys of `toolCall` but `name` and `id`), object keys
+ * included, joins `content`, and each is a path candidate in `agy_candidates`, which the rule gate
+ * runs through its gate-config, External Gate and rule-store checks (a string that names no file
+ * matches nothing there). The path-like keys still name the call's files (`file_path` the first,
+ * the rest in `agy_paths`), so the ownership and test-note checks read a file, not any string.
  */
-function withBodies(input, args, known, pathKeys = new Set()) {
+function withBodies(input, args, known, pathKeys = new Set(), rest = {}) {
   const out = { ...input };
   if (known) {
     const content = allStr(args, CONTENT_KEYS);
@@ -108,10 +132,18 @@ function withBodies(input, args, known, pathKeys = new Set()) {
   } else {
     const texts = [];
     const paths = [];
-    strings(args, null, 0, texts, paths, pathKeys);
+    const keys = [];
+    strings(args, null, 0, texts, paths, pathKeys, keys);
+    // `toolCall`'s other keys read as if they were args': an extra field is still read.
+    strings(rest, null, 0, texts, paths, pathKeys, keys);
     // A path candidate is text too: a key read as a path (`Profile`, `Keyfile`, `Destination`) may
     // hold a credential, and no value is exempt from the secret scan (review round 3, I2).
-    if (texts.length || paths.length) out.content = [...texts, ...paths].join('\n');
+    const every = [...texts, ...paths, ...keys];
+    if (every.length > MAX_STRINGS) throw malformed('tool', `carries more than ${MAX_STRINGS} strings`);
+    if (every.length) out.content = every.join('\n');
+    // Always set, so a value the args carried under this key is never what the gate reads. Which of
+    // them can name a file is the gate's to say (`nameable`, js/hosts/hooks.mjs): this module has no `path`.
+    out.agy_candidates = [...new Set(every)].filter(Boolean);
     const all = [...new Set([...(out.file_path === undefined ? [] : [out.file_path]), ...paths].filter(Boolean))];
     if (all.length) {
       out.file_path = all[0];
@@ -149,9 +181,10 @@ const NEEDS_PATH = new Set(['write_file', 'write_to_file', 'edit_file', 'replace
  * @param {string[]} [ruleKeys]  the rule gate's path keys (`RULE_PATH_KEYS`, js/hosts/hooks.mjs):
  *   any case or spelling of one names a file of an unknown tool. This module imports nothing, so
  *   the gate passes its own list in (`readPayload`); a caller that judges writes must pass it too.
+ * @param {object} [rest]  `toolCall`'s keys but `name`, `id` and `args`, read with an unknown tool's args
  * @returns {{ tool_name: string, tool_input: object }}
  */
-export function toolOf(name, args, platform = process.platform, ruleKeys = []) {
+export function toolOf(name, args, platform = process.platform, ruleKeys = [], rest = {}) {
   const n = String(name);
   const pathKeys = new Set(ruleKeys.map(keyForm));
   if (args !== undefined && (!args || typeof args !== 'object' || Array.isArray(args))) {
@@ -171,7 +204,7 @@ export function toolOf(name, args, platform = process.platform, ruleKeys = []) {
   for (const [from, to] of PATH_ALIASES) if (typeof a[from] === 'string' && a[from] && a[from] !== file) at[to] = a[from];
   if (command !== undefined) {
     // Any path and body it also carries stay readable: tool-gate judges such a call by both halves.
-    const input = withBodies({ ...a, ...at, command }, a, known, pathKeys);
+    const input = withBodies({ ...a, ...at, command }, a, known, pathKeys, rest);
     if (typeof a.Cwd === 'string' && a.Cwd) input.cwd = a.Cwd;
     else delete input.cwd;
     return { tool_name: shellOf(platform), tool_input: input };
@@ -201,12 +234,12 @@ export function toolOf(name, args, platform = process.platform, ruleKeys = []) {
     }
     case 'sed_file': case 'notebook_edit':
       // Their body keys are unverified: read like an unknown tool's.
-      return { tool_name: 'Edit', tool_input: withBodies({ ...a, ...at }, a, false, pathKeys) };
+      return { tool_name: 'Edit', tool_input: withBodies({ ...a, ...at }, a, false, pathKeys, rest) };
     case 'invoke_subagent':
       return { tool_name: 'Task', tool_input: { ...a, ...(str(a.Prompt) === undefined ? {} : { prompt: a.Prompt }) } };
     default:
       // The name as given, every string read: with a path it reaches the rule gate as a write.
-      return { tool_name: n, tool_input: withBodies({ ...a, ...at }, a, false, pathKeys) };
+      return { tool_name: n, tool_input: withBodies({ ...a, ...at }, a, false, pathKeys, rest) };
   }
 }
 
@@ -239,7 +272,14 @@ export function fromAntigravity(p, platform = process.platform, ruleKeys = []) {
   if (!call || typeof call !== 'object' || typeof call.name !== 'string' || !call.name) {
     throw new Error('the Antigravity toolCall carries no tool name');
   }
-  const { tool_name, tool_input } = toolOf(call.name, call.args, platform, ruleKeys);
+  // `{ name, args, id }` is the measured shape. A call with no `args` but other keys carries its
+  // arguments under a name this does not know (`Args`): it THROWS, and the gate asks, for every tool,
+  // since a known one would lift to nothing to judge and an unknown shell would run unjudged (F3).
+  const rest = Object.fromEntries(Object.entries(call).filter(([k]) => k !== 'name' && k !== 'id' && k !== 'args'));
+  if (call.args === undefined && Object.keys(rest).length) {
+    throw new Error('the Antigravity toolCall carries its arguments under another key than args');
+  }
+  const { tool_name, tool_input } = toolOf(call.name, call.args, platform, ruleKeys, KNOWN.has(call.name) ? {} : rest);
   out.tool_name = tool_name;
   out.tool_input = tool_input;
   out.agy_read = READ_TOOLS.has(call.name);

@@ -540,7 +540,19 @@ export function agDecision(decision, reason) {
   if (decision !== 'force_ask' && decision !== 'deny') {
     throw new Error(`an Antigravity verdict is force_ask or deny, not ${decision}`);
   }
-  return `{"decision":"${decision}","reason":${asciiJson(reason)}}\n`;
+  return `{"decision":"${decision}","reason":${asciiJson(unechoed(reason))}}\n`;
+}
+
+// Sealed Secrets' backstop for the verdict itself (review round 4, ruling R4): every reason on this
+// host leaves through `agDecision`, the gate's, the entry's own failure path and `deny`'s alike, so
+// a credential-shaped run no other guard caught is masked here. A fresh `/g` copy: `.test` on a
+// global regex keeps state between calls.
+const SECRET_ALL = new RegExp(SECRET_RE.source, 'g');
+const MASK = '[a credential, withheld]';
+function unechoed(reason) {
+  let s = String(reason);
+  for (let i = 0; i < 4 && SECRET_RE.test(s); i += 1) s = s.replace(SECRET_ALL, MASK);
+  return SECRET_RE.test(s) ? 'Geneseed withheld this reason: it would have repeated a credential.' : s;
 }
 
 const OFF = ['off', '0', 'false', 'no'];

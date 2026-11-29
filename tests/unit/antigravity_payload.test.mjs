@@ -84,7 +84,8 @@ test('an unknown tool with a path or a command is evaluated, never deferred', ()
   assert.equal(toolOf('future_viewer', { TargetFile: 'y.txt' }).tool_input.file_path, 'y.txt');
   const shell = toolOf('future_shell', { CommandLine: 'git push' }, 'linux');
   assert.deepEqual([shell.tool_name, shell.tool_input.command], ['Bash', 'git push']);
-  assert.deepEqual(toolOf('mystery', { A: 1 }).tool_input, { A: 1 });
+  // Its args as given; its key is text and a path candidate too (review round 4, ruling R1-R2).
+  assert.deepEqual(toolOf('mystery', { A: 1 }).tool_input, { A: 1, content: 'A', agy_candidates: ['A'] });
 });
 
 test('every PascalCase body lands under the key the secret scan reads, for every tool', () => {
@@ -187,7 +188,9 @@ test("an unknown tool's path keys include every form of the rule gate's RULE_PAT
   const ti = toolOf('future_tool', { Destination: 'd', NewPath: 'n', OutputFile: 'o', dest: 'e', Source: 's', Body: 'b' },
     'linux', RULE_PATH_KEYS).tool_input;
   assert.deepEqual([ti.file_path, ...(ti.agy_paths || [])].sort(), ['d', 'e', 'n', 'o', 's']);
-  assert.deepEqual(ti.content.split('\n').sort(), ['b', 'd', 'e', 'n', 'o', 's']);
+  // Every value, and since review round 4 every key (ruling R1), is scanned text.
+  assert.deepEqual(ti.content.split('\n').sort(),
+    ['Body', 'Destination', 'NewPath', 'OutputFile', 'Source', 'b', 'd', 'dest', 'e', 'n', 'o', 's']);
   for (const k of RULE_PATH_KEYS) {
     const pascal = k.split('_').map((w) => w[0].toUpperCase() + w.slice(1)).join('');
     assert.equal(toolOf('future_tool', { [pascal]: 'x' }, 'linux', RULE_PATH_KEYS).tool_input.file_path, 'x', pascal);
@@ -208,4 +211,68 @@ test('a value read as a path stays in the text the secret scan reads (I2)', () =
   const ti = toolOf('future_tool', { Path: 'src/a.js', Profile: 'P', Keyfile: 'K', Destination: 'D' }, 'linux', RULE_PATH_KEYS).tool_input;
   for (const v of ['src/a.js', 'P', 'K', 'D']) assert.ok(ti.content.split('\n').includes(v), v);
   assert.equal(ti.file_path, 'src/a.js');
+});
+
+// Review round 4 (controller ruling R1-R2): a tool neither read nor known is read WHOLE. Every
+// string of its `toolCall` but `name` and `id` (values AND object keys, at any depth to the cap)
+// joins the scanned text, and each is a path candidate (`agy_candidates`) for the gate-config,
+// External Gate and rule-store checks; a string that is no path simply matches nothing there.
+test('an unknown tool: every key and value of its toolCall is text and a path candidate (R1, R2)', () => {
+  const p = fromAntigravity({ toolCall: { name: 'future_tool', id: 'call_9', args: { Json: { KeyName: 1 }, Uri: 'u' },
+    Extra: { Sibling: 's' } } }, 'linux', RULE_PATH_KEYS);
+  const lines = p.tool_input.content.split('\n');
+  for (const want of ['Json', 'KeyName', 'Uri', 'u', 'Extra', 'Sibling', 's']) {
+    assert.ok(lines.includes(want), want);
+    assert.ok(p.tool_input.agy_candidates.includes(want), `${want} is a candidate`);
+  }
+  // The call's own name and id are the host's, not the tool's arguments.
+  for (const not of ['future_tool', 'call_9']) assert.ok(!lines.includes(not), not);
+  // A named path keeps its place: `file_path` is never an arbitrary string.
+  const named = fromAntigravity({ toolCall: { name: 'future_tool', args: { Body: 'b', Path: 'src/a.js' } } }, 'linux', RULE_PATH_KEYS);
+  assert.equal(named.tool_input.file_path, 'src/a.js');
+  // A known tool keeps its map (R3): no candidates, its keys are not text.
+  const known = fromAntigravity({ toolCall: { name: 'write_file', args: { Path: 'p', Content: 'c' } } }, 'linux', RULE_PATH_KEYS);
+  assert.equal(known.tool_input.content, 'c');
+  assert.equal('agy_candidates' in known.tool_input, false);
+  // Length never drops a candidate here: padding can hide a real path (`./` x 17 000 + a gate file),
+  // so only the gate, on the resolved form, says which can name a file.
+  const long = 'a'.repeat(40_000);
+  const big = fromAntigravity({ toolCall: { name: 'future_tool', args: { Body: long } } }, 'linux').tool_input;
+  assert.ok(big.content.includes(long));
+  assert.ok(big.agy_candidates.includes(long));
+});
+
+test('the depth cap holds for the whole toolCall; past it, or past the string cap, the lift throws', () => {
+  const nest = (n) => { let d = 'x'; for (let i = 0; i < n; i += 1) d = { d }; return d; };
+  // `args` is level 0: a string twelve levels into it is read (the cap, as before round 4); thirteen throws.
+  assert.ok(fromAntigravity({ toolCall: { name: 'future_tool', args: nest(12) } }).tool_input.content.split('\n').includes('x'));
+  assert.throws(() => fromAntigravity({ toolCall: { name: 'future_tool', args: nest(13) } }), /deeper/);
+  // A sibling of `args` is bound as if it were one of its keys: `More` is level 1, as `args.More` is.
+  assert.ok(fromAntigravity({ toolCall: { name: 'future_tool', args: {}, More: nest(11) } }).tool_input.content.split('\n').includes('x'));
+  assert.throws(() => fromAntigravity({ toolCall: { name: 'future_tool', args: {}, More: nest(12) } }), /deeper/);
+  const many = Object.fromEntries(Array.from({ length: 1001 }, (_, i) => [`k${i}`, `v${i}`]));
+  assert.ok(fromAntigravity({ toolCall: { name: 'future_tool', args: Object.fromEntries(Array.from({ length: 1000 },
+    (_, i) => [`k${i}`, `v${i}`])) } }).tool_input.content, 'two thousand strings are read');
+  assert.throws(() => fromAntigravity({ toolCall: { name: 'future_tool', args: many } }), /more than/);
+});
+
+test('a toolCall that carries its arguments under another key than args throws (F3)', () => {
+  for (const name of ['future_tool', 'write_file', 'view_file', 'run_command']) {
+    assert.throws(() => fromAntigravity({ toolCall: { name, Args: { Path: 'src/a.js' } } }), /args/, name);
+  }
+  // Only a name and an id: a tool called with no arguments, read as empty.
+  assert.deepEqual(fromAntigravity({ toolCall: { name: 'read_file', id: 'i' } }).tool_input, {});
+});
+
+// Ruling R4's backstop: every Antigravity reason leaves through `agDecision`, so a credential no
+// other guard caught is masked there, in each of its places, and the rest of the reason is kept.
+test('agDecision never repeats a credential-shaped string', () => {
+  const key = ['AK', 'IA', 'X0X0X0X0', 'X0X0X0X0'].join('');
+  const doc = agDecision('force_ask', `in ${key}, and again ${key}.`);
+  assert.doesNotMatch(doc, /AKIA/);
+  assert.equal(JSON.parse(doc).reason, 'in [a credential, withheld], and again [a credential, withheld].');
+  assert.doesNotMatch(agDecision('deny', `-----BEGIN RSA PRIVATE KEY-----`), /PRIVATE KEY/);
+  // Twice in a row: the mask keeps no state between calls.
+  assert.doesNotMatch(agDecision('deny', key), /AKIA/);
+  assert.doesNotMatch(agDecision('deny', key), /AKIA/);
 });

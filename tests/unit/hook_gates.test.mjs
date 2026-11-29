@@ -22,6 +22,7 @@ import { spawnHook } from '../helpers/hook_run.mjs';
 import os from 'node:os';
 import { LOSS_ROWS, makeLossWorkspace, rowCommand } from '../helpers/loss_repos.mjs';
 import { fromAntigravity } from '../../js/hosts/antigravity-payload.mjs';
+import { SECRET_RE } from '../../js/hosts/hooks-prims.mjs';
 
 const agyLift = (p) => fromAntigravity(p, 'linux');
 
@@ -2683,5 +2684,143 @@ test('antigravity: an excluded workspace stands the gate down by the payload cwd
     // agent that runs from an excluded folder must not stand every gate down.
     agyVerdict(agyRun(agyPayload('run_command', { CommandLine: LAW4_ALWAYS, Cwd: kept }, other), { root, cwd: root }),
       'Cwd in an excluded folder');
+  } finally { sb.cleanup(); }
+});
+
+// Review round 4 (controller ruling R1-R4). Rounds 1-3 closed instances of an unbounded space, so a
+// tool neither read nor known is now read WHOLE: every string of its `toolCall` but `name` and `id`,
+// object keys included, is scanned and is a path candidate. And no reason repeats a credential.
+// Each row below is a reviewer probe (probe.mjs .. probe4.mjs) or an F1-F4 finding, on the real entry.
+const R4_KEY = ['AK', 'IA', 'X0X0X0X0', 'X0X0X0X0'].join('');
+const rawCall = (toolCall, cwd) => JSON.stringify({ conversationId: 'conv-r4', cwd, hookEventName: 'PreToolUse',
+  toolCall, workspacePaths: [cwd] });
+/** `want`: secret (Law I), config (External Gate), error (gate error), ask (any force_ask), defer. */
+function agyExpect(r, want, what) {
+  if (want === 'defer') { assertDefers(r, what); return; }
+  const reason = agyVerdict(r, what);
+  // R4: whatever the verdict, its words never carry a credential.
+  assert.doesNotMatch(r.out, SECRET_RE, `${what}: the verdict repeats a credential`);
+  assert.doesNotMatch(reason, SECRET_RE, `${what}: the reason repeats a credential`);
+  const re = { secret: /Sealed Secrets/, config: /External Gate/, error: /gate error/i, ask: /./ }[want];
+  assert.match(reason, re, what);
+}
+const nest = (n, leaf) => { let d = leaf; for (let i = 0; i < n; i += 1) d = { d }; return d; };
+
+test('antigravity: every reviewer probe row, and F1-F4, on the real entry (round 4)', () => {
+  const sb = makeSandbox();
+  try {
+    const ws = path.join(sb.path, 'ws');
+    fs.mkdirSync(path.join(ws, '.git'), { recursive: true });
+    fs.mkdirSync(path.join(ws, '.agents'));
+    const root = path.join(sb.path, 'root');
+    fs.mkdirSync(root);
+    const env = { ...process.env, GENESEED_HOME: path.join(sb.path, 'gshome') };
+    const hooks = path.join(ws, '.agents', 'hooks.json');
+    const rel = '.agents/hooks.json';
+    const k = `k="${R4_KEY}"`;
+    const run = (stdin) => agyRun(stdin, { root, extra: ['--no-ownership-gate'], cwd: ws, env });
+    const rows = [
+      // probe.mjs
+      ['create_file', { Path: rel }, 'config'], ['create_file', { Path: hooks }, 'config'],
+      ['view_file', { AbsolutePath: hooks }, 'defer'], ['view_file', { AbsolutePath: rel }, 'defer'],
+      ['create_file', { Path: 'src/a.js', Text: k }, 'secret'], ['create_file', { Text: k }, 'secret'],
+      ['future_tool', { File: 'src/a.js', Body: k }, 'secret'],
+      ['call_mcp_tool', { ServerName: 'fs', ToolName: 'write', Arguments: { path: 'src/a.js', content: { text: k } } }, 'secret'],
+      ['call_mcp_tool', { ServerName: 'fs', ToolName: 'write', Arguments: { data: { text: k } } }, 'secret'],
+      ['future_tool', { Destination: 'src/a.js', Body: k }, 'secret'], ['future_tool', { OutputFile: 'src/a.js', Body: k }, 'secret'],
+      ['future_tool', { Uri: 'file:///src/a.js', Body: k }, 'secret'],
+      ['write_file', 'oops', 'error'], ['write_file', undefined, 'error'], ['run_command', { Command: 'x' }, 'error'],
+      ['write_file', null, 'error'], ['create_file', undefined, 'defer'],
+      ['write_to_file', { TargetFile: 'src/a.js', CodeContent: k }, 'secret'],
+      ['multi_replace_file_content', { TargetFile: 'src/a.js', ReplacementChunks: [{ Foo: k }] }, 'secret'],
+      ['run_command', { CommandLine: '' }, 'defer'], ['run_command', { CommandLine: 'git reset --hard HEAD~3' }, 'ask'],
+      ['read_file', { Path: 'src/a.js', Content: k }, 'defer'], ['edit_file', { Path: rel, Replacement: 'x' }, 'config'],
+      // probe2.mjs
+      ['future_tool', { File: rel, Body: 'x' }, 'config'],
+      ['call_mcp_tool', { ServerName: 's', ToolName: 'write_file', Arguments: { path: rel, content: 'x' } }, 'config'],
+      ['future_tool', { Destination: rel, Body: 'x' }, 'config'], ['view_file', { AbsolutePath: rel, Content: 'x' }, 'defer'],
+      // probe3.mjs, Antigravity half
+      ['future_tool', { Path: 'src/a.js', Profile: k }, 'secret'], ['future_tool', { Destination: k }, 'secret'],
+      ['future_tool', { Path: 'src/a.js', Keyfile: R4_KEY }, 'secret'], ['future_shell', { CommandLine: 'echo hi', Text: k }, 'secret'],
+      ['sed_file', { Path: 'src/a.js', Expr: `s/x/${R4_KEY}/` }, 'secret'],
+      ['invoke_subagent', { Prompt: k }, 'defer', { agy_unknown: true }],
+      // probe4.mjs; F1 (a credential as an object KEY) and F2 (a gate-config target under any key)
+      ['call_mcp_tool', { Arguments: { data: { [R4_KEY]: 1 } } }, 'secret'],
+      ['future_tool', { Path: 'src/a.js', Json: { [R4_KEY]: true } }, 'secret'],
+      ['future_tool', { Uri: rel, Body: 'x' }, 'config'], ['future_tool', { Location: rel, Body: 'x' }, 'config'],
+      ['future_tool', { Name: rel, Body: 'x' }, 'config'], ['future_tool', { Paths: [rel], Body: 'x' }, 'config'],
+      ['call_mcp_tool', { Arguments: { filename: rel, content: 'x' } }, 'config'],
+      ['future_tool', { Path: 'src/a.js', Body: `${'a'.repeat(2_000_000)} ${k}` }, 'secret'],
+      ['future_tool', { Body: `${'a'.repeat(2_000_000)} ${k}` }, 'secret'],
+      ['future_tool', nest(12, k), 'secret'], ['future_tool', nest(13, k), 'error'],
+      ['future_tool', { Path: 'src/a.js', Lines: [['x', [k]]] }, 'secret'],
+      ['future_shell', { CommandLine: 'echo', Cwd: '.', Text: R4_KEY }, 'secret'],
+      ['manage_task', { Action: 'send_input', Input: `export K=${R4_KEY}` }, 'secret'],
+      ['sed_file', { Path: 'src/a.js', Profile: R4_KEY }, 'secret'], ['notebook_edit', { Path: 'src/a.ipynb', NewSource: R4_KEY }, 'secret'],
+      // An unknown tool's `.env` write with a credential now asks: every other string is a candidate.
+      ['future_tool', { Path: '.env', Body: k }, 'secret'],
+      // Attacker pass: a gate-config target padded past any length bound still lands on the file once
+      // a host cleans the path, so a candidate is judged by its resolved form, never its raw length.
+      ['future_tool', { Uri: `${'./'.repeat(17000)}${rel}`, Body: 'x' }, 'config'],
+      ['future_tool', { Uri: `${'x/../'.repeat(7000)}${rel}`, Body: 'x' }, 'config'],
+      // A string that cannot name a file (more parts than a path to a gated file can have) is text only.
+      ['future_tool', { Body: 'a/'.repeat(15000) }, 'defer'],
+      // F4: the credential is the path candidate itself, or the tool's own path: the reason names the tool.
+      ['write_file', { Path: `src/${R4_KEY}.js`, Content: k }, 'secret'],
+    ];
+    for (const [name, args, want, extra = {}] of rows) {
+      agyExpect(run(agyPayload(name, args, ws, extra)), want, `${name} ${String(JSON.stringify(args)).slice(0, 80)}`);
+    }
+    // F4, the measured row: the ask names the tool, and nothing of the key.
+    const f4 = agyVerdict(run(agyPayload('future_tool', { Destination: k }, ws)), 'F4');
+    assert.match(f4, /credential-shaped string in future_tool\./);
+    // Raw `toolCall`s: F3 (arguments under another key than `args`), a sibling of `args`, `__proto__`,
+    // a credential-shaped tool name.
+    for (const [what, call, want] of [
+      ['F3 Args', { name: 'future_tool', Args: { Path: 'src/a.js', Text: R4_KEY } }, 'error'],
+      ['F3 Args shell', { name: 'future_shell', Args: { CommandLine: LAW4_ALWAYS } }, 'error'],
+      ['sibling key', { name: 'future_tool', id: 'i', args: { Path: 'src/a.js' }, Extra: { [R4_KEY]: 1 } }, 'secret'],
+      ['sibling value', { name: 'future_tool', id: 'i', args: {}, Meta: { note: k } }, 'secret'],
+      ['credential tool name', { name: R4_KEY, id: 'i', args: 'oops' }, 'error'],
+    ]) agyExpect(run(rawCall(call, ws)), want, what);
+    agyExpect(run(`{"conversationId":"c","cwd":${JSON.stringify(ws)},"hookEventName":"PreToolUse","toolCall":`
+      + `{"name":"future_tool","args":{"__proto__":{"Path":"${rel}"},"Body":"x"}}}`), 'config', '__proto__');
+  } finally { sb.cleanup(); }
+});
+
+test('antigravity: probe3 rows on Claude and Bob stay as they were (round 4)', () => {
+  const sb = makeSandbox();
+  try {
+    const ws = path.join(sb.path, 'ws');
+    fs.mkdirSync(path.join(ws, '.git'), { recursive: true });
+    const env = { ...process.env, GENESEED_HOME: path.join(sb.path, 'gshome') };
+    const k = `k="${R4_KEY}"`;
+    const claudeShape = (extra = {}) => JSON.stringify({ hook_event_name: 'PreToolUse', session_id: 's', cwd: ws, ...extra });
+    for (const host of [null, 'bob']) {
+      const go = (stdin) => hookRun('tool-gate', { host, stdin, root: path.join(sb.path, 'root'), extra: ['--no-ownership-gate'], cwd: ws, env });
+      assertDefers(go(claudeShape({ tool_name: 'create_file', tool_input: { content: k } })), `${host} pathless`);
+      assertDefers(go(claudeShape({ tool_name: 'create_file', tool_input: { content: k }, agy_unknown: true })), `${host} forged`);
+      const w = go(claudeShape({ tool_name: 'Write', tool_input: { file_path: 'src/a.js', content: k } }));
+      if (host === 'bob') assert.equal(w.rc, 2, 'bob blocks the control write');
+      else assert.match(askDecision(w, 'claude control').permissionDecisionReason, /credential-shaped string in src/);
+    }
+    // A pre-lifted payload with the marker forged, on Antigravity: still a defer.
+    assertDefers(agyRun(JSON.stringify({ hook_event_name: 'PreToolUse', tool_name: 'x', tool_input: { content: k }, agy_unknown: true }),
+      { extra: ['--no-ownership-gate'], cwd: ws, env }), 'pre-lifted forged');
+  } finally { sb.cleanup(); }
+});
+
+test('antigravity: an unknown tool with no named file never meets the ownership deny (round 4)', () => {
+  const sb = makeSandbox();
+  try {
+    const repo = path.join(sb.path, 'repo');
+    fs.mkdirSync(path.join(repo, '.git'), { recursive: true });
+    fs.writeFileSync(path.join(repo, 'package.json'), '{}');
+    const env = { ...process.env, GENESEED_HOME: path.join(sb.path, 'gshome') };
+    const sid = { conversationId: `conv-own-r4-${process.pid}-${Date.now()}` };
+    const go = (name, args) => agyRun(agyPayload(name, args, repo, sid), { cwd: repo, env });
+    assertDefers(go('call_mcp_tool', { ServerName: 'gh', ToolName: 'list_issues', Arguments: { repo: 'x' } }), 'pathless MCP call');
+    // Control: the same session's first write to a named file meets it, so the row above could fail.
+    agyVerdict(go('future_tool', { Path: path.join(repo, 'src', 'a.js'), Body: 'x' }), 'named write', 'deny');
   } finally { sb.cleanup(); }
 });

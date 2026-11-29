@@ -564,9 +564,25 @@ function ask(args, verb, rule, id, facts) {
     return BOB_DENY_EXIT;
   }
   ledger(args && args.root, verb, rule);
-  const text = gateSafe(id, 'ask', facts);
+  const text = gateSafe(id, 'ask', HOST === 'antigravity' ? agyUnechoed(facts) : facts);
   out(HOST === 'antigravity' ? agDecision('force_ask', text) : askDecision(text));
   return 0;
+}
+
+/**
+ * Sealed Secrets on Antigravity (review round 4, ruling R4): no reason repeats a credential. A name
+ * or a quote the words would carry is tested RAW, before `gateName` shortens it (a shortened key no
+ * longer matches `SECRET_RE`, yet shows most of it), and one that matches is replaced: by the
+ * tool's name where the caller gave it (`tool`), else a fixed phrase. `agDecision` masks whatever
+ * still matches after this, so a reason built anywhere else is covered too.
+ */
+function agyUnechoed(facts) {
+  if (!facts) return facts;
+  const leaks = (v) => { try { return v !== undefined && v !== null && SECRET_RE.test(String(v)); } catch { return true; } };
+  const out = { ...facts };
+  if (leaks(out.name)) out.name = typeof out.tool === 'string' && !leaks(out.tool) ? out.tool : 'this tool call';
+  if (leaks(out.says)) delete out.says;
+  return out;
 }
 
 /**
@@ -1686,7 +1702,13 @@ export function ruleDecide(args, payload) {
   // `agy_paths`: the further path-like keys of an Antigravity tool the payload lift does not know.
   const paths = [...new Set([...RULE_PATH_KEYS.map((k) => ti[k]), ...(Array.isArray(ti.agy_paths) ? ti.agy_paths : [])]
     .filter((v) => typeof v === 'string' && v))];
-  if (!paths.length) return HOST === 'antigravity' && payload && payload.agy_unknown === true ? agyPathlessSecret(args, ti, payload) : 0;
+  // An Antigravity tool its payload lift does not know (`agy_unknown`) is read whole: every string
+  // of its call is a candidate for the gate-config, External Gate and rule-store checks (review
+  // round 4, ruling R2). `paths`, the files it NAMES, alone feed the ownership and test-note checks.
+  const agyUnknown = HOST === 'antigravity' && Boolean(payload && payload.agy_unknown === true);
+  const targets = agyUnknown ? [...new Set([...paths, ...(Array.isArray(ti.agy_candidates) ? ti.agy_candidates : [])
+    .filter((v) => typeof v === 'string' && v && nameable(v, payload.cwd))])] : paths;
+  if (!paths.length) return agyUnknown ? agyPathless(args, ti, payload, targets) : 0;
   // A task worker past the relay ceiling writes nothing more: it commits and hands off.
   const relay = relayDue(payload, args.root);
   if (relay !== null) return deny(args, 'rule-gate', 'relay', relayReason(relay));
@@ -1710,9 +1732,13 @@ export function ruleDecide(args, payload) {
     .filter((v) => typeof v === 'string').join('\n');
   // `--no-secrets-gate`: the install switched Law I's scan off (user decision 2026-10-18). Only
   // this check stands down; the protected checks and process 1 below still run.
-  const carrier = paths.find((p) => !DOTENV_RE.test(p));
+  // An unknown tool's carrier is any candidate: a `.env` it names does not show where the rest goes.
+  const carrier = targets.find((p) => !DOTENV_RE.test(p));
   if (!args.noSecretsGate && body && carrier && SECRET_RE.test(body)) {
-    return ask(args, 'rule-gate', 'law-1', 'secret', { name: repoRel(carrier, payload) });
+    // The file the call names, never a candidate that is only text; else the tool (`agyUnechoed`).
+    const named = paths.find((p) => !DOTENV_RE.test(p));
+    return ask(args, 'rule-gate', 'law-1', 'secret', { name: named === undefined ? String(payload.tool_name) : repoRel(named, payload),
+      tool: String(payload && payload.tool_name) });
   }
   // Bob routes reads here too (`read_file` carries a path): only a write is External Gate's business.
   // A call that carries text to write is a write whatever its tool is called (`create_file`,
@@ -1725,15 +1751,11 @@ export function ruleDecide(args, payload) {
   // not, is judged as a write, never read off its name as Bob's are.
   const bobRead = HOST === 'antigravity' ? Boolean(payload && payload.agy_read === true && !body)
     : HOST === 'bob' && !body && !WRITE_NAME_RE.test(String((payload && payload.tool_name) || ''));
-  for (const q of bobRead ? [] : paths) {
-    // The carrier rule is a write tool's alone: a shell call reaches `externalGate` with nothing to replay.
-    const hit = externalGate(args, q, payload)
-      ?? (!args.noExternalGate && carrierBlockChange(q, payload) ? { id: 'config', name: repoRel(q, payload), bobWhy: '' } : null);
-    if (hit) return ask(args, 'rule-gate', 'rigor-5', hit.id, { ...hit, pairs: askPairs(payload, q) });
-  }
+  const gated = bobRead ? null : gateTargets(args, payload, targets);
+  if (gated !== null) return gated;
   // A read on Bob names the store too, and that is no write to refuse. `--no-rule-store`: process 1
   // is excluded (or its pack off), so a rule write is ordinary work and the gates below still judge it.
-  const stored = bobRead || args.noRuleStore ? null : paths.find((q) => ruleGateTarget(q, args.root, payload && payload.cwd));
+  const stored = bobRead || args.noRuleStore ? null : targets.find((q) => ruleGateTarget(q, args.root, payload && payload.cwd));
   const p = paths[0];
   if (!stored) {
     // The ownership first-write gate (./ownership-gate.mjs), last: every rule above outranks it.
@@ -1750,16 +1772,52 @@ export function ruleDecide(args, payload) {
 export const cmdRuleGate = guardGate(ruleGate, 'rule-gate');
 
 /**
- * Antigravity only, for a tool its payload lift does not know (`agy_unknown`): no key named a file,
- * yet the call carries text (every string of its args, joined into `content`). Its arguments are
- * unknown, so a credential there may well be written somewhere, and Law I asks for it whatever the
- * path (review round 2, C2b). Every other check needs a path, so the rest stays a defer.
+ * Whether `s`, one string of an unknown Antigravity tool, can name a file at all. Each candidate costs
+ * a resolve on disk (about 1 ms, more with every part), so a body that cannot be a path is not paid
+ * for: a 30 000-character `a/a/…` took 24 s, past any hook timeout. Judged on the form resolved
+ * against the session folder, the form a host's own path cleaning reaches, never on the raw length:
+ * `'./'.repeat(17000) + '.agents/hooks.json'` is that file. A name has no part past 255 characters
+ * (NAME_MAX, NTFS's and ext4's limit) and at most `MAX_NAME_PARTS` parts: a deeper chain lands on a
+ * gated file only through more symlink hops than any OS follows (40 on Linux, 63 on Windows).
  */
-function agyPathlessSecret(args, ti, payload) {
-  if (args.noSecretsGate) return 0;
+const MAX_NAME_PARTS = 256;
+function nameable(s, base) {
+  if (s.includes('\0')) return false;
+  let abs;
+  try { abs = path.resolve(typeof base === 'string' ? base : '.', s); } catch { return true; }
+  const parts = abs.split(process.platform === 'win32' ? /[\\/]+/ : /\/+/).filter(Boolean);
+  return parts.length <= MAX_NAME_PARTS && parts.every((p) => p.length <= 255);
+}
+
+/** External Gate on each of `targets`, by tool: the ask's exit code, or null when none is hit. */
+function gateTargets(args, payload, targets) {
+  for (const q of targets) {
+    // The carrier rule is a write tool's alone: a shell call reaches `externalGate` with nothing to replay.
+    const hit = externalGate(args, q, payload)
+      ?? (!args.noExternalGate && carrierBlockChange(q, payload) ? { id: 'config', name: repoRel(q, payload), bobWhy: '' } : null);
+    if (hit) return ask(args, 'rule-gate', 'rigor-5', hit.id, { ...hit, pairs: askPairs(payload, q), tool: String(payload.tool_name) });
+  }
+  return null;
+}
+
+/**
+ * Antigravity only, for a tool its payload lift does not know (`agy_unknown`) that NAMES no file.
+ * Its arguments are unknown, so a credential anywhere in its call may well be written somewhere, and
+ * Law I asks for it whatever the path (review round 2, C2b). Every string of the call is still a
+ * candidate for External Gate and the rule store (round 4, ruling R2: `{Uri: '.agents/hooks.json'}`).
+ * The ownership and test-note checks need a file the call names, so they stay out.
+ */
+function agyPathless(args, ti, payload, targets) {
   const body = [ti.content, ti.new_string].filter((v) => typeof v === 'string').join('\n');
-  if (!body || !SECRET_RE.test(body)) return 0;
-  return ask(args, 'rule-gate', 'law-1', 'secret', { name: String(payload.tool_name) });
+  if (!args.noSecretsGate && body && SECRET_RE.test(body)) {
+    return ask(args, 'rule-gate', 'law-1', 'secret', { name: String(payload.tool_name), tool: String(payload.tool_name) });
+  }
+  const gated = gateTargets(args, payload, targets);
+  if (gated !== null) return gated;
+  const stored = args.noRuleStore ? null : targets.find((q) => ruleGateTarget(q, args.root, payload && payload.cwd));
+  if (!stored) return 0;
+  return ask(args, 'rule-gate', 'process-1', 'store',
+    { name: ruleGateTarget(stored, args.root, payload && payload.cwd), pairs: askPairs(payload, stored) });
 }
 
 // ======================================================================================
