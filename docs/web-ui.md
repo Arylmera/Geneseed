@@ -92,7 +92,7 @@ stays visible. The laws section stays install-scoped. `/api/item/skill/<name>` a
 `/api/item/agent/<name>` stay install-scoped too, because each install renders its own copy in
 its own theme and footprint. With a pair, the item is that install's copy, and an id that
 install lacks gets a 404. Without a pair, the item is the copy of the first install that has
-it. The order is the host order (OpenCode, Claude Code, Bob, OpenClaude), then global before
+it. The order is the host order (OpenCode, Claude Code, Bob, OpenClaude, Antigravity), then global before
 project. The item's `install` field names the copy, and its `installs` field names every
 install that has the id.
 
@@ -108,7 +108,7 @@ counted, because it depends on the session's working directory.
 A request that names no install reads the **default install**: the one you chose on the Installs
 page (*Make default* on an active row), while it stays active. With no choice, it is the first
 active one in the console's one install order (`fleetSort`): host order (opencode, claude, bob,
-openclaude), then global before project. The choice is machine-wide and lives in
+openclaude, antigravity), then global before project. The choice is machine-wide and lives in
 `default-install.json` in the shared tier. `POST /api/default-install` with `{host, path}` sets it
 and refuses anything else with a 409, an empty or malformed body included, and the choice stays.
 The console has no way to clear it: choose another install, or delete the file. A choice that no
@@ -457,7 +457,7 @@ A hidden part is not off. It keeps working, and a link, a bookmark or a search r
   section. On a phone the page comes first and the parts and pages follow, in the DOM as on screen.
   A page's title is its H1 and its first heading an H2, whatever level the source starts at.
   Filtered for one host (OpenCode, Claude
-  Code, Bob or OpenClaude; Claude-family pages show to all three Claude-engine hosts, a page
+  Code, Bob, OpenClaude or Antigravity; Claude-family pages show to every Claude-engine host, a page
   tagged with a list of hosts only to those); with no
   choice stored it follows the deployed install.
 
@@ -474,7 +474,7 @@ A hidden part is not off. It keeps working, and a link, a bookmark or a search r
   card has one switch per install, and each switch changes only that install. OpenCode project
   installs have no switch: their sessions appear under, and follow, the OpenCode global switch. Sessions that ended in the last 7 days are listed under
   **Recently ended**, below the live ones, in the list view only; the Garden shows live sessions only. Every host records activity:
-  the OpenCode plugin, and `geneseed-hook activity` on Claude Code, OpenClaude and Bob.
+  the OpenCode plugin, and `geneseed-hook activity` on Claude Code, OpenClaude and Bob; on Antigravity the gate and lifecycle hooks record it.
   The live sessions open in the **Garden** by default; a **List | Garden** switch (kept in the
   URL with the filters, which apply to both) shows them as a list of cards instead. The Garden
   shows them as pixel bonsai: one wooden shelf per repository (worktrees stand on their
@@ -483,7 +483,7 @@ A hidden part is not off. It keeps working, and a link, a bookmark or a search r
   title (two lines at most; the full title is the tooltip and the link's name), the install and
   status pills (working green, your move amber, blocked red, idle grey) and `<turns> turns · <context>%`. A
   narrow screen stacks a shelf's trees onto several planks, the plate on the first. The pot's glaze is the host (clay Claude Code,
-  blue Bob, grey OpenCode, violet OpenClaude); the tree grows taller with turns, its crown
+  blue Bob, grey OpenCode, violet OpenClaude; Antigravity has no glaze of its own and shows as clay); the tree grows taller with turns, its crown
   with context fill, and the tips yellow past 80 %. A compaction cuts the crown flat (it
   regrows as context refills) and leaves a notch on the rim. A running sub-agent is a thick
   branch with its own pad, coloured by agent type; a finished one is a pruned stub and a

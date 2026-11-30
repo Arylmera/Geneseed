@@ -15,7 +15,7 @@ The choices are split by subject, one short page each:
 - **What the harness asks of the agent** (below).
 - [The shape of the generated harness](design-choices-shape.md): how the text is assembled, ranked and sized.
 - [Gates](design-choices-gates.md): the one place the harness does more than ask.
-- [Hosts](design-choices-hosts.md): Claude Code, OpenClaude, OpenCode and IBM Bob.
+- [Hosts](design-choices-hosts.md): Claude Code, OpenClaude, OpenCode, IBM Bob and Google Antigravity.
 - [Install, uninstall and update](design-choices-install.md): what Geneseed writes on your machine, and how it takes it back.
 - [Engineering, skills and agents](design-choices-engineering.md): how the code and tests are kept, and what the harness offers the agent.
 

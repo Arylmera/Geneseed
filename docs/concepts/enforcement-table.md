@@ -45,7 +45,7 @@ Antigravity adds later, is evaluated whole, and a reason never repeats a credent
 redirect, `tee`, `sed -i`, `cp`, `mv`, `rm`, and the PowerShell writers `Add-Content`, `Set-Content`,
 `Out-File`, `Clear-Content`, `Remove-Item`, `Copy-Item`, `Move-Item`, `New-Item`, `Rename-Item` with
 the aliases `ac`, `sc`, `del`, `copy`, `move`, `ni` and `ren`. A parsed write to a store asks on
-Claude Code, OpenClaude and OpenCode 2, is refused on OpenCode 1, and only warns on Bob. **Shell is
+Claude Code, OpenClaude, OpenCode 2 and Antigravity (`force_ask`), is refused on OpenCode 1, and only warns on Bob. **Shell is
 not a boundary:** `bash -c`, `pwsh -c`, an interpreter and a variable stay unread, so the host's own
 command permission is the backstop, and the [change report](hooks.md#the-change-report) tells you
 afterwards.
@@ -74,12 +74,12 @@ touch the rule's text: `--exclude-rules rigor.5` does that, and leaves the hook 
 and at turn end, on every host. That note asks nothing and blocks nothing, so the rule stays
 outside the hook-pinned ids. See [Exclusions](exclusions.md).
 
-| Gate | Claude Code | OpenClaude | OpenCode | Bob |
-|---|---|---|---|---|
-| ownership | deny once: rule-gate (`Write`/`Edit`/`NotebookEdit`; sub-agents defer) | same as Claude Code | block once: guard plugin (a child session defers) | block once (exit 2): tool-gate (sub-agent deferral unverified) |
+| Gate | Claude Code | OpenClaude | OpenCode | Bob | Antigravity |
+|---|---|---|---|---|---|
+| ownership | deny once: rule-gate (`Write`/`Edit`/`NotebookEdit`; sub-agents defer) | same as Claude Code | block once: guard plugin (a child session defers) | block once (exit 2): tool-gate (sub-agent deferral unverified) | deny once: tool-gate. A sub-agent's call names no agent, so it does not defer |
 
 A gate that is registered but broken looks exactly like a working one. `geneseed doctor --probe`
-runs the installed Claude Code, OpenClaude and Bob gates through each host's own shell, and calls
+runs the installed Claude Code, OpenClaude, Bob and Antigravity gates through each host's own shell, and calls
 the OpenCode guard plugin in-process, on one call each must refuse and one it must let through
 ([Doctor findings](../reference/troubleshoot-doctor.md)).
 

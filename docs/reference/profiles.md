@@ -213,7 +213,7 @@ geneseed profile save <name> --from claude-global
 geneseed profile save <name> --from claude --project ~/work/api
 ```
 
-It reads one install and writes `<name>.json` with every setting as it is, gates turned off included, and `hosts` set to that one tool. `--from` names a global install (`opencode-global`, `claude-global`, `bob-global` or `openclaude-global`), or a tool (`opencode`, `claude`, `bob`, `openclaude`) with `--project <dir>` for the project install in that folder. A project install's shared tier comes with it.
+It reads one install and writes `<name>.json` with every setting as it is, gates turned off included, and `hosts` set to that one tool. `--from` names a global install (`opencode-global`, `claude-global`, `bob-global`, `openclaude-global` or `antigravity-global`), or a tool (`opencode`, `claude`, `bob`, `openclaude`, `antigravity`) with `--project <dir>` for the project install in that folder. A project install's shared tier comes with it.
 
 - By default it writes a **Personal** profile. It then prints the `profile apply` command that uses it.
 - `--shipped` writes `profiles/<name>.json` in this checkout instead, for everyone. Only a git clone takes it, because a Shipped profile reaches others by pull request. Edit its `description`, then open a pull request.

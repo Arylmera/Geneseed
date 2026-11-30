@@ -24,6 +24,7 @@ Each host keeps its servers in its own file and in a slightly different shape:
 | Claude Code | `.mcp.json` | `~/.claude.json` | key `mcpServers`; `command` + `args`; `env` |
 | OpenClaude | `.mcp.json` | `~/.openclaude.json` (or inside `$OPENCLAUDE_CONFIG_DIR`) | as Claude Code |
 | Bob | `.bob/mcp.json` | `~/.bob/settings/mcp.json` | as Claude Code |
+| Antigravity | `.agents/mcp_config.json` | `~/.gemini/config/mcp_config.json` | key `mcpServers` |
 
 The same MarkItDown server in both shapes:
 

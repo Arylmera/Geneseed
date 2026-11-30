@@ -662,10 +662,10 @@ throws). The same file is what GitHub shows, so write for both
   concept page whose Piece/Kind/Cost table the console turns into the clickable map.
 - `harness: "opencode"|"claude"|"openclaude"|"bob"` hides the page from the other hosts — keep it
   for how-tos that cannot run elsewhere; a reference page says its host in its title instead.
-  `claude` is the Claude-engine family: it shows to Claude Code, OpenClaude and Bob alike.
+  `claude` is the Claude-engine family: it shows to Claude Code, OpenClaude, Bob and Antigravity alike.
   To name several hosts, give a JSON list: `harness: ["claude", "openclaude"]` shows to exactly
   those hosts — inside a list `claude` is Claude Code alone, never the family — so that page
-  is hidden from Bob. The value is JSON like every frontmatter value; `[claude, openclaude]`
+  is hidden from Bob and Antigravity. The value is JSON like every frontmatter value; `[claude, openclaude]`
   unquoted is refused by `tests/unit/docs_tree.test.mjs`.
 - Link pages with relative `.md` links; the console rewrites them to `#/docs/<id>`. A host-only
   passage is `<!--harness:x-->` + a visible `*(OpenCode only)*` / `*(Claude Code only)*` /

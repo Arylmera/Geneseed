@@ -59,7 +59,7 @@ See [Install](../guides/install.md) for the emit target that matches your tool.
 
 Setup opens with `AI coding tools on this machine:` and an `ok` or `--` per tool.
 
-**Cause.** The check looks for the command (`opencode`, `claude`, `bob`, `openclaude`) on your PATH, then in the usual per-user folders, where a hit shows as `ok … (<where>, not on PATH)`. When it finds none of the four, it asks "Installed somewhere else?" and takes a path. An install in a folder it does not search shows as missing; an unrelated program with the same name shows as present.
+**Cause.** The check looks for the command (`opencode`, `claude`, `bob`, `openclaude`, `agy`) on your PATH, then in the usual per-user folders, where a hit shows as `ok … (<where>, not on PATH)`. When it finds none of them, it asks "Installed somewhere else?" and takes a path. An install in a folder it does not search shows as missing; an unrelated program with the same name shows as present.
 
 **Fix.** Nothing to fix — the line is advisory. Pick the install mode for the tool you actually use; a missing tool among several present is just a line, and you can continue without one.
 

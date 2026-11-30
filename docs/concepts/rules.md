@@ -39,7 +39,7 @@ Your rules now come in layers, and the later layer wins: **project over host ove
 - **Benefit:** This project sees your machine-wide rules, profile and memory map, so what you taught one tool or repo applies here too.
 - **Cost:** About 1 500 tokens at every session start, growing with your rules. The hook budget is fixed at 9 000 characters, and the tier loads before this project's docs, so a large tier can push them down to a lazy listing.
 
-Only one hook injects the tier. On Claude Code, Bob and OpenClaude a wired project hook decides, and the global hook stands down, except under `$GENESEED_STACK_GLOBAL`, when the global hook injects and the project hook skips the tier. On OpenCode both plugins run, so the project plugin skips the tier when a global OpenCode install exists, and injects it when there is none. With the option off, a project gets no tier from its own hook, as today.
+Only one hook injects the tier. On Claude Code, Bob, OpenClaude and Antigravity a wired project hook decides, and the global hook stands down, except under `$GENESEED_STACK_GLOBAL`, when the global hook injects and the project hook skips the tier. On OpenCode both plugins run, so the project plugin skips the tier when a global OpenCode install exists, and injects it when there is none. With the option off, a project gets no tier from its own hook, as today.
 
 ### Doctrine packs
 

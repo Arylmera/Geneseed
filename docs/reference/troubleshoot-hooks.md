@@ -10,7 +10,7 @@ Each entry gives the likely cause, the fix, and how to confirm it worked. First 
 
 ## Hooks stopped firing
 
-The agent loads its rules, but nothing is enforced and no memory is written — on Claude Code, Bob or OpenClaude.
+The agent loads its rules, but nothing is enforced and no memory is written — on Claude Code, Bob or OpenClaude. On Antigravity the same cause shows the other way: every tool call fails, because its gate fails closed.
 
 Every `geneseed` command now says so first, on stderr:
 

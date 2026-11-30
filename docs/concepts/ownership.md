@@ -51,7 +51,7 @@ On every host, a hook stops the first write in an application that has not decid
 - **What.** The first Write, Edit or NotebookEdit of the session in that repo is refused once. The refusal's reason goes to the agent, which then asks you: set ownership up now, skip this session, or skip in this repo until you ask. The next write passes, so despite its name this is a reminder, not a gate: nothing checks that the agent asked. Writes to `AGENTS.md` and `.geneseed/` themselves always pass.
 - **What it skips.** Sub-agents defer on Claude Code and OpenClaude, which name them in the hook's input, and on OpenCode, whose guard sees that the session has a parent: a sub-agent cannot ask you, so it never spends the session's one stop. Shell writes are not seen; the line in the harness file covers them.
 
-Per host: Claude Code and OpenClaude deny the call with the reason; Bob refuses it with exit 2, once; OpenCode's guard plugin refuses it. See [Hooks](hooks.md) and [Rule enforcement, by host](enforcement-table.md).
+Per host: Claude Code and OpenClaude deny the call with the reason; Bob refuses it with exit 2, once; Antigravity denies it once, sub-agents included, since its payload names none; OpenCode's guard plugin refuses it. See [Hooks](hooks.md) and [Rule enforcement, by host](enforcement-table.md).
 
 ## Turning it off
 

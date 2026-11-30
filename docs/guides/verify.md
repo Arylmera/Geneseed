@@ -26,7 +26,7 @@ geneseed doctor
 [doctor] ok — 1 theme(s) clean: no unresolved tokens, no dead …
 ```
 
-Every failure comes with a hint for fixing it. Doctor also reports a stale hook shim, the file every Claude Code, Bob and OpenClaude hook goes through. If that shim points at a folder that no longer exists, the hooks stop silently. One `geneseed build` (or `geneseed rebuild-all`) rewrites it.
+Every failure comes with a hint for fixing it. Doctor also reports a stale hook shim, the file every Claude Code, Bob, OpenClaude and Antigravity hook goes through. If that shim points at a folder that no longer exists, the hooks stop silently. One `geneseed build` (or `geneseed rebuild-all`) rewrites it.
 
 ## 3. `geneseed status`
 
