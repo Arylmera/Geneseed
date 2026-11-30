@@ -1429,6 +1429,7 @@ function protectedIn(target) {
  *     `rules/geneseed-<n>.md` (its carrier's overflow chunks, any `n`), and `.geneseed-manifest.json` /
  *     `.geneseed-emit` (`globalHookStandingDown`);
  *   * any host project dir the target sits in (`<dir>/.claude/settings.json` and kin, found by
+ *     the folder name; agy's alias roots `.agent`, `_agents`, `_agent` count as one,
  *     the parent's — or for `settings/settings.json` the grandparent's — folder name, so a
  *     monorepo subpackage or a dir with no `.git` is covered): Claude reads project settings
  *     from the session's own dir (`globalHookStandingDown`), the team file can set
@@ -1457,6 +1458,12 @@ const CARRIER_CHUNK_RE = /^geneseed-\d+\.md$/i;
 // Every host's project dir, read from the host table so a new host's settings are gate
 // configuration the day it gets a row. Exported for the tests that write the list out.
 export const GATE_CONFIG_MARKERS = HOSTS.map((h) => h.projectMarker);
+// The other names agy reads its workspace customizations from, besides `.agents` (its own
+// agy-customizations skill: "`.agents/` (or `.agent/`, `_agents/`, `_agent/`)"): a `hooks.json` or a
+// carrier chunk under one is as much the gates' config (Gemini review F8). No host's project dir,
+// so not in the host table; the OpenCode guard holds the same list.
+export const AGY_ALIAS_MARKERS = ['.agent', '_agents', '_agent'];
+const MARKER_NAMES = [...GATE_CONFIG_MARKERS, ...AGY_ALIAS_MARKERS];
 // Antigravity's global dir, `~/.gemini/config`, is a home whose name is no marker (`config`), so it
 // is anchored by the host table's own resolver (final review F2). Resolved once per home, not per
 // call: a call can carry up to `MAX_STRINGS` candidates. A resolver that throws anchors nothing.
@@ -1486,7 +1493,7 @@ function gateConfig(p, root) {
       // The machine tier is a home too, so the shared `excludes.json` is gated like a host's (a home, not a `.claude`-style marker),
       // and so is Antigravity's global dir.
       const agy = agyGlobalDir();
-      const homes = [...roots, machineDir(), ...(agy ? [agy] : []), ...up.filter((d) => GATE_CONFIG_MARKERS.some((m) => normcase(m) === normcase(path.basename(d))))];
+      const homes = [...roots, machineDir(), ...(agy ? [agy] : []), ...up.filter((d) => MARKER_NAMES.some((m) => normcase(m) === normcase(path.basename(d))))];
       if (homes.some((h) => GATE_CONFIG_FILES.some((f) => normcase(path.join(h, f)) === t))) return true;
       if (CARRIER_CHUNK_RE.test(path.basename(target)) && normcase(path.basename(up[0])) === 'rules'
         && homes.some((h) => normcase(h) === normcase(up[1]))) return true;

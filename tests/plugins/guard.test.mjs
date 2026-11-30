@@ -543,7 +543,10 @@ test("denies another host's Geneseed-only state; leaves shared config to OpenCod
       path.join(tmp, "gatecfg-nogit", ".claude", "AGENT.md"),
       // Antigravity's carrier overflow chunks (any chunk number).
       path.join(f.repo, ".agents", "rules", "geneseed-2.md"),
-      path.join(f.repo, ".agents", "rules", "geneseed-17.md")]) await gateConfigDenied(p)
+      path.join(f.repo, ".agents", "rules", "geneseed-17.md"),
+      // agy's alias roots for `.agents` (Gemini review F8).
+      path.join(f.repo, ".agent", "rules", "geneseed-2.md"), path.join(f.repo, "_agents", "excludes.json"),
+      path.join(f.repo, "_agent", "AGENT.md")]) await gateConfigDenied(p)
     // Asked by OpenCode itself (permission.edit), so the guard must let it through. Antigravity's
     // project hook wiring, `.agents/hooks.json`, is one of them (final review M6).
     for (const p of [path.join(f.repo, ".claude", "settings.json"), path.join(f.repo, ".claude", "settings.local.json"),
@@ -635,6 +638,8 @@ test("the guard's gate-config lists are js/hosts/hooks.mjs's minus OpenCode's ow
   // four out), so the list is read from the module; the guard's stays a literal in its one file.
   const { GATE_CONFIG_MARKERS } = await import("../../js/hosts/hooks.mjs")
   assert.deepEqual([...list(guardSrc, "GATE_CONFIG_MARKERS")].sort(), GATE_CONFIG_MARKERS.filter((m) => m !== ".opencode").sort())
+  // agy's alias roots (Gemini review F8) are the same three names in both files.
+  assert.deepEqual(list(guardSrc, "AGY_ALIAS_MARKERS"), list(hookSrc, "AGY_ALIAS_MARKERS"))
 })
 
 // The manifest was `wiki.jsonc` before the `geneseed-` prefix; an install not yet re-emitted still

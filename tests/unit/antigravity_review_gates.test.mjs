@@ -19,7 +19,7 @@
  */
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import test, { after } from 'node:test';
 import { fileURLToPath } from 'node:url';
@@ -146,4 +146,51 @@ test('F5: on agy a push of the own feature branch asks; a local commit on it sti
   asks(gate('run_command', { CommandLine: 'git push origin HEAD:feat' }), /commits or pushes/, 'HEAD:feat');
   asks(gate('run_command', { CommandLine: 'git add -A && git commit -m x && git push origin feat' }), /commits or pushes/, 'mixed');
   assert.equal(gate('run_command', { CommandLine: 'git commit -m x' }), null, 'a commit on feat');
+});
+
+// ---- F8: the carrier's gate markers, read across its chunks ----------------------------------------
+
+// Every build puts `Done gate: off` and `Shared tier: on` past chunk 1, in `rules/geneseed-<n>.md`.
+// The context hook reads AGENTS.md's managed block AND every chunk, in chunk order, so the markers
+// are seen wherever the split put them: the done line goes, the machine tier's user rules come in.
+test('F8: context reads the gate markers in every carrier chunk (a shared-tier, done-gate-off build)', () => {
+  const repo = agyRepo('tiered', '--shared-tier', 'on', '--no-done-gate');
+  const chunks = readdirSync(path.join(repo, '.agents', 'rules')).filter((n) => /^geneseed-\d+\.md$/.test(n));
+  assert.ok(chunks.length >= 1, 'the build has an overflow chunk');
+  const block = readFileSync(path.join(repo, '.agents', 'AGENTS.md'), 'utf8');
+  assert.doesNotMatch(block, /^Shared tier: on/m, 'the marker is past chunk 1 (else this row proves nothing)');
+  const rules = path.join(ENV.XDG_CONFIG_HOME || path.join(HOME, '.config'), 'geneseed', 'user-rules.md');
+  mkdirSync(path.dirname(rules), { recursive: true });
+  writeFileSync(rules, '# Machine rules\n\nTIERMARK: always do the thing.\n');
+  const r = spawnHook(['context', '--host', 'antigravity', '--root', path.join(repo, '.agents')],
+    JSON.stringify({ hookEventName: 'SessionStart', conversationId: 'c1', cwd: repo, workspacePaths: [repo] }),
+    { env: ENV, cwd: path.join(repo, '.agents') });
+  assert.equal(r.status, 0, r.stderr);
+  const text = JSON.parse(r.stdout).injectSteps[0].systemMessage.systemMessage;
+  assert.match(text, /TIERMARK/, 'Shared tier: on, read from a chunk');
+  assert.doesNotMatch(text, /^Done gate:/m, 'Done gate: off, read from a chunk');
+});
+
+// The control: a default build prints the done line and no machine rules.
+test('F8: a default build still prints the done line and reads no machine tier', () => {
+  const r = spawnHook(['context', '--host', 'antigravity', '--root', AGENTS],
+    JSON.stringify({ hookEventName: 'SessionStart', conversationId: 'c1', cwd: REPO, workspacePaths: [REPO] }),
+    { env: ENV, cwd: AGENTS });
+  assert.equal(r.status, 0, r.stderr);
+  const text = JSON.parse(r.stdout).injectSteps[0].systemMessage.systemMessage;
+  assert.match(text, /^Done gate:/m);
+  assert.doesNotMatch(text, /TIERMARK/);
+});
+
+// ---- F8: agy's alias roots are gate config ----------------------------------------------------------
+
+// agy reads its customizations from `.agents/`, `.agent/`, `_agents/` or `_agent/` at the workspace
+// root (its own agy-customizations skill), so a `hooks.json` or a carrier chunk under any of them is
+// the gates' wiring, as `.agents/hooks.json` is.
+test('F8: hooks.json and carrier chunks under .agent, _agents and _agent are gate config', () => {
+  for (const dir of ['.agents', '.agent', '_agents', '_agent']) {
+    asks(gate('write_file', { Path: `${dir}/hooks.json`, Content: '{"geneseed":{}}' }), /controls the gates|hooks\.json/, `${dir}/hooks.json`);
+    asks(gate('write_file', { Path: `${dir}/rules/geneseed-3.md`, Content: 'x' }), null, `${dir}/rules/geneseed-3.md`);
+  }
+  assert.equal(gate('write_file', { Path: 'agents/hooks.json', Content: '{}' }), null, 'no alias: an ordinary file');
 });

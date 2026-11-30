@@ -727,11 +727,34 @@ function installCarrierFile(hookRoot, host) {
   // Last, a plain bundle or git-clone harness dir keeps its AGENT.md in the dir itself.
   const found = [...carriersFor(host || 'claude').map((rel) => path.join(base, rel)), path.join(hookRoot, 'AGENT.md')];
   for (const file of found) {
-    try { return [file, readFileSync(file, 'utf8')]; } catch { /* next candidate */ }
+    let text;
+    try { text = readFileSync(file, 'utf8'); } catch { continue; /* next candidate */ }
+    return host === 'antigravity' ? agyCarrier(file, text) : [file, text, gateCarrierText(file, text)];
   }
-  return ['', ''];
+  return ['', '', ''];
 }
 const installCarrier = (hookRoot, host) => installCarrierFile(hookRoot, host)[1];
+
+/** Antigravity's carrier overflow chunk, `rules/geneseed-<n>.md` (js/build/emit-claude.mjs writes them). */
+const AGY_CHUNK_RE = /^geneseed-(\d+)\.md$/i;
+/**
+ * Antigravity's whole carrier: chunk 1, the managed block of `AGENTS.md`, then every
+ * `rules/geneseed-<n>.md` beside it in chunk order (2, 3, …, 10: by number, never by name), as
+ * listed on disk, never a typed count. The split puts the gate markers wherever the byte cap falls,
+ * and every build so far put them past chunk 1 (Gemini review F8), so a reader of `AGENTS.md` alone
+ * saw none. `[file, text, gate]`: `text` the files whole, `gate` the part a switch may be read from
+ * (`gateCarrierText`: the block of `AGENTS.md`, each chunk whole, as Geneseed writes all of it).
+ */
+function agyCarrier(file, text) {
+  const own = AGY_CHUNK_RE.test(path.basename(file));
+  const rules = own ? path.dirname(file) : path.join(path.dirname(file), 'rules');
+  const chunks = listDir(rules).filter((n) => AGY_CHUNK_RE.test(n))
+    .sort((a, b) => Number(AGY_CHUNK_RE.exec(a)[1]) - Number(AGY_CHUNK_RE.exec(b)[1]))
+    .map((n) => { try { return readFileSync(path.join(rules, n), 'utf8'); } catch { return ''; } });
+  const head = own ? [] : [[text, gateCarrierText(file, text)]];
+  const parts = [...head, ...chunks.map((c) => [c, c])];
+  return [file, parts.map(([t]) => t).join('\n'), parts.map(([, g]) => g).join('\n')];
+}
 
 /**
  * The payload, what it spent against `OUTPUT_BUDGET`, and whether the budget `cut` content from it:
@@ -940,7 +963,7 @@ export function cmdContext(args) {
   if (args.event === 'SubagentStart') {
     try { return subagentRules(root, hookRoot, host); } catch { return 0; }
   }
-  const [carrierFile, carrier] = hookRoot ? installCarrierFile(hookRoot, host) : ['', ''];
+  const [, carrier, carrierGate] = hookRoot ? installCarrierFile(hookRoot, host) : ['', '', ''];
   const session = hookRoot ? sessionFiles(hookRoot, host, carrier) : [];
   // A session file discovery would also pick up (a `user-rules.md` at the repo root of an
   // install whose harness dir IS the repo root) is injected once, in the session block.
@@ -956,7 +979,7 @@ export function cmdContext(args) {
   // context plugin's `doneGateOff` reads the same marker with the same pattern.
   const gitRoot = gitRootOf(root);
   const gateOff = (marker) => new RegExp(`^${marker}:[ \\t]*off[ \\t]*\\r?$`, 'm')
-    .test(gateCarrierText(carrierFile, carrier));
+    .test(carrierGate);
   // Bob's Stop carries no transcript, so the gate never judges a turn there (`hooks-done.mjs`).
   const done = gitRoot && !gateOff('Done gate') ? doneLine(gitRoot, host !== 'bob') : null;
   // The ownership decline reminder (`./ownership-gate.mjs`), under the same contract: an install

@@ -2150,6 +2150,9 @@ function repoRel(p) {
 // asked natively too (final review M6); Antigravity's global one is no native ask, so it stays a deny.
 const GATE_CONFIG_FILES = ['excludes.json', 'AGENT.md', '.geneseed-manifest.json', '.geneseed-emit'];
 const GATE_CONFIG_MARKERS = ['.claude', '.openclaude', '.bob', '.agents'];
+// agy's alias roots for `.agents` (the hook's `AGY_ALIAS_MARKERS`, Gemini review F8).
+const AGY_ALIAS_MARKERS = ['.agent', '_agents', '_agent']
+const MARKER_NAMES = [...GATE_CONFIG_MARKERS, ...AGY_ALIAS_MARKERS]
 // Antigravity's carrier overflow, `<marker>/rules/geneseed-<n>.md` at any chunk number (the hook's
 // `CARRIER_CHUNK_RE`): two levels under the marker, so it is matched beside the one-level list.
 const CARRIER_CHUNK_RE = /^geneseed-\d+\.md$/i
@@ -2169,10 +2172,10 @@ function gateConfig(p) {
       if (carriers.includes(t)) return true
       if (fold(path.join(machineDir(), "excludes.json")) === t) return true   // the shared exclude list
       const dir = path.dirname(target)
-      if (GATE_CONFIG_MARKERS.some((m) => nocase(m) === nocase(path.basename(dir)))
+      if (MARKER_NAMES.some((m) => nocase(m) === nocase(path.basename(dir)))
         && GATE_CONFIG_FILES.some((f) => fold(path.join(dir, f)) === t)) return true
       if (CARRIER_CHUNK_RE.test(path.basename(target)) && nocase(path.basename(dir)) === nocase("rules")
-        && GATE_CONFIG_MARKERS.some((m) => nocase(m) === nocase(path.basename(path.dirname(dir))))) return true
+        && MARKER_NAMES.some((m) => nocase(m) === nocase(path.basename(path.dirname(dir))))) return true
       if (agy.includes(fold(dir)) && [...GATE_CONFIG_FILES, "hooks.json"].some((f) => fold(path.join(dir, f)) === t)) return true
       if (agy.includes(fold(path.dirname(dir))) && CARRIER_CHUNK_RE.test(path.basename(target))
         && nocase(path.basename(dir)) === nocase("rules")) return true
