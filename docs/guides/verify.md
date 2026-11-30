@@ -119,7 +119,7 @@ No automated check runs Antigravity either: `agy` is not on npm ([What is verifi
 
    Expected, from the 2026-11-29 probe: `self, research, image-generator, zebra-auditor`. If `zebra-auditor` is missing, Antigravity does not list project agents, and Geneseed's `catalog.agents` for it is wrong.
 
-   An agent's `tools` frontmatter is read too. In a probe on 2026-11-30, an agent whose `tools` named both `read_file` and `view_file` (with `list_dir`, `find_by_name` and `grep_search`) never started; the parent got `failed to construct executor: tool name conflict: multiple tools resolved with name "read_file"`. If you add a `tools` line by hand, name each tool once.
+   An agent's `tools` frontmatter is read too. In a probe on 2026-11-30, an agent whose `tools` named both `read_file` and `view_file` (with `list_dir`, `find_by_name` and `grep_search`) never started; the parent got `failed to construct executor: tool name conflict: multiple tools resolved with name "read_file"`. Geneseed's agents name each tool once, by the names the stream-json `init` event lists; if you edit a `tools` line by hand, do the same.
 
    For MCP, save a stdio MCP server of your own in `~/agy-check/repo/.agents/mcp_config.json`, under the root key `mcpServers`. Then run:
 
