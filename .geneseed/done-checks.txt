@@ -8,3 +8,12 @@
 npm run lint
 npm run typecheck
 node tests/heavy.mjs suite
+
+# Prose: `npm run lint` reads js bin tests adapters fuzz and `npm run typecheck` reads js and bin,
+# so neither can fail on these files. The suite reads them (docs and changelog tests, the doctor
+# arms, the packaging partition), so it is still owed. `src/**` stays with the lines above.
+[docs/** *.md changes/**]
+node tests/heavy.mjs suite
+
+# Git-ignored (`/notebook/` in .gitignore): CI never sees it, so an edit there owes nothing.
+[notebook/**]

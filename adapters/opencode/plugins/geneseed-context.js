@@ -1206,11 +1206,11 @@ function testNoteOff() {
   return testNoteOffOnce
 }
 
-// null when the project has no list (or it is unreadable): then the checks are inferred.
+// The list as `parseDoneList` reads it (the twin block below); null when the project has no list
+// (or it is unreadable): then the checks are inferred.
 async function readDoneChecks(root) {
   try {
-    const text = await fs.readFile(path.join(root, DONE_LIST), "utf8")
-    return text.split(/\r?\n/).map((l) => l.trim().replace(/\s+/g, " ")).filter((l) => l && !l.startsWith("#"))
+    return parseDoneList(await fs.readFile(path.join(root, DONE_LIST), "utf8"))
   } catch {
     return null
   }
@@ -1225,6 +1225,63 @@ async function readDoneChecks(root) {
 // ---- done-check tables twin: BEGIN — adapters/opencode/plugins/geneseed-context.js carries
 // everything down to the END marker verbatim, with `export ` dropped (node tests/twins.mjs --write
 // keeps it). Its `inferDoneChecks` is the async reading of the one below, kept by hand.
+
+/**
+ * The list file's text as `{ checks, sections: [{ globs, checks }] }`: one command per line, `#`
+ * comments, runs of spaces folded. A `[glob …]` line opens a SECTION. An edit whose path matches
+ * one of its globs owes that section's checks INSTEAD of the defaults (the lines above every
+ * section), and an edit no section claims owes the defaults. An EMPTY section owes nothing: the
+ * way to say "edits here can break no check" (a git-ignored scratch folder). Why sections and not
+ * a `.gitignore` reader: the gate runs on the hook path, which spawns nothing, and git's ignore
+ * rules (negation, nested files, `core.excludesFile`) are more than a reader should copy. A list
+ * the project writes says what it means. Measured on this repo's transcripts (2026-11): 77% of
+ * the blocks no check followed came from turns that edited only docs/ or notebook/.
+ */
+function parseDoneList(text) {
+  const checks = [];
+  const sections = [];
+  let into = checks;
+  for (const raw of text.split(/\r?\n/)) {
+    const l = raw.trim().replace(/\s+/g, ' ');
+    if (!l || l.startsWith('#')) continue;
+    const head = /^\[(.+)\]$/.exec(l);
+    if (head) {
+      const s = { globs: head[1].trim().split(' '), checks: [] };
+      sections.push(s);
+      into = s.checks;
+    } else into.push(l);
+  }
+  return { checks, sections };
+}
+
+/**
+ * A section glob as a regex over a root-relative, `/`-separated path. Anchored at the root, so
+ * `*.md` is a root file only: `**` crosses folders (`**` + `/` also matches no folder at all),
+ * `*` and `?` stay inside one. Case folds on Windows, where `Docs/` and `docs/` are one folder.
+ */
+function globRe(glob) {
+  let re = '';
+  for (let i = 0; i < glob.length; i += 1) {
+    const ch = glob[i];
+    if (ch === '*' && glob[i + 1] === '*') {
+      i += 1;
+      if (glob[i + 1] === '/') { i += 1; re += '(?:.*/)?'; } else re += '.*';
+    } else if (ch === '*') re += '[^/]*';
+    else if (ch === '?') re += '[^/]';
+    else re += ch.replace(/[.+^${}()|[\]\\]/g, '\\$&');
+  }
+  return new RegExp(`^${re}$`, process.platform === 'win32' ? 'i' : '');
+}
+
+/** The first section whose globs match `rel` (root-relative, `/`-separated), or null. */
+function sectionOf(sections, rel) {
+  return sections.find((s) => s.globs.some((g) => globRe(g).test(rel))) ?? null;
+}
+
+/** What the SessionStart line adds for a listed file's sections: `; <globs> owes: …` each. */
+function sectionsSaid(sections) {
+  return sections.map((s) => `; ${s.globs.join(' ')} ${s.checks.length ? `owes: ${s.checks.map((c) => c.label).join(', ')}` : 'owes nothing'}`).join('');
+}
 
 // The package manager a lockfile names; first hit wins, npm without one. Exported for the gate that
 // holds the factory `checks` brick's restatement of these rules to this list (factory_graph test).
@@ -1303,20 +1360,26 @@ async function inferDoneChecks(root) {
 // The checks of the git root above `dir`; `root` null outside a repo: no gate, as on the Node side.
 async function doneChecksOf(dir) {
   const root = await gitRootOf(dir)
-  if (!root) return { root, source: "", blocking: false, checks: [] }
+  if (!root) return { root, source: "", blocking: false, checks: [], sections: [] }
   const listed = await readDoneChecks(root)
-  if (listed) return { root, source: DONE_LIST, blocking: true, checks: listed.map((l) => ({ label: l, forms: [l] })) }
+  const group = (l) => ({ label: l, forms: [l] })
+  if (listed) {
+    return { root, source: DONE_LIST, blocking: true, checks: listed.checks.map(group),
+      sections: listed.sections.map((s) => ({ globs: s.globs, checks: s.checks.map(group) })) }
+  }
   const { sources, checks } = await inferDoneChecks(root)
-  return { root, source: sources.join(", "), blocking: false, checks }
+  return { root, source: sources.join(", "), blocking: false, checks, sections: [] }
 }
 // The context block's one line on the done gate. "reminder", not "blocking": nothing blocks here.
-// `judged` false (OpenCode 2, whose turns are never judged) claims no verdict at all.
+// `judged` false (OpenCode 2, whose turns are never judged) claims no verdict at all. A list with
+// a check in no place, defaults or sections, is off: the hand twin of `listsAny` in done-checks.mjs.
 async function doneLine(dir, judged = true) {
-  const { root, source, blocking, checks } = await doneChecksOf(dir)
+  const { root, source, blocking, checks, sections } = await doneChecksOf(dir)
   if (!root) return null
   const names = checks.map((c) => c.label).join(", ")
   const how = (verdict) => (judged ? verdict : "not judged on this host")
-  if (blocking) return checks.length ? `Done gate: from ${source} — ${names} (${how("reminder")})` : `Done gate: off — ${source} lists no checks`
+  const any = checks.length > 0 || sections.some((s) => s.checks.length > 0)
+  if (blocking) return any ? `Done gate: from ${source} — ${names || "none by default"} (${how("reminder")})${sectionsSaid(sections)}` : `Done gate: off — ${source} lists no checks`
   return checks.length ? `Done gate: inferred from ${source} — ${names} (${how("advisory")})` : "Done gate: no checks could be inferred"
 }
 
@@ -1510,8 +1573,15 @@ function patchSections(patchText) {
 // binary, 2026-11), but V2 is not judged. Whether V1's bash tool has a background mode is
 // UNVERIFIED (no V1 binary was inspected); if it has one, a launch would pass here, since only a
 // numeric non-zero `metadata.exit` refuses a completed call.
-async function doneOwed(messages, checks, root) {
-  const groups = checks.map((c) => (typeof c === "string" ? { label: c, forms: [c] } : c))
+// SECTIONS: `list` is an array of checks or `{ checks, sections }`, and an edit owes its section's
+// checks, else the defaults, each after the last edit that owes it: the hand twin of `owedSince`
+// and `missingOf` in js/hosts/hooks-done.mjs (tests/plugins/context_done.test.mjs runs both). A
+// patch with several targets owes what each target owes; one with no derivable target, the defaults.
+async function doneOwed(messages, list, root) {
+  const { checks, sections } = Array.isArray(list) ? { checks: list, sections: [] } : list
+  const asGroup = (c) => (typeof c === "string" ? { label: c, forms: [c] } : c)
+  const defaults = checks.map(asGroup)
+  const scoped = (sections || []).map((s) => ({ globs: s.globs, checks: s.checks.map(asGroup) }))
   const prompts = []
   messages.forEach((m, i) => {
     if (m?.info?.role === "user" && !String(m.info.id ?? "").startsWith("geneseed-")) prompts.push(i)
@@ -1526,7 +1596,7 @@ async function doneOwed(messages, checks, root) {
     const rel = path.relative(root, path.resolve(root, fp))
     return !(rel === ".." || rel.startsWith(".." + path.sep) || path.isAbsolute(rel))
   }
-  let lastEdit = -1
+  const at = new Map()
   tools.forEach((p, i) => {
     if (!DONE_EDIT_TOOLS.has(String(p.tool).toLowerCase()) || p.state.status === "error") return
     const input = p.state.input ?? {}
@@ -1536,25 +1606,37 @@ async function doneOwed(messages, checks, root) {
       : []
     // No derivable target: counted — the reminder is fail-open, a missed one is the worse error.
     if (targets.length && !targets.some(inside)) return
-    lastEdit = i
+    const mine = targets.filter(inside)
+    const owes = mine.length && scoped.length
+      ? mine.map((t) => sectionOf(scoped, path.relative(root, path.resolve(root, t)).split(path.sep).join("/"))?.checks ?? defaults)
+      : [defaults]
+    for (const l of owes) for (const g of l) at.set(g.label, { group: g, at: i })
   })
-  if (lastEdit === -1) return []
-  const runs = []
-  for (const p of tools.slice(lastEdit + 1)) {
-    const command = DONE_SHELL_TOOLS.has(String(p.tool).toLowerCase()) && p.state.input?.command
-    if (typeof command !== "string" || p.state.status !== "completed") continue
-    const exit = p.state.metadata?.exit
-    if (typeof exit === "number" && exit !== 0) continue
-    runs.push(command)
+  const owed = new Map()
+  for (const g of [...defaults, ...scoped.flatMap((s) => s.checks)]) {
+    if (at.has(g.label) && !owed.has(g.label)) owed.set(g.label, at.get(g.label))
   }
+  if (!owed.size) return []
+  const runs = []
+  tools.forEach((p, i) => {
+    const command = DONE_SHELL_TOOLS.has(String(p.tool).toLowerCase()) && p.state.input?.command
+    if (typeof command !== "string" || p.state.status !== "completed") return
+    const exit = p.state.metadata?.exit
+    if (typeof exit === "number" && exit !== 0) return
+    runs.push({ command, i })
+  })
   // The dirs `normalizeRun` would ask about, resolved once off disk (it is sync, this reads async).
   const asked = []
-  for (const c of [...runs, ...groups.flatMap((g) => g.forms)]) normalizeRun(c, (d) => { asked.push(d); return true })
+  for (const c of [...runs.map((r) => r.command), ...[...owed.values()].flatMap((o) => o.group.forms)]) {
+    normalizeRun(c, (d) => { asked.push(d); return true })
+  }
   const ok = await projectDirs(asked, root, root)
   const same = (d) => ok.has(d)
   const passed = new Set()
-  for (const command of runs) for (const g of groups) if (groupPasses(command, g, same)) passed.add(g.label)
-  return groups.map((g) => g.label).filter((l) => !passed.has(l))
+  for (const { command, i } of runs) {
+    for (const [label, o] of owed) if (i > o.at && groupPasses(command, o.group, same)) passed.add(label)
+  }
+  return [...owed.keys()].filter((l) => !passed.has(l))
 }
 
 // The session-scope rule, once for both majors and both deliveries: a child/subagent session
@@ -1730,9 +1812,9 @@ export const GeneseedContext = async (ctx) => {
       // docblock for why).
       await (async () => {
         if (await doneGateOff()) return
-        const { root: gitRoot, source, blocking, checks } = await doneChecks(root)
-        if (!checks.length) return
-        const owed = await doneOwed(output.messages, checks, gitRoot)
+        const { root: gitRoot, source, blocking, checks, sections } = await doneChecks(root)
+        if (!checks.length && !sections.some((s) => s.checks.length)) return
+        const owed = await doneOwed(output.messages, { checks, sections }, gitRoot)
         if (!owed.length) return
         const stamp = Date.now()
         output.messages.push({
@@ -1818,7 +1900,7 @@ async function setupV2(ctx) {
 
   // The done gate is not judged on OpenCode 2 (see `doneOwed`): said once, where its log goes.
   // The listed gate only: an inferred one would log in every repo with a manifest.
-  if (!(await doneGateOff()) && await doneChecks(root).then((d) => d.blocking && d.checks.length, () => false)) {
+  if (!(await doneGateOff()) && await doneChecks(root).then((d) => d.blocking && (d.checks.length || d.sections.some((s) => s.checks.length)), () => false)) {
     console.error(`[geneseed-context] done gate: ${DONE_LIST} found, but OpenCode 2 turns are not judged.`)
   }
 

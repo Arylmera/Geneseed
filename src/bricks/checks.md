@@ -15,7 +15,9 @@ the finding with `environment:` and the cause. An environment failure is never a
 goes back to the loop, whose code cannot fix it, and `error` holds for the user.
 
 Read the done list from the base, never from this branch: `git show
-origin/<default>:.geneseed/done-checks.txt`, one command per line, `#` lines ignored. When the base
+origin/<default>:.geneseed/done-checks.txt`, one command per line, `#` lines ignored. A line in
+square brackets (`[docs/**]`) is a section header, never a command: run every command the file
+lists, the ones under each section too, because a branch owes all of them. When the base
 has no such file, or it holds no command, propose one from the BASE's manifests (`git show
 origin/<default>:<file>`), never this branch's:
 - `package.json`: its `test`, `lint` and `typecheck` scripts, each only when present, and `test`

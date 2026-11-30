@@ -116,7 +116,7 @@ import { gitRootOf } from './gitref.mjs';
 import { recordGate } from './hooks.mjs';
 import { ADVISORY_VERB, DONE_GATE_DIR } from './hosts.mjs';
 import { DONE_LIST, editPairs, isTestPath, splitLines, tailReader, weakenedBy } from './hooks-prims.mjs';
-import { doneChecksOf } from './done-checks.mjs';
+import { doneChecksOf, listsAny, sectionOf } from './done-checks.mjs';
 
 const EDIT_TOOLS = new Set(['Write', 'Edit', 'NotebookEdit', 'MultiEdit']);
 const SHELL_TOOLS = new Set(['Bash', 'PowerShell']);
@@ -138,7 +138,7 @@ const SHELL_TOOLS = new Set(['Bash', 'PowerShell']);
  * as "not run", and so does a `||` inside a quoted argument after the check. Every approximation
  * of the command line above refuses a pass, so the gate errs toward a reminder. That says nothing
  * of the call's mode: a `run_in_background` launch is judged by its completion, not here
- * (`missingChecks`). One known opening the other way remains:
+ * (`missingOf`). One known opening the other way remains:
  * `npm test; npm run lint` passes both, though `;` lets a green lint hide a red test (the line's
  * exit code is the last command's). Kept so a chained proof line still counts; upgrade by
  * requiring `&&` between checks if that opening is ever seen in a real transcript.
@@ -467,39 +467,69 @@ function weakenedTests({ calls, results, originals }, root, cwd) {
  * edit, or [] when the turn may end (no edit, or every check passed after it); null when `whole`
  * is false and the tail holds no prompt (`turnOf`). Exported for the unit tier — a transcript is
  * text no CLI cell can vary cheaply. A check is a line (one form) or a `{ label, forms }` group;
- * the answer lists labels. `sidechain` reads a sub-agent's transcript (`turnOf`).
+ * the answer lists labels. `list` is an array of checks, or `{ checks, sections }` as
+ * `doneChecksOf` gives it (`owedSince`). `sidechain` reads a sub-agent's transcript (`turnOf`).
  */
-export function doneDecide(transcript, checks, root, cwd = root, whole = true, sidechain = false) {
+export function doneDecide(transcript, list, root, cwd = root, whole = true, sidechain = false) {
   const turn = turnOf(transcript, whole, sidechain);
-  return turn && missingChecks(turn, checks, root, cwd);
+  return turn && missingOf(turn, owedSince(turn, list, root, cwd).owed, root, cwd);
 }
 
 /** `weakenedTests` over transcript TEXT, for the unit tier: `doneDecide`'s other question. */
 export const weakenedIn = (transcript, root, cwd = root) => weakenedTests(turnOf(transcript, true), root, cwd);
 
-function missingChecks({ calls, results, background, finished }, checks, root, cwd) {
-  const groups = checks.map((c) => (typeof c === 'string' ? { label: c, forms: [c] } : c));
-  let lastEdit = -1;
-  calls.forEach((c, i) => { if (editTarget(c, results, root, cwd)) lastEdit = i; });
-  if (lastEdit === -1) return [];
+/**
+ * What the turn's edits owe: `owed`, `label -> { group, at }`, where `at` is the index of the LAST
+ * edit that owes the check (its proof must run after that one), and `last`, the index of the last
+ * edit that owes anything (-1: none). Each edit owes its section's checks (`sectionOf`), else the
+ * defaults; an edit in an empty section owes nothing and moves no window. The order is the file's:
+ * defaults, then each section's, a label owed twice listed once. With no sections every edit owes
+ * every default, so each `at` is the turn's last edit: the gate as it was before sections.
+ */
+function owedSince({ calls, results }, list, root, cwd) {
+  const { checks, sections } = Array.isArray(list) ? { checks: list, sections: [] } : list;
+  const asGroup = (c) => (typeof c === 'string' ? { label: c, forms: [c] } : c);
+  const defaults = checks.map(asGroup);
+  const scoped = (sections || []).map((s) => ({ globs: s.globs, checks: s.checks.map(asGroup) }));
+  const at = new Map();
+  let last = -1;
+  calls.forEach((c, i) => {
+    const abs = editTarget(c, results, root, cwd);
+    if (!abs) return;
+    const s = scoped.length ? sectionOf(scoped, path.relative(root, abs).split(path.sep).join('/')) : null;
+    const owes = s ? s.checks : defaults;
+    if (owes.length) last = i;
+    for (const g of owes) at.set(g.label, { group: g, at: i });
+  });
+  const owed = new Map();
+  for (const g of [...defaults, ...scoped.flatMap((s) => s.checks)]) {
+    if (at.has(g.label) && !owed.has(g.label)) owed.set(g.label, at.get(g.label));
+  }
+  return { owed, last };
+}
+
+/**
+ * The cap's edit key: the id of the latest edit that owes anything across the judged roots
+ * (`owedSince`'s `last`), or null. An edit in an empty section is no reason to block again.
+ */
+function lastOwingId({ calls }, judged) {
+  const last = Math.max(-1, ...judged.map((r) => r.since.last));
+  return last === -1 ? null : calls[last].id;
+}
+
+/** The owed labels with no pass after the edit that owes them, in `owed`'s order. */
+function missingOf({ calls, results, background, finished }, owed, root, cwd) {
   const passed = new Set();
   const same = projectDir(root, cwd);
-  calls.slice(lastEdit + 1).forEach((c) => {
+  calls.forEach((c, i) => {
     const command = SHELL_TOOLS.has(c.name) && c.input && c.input.command;
     // A call with no result yet (the host has not flushed it) is not a pass.
     if (typeof command !== 'string' || results.get(c.id) !== false) return;
     // A background launch's result only says it started: its notification is the verdict.
     if (background.has(c.id) && finished.get(c.id) !== true) return;
-    for (const g of groups) if (groupPasses(command, g, same)) passed.add(g.label);
+    for (const [label, { group, at }] of owed) if (i > at && groupPasses(command, group, same)) passed.add(label);
   });
-  return groups.map((g) => g.label).filter((l) => !passed.has(l));
-}
-
-/** The id of the turn's last landed write under any of `roots`, or null. */
-function lastEditId({ calls, results }, roots, cwd) {
-  let id = null;
-  for (const c of calls) if (roots.some((r) => editTarget(c, results, r, cwd))) id = c.id;
-  return id;
+  return [...owed.keys()].filter((l) => !passed.has(l));
 }
 
 // ---- Antigravity ---------------------------------------------------------------------------
@@ -508,7 +538,7 @@ let AGY_TURN = null;
 export function antigravityTurnWith(fn) { AGY_TURN = typeof fn === 'function' ? fn : null; }
 
 /**
- * An agy transcript's turn in the shape `missingChecks` reads, or null for a tail with no prompt.
+ * An agy transcript's turn in the shape `missingOf` reads, or null for a tail with no prompt.
  * Each call gets an id of its own (its step and place). A call with no result yet has no entry in
  * `results`: a shell call there is no pass, and a write there counts as landed (the closed side).
  */
@@ -577,23 +607,21 @@ export const turnCeilingReached = (state, opening) =>
   Boolean(state && state.opening === opening && (state.total ?? 0) >= TURN_BLOCKS);
 
 /**
- * Each owed check's background state since the turn's last edit, `label -> 'pending' | 'failed'`:
- * the last background run of one of its forms, launched with no completion seen, or completed with
- * anything but exit 0. A check never run in the background has no entry.
+ * Each owed check's background state since the edit that owes it (`owedSince`), `label ->
+ * 'pending' | 'failed'`: the last background run of one of its forms, launched with no completion
+ * seen, or completed with anything but exit 0. A check never run in the background has no entry.
  */
-function backgroundOwed({ calls, results, background, finished }, checks, owedLabels, lastEdit, root, cwd) {
+function backgroundOwed({ calls, results, background, finished }, owed, owedLabels, root, cwd) {
   const states = new Map();
   const same = projectDir(root, cwd);
-  let after = lastEdit === null;
-  for (const c of calls) {
-    if (!after) { after = c.id === lastEdit; continue; }
+  calls.forEach((c, i) => {
     const command = SHELL_TOOLS.has(c.name) && c.input && c.input.command;
-    if (typeof command !== 'string' || results.get(c.id) !== false || !background.has(c.id)) continue;
-    for (const g of checks) {
-      if (!owedLabels.has(g.label) || !groupPasses(command, g, same)) continue;
-      states.set(g.label, finished.has(c.id) ? (finished.get(c.id) ? 'passed' : 'failed') : 'pending');
+    if (typeof command !== 'string' || results.get(c.id) !== false || !background.has(c.id)) return;
+    for (const [label, { group, at }] of owed) {
+      if (i <= at || !owedLabels.has(label) || !groupPasses(command, group, same)) continue;
+      states.set(label, finished.has(c.id) ? (finished.get(c.id) ? 'passed' : 'failed') : 'pending');
     }
-  }
+  });
   for (const [l, s] of states) if (s === 'passed') states.delete(l);
   return states;
 }
@@ -654,7 +682,7 @@ export function doneGate(meta, args, install, read = tailReader()) {
     const cwdRoot = gitRootOf(cwd);
     if (!sub && !cwdRoot) return null;
     const here = cwdRoot ? doneChecksOf(cwdRoot) : null;
-    const listed = Boolean(here && here.blocking && here.checks.length);
+    const listed = Boolean(here && here.blocking && listsAny(here));
     const file = sub ? meta.agent_transcript_path : meta.transcript_path;
     const agy = args.host === 'antigravity';
     if (agy && !AGY_TURN) {
@@ -675,7 +703,7 @@ export function doneGate(meta, args, install, read = tailReader()) {
       turn = read(file, (text, whole) => (agy ? agyTurnOf(text, whole, meta.lastUserInput) : turnOf(text, whole, sub)));
     } catch {
       // No ask tier on Stop: blocking on an unreadable transcript would trap the user.
-      if (sub ? listed : here.checks.length) err('[done-gate] transcript unreadable — turn not judged.\n');
+      if (sub ? listed : listsAny(here)) err('[done-gate] transcript unreadable — turn not judged.\n');
       return null;
     }
     // A relay is a hand-off of unfinished work, not a claim that it is done: the relay gate stopped
@@ -690,7 +718,8 @@ export function doneGate(meta, args, install, read = tailReader()) {
     const at = sub ? turn.cwd || cwd : cwd;
     const judged = (sub ? editRoots(turn, at) : [cwdRoot]).map((root) => {
       const d = root === cwdRoot ? here : doneChecksOf(root);
-      return { root, ...d, missing: missingChecks(turn, d.checks, root, at), weakened: weakenedTests(turn, root, at) };
+      const since = owedSince(turn, d, root, at);
+      return { root, ...d, since, missing: missingOf(turn, since.owed, root, at), weakened: weakenedTests(turn, root, at) };
     });
     // One project names nothing; several say whose each entry is.
     const tag = (r) => (judged.length > 1 ? `${r.root}: ` : '');
@@ -730,7 +759,7 @@ export function doneGate(meta, args, install, read = tailReader()) {
     };
     if (!owed.length) return settle();
     // The owed checks whose proof is a background run still pending, or one that reported a failure.
-    const bg = owed.flatMap((r) => [...backgroundOwed(turn, r.checks, new Set(r.missing), lastEditId(turn, [r.root], at), r.root, at)]
+    const bg = owed.flatMap((r) => [...backgroundOwed(turn, r.since.owed, new Set(r.missing), r.root, at)]
       .map(([l, st]) => [`${tag(r)}${l}`, st]));
     // PENDING ONLY. Every owed check is a background run with no completion yet. A block here was
     // followed by the cap in nearly every case (230 blocks against 237 caps in a month of this
@@ -766,7 +795,7 @@ export function doneGate(meta, args, install, read = tailReader()) {
     const record = capPath ? readCap(capPath) : null;
     const next = capPath
       ? nextBlock(record, { active, opening: turn.opening, notes: turn.notes, verdict,
-        lastEdit: lastEditId(turn, owed.map((r) => r.root), at) })
+        lastEdit: lastOwingId(turn, owed) })
       : (active ? null : true);
     if (!next) {
       recordGate(install, 'done-gate-cap', 'law-3');
