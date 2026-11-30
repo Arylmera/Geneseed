@@ -676,6 +676,15 @@ export const gateCarrierText = (file, text) => (isSharedCarrier(file) ? carrierB
  * `AGENTS.md` (`CLAUDE_SHAPED['bob-global']`'s summary says so) — which `HOSTS` has no column
  * for and this hard-codes, same as the un-narrowed `CARRIERS` above always did.
  */
+/**
+ * The other names agy reads its workspace customizations from, besides `.agents` (its own
+ * agy-customizations skill: "`.agents/` (or `.agent/`, `_agents/`, `_agent/`)"). No host's project
+ * dir, so not in the host table. The gates treat each as a host marker for gate config (`gateConfig`
+ * in ./hooks.mjs), the OpenCode emit asks natively on each one's `hooks.json` (`opencodeEditAsks`),
+ * and the OpenCode guard holds the same list (Gemini review F8).
+ */
+export const AGY_ALIAS_MARKERS = ['.agent', '_agents', '_agent'];
+
 /** Antigravity's carrier overflow chunk, `rules/geneseed-<n>.md` (js/build/emit-claude.mjs writes them). */
 export const AGY_CHUNK_RE = /^geneseed-(\d+)\.md$/i;
 

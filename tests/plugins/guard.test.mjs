@@ -639,7 +639,8 @@ test("the guard's gate-config lists are js/hosts/hooks.mjs's minus OpenCode's ow
   const { GATE_CONFIG_MARKERS } = await import("../../js/hosts/hooks.mjs")
   assert.deepEqual([...list(guardSrc, "GATE_CONFIG_MARKERS")].sort(), GATE_CONFIG_MARKERS.filter((m) => m !== ".opencode").sort())
   // agy's alias roots (Gemini review F8) are the same three names in both files.
-  assert.deepEqual(list(guardSrc, "AGY_ALIAS_MARKERS"), list(hookSrc, "AGY_ALIAS_MARKERS"))
+  const hostsSrc = await fs.readFile(path.join(process.cwd(), "js/hosts/hosts.mjs"), "utf8")
+  assert.deepEqual(list(guardSrc, "AGY_ALIAS_MARKERS"), list(hostsSrc, "AGY_ALIAS_MARKERS"))
 })
 
 // The manifest was `wiki.jsonc` before the `geneseed-` prefix; an install not yet re-emitted still

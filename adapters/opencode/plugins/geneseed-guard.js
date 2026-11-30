@@ -2247,7 +2247,8 @@ function nativeAskFile(p) {
     const cfg = path.dirname(PLUGIN_DIR)
     const name = path.basename(cfg)
     const tails = ["opencode.json", "opencode.jsonc", ...[".claude", ".openclaude", ".bob"].flatMap((m) =>
-      [`${m}/settings.json`, `${m}/settings.local.json`]), ".agents/hooks.json", ".bob/settings/settings.json", ".geneseed/bin/*",
+      [`${m}/settings.json`, `${m}/settings.local.json`]), ...[".agents", ...AGY_ALIAS_MARKERS].map((m) => `${m}/hooks.json`),
+    ".bob/settings/settings.json", ".geneseed/bin/*",
     ...["excludes.json", ".geneseed-manifest.json", ".geneseed-emit", "plugins/*", "plugin/*", "agents/*.md", "agent/*.md",
       "mode/*.md", "modes/*.md", "tool/*", "tools/*", "AGENT.md", "config.json"]
       .map((f) => `${name}/${f}`), ...agentAskTails(cfg)]

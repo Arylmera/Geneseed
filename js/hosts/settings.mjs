@@ -43,7 +43,7 @@ import {
 } from '../lib/json.mjs';
 import { SHIM_MARK, claudeHookShell, hookPrefix, shimHome } from './shim.mjs';
 import {
-  ANTIGRAVITY_HOOK_ENTRY, ANTIGRAVITY_HOOKS_FILE, GLOBAL_MANIFEST, hooksOnFile, ownHookVerb,
+  AGY_ALIAS_MARKERS, ANTIGRAVITY_HOOK_ENTRY, ANTIGRAVITY_HOOKS_FILE, GLOBAL_MANIFEST, hooksOnFile, ownHookVerb,
 } from './hosts.mjs';
 import { gitRootOf } from './gitref.mjs';
 import { askDecision } from './hooks-prims.mjs';
@@ -487,7 +487,9 @@ export function opencodeEditAsks(cfgDir, global, agentRel = null, doctrines = nu
     'AGENT.md', ...(global ? ['config.json'] : [])].map((f) => `${cfg}/${f}`),
   ...['.claude', '.openclaude', '.bob'].flatMap((m) => [`${m}/settings.json`, `${m}/settings.local.json`]),
   // Antigravity wires its hooks in `.agents/hooks.json` and has no `settings.json` (final review M6).
-  '.agents/hooks.json',
+  // It reads that folder as `.agent`, `_agents` or `_agent` too (Gemini review F8): each one's
+  // `hooks.json` asks the same, and the guard, which leaves `hooks.json` to this ask, passes it.
+  ...['.agents', ...AGY_ALIAS_MARKERS].map((m) => `${m}/hooks.json`),
   '.bob/settings/settings.json',
   // Persist Insight: the rule stores, which the guard no longer releases on a re-issue. The coined
   // names match anywhere, as the guard and Claude's rule gate match them. Memory is written freely
