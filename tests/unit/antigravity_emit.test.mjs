@@ -119,3 +119,46 @@ test('the old root block stays while a Bob install still claims the root AGENTS.
   emit(out);
   assert.equal(readFileSync(root, 'utf8'), bob, 'Bob\'s block went with the antigravity re-emit');
 });
+
+// Gemini review F4: agy's agent frontmatter takes `tools`, a native ALLOWLIST (an agent without one
+// gets a small read-only default: agy's own migrate-agent-settings skill); `disallowedTools` is
+// Claude's and undocumented there. So each agent's allowlist is DERIVED from its Claude restrictions,
+// each Claude tool to ONE canonical agy name per tool (agy's `init` list; two names for one tool stop
+// the agent from starting, measured 2026-11-30): a writer gets the file tools,
+// the shell, the web and sub-agents; a `Read-only` agent the reads, plus the shell or the web only
+// where its spec opts in (`<!-- bash: allow -->`, `<!-- webfetch: allow -->`).
+const READS = ['view_file', 'list_dir', 'find_by_name', 'grep_search'];
+const WRITES = ['write_to_file', 'replace_file_content', 'multi_replace_file_content'];
+const SHELL = ['run_command', 'manage_task'];
+const WEB = ['read_url_content', 'search_web'];
+const SUB = ['invoke_subagent'];
+test('agy agents carry a tools allowlist derived from their Claude restrictions, and no disallowedTools (F4)', () => {
+  const out = path.join(sb.path, 'agents');
+  mkdirSync(out, { recursive: true });
+  emit(out);
+  const fm = (stem) => lf(path.join(out, '.agents', 'agents', `${stem}.md`)).split('\n---\n')[0];
+  for (const [stem, tools] of [
+    ['developer', [...READS, ...WRITES, ...SHELL, ...WEB, ...SUB]],
+    ['reviewer', [...READS, ...SHELL]],
+    ['researcher', [...READS, ...WEB]],
+  ]) {
+    const head = fm(stem);
+    assert.ok(head.split('\n').includes(`tools: [${tools.join(', ')}]`), `${stem}: ${head}`);
+    assert.doesNotMatch(head, /disallowedTools/, stem);
+  }
+});
+
+// The names agy 1.5.20 listed in its stream-json `init` event (2026-11-30, no model call). Every name the
+// table grants is one of them, and none appears twice: an agent naming a tool twice never starts.
+const AGY_INIT_TOOLS = ['ask_custom_permission', 'ask_permission', 'ask_question', 'call_mcp_tool', 'command_status',
+  'define_subagent', 'find_by_name', 'finish', 'generate_image', 'grep_search', 'invoke_subagent', 'list_dir',
+  'list_permissions', 'list_resources', 'manage_inbox', 'manage_subagents', 'manage_task', 'multi_replace_file_content',
+  'notebook_edit', 'notebook_execution', 'read_resource', 'read_url_content', 'replace_file_content', 'run_command',
+  'run_workflow', 'schedule', 'search_web', 'sed_file', 'send_command_input', 'send_message', 'view_file', 'wait',
+  'write_to_file'];
+test('the agy tool table names each tool once, by a name agy lists (F4)', async () => {
+  const { AGY_TOOL_GROUPS } = await import('../../js/hosts/native.mjs');
+  const names = AGY_TOOL_GROUPS.flatMap(([, agy]) => agy);
+  assert.equal(new Set(names).size, names.length, 'a name in two groups');
+  for (const n of names) assert.ok(AGY_INIT_TOOLS.includes(n), `${n} is not in agy's init list`);
+});
