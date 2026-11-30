@@ -279,7 +279,9 @@ export function toolOf(name, args, platform = process.platform, ruleKeys = [], r
       // Their body keys are unverified: read like an unknown tool's.
       return { tool_name: 'Edit', tool_input: withBodies({ ...a, ...at }, a, false, pathKeys, rest) };
     case 'invoke_subagent':
-      return { tool_name: 'Task', tool_input: { ...a, ...(str(a.Prompt) === undefined ? {} : { prompt: a.Prompt }) } };
+      // `TypeName` names the agent: Claude's `subagent_type`, which the usage count reads (Gemini review F9).
+      return { tool_name: 'Task', tool_input: { ...a, ...(str(a.Prompt) === undefined ? {} : { prompt: a.Prompt }),
+        ...(str(a.TypeName) ? { subagent_type: a.TypeName } : {}) } };
     case 'call_mcp_tool':
       // Read whole as an unknown tool, plus the MCP tool's shell keys at the top (`mcpShellKeys`).
       return { tool_name: n, tool_input: { ...withBodies({ ...a, ...at }, a, false, pathKeys, rest), ...mcpShellKeys(mcpArguments(a)) } };

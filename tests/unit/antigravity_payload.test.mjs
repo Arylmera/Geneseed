@@ -345,3 +345,13 @@ test('run_workflow is read whole, marked agy_unknown, and names no file of its o
   const rc = fromAntigravity(measured('run_command', { CommandLine: 'ls' }), 'linux');
   assert.equal(rc.agy_unknown, false, 'run_command does not move');
 });
+
+// Gemini review F9: `invoke_subagent` names its agent in `TypeName`; it lands as Claude's
+// `subagent_type`, so the usage count records the agent, not `general-purpose`.
+test('invoke_subagent carries its TypeName as subagent_type, for the usage count (F9)', async () => {
+  const { usageOf } = await import('../../js/hosts/usage.mjs');
+  const p = fromAntigravity(measured('invoke_subagent', { Prompt: 'x', Role: 'r', TypeName: 'reviewer' }), 'linux');
+  assert.equal(p.tool_input.subagent_type, 'reviewer');
+  assert.equal(usageOf(p).name, 'reviewer');
+  assert.equal(fromAntigravity(measured('invoke_subagent', { Prompt: 'x' }), 'linux').tool_input.subagent_type, undefined);
+});
