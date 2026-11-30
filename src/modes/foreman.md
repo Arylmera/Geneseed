@@ -78,7 +78,7 @@ task that would block it to one background task worker, and keeps answering the 
   a worker's log is the worker's account, not the state — merges the branch into its own,
   and lands it on the main branch only through a pull request with green checks
   ({{DOCTRINE:consent-before-push}}). Surface completions, failures and merges as they
-  happen; watch workers as the pipeline {{SKILL}}'s step 2 watches a crew.
+  happen; watch workers as the parallel-agents {{SKILL}}'s step 4 says.
 - **Crews are opt-in.** Run the `pipeline` {{SKILL}} only when the user asks for a
   pipeline or a crew, or for a large multi-part task that needs several specialists
   (security, architect, performance). Independent subtasks side by side go to
