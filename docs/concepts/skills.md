@@ -17,7 +17,7 @@ A **skill** is a repeatable workflow written as a markdown playbook: when it app
 
 - **By name.** Ask for it — "brainstorm this", "run a council on it" — or, on hosts with slash commands, type `/<name>`.
 - **By trigger.** Every skill has a one-line description of its purpose and when it applies. The host shows those descriptions to the agent every turn, and the agent opens the matching skill when your request fits.
-- **User-only skills.** A few skills are marked to open only when *you* call them (a teaching drill, a tool tied to a setup the agent cannot see, a guide for one stack or one personal vault). They answer `/<name>` but the agent never starts them on its own, and their description stays out of the always-loaded list.
+- **User-only skills.** A few skills are marked to open only when *you* call them (a teaching drill, a tool tied to a setup the agent cannot see, a guide for one stack or one personal vault). They answer `/<name>` but the agent never starts them on its own, and their description stays out of the always-loaded list. Antigravity has no flag to hide a skill, so an Antigravity install leaves them out.
 
 ### A tour
 
@@ -46,7 +46,7 @@ Every skill ends with one beat of reflection: if a step misled or a step was mis
 
 ### Old names keep working
 
-When two skills merge, the old name still works as a slash command: `/deps-audit` runs `dependencies`, and `/ci-fix` runs `debug` (a skill of the [superpowers kit](superpowers-kit.md), so that alias exists only with the kit on). The old names are user-only, so the agent's list shows each skill once. If you had left out a skill that was later merged, a rebuild leaves out the merged skill instead. A skill removed with no replacement is dropped from that list, with a note.
+When two skills merge, the old name still works as a slash command: `/deps-audit` runs `dependencies`, and `/ci-fix` runs `debug` (a skill of the [superpowers kit](superpowers-kit.md), so that alias exists only with the kit on). The old names are user-only, so the agent's list shows each skill once. An Antigravity install has no old names, for the same reason it has no user-only skills. If you had left out a skill that was later merged, a rebuild leaves out the merged skill instead. A skill removed with no replacement is dropped from that list, with a note.
 
 ### What they cost
 
@@ -73,7 +73,7 @@ The keys are merged one by one. A key you set yourself is yours: the build never
 
 The same choice sets the **smart zone**, on every host: the context size at which the handoff skill tells the agent to write its state down and start fresh, and the size the plan skill gives each slice. It is `100k` tokens on `200k` and `250k` on `1m`. It is not a fixed share of the window, because a model reasons worse as tokens pile up whatever room is left: the 1M window gives a long task more room, not a zone five times larger. The agent cannot read its exact token count, so it estimates against this order of magnitude.
 
-OpenClaude (checked on 0.31) and IBM Bob read neither key, and OpenCode does not cap its list, so on those hosts the option writes nothing. Every host records the choice: a `Context window: 1m` line in the install's instruction file, written only when it is not the default. Rebuilds, upgrades, `profile save` and the console read it back. The `setup` wizard keeps it without asking. Set it with the flag, a profile's `contextWindow` key, or the console's **Context window** picker on a Claude Code install.
+OpenClaude (checked on 0.31) and IBM Bob read neither key, an Antigravity install writes no settings keys, and OpenCode does not cap its list, so on those hosts the option writes nothing. Every host records the choice: a `Context window: 1m` line in the install's instruction file, written only when it is not the default. Rebuilds, upgrades, `profile save` and the console read it back. The `setup` wizard keeps it without asking. Set it with the flag, a profile's `contextWindow` key, or the console's **Context window** picker on a Claude Code install.
 
 ### Related
 
