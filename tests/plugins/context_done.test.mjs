@@ -257,6 +257,38 @@ test("the done gate line: both copies of the inference agree, row by row", async
   const listed = await gitRepo("infer-listed", { "package.json": scripts({ test: "x" }), ".geneseed/done-checks.txt": "make check\n" })
   assert.equal(nodeDoneLine(listed), "Done gate: from .geneseed/done-checks.txt — make check (blocking)")
   assert.ok((await injected(listed)).includes("Done gate: from .geneseed/done-checks.txt — make check (reminder)"))
+  // Sections: both sides name them after the defaults, the same words (hook: blocking, V1: reminder).
+  const scoped = await gitRepo("infer-sections", { ".geneseed/done-checks.txt": "make check\n[docs/** *.md]\nmake docs\n[notebook/**]\n" })
+  const tail = "; docs/** *.md owes: make docs; notebook/** owes nothing"
+  assert.equal(nodeDoneLine(scoped), `Done gate: from .geneseed/done-checks.txt — make check (blocking)${tail}`)
+  assert.ok((await injected(scoped)).includes(`Done gate: from .geneseed/done-checks.txt — make check (reminder)${tail}`))
+})
+
+// Sections in the V1 reminder, the rows of hook_done.test.mjs's "a section scopes what an edit
+// owes" through the real transform: an edit owes its section's checks, else the defaults, each
+// after the last edit that owes it, and an edit in an empty section owes nothing.
+test("the V1 transform: a section scopes what an edit owes", async () => {
+  const dir = await gitRepo("sections-v1", { ".geneseed/done-checks.txt": "npm run lint\n[docs/**]\nmake docs\n[notebook/**]\n" })
+  const ask = async (messages) => {
+    const hooks = await GeneseedContext({ client, directory: dir, worktree: dir })
+    const output = { messages: [...messages] }
+    await hooks["experimental.chat.messages.transform"]({}, output)
+    const text = output.messages.flatMap((m) => m.parts ?? []).map((p) => String(p.text ?? "")).find((t) => t.includes(MARK))
+    return text ? text.split("since the last edit: ")[1].split(". Run")[0] : ""
+  }
+  const at = (rel) => tool("edit", { filePath: path.join(dir, ...rel.split("/")) })
+  const ok = (command) => tool("bash", { command }, "completed", { exit: 0 })
+  const rows = [
+    ["an edit in an empty section owes nothing", [user("u1"), at("notebook/n.md"), user("u2")], ""],
+    ["an edit in a section owes its checks, not the defaults", [user("u1"), at("docs/a.md"), user("u2")], "make docs"],
+    ["an edit in no section owes the defaults", [user("u1"), at("js/a.js"), user("u2")], "npm run lint"],
+    ["a check is owed only after the last edit that owes it",
+      [user("u1"), at("js/a.js"), ok("npm run lint"), at("docs/a.md"), user("u2")], "make docs"],
+    ["an edit in an empty section re-arms nothing",
+      [user("u1"), at("js/a.js"), ok("npm run lint"), at("notebook/n.md"), user("u2")], ""],
+    ["edits on both sides owe both, defaults first", [user("u1"), at("docs/a.md"), at("js/a.js"), user("u2")], "npm run lint; make docs"],
+  ]
+  for (const [what, messages, want] of rows) assert.equal(await ask(messages), want, what)
 })
 
 // OpenCode 2 never judges a turn (no reminder there), so its done line claims no verdict.

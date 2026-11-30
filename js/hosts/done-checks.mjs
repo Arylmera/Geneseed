@@ -9,15 +9,14 @@
 import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { readText } from '../lib/fs.mjs';
-import { DONE_LIST, splitLines } from './hooks-prims.mjs';
+import { DONE_LIST } from './hooks-prims.mjs';
 
-/** The declared checks, one per line, `#` comments; null when the project has no list. */
+/** The declared list (`parseDoneList`); null when the project has no list or it is unreadable. */
 export function readDoneChecks(root) {
   const file = path.join(root, DONE_LIST);
   if (!existsSync(file)) return null;
   try {
-    return splitLines(readText(file)).map((l) => l.trim().replace(/\s+/g, ' '))
-      .filter((l) => l && !l.startsWith('#'));
+    return parseDoneList(readText(file));
   } catch {
     return null;
   }
@@ -26,6 +25,63 @@ export function readDoneChecks(root) {
 // ---- done-check tables twin: BEGIN — adapters/opencode/plugins/geneseed-context.js carries
 // everything down to the END marker verbatim, with `export ` dropped (node tests/twins.mjs --write
 // keeps it). Its `inferDoneChecks` is the async reading of the one below, kept by hand.
+
+/**
+ * The list file's text as `{ checks, sections: [{ globs, checks }] }`: one command per line, `#`
+ * comments, runs of spaces folded. A `[glob …]` line opens a SECTION. An edit whose path matches
+ * one of its globs owes that section's checks INSTEAD of the defaults (the lines above every
+ * section), and an edit no section claims owes the defaults. An EMPTY section owes nothing: the
+ * way to say "edits here can break no check" (a git-ignored scratch folder). Why sections and not
+ * a `.gitignore` reader: the gate runs on the hook path, which spawns nothing, and git's ignore
+ * rules (negation, nested files, `core.excludesFile`) are more than a reader should copy. A list
+ * the project writes says what it means. Measured on this repo's transcripts (2026-11): 77% of
+ * the blocks no check followed came from turns that edited only docs/ or notebook/.
+ */
+export function parseDoneList(text) {
+  const checks = [];
+  const sections = [];
+  let into = checks;
+  for (const raw of text.split(/\r?\n/)) {
+    const l = raw.trim().replace(/\s+/g, ' ');
+    if (!l || l.startsWith('#')) continue;
+    const head = /^\[(.+)\]$/.exec(l);
+    if (head) {
+      const s = { globs: head[1].trim().split(' '), checks: [] };
+      sections.push(s);
+      into = s.checks;
+    } else into.push(l);
+  }
+  return { checks, sections };
+}
+
+/**
+ * A section glob as a regex over a root-relative, `/`-separated path. Anchored at the root, so
+ * `*.md` is a root file only: `**` crosses folders (`**` + `/` also matches no folder at all),
+ * `*` and `?` stay inside one. Case folds on Windows, where `Docs/` and `docs/` are one folder.
+ */
+function globRe(glob) {
+  let re = '';
+  for (let i = 0; i < glob.length; i += 1) {
+    const ch = glob[i];
+    if (ch === '*' && glob[i + 1] === '*') {
+      i += 1;
+      if (glob[i + 1] === '/') { i += 1; re += '(?:.*/)?'; } else re += '.*';
+    } else if (ch === '*') re += '[^/]*';
+    else if (ch === '?') re += '[^/]';
+    else re += ch.replace(/[.+^${}()|[\]\\]/g, '\\$&');
+  }
+  return new RegExp(`^${re}$`, process.platform === 'win32' ? 'i' : '');
+}
+
+/** The first section whose globs match `rel` (root-relative, `/`-separated), or null. */
+export function sectionOf(sections, rel) {
+  return sections.find((s) => s.globs.some((g) => globRe(g).test(rel))) ?? null;
+}
+
+/** What the SessionStart line adds for a listed file's sections: `; <globs> owes: …` each. */
+export function sectionsSaid(sections) {
+  return sections.map((s) => `; ${s.globs.join(' ')} ${s.checks.length ? `owes: ${s.checks.map((c) => c.label).join(', ')}` : 'owes nothing'}`).join('');
+}
 
 // The package manager a lockfile names; first hit wins, npm without one. Exported for the gate that
 // holds the factory `checks` brick's restatement of these rules to this list (factory_graph test).
@@ -115,15 +171,23 @@ export function inferDoneChecks(root) {
 }
 
 /**
- * The project's checks: `{ source, blocking, checks: [{ label, forms, refuse? }] }`. The file, when
- * present, wins and blocks; else the inference, advisory. `source` names where they came from.
+ * The project's checks: `{ source, blocking, checks: [{ label, forms, refuse? }], sections }`. The
+ * file, when present, wins and blocks; else the inference, advisory, with no sections. `source`
+ * names where they came from. `sections` is `parseDoneList`'s, each check made a group.
  */
 export function doneChecksOf(root) {
   const listed = readDoneChecks(root);
-  if (listed) return { source: DONE_LIST, blocking: true, checks: listed.map((l) => ({ label: l, forms: [l] })) };
+  const group = (l) => ({ label: l, forms: [l] });
+  if (listed) {
+    return { source: DONE_LIST, blocking: true, checks: listed.checks.map(group),
+      sections: listed.sections.map((s) => ({ globs: s.globs, checks: s.checks.map(group) })) };
+  }
   const { sources, checks } = inferDoneChecks(root);
-  return { source: sources.join(', '), blocking: false, checks };
+  return { source: sources.join(', '), blocking: false, checks, sections: [] };
 }
+
+/** True when the list can owe anything: a check in the defaults or in any section. */
+export const listsAny = ({ checks, sections }) => checks.length > 0 || sections.some((s) => s.checks.length > 0);
 
 /**
  * The one SessionStart line naming the done gate's checks for the repo at `root`. `judged` false
@@ -131,11 +195,12 @@ export function doneChecksOf(root) {
  * checks but claims no verdict.
  */
 export function doneLine(root, judged = true) {
-  const { source, blocking, checks } = doneChecksOf(root);
+  const d = doneChecksOf(root);
+  const { source, blocking, checks } = d;
   const names = checks.map((c) => c.label).join(', ');
   const how = (verdict) => (judged ? verdict : 'not judged on this host');
   if (blocking) {
-    return checks.length ? `Done gate: from ${source} — ${names} (${how('blocking')})`
+    return listsAny(d) ? `Done gate: from ${source} — ${names || 'none by default'} (${how('blocking')})${sectionsSaid(d.sections)}`
       : `Done gate: off — ${source} lists no checks`;
   }
   return checks.length ? `Done gate: inferred from ${source} — ${names} (${how('advisory')})`

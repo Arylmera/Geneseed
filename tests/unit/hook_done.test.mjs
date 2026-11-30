@@ -11,7 +11,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 import { doneDecide, groupPasses, nextBlock, projectDir, runsUnpiped, weakenedIn } from '../../js/hosts/hooks-done.mjs';
-import { doneLine, inferDoneChecks } from '../../js/hosts/done-checks.mjs';
+import { doneLine, inferDoneChecks, parseDoneList } from '../../js/hosts/done-checks.mjs';
 import { isTestPath, tailReader, weakenedBy } from '../../js/hosts/hooks-prims.mjs';
 import { readTail } from '../../js/lib/fs.mjs';
 import { homeOverrides, makeSandbox } from '../helpers/sandbox.mjs';
@@ -536,6 +536,73 @@ test('doneLine: the SessionStart line, for each source', () => {
     fs.writeFileSync(path.join(sb.path, '.geneseed', 'done-checks.txt'), '# opted out\n');
     assert.equal(doneLine(sb.path), 'Done gate: off — .geneseed/done-checks.txt lists no checks');
   } finally { sb.cleanup(); }
+});
+
+// A `[glob …]` line opens a section: an edit whose path (relative to the git root) matches one of
+// its globs owes the checks under it INSTEAD of the ones above every section, and an empty section
+// owes nothing. The first section that matches wins. `**` crosses folders, `*` stays in one, and a
+// glob is anchored at the root, so `*.md` is a root file only.
+test('parseDoneList: the default checks, then each section, in file order', () => {
+  const rows = [
+    ['plain lines are the defaults', 'npm run lint\n# a note\n\nnode --test\n',
+      { checks: ['npm run lint', 'node --test'], sections: [] }],
+    ['a header opens a section; an empty one owes nothing', 'make\n[docs/** *.md]\nmake docs\n[notebook/**]\n',
+      { checks: ['make'], sections: [{ globs: ['docs/**', '*.md'], checks: ['make docs'] }, { globs: ['notebook/**'], checks: [] }] }],
+    ['spaces fold and CRLF splits', '  npm   test \r\n[ docs/** ]\r\nmake  docs\r\n',
+      { checks: ['npm test'], sections: [{ globs: ['docs/**'], checks: ['make docs'] }] }],
+  ];
+  for (const [what, text, parsed] of rows) assert.deepEqual(parseDoneList(text), parsed, what);
+});
+
+test('doneDecide: a section scopes what an edit owes', () => {
+  const LIST = { checks: ['npm run lint', 'node --test'],
+    sections: [{ globs: ['docs/**', '*.md'], checks: ['make docs'] }, { globs: ['notebook/**'], checks: [] }] };
+  const at = (rel) => edit(path.join(R, ...rel.split('/')));
+  const rows = [
+    ['an edit in an empty section owes nothing', [prompt(), at('notebook/n.md')], []],
+    ['an edit in a section owes its checks, not the defaults', [prompt(), at('docs/a/b.md')], ['make docs']],
+    ['a root glob matches a root file', [prompt(), at('README.md')], ['make docs']],
+    ['a root glob does not match deeper: the defaults', [prompt(), at('src/README.md')], ['npm run lint', 'node --test']],
+    ['an edit in no section owes the defaults', [prompt(), at('js/a.js')], ['npm run lint', 'node --test']],
+    ['edits on both sides owe both, defaults first', [prompt(), at('docs/a.md'), at('js/a.js')],
+      ['npm run lint', 'node --test', 'make docs']],
+    ['a check is owed only after the last edit that owes it',
+      [prompt(), at('js/a.js'), bash('npm run lint'), bash('node --test'), at('docs/a.md')], ['make docs']],
+    ['an edit in an empty section re-arms nothing',
+      [prompt(), at('js/a.js'), bash('npm run lint'), bash('node --test'), at('notebook/n.md')], []],
+    ['a section check passes like any other', [prompt(), at('docs/a.md'), bash('make docs')], []],
+  ];
+  for (const [what, turn, owed] of rows) assert.deepEqual(doneDecide(jsonl(...turn), LIST, R), owed, what);
+  // A plain list is the list with no sections: every edit owes all of it, as before.
+  assert.deepEqual(doneDecide(jsonl(prompt(), at('notebook/n.md')), CHECKS, R), CHECKS, 'no sections');
+});
+
+test('doneLine: a listed file names its sections after the defaults', () => {
+  const sb = makeSandbox();
+  try {
+    fs.mkdirSync(path.join(sb.path, '.geneseed'));
+    const list = path.join(sb.path, '.geneseed', 'done-checks.txt');
+    fs.writeFileSync(list, 'make check\n[docs/** *.md]\nmake docs\n[notebook/**]\n');
+    assert.equal(doneLine(sb.path), 'Done gate: from .geneseed/done-checks.txt — make check (blocking); '
+      + 'docs/** *.md owes: make docs; notebook/** owes nothing');
+    // Sections with no check anywhere: nothing can block, so the gate is off, as for an empty list.
+    fs.writeFileSync(list, '[notebook/**]\n');
+    assert.equal(doneLine(sb.path), 'Done gate: off — .geneseed/done-checks.txt lists no checks');
+    // Only a section's checks: the defaults are none, and the line says so.
+    fs.writeFileSync(list, '[docs/**]\nmake docs\n');
+    assert.equal(doneLine(sb.path), 'Done gate: from .geneseed/done-checks.txt — none by default (blocking); '
+      + 'docs/** owes: make docs');
+  } finally { sb.cleanup(); }
+});
+
+test('learn on Stop: an edit only in an empty section ends the turn, a default edit still blocks', () => {
+  const checks = 'npm run lint\n[notebook/**]\n';
+  const skipped = project({ checks, transcriptRows: [prompt(), (proj) => edit(path.join(proj, 'notebook', 'n.md'))] });
+  assert.equal(skipped.rc, 0, skipped.err);
+  assert.equal(skipped.out, '', 'a skipped edit must allow with nothing on stdout');
+  assert.doesNotMatch(skipped.ledger, /done-gate/);
+  const owed = project({ checks, transcriptRows: [prompt(), editIn] });
+  assert.equal(JSON.parse(owed.out).decision, 'block', 'the control: a default edit blocks');
 });
 
 test('doneDecide: a group passes on any one of its forms, and owes its label', () => {
