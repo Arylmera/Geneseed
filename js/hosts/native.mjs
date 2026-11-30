@@ -482,7 +482,10 @@ export const AGY_TOOL_GROUPS = [
   [['Read'], ['view_file', 'list_dir', 'find_by_name', 'grep_search']],
   [['Write', 'Edit'], ['write_to_file', 'replace_file_content', 'multi_replace_file_content']],
   [['Bash', 'PowerShell'], ['run_command', 'manage_task']],
-  [['WebFetch'], ['read_url_content', 'search_web']],
+  // A page fetch and a web search are two Claude tools: a read-only agent is denied WebFetch alone,
+  // and keeps its search.
+  [['WebFetch'], ['read_url_content']],
+  [['WebSearch'], ['search_web']],
   [['Agent', 'Task'], ['invoke_subagent']],
 ];
 

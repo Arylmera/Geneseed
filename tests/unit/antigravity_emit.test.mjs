@@ -125,12 +125,14 @@ test('the old root block stays while a Bob install still claims the root AGENTS.
 // Claude's and undocumented there. So each agent's allowlist is DERIVED from its Claude restrictions,
 // each Claude tool to ONE canonical agy name per tool (agy's `init` list; two names for one tool stop
 // the agent from starting, measured 2026-11-30): a writer gets the file tools,
-// the shell, the web and sub-agents; a `Read-only` agent the reads, plus the shell or the web only
-// where its spec opts in (`<!-- bash: allow -->`, `<!-- webfetch: allow -->`).
+// the shell, the web and sub-agents; a `Read-only` agent the reads and web search (Claude denies it
+// WebFetch, never WebSearch), plus the shell or a page fetch only where its spec opts in
+// (`<!-- bash: allow -->`, `<!-- webfetch: allow -->`).
 const READS = ['view_file', 'list_dir', 'find_by_name', 'grep_search'];
 const WRITES = ['write_to_file', 'replace_file_content', 'multi_replace_file_content'];
 const SHELL = ['run_command', 'manage_task'];
-const WEB = ['read_url_content', 'search_web'];
+const FETCH = ['read_url_content'];
+const SEARCH = ['search_web'];
 const SUB = ['invoke_subagent'];
 test('agy agents carry a tools allowlist derived from their Claude restrictions, and no disallowedTools (F4)', () => {
   const out = path.join(sb.path, 'agents');
@@ -138,9 +140,9 @@ test('agy agents carry a tools allowlist derived from their Claude restrictions,
   emit(out);
   const fm = (stem) => lf(path.join(out, '.agents', 'agents', `${stem}.md`)).split('\n---\n')[0];
   for (const [stem, tools] of [
-    ['developer', [...READS, ...WRITES, ...SHELL, ...WEB, ...SUB]],
-    ['reviewer', [...READS, ...SHELL]],
-    ['researcher', [...READS, ...WEB]],
+    ['developer', [...READS, ...WRITES, ...SHELL, ...FETCH, ...SEARCH, ...SUB]],
+    ['reviewer', [...READS, ...SHELL, ...SEARCH]],
+    ['researcher', [...READS, ...FETCH, ...SEARCH]],
   ]) {
     const head = fm(stem);
     assert.ok(head.split('\n').includes(`tools: [${tools.join(', ')}]`), `${stem}: ${head}`);
