@@ -174,6 +174,33 @@ function shellText(name, args) {
   return undefined;
 }
 
+/**
+ * `call_mcp_tool`'s arguments for the MCP tool it calls, or undefined. UNVERIFIED NESTING: the
+ * `{ ServerName, ToolName, Arguments }` shape is named by this module's header alone, never
+ * measured in a payload; an `Arguments` given as a string is read as JSON. A string that is no
+ * JSON THROWS, and the gate asks: its shell would otherwise run unread (Gemini review F2).
+ */
+function mcpArguments(args) {
+  const raw = args.Arguments;
+  if (typeof raw === 'string') {
+    try { return JSON.parse(raw); } catch { throw malformed('call_mcp_tool', 'carries Arguments that are not JSON'); }
+  }
+  return raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : undefined;
+}
+/**
+ * The keys `shellCallsOf` (js/hosts/hooks.mjs) reads a shell call by, as the MCP tool got them, with
+ * `CommandLine` as `command`: a Context Mode `ctx_execute` behind `call_mcp_tool` is the shell its
+ * direct `mcp_context-mode_ctx_execute` name is. A `Cwd` stays inside: a shell call is judged in
+ * the folder the host names, never one an MCP argument does.
+ */
+function mcpShellKeys(inner) {
+  if (!inner || typeof inner !== 'object' || Array.isArray(inner)) return {};
+  const out = {};
+  for (const k of ['language', 'code', 'commands', 'command']) if (inner[k] !== undefined) out[k] = inner[k];
+  if (typeof inner.CommandLine === 'string' && typeof out.command !== 'string') out.command = inner.CommandLine;
+  return out;
+}
+
 /** The tools that act on a file, so a call naming none is malformed rather than empty. */
 const NEEDS_PATH = new Set(['write_file', 'write_to_file', 'edit_file', 'replace_file_content',
   'multi_replace_file_content', 'sed_file', 'notebook_edit']);
@@ -210,7 +237,17 @@ export function toolOf(name, args, platform = process.platform, ruleKeys = [], r
   for (const [from, to] of PATH_ALIASES) if (typeof a[from] === 'string' && a[from] && a[from] !== file) at[to] = a[from];
   if (command !== undefined) {
     // Any path and body it also carries stay readable: tool-gate judges such a call by both halves.
-    const input = withBodies({ ...a, ...at, command }, a, known, pathKeys, rest);
+    // `run_workflow` runs PYTHON (`Script`, `ScriptPath`, `Args`; Gemini review F1): its text stays a
+    // shell line, which still catches a literal `git push`, and every string of its args is read as
+    // an unknown tool's, for Law I and the path candidates. `ScriptPath` names the script it RUNS,
+    // never a file it writes, so the call names no file of its own: the candidates carry it.
+    const workflow = n === 'run_workflow';
+    const input = withBodies({ ...a, ...at, command }, a, known && !workflow, pathKeys, rest);
+    if (workflow) {
+      delete input.agy_paths;
+      if (at.file_path === undefined) delete input.file_path;
+      else input.file_path = at.file_path;
+    }
     if (typeof a.Cwd === 'string' && a.Cwd) input.cwd = a.Cwd;
     else delete input.cwd;
     return { tool_name: shellOf(platform), tool_input: input };
@@ -243,6 +280,9 @@ export function toolOf(name, args, platform = process.platform, ruleKeys = [], r
       return { tool_name: 'Edit', tool_input: withBodies({ ...a, ...at }, a, false, pathKeys, rest) };
     case 'invoke_subagent':
       return { tool_name: 'Task', tool_input: { ...a, ...(str(a.Prompt) === undefined ? {} : { prompt: a.Prompt }) } };
+    case 'call_mcp_tool':
+      // Read whole as an unknown tool, plus the MCP tool's shell keys at the top (`mcpShellKeys`).
+      return { tool_name: n, tool_input: { ...withBodies({ ...a, ...at }, a, false, pathKeys, rest), ...mcpShellKeys(mcpArguments(a)) } };
     default:
       // The name as given, every string read: with a path it reaches the rule gate as a write.
       return { tool_name: n, tool_input: withBodies({ ...a, ...at }, a, false, pathKeys, rest) };
@@ -299,7 +339,9 @@ export function fromAntigravity(p, platform = process.platform, ruleKeys = []) {
   out.tool_input = tool_input;
   out.agy_read = READ_TOOLS.has(call.name);
   // A tool the map does not know: its secret is Law I's even when no path names its file.
-  out.agy_unknown = !KNOWN.has(call.name);
+  // `run_workflow`'s Python is read the same way (Gemini review F1): a credential in its `Script`,
+  // where no path names a file, is still Law I's.
+  out.agy_unknown = !KNOWN.has(call.name) || call.name === 'run_workflow';
   // Every file the call names is read where the workspace reads it (final review F1): agy runs a
   // hook in the folder of hooks.json, so a gate resolving a relative path against its own cwd would
   // judge `<ws>/.agents/<path>`, a file nobody named. Against the host's `cwd`, never a shell `Cwd`.
@@ -317,6 +359,8 @@ export function fromAntigravity(p, platform = process.platform, ruleKeys = []) {
     // against a folder the agent chose (`sessionDir` in ./hooks.mjs).
     if (ws) out.workspace_cwd = ws;
     out.cwd = isAbs(tool_input.cwd) || !ws ? tool_input.cwd : under(ws, tool_input.cwd);
+    // The shell reader joins `tool_input.cwd` to `payload.cwd` again: one join, here (Gemini review F3).
+    tool_input.cwd = out.cwd;
   }
   return out;
 }

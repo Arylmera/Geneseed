@@ -309,3 +309,39 @@ test('every path a gate reads is the workspace\'s, never the hook cwd\'s (F1)', 
     assert.equal(fromAntigravity(measured('write_file', { Path: 'a.txt', Content: 'x' }, { cwd })).tool_input.file_path, 'a.txt');
   }
 });
+
+// Gemini review F2: `call_mcp_tool` keeps the closed unknown-tool reading and gains the MCP tool's
+// shell keys at the top, `CommandLine` as `command`; an `Arguments` string is JSON, or it throws.
+// Its `Cwd` stays inside: the shell is judged where the host says, never where an MCP argument does.
+test('call_mcp_tool lifts the shell keys of its Arguments (F2)', () => {
+  const lift = (Arguments) => fromAntigravity(measured('call_mcp_tool', { ServerName: 's', ToolName: 't', Arguments }), 'linux');
+  const p = lift({ language: 'shell', code: 'git status', Cwd: 'elsewhere' });
+  assert.deepEqual([p.tool_input.language, p.tool_input.code, p.agy_unknown, p.cwd], ['shell', 'git status', true, WS]);
+  assert.match(p.tool_input.content, /git status/, 'still read whole');
+  assert.equal(lift({ CommandLine: 'git log' }).tool_input.command, 'git log');
+  assert.equal(lift({ command: 'a', CommandLine: 'b' }).tool_input.command, 'a');
+  assert.deepEqual(lift({ commands: ['x'] }).tool_input.commands, ['x']);
+  assert.equal(lift(JSON.stringify({ code: 'c', language: 'bash' })).tool_input.code, 'c');
+  assert.equal(lift({ query: 'q' }).tool_input.command, undefined);
+  assert.throws(() => lift('{nope'), /not JSON/);
+});
+
+// Gemini review F3: the shell `Cwd` lands in `tool_input.cwd` already joined, so no reader joins it twice.
+test('a relative run_command Cwd is joined once, into payload.cwd and tool_input.cwd (F3)', () => {
+  const p = fromAntigravity(measured('run_command', { CommandLine: 'ls', Cwd: '.geneseed' }), 'linux');
+  assert.deepEqual([p.cwd, p.tool_input.cwd, p.workspace_cwd], [`${WS}\\.geneseed`, `${WS}\\.geneseed`, WS]);
+});
+
+// Gemini review F1: `run_workflow` is Python. Still a shell line, now also read whole and marked
+// `agy_unknown`; `ScriptPath` is the script it runs, so it is a candidate, never the call's file.
+test('run_workflow is read whole, marked agy_unknown, and names no file of its own (F1)', () => {
+  const p = fromAntigravity(measured('run_workflow', { ScriptPath: 'w.py', Args: { key: 'v' } }), 'linux');
+  assert.equal(p.tool_name, 'Bash');
+  assert.equal(p.agy_unknown, true);
+  assert.equal(p.tool_input.file_path, undefined);
+  assert.equal(p.tool_input.agy_paths, undefined);
+  assert.match(p.tool_input.content, /\bv\b/);
+  assert.ok(p.tool_input.agy_candidates.includes(`${WS}\\w.py`));
+  const rc = fromAntigravity(measured('run_command', { CommandLine: 'ls' }), 'linux');
+  assert.equal(rc.agy_unknown, false, 'run_command does not move');
+});
