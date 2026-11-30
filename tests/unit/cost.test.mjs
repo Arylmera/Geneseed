@@ -17,7 +17,10 @@
 //   Bob documents no such key, so a flagged file there still counts: 13;
 // - the skill-listing ceiling rides along as `skillCeiling` on a `claude` install only, where it
 //   is 4 051 (`SKILL_LISTING_CEILING`); it was measured and is gated on that host alone, so
-//   OpenClaude, OpenCode and Bob answer null and the console draws them no skill bar.
+//   OpenClaude, OpenCode and Bob answer null and the console draws them no skill bar;
+// - an Antigravity carrier is cut into chunks (js/build/emit-claude.mjs) and the host loads every
+//   one: `AGENTS.md` (6) + `rules/geneseed-2.md` `efg\n` (4) + `rules/geneseed-10.md` `h\n` (2) = 12,
+//   while the user's own `rules/mine.md` is not Geneseed's carrier and adds nothing.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -85,5 +88,17 @@ test('only a Claude Code install carries the skill-listing ceiling', () => {
     assert.equal(ceiling('openclaude'), null);
     assert.equal(ceiling('opencode'), null);
     assert.equal(ceiling('bob'), null);
+  } finally { sb.cleanup(); }
+});
+
+test('an Antigravity carrier costs every chunk the host loads, not AGENTS.md alone', () => {
+  const sb = makeSandbox('cost-');
+  try {
+    seed(sb.path, 'AGENTS.md');
+    fs.mkdirSync(path.join(sb.path, 'rules'));
+    fs.writeFileSync(path.join(sb.path, 'rules', 'geneseed-2.md'), 'efg\n');
+    fs.writeFileSync(path.join(sb.path, 'rules', 'geneseed-10.md'), 'h\n');
+    fs.writeFileSync(path.join(sb.path, 'rules', 'mine.md'), 'zzzz\n');
+    assert.equal(alwaysOnCost({ host: 'antigravity', root: sb.path, dir: sb.path, footprint: 'lean' }).carrier, 12);
   } finally { sb.cleanup(); }
 });
