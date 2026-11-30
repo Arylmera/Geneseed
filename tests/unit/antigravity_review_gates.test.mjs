@@ -135,3 +135,15 @@ test('F1: run_workflow keeps its shell reading and reads every string of its arg
   assert.equal(gate('run_workflow', { Script: "print('hello')", Description: 'run' }), null, 'a plain workflow passes');
   assert.equal(gate('run_workflow', { ScriptPath: 'w.py', Args: { n: '3' } }), null, 'a plain ScriptPath passes');
 });
+
+// ---- F5: every agy push asks ----------------------------------------------------------------------
+
+// A child agent's PreToolUse carries the parent's keys and no agent id (tap, agy 1.5.20), so the
+// main session's own-branch pass cannot be told from a sub-agent's. On agy a push never takes it;
+// a local commit on the session's own branch still does. `force_ask` auto-denies headless.
+test('F5: on agy a push of the own feature branch asks; a local commit on it still passes', () => {
+  asks(gate('run_command', { CommandLine: 'git push origin feat' }), /commits or pushes/, 'a plain push of feat');
+  asks(gate('run_command', { CommandLine: 'git push origin HEAD:feat' }), /commits or pushes/, 'HEAD:feat');
+  asks(gate('run_command', { CommandLine: 'git add -A && git commit -m x && git push origin feat' }), /commits or pushes/, 'mixed');
+  assert.equal(gate('run_command', { CommandLine: 'git commit -m x' }), null, 'a commit on feat');
+});

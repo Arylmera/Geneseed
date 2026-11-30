@@ -524,7 +524,8 @@ function agyTurnOf(text, whole, lastUserInput) {
   });
   const key = `${typeof lastUserInput === 'string' ? lastUserInput : t.prompt}\u0000${t.promptStep}`;
   return { calls, results, originals: new Map(), background: new Set(), finished: new Map(), cwd: null,
-    opening: `agy:${createHash('sha256').update(key).digest('hex').slice(0, 32)}`, notes: 0, lastText: '' };
+    opening: `agy:${createHash('sha256').update(key).digest('hex').slice(0, 32)}`, notes: 0,
+    lastText: typeof t.lastText === 'string' ? t.lastText : '' };
 }
 
 // ---- the block cap -------------------------------------------------------------------------
@@ -680,6 +681,8 @@ export function doneGate(meta, args, install, read = tailReader()) {
     // A relay is a hand-off of unfinished work, not a claim that it is done: the relay gate stopped
     // the worker past its context ceiling (./hooks-relay.mjs), the next worker owes the checks and the
     // parent re-runs them before any merge. Blocking here would cost one more turn at that ceiling.
+    // Never on Antigravity: its child ends on a plain Stop with the parent's keys, never a
+    // SubagentStop, so `sub` is false there and an agy relay is judged (Gemini review F5, open).
     if (sub && turn && /^\s*STATUS:\s*RELAY\b/.test(turn.lastText || '')) {
       err('[done-gate] STATUS: RELAY — sub-agent turn not judged; the next worker owes the checks.\n');
       return null;

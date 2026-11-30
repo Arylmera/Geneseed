@@ -381,7 +381,8 @@ function maskMessages(command, shell) {
  *   read-only look, a fetch (`SEG_FETCH_RE`), a plain commit or merge (`SEG_LOCAL_RE`, or the
  *   loop's `-F` commit), or a
  *   plain push (`SEG_PUSH_RE`) of THIS branch, spelled `<branch>`, `HEAD:<branch>` or
- *   `HEAD:refs/heads/<branch>`; after at most one leading `cd <path>`. Bare `git push` asks:
+ *   `HEAD:refs/heads/<branch>` (unless `pushes` is false: Antigravity, where every push asks);
+ *   after at most one leading `cd <path>`. Bare `git push` asks:
  *   `push.default` and the global config decide where it goes, and this read cannot see them.
  * - The repository: every remote names its default branch (`defaultBranchKnown`); no remote, or
  *   one with no HEAD symref, asks for everything.
@@ -391,7 +392,7 @@ function maskMessages(command, shell) {
  *   the doctrine says ("in a linked worktree, the branch the main checkout holds"). A bare
  *   `<branch>` refspec also needs `pushRedirected` to be false.
  */
-export function ownBranchExempt(command, cwd, agentId, shell = null) {
+export function ownBranchExempt(command, cwd, agentId, shell = null, pushes = true) {
   if (typeof agentId === 'string' && agentId) return false;
   if (typeof command !== 'string') return false;
   const masked = maskMessages(command, shell);
@@ -427,7 +428,7 @@ export function ownBranchExempt(command, cwd, agentId, shell = null) {
       if (SEG_ADD_RE.test(seg) || SEG_READONLY_RE.test(seg) || SEG_FETCH_RE.test(seg) || SEG_LOCAL_RE.test(seg)
         || SEG_COMMIT_RE.test(seg)) return true;
       const push = SEG_PUSH_RE.exec(seg);
-      if (!push) return false;
+      if (!push || !pushes) return false;
       const ref = push[2];
       if (ref === `HEAD:${branch}` || ref === `HEAD:refs/heads/${branch}`) return true;
       return ref === branch && !pushRedirected(common, branch);
@@ -1262,7 +1263,10 @@ function gitDecideOne(args, payload) {
   const cwd = (payload && payload.cwd) || process.cwd();
   // Consent Before Push: off the main branch, commits, local merges and plain pushes are the
   // session's own. `--strict-consent` turns this pass off, and every commit and push asks again.
-  if (!args.strictConsent && ownBranchExempt(command, cwd, payload && payload.agent_id, shell)) return 0;
+  // On Antigravity a push never takes it (Gemini review F5): a child agent's PreToolUse carries no
+  // agent id (measured, agy 1.5.20), so the main session cannot be told from a sub-agent, and every
+  // push asks. Local commits on the session's own branch still pass.
+  if (!args.strictConsent && ownBranchExempt(command, cwd, payload && payload.agent_id, shell, HOST !== 'antigravity')) return 0;
   // Strict consent keeps the narrower passes: a loop launched on its own `loop/*` branch is a
   // named batch for a fixed set of commit/push forms on that branch only.
   if (loopExempt(command, cwd)) return 0;

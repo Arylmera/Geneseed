@@ -62,7 +62,8 @@ const textOf = (step) => (typeof step.content === 'string' ? step.content : '');
  * answered yet has `result: null`, and so has a call still unanswered when the next planner step
  * comes: a result never answers a call of an earlier step (2 of 34 real transcripts here have a
  * call with no GENERIC step; paired across steps, a later call's exit 0 would prove it). `promptStep`
- * is the opening USER_INPUT's `step_index`, or -1.
+ * is the opening USER_INPUT's `step_index`, or -1. `lastText` is the content of the turn's last
+ * `PLANNER_RESPONSE` that carries any text, or ''.
  *
  * With no `USER_INPUT` step the turn is the whole text when `whole` is true (a sub-agent's
  * transcript opens on a SYSTEM_MESSAGE), and null when it is not: a tail with no prompt in it
@@ -70,7 +71,7 @@ const textOf = (step) => (typeof step.content === 'string' ? step.content : '');
  * @param {string} text
  * @param {string} [platform]  picks `PowerShell` or `Bash` for a `run_command`
  * @param {boolean} [whole]  false when `text` is only the file's tail
- * @returns {{ prompt: string, promptStep: number, calls: { name: string, args: object, result: string|null, status: string, step: number, ok: boolean }[] } | null}
+ * @returns {{ prompt: string, promptStep: number, lastText: string, calls: { name: string, args: object, result: string|null, status: string, step: number, ok: boolean }[] } | null}
  */
 export function antigravityTurn(text, platform = process.platform, whole = true) {
   const steps = parseSteps(text);
@@ -108,7 +109,10 @@ export function antigravityTurn(text, platform = process.platform, whole = true)
     c.ok = c.result !== null && (c.name === 'PowerShell' || c.name === 'Bash'
       ? runPassed(c.result, c.status) : c.status !== 'ERROR');
   }
-  return { prompt, promptStep, calls };
+  // The turn's last model text: a relay's report opens with `STATUS: RELAY` (`doneGate`).
+  let lastText = '';
+  for (const s of steps.slice(start + 1)) if (s.type === 'PLANNER_RESPONSE' && textOf(s).trim()) lastText = textOf(s);
+  return { prompt, promptStep, calls, lastText };
 }
 
 /** An agy transcript TEXT as its steps, one JSON object per line; a torn line (a last line mid-write) is skipped. */

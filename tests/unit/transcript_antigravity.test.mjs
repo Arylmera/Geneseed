@@ -396,3 +396,25 @@ test('antigravityMessages: USER, MODEL and TOOL by name only, in file order; SYS
   assert.deepEqual(antigravityMessages(more).slice(0, 6), antigravityMessages(text));
   assert.equal(antigravityMessages(`${text}\n{torn`).length, 6, 'a torn line is skipped');
 });
+
+// Gemini review F5: the turn's last model text, which a relay's report opens with `STATUS: RELAY`.
+test('antigravityTurn: lastText is the content of the last PLANNER_RESPONSE that says anything', () => {
+  const t = antigravityTurn(jsonl(userInput(0, 'go'), planner(1, [runCall('ls')], 'first'), generic(2, ran(0)),
+    planner(3, [], 'STATUS: RELAY\nhandoff'), planner(4, [runCall('ls')])), 'linux');
+  assert.equal(t.lastText, 'STATUS: RELAY\nhandoff');
+  assert.equal(antigravityTurn(jsonl(userInput(0, 'go')), 'linux').lastText, '');
+});
+
+// The relay exemption is keyed on SubagentStop, an event agy never sends: an agy child ends on a
+// plain Stop with the parent's keys. So a `STATUS: RELAY` reply is still judged on agy, main or child.
+// Pinned so a change to that is a decision, not an accident (Gemini review F5, reported as open).
+test('agy done gate: a STATUS: RELAY reply is still judged, main session or child', () => {
+  for (const extra of [{}, { conversationId: 'child', lastUserInput: '' }]) {
+    const p = agyProject();
+    try {
+      const r = p.stop(editTurn(planner(3, [], 'STATUS: RELAY\nhanded off')), extra);
+      assert.equal(r.rc, 0, r.err);
+      assert.equal(JSON.parse(r.out).decision, 'continue', JSON.stringify(extra));
+    } finally { p.cleanup(); }
+  }
+});
