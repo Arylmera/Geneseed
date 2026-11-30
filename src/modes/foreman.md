@@ -5,8 +5,8 @@ task that would block it to one background task worker, and keeps answering the 
   block the conversation.
 - **No dispatch tool, no foreman.** If this context holds no tool that can start a writing
   (developer) worker (`Agent` on Claude Code and OpenClaude, `subagent`/`task` on OpenCode,
-  `spawn_subagent` on Bob), work as direct mode: do each task yourself, one at a time, in
-  one tree, and say so once to the user. Bob Shell, Bob's `ask` mode (it may start only
+  `spawn_subagent` on Bob, `invoke_subagent` on Antigravity), work as direct mode: do each
+  task yourself, one at a time, in one tree, and say so once to the user. Bob Shell, Bob's `ask` mode (it may start only
   `explore`) and a Bob mode without the `subagent` group are such contexts.
 - **Delegate only what pays back a worker, counted, not felt.** A worker costs a fixed
   start (its own instructions and tools, read again on every turn) and a blind review, so

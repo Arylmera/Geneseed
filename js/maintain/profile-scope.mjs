@@ -10,7 +10,7 @@ import path from 'node:path';
 
 import { GATE_SWITCHES } from '../build/source.mjs';
 import {
-  HOSTS, bobConfigDir, claudeConfigDir, expanduser, openclaudeConfigDir, opencodeConfigDir, resolvePath,
+  HOSTS, expanduser, resolvePath,
 } from '../hosts/hosts.mjs';
 import { gatesOfDir, installState } from '../hosts/installs.mjs';
 import { isDir } from '../lib/fs.mjs';
@@ -45,9 +45,9 @@ export function checkProjectFolder(rawPath, hosts = []) {
     return { error: `folder not writable: ${root}` };
   }
   const cfgdirs = new Set();
-  for (const fn of [opencodeConfigDir, claudeConfigDir, bobConfigDir, openclaudeConfigDir]) {
+  for (const { configDir } of HOSTS) {
     try {
-      cfgdirs.add(resolvePath(fn()));
+      cfgdirs.add(resolvePath(configDir()));
     } catch { /* not every host has a resolvable config dir; skip it */ }
   }
   if (cfgdirs.has(root)) {
@@ -91,22 +91,22 @@ export const STAND_DOWN_VERBS = ['context', 'git-gate', 'learn'];
  * (docs/concepts/exclusions.md: "Bob's `tool-gate` and the OpenCode guard do not stand down").
  * `ownBranchPass` is no gate of its own: it tunes the consent ask of `git-gate`/`tool-gate`.
  * `tests/unit/profile_scope.test.mjs` derives the same table from real emitted settings files.
+ *
+ * Two shapes, keyed off `HOSTS`: a Claude-style host runs either Claude's split gates
+ * (`git-gate` + `rule-gate`) or ONE fused `tool-gate` on every tool call, which is what Bob and
+ * Antigravity (`agy`) get, since neither can match on a tool name the way Claude does.
  */
-export const GATE_VERBS = {
-  claude: {
-    secretsGate: ['rule-gate'], doneGate: ['learn'], deletionGate: ['git-gate'], ownershipGate: ['rule-gate'],
-    externalGate: ['git-gate', 'rule-gate'], testNote: ['rule-gate', 'learn'],
-  },
-  openclaude: {
-    secretsGate: ['rule-gate'], doneGate: ['learn'], deletionGate: ['git-gate'], ownershipGate: ['rule-gate'],
-    externalGate: ['git-gate', 'rule-gate'], testNote: ['rule-gate', 'learn'],
-  },
-  bob: {
-    secretsGate: ['tool-gate'], doneGate: ['learn'], deletionGate: ['tool-gate'], ownershipGate: ['tool-gate'],
-    externalGate: ['tool-gate'], testNote: ['tool-gate', 'learn'],
-  },
-  opencode: null,
+const SPLIT_GATE_VERBS = {
+  secretsGate: ['rule-gate'], doneGate: ['learn'], deletionGate: ['git-gate'], ownershipGate: ['rule-gate'],
+  externalGate: ['git-gate', 'rule-gate'], testNote: ['rule-gate', 'learn'],
 };
+const FUSED_GATE_VERBS = {
+  secretsGate: ['tool-gate'], doneGate: ['learn'], deletionGate: ['tool-gate'], ownershipGate: ['tool-gate'],
+  externalGate: ['tool-gate'], testNote: ['tool-gate', 'learn'],
+};
+const FUSED_GATE_HOSTS = new Set(['bob', 'antigravity']);
+export const GATE_VERBS = Object.fromEntries(HOSTS.map(({ host, family }) => [host,
+  family !== 'claude' ? null : FUSED_GATE_HOSTS.has(host) ? FUSED_GATE_VERBS : SPLIT_GATE_VERBS]));
 
 /** The gate switches D39 names: every `GATE_SWITCHES` row but the consent tuning. */
 const LAYER_GATES = GATE_SWITCHES.filter((g) => g.key !== 'ownBranchPass');
