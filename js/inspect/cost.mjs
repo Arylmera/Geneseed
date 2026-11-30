@@ -6,7 +6,7 @@
  *
  * Four parts, each the thing the host loads before the user types:
  * - `carrier`  the root instruction file (`AGENT.md`, `CLAUDE.md`, Bob's `rules/geneseed.md` or
- *              `AGENTS.md`), CRLF folded to LF as the smoke test folds it, so the figure and
+ *              `AGENTS.md`, plus Antigravity's `rules/geneseed-<n>.md` chunks), CRLF folded to LF as the smoke test folds it, so the figure and
  *              `CARRIER_CEILING` are the same measurement. `readText` also folds a lone CR,
  *              which the smoke test does not, so the two agree on any carrier without one.
  * - `skills`   the name + description of every native skill the MODEL lists. A user-only skill
@@ -28,7 +28,7 @@ import { emittedHost, sessionFiles, tierSessionChars } from '../hosts/hooks-cont
 import { carriersFor } from '../hosts/installs.mjs';
 import { frontmatter } from '../hosts/memory-files.mjs';
 import { listDir } from '../hosts/hooks-prims.mjs';
-import { liveRecordedHooks } from '../hosts/hosts.mjs';
+import { agyChunkFiles, liveRecordedHooks } from '../hosts/hosts.mjs';
 import { loadJsonObject, opencodeTarget } from '../hosts/settings.mjs';
 import { isDict } from '../lib/json.mjs';
 import { isFile, readText } from '../lib/fs.mjs';
@@ -145,7 +145,7 @@ function userOnlyTest(host, root) {
 export function alwaysOnCost({ host, root, dir, footprint }) {
   const carrierPath = carrierOf(host, root);
   if (!carrierPath) return null;
-  const carrier = readText(carrierPath).length;
+  const carrier = carrierText(host, carrierPath).length;
   const { skills, agents } = catalogueChars(host, root, dir);
   let context = 0;
   for (const s of sessionLayers(dir, host)) context += s.text.length;
@@ -158,6 +158,18 @@ export function alwaysOnCost({ host, root, dir, footprint }) {
 
 /** The install's root instruction file, or undefined: the first of the host's carriers on disk. */
 const carrierOf = (host, root) => carriersFor(host).map((rel) => path.join(root, rel)).find(isFile);
+
+/**
+ * The whole carrier the host loads, from its first file on disk. Antigravity reads only 24 000
+ * bytes of a file, so its carrier is cut: `AGENTS.md`, then `rules/geneseed-<n>.md`, each loaded on
+ * every session (`trigger: always_on`). Reading `AGENTS.md` alone drew chunk 1 against a ceiling
+ * set for the whole carrier — 28% for an install that loads 75%. The chunks follow in their order,
+ * frontmatter included, because the host loads that text too.
+ */
+function carrierText(host, carrierPath) {
+  const chunks = host === 'antigravity' ? agyChunkFiles(carrierPath) : [];
+  return [carrierPath, ...chunks].map((f) => readText(f)).join('');
+}
 
 /** The session files the context hook injects, `[]` when none can be read. */
 function sessionLayers(dir, host) {
@@ -241,7 +253,7 @@ export function agentLoadout({ host, root, dir, agent = 'primary' }) {
     spec = frontmatter(readText(f))[1];
   }
   /** @type {Array<{ id: string, label: string, chars: number, source: string, loadedBy: string, delivery?: string }>} */
-  const blocks = rootSections(readText(carrierPath));
+  const blocks = rootSections(carrierText(host, carrierPath));
   const session = sessionLayers(dir, host);
   const sum = (list) => list.reduce((n, s) => n + s.text.length, 0);
   const delivery = primary ? null : subagentDelivery(host, dir);

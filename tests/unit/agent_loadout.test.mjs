@@ -10,6 +10,8 @@
 //   on SubagentStart: an install emitted before (it runs `activity` there) delivers 0 and says so;
 // - the skill catalogue is `x` (1) + `a—b` (3) = 4, the agent catalogue `rev` (3) + `hi` (2) = 5;
 // - the `rev` spec is its body after the frontmatter, `You review.\n` (12).
+// - an Antigravity chunk `rules/geneseed-2.md` (`---\ntrigger: always_on\n---\n` 27 + `## C\nef\n` 8)
+//   follows chunk 1 as the host loads it: its frontmatter closes section B (8 + 27 = 35), `## C` is 8.
 // The last test holds the parts equal to `alwaysOnCost`'s (B3): one measurement, two readers.
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -167,5 +169,21 @@ test('on Antigravity the rules reach an Adept through its own SessionStart', () 
     assert.deepEqual([rules().delivery, rules().chars], ['wired', 7]);
     fs.writeFileSync(path.join(d, 'hooks.json'), JSON.stringify({ geneseed: {} }));
     assert.deepEqual([rules().delivery, rules().chars], ['not-wired', 0]);
+  } finally { restoreProcessHome(); sb.cleanup(); }
+});
+
+// The host loads every chunk of an Antigravity carrier, so the root sections run on into them.
+test('on Antigravity the root sections cover every chunk of the carrier', () => {
+  const sb = makeSandbox('loadout-agy-');
+  sandboxProcessHome();
+  try {
+    const d = sb.path;
+    seed(d, CTX);
+    fs.renameSync(path.join(d, 'CLAUDE.md'), path.join(d, 'AGENTS.md'));
+    fs.mkdirSync(path.join(d, 'rules'));
+    fs.writeFileSync(path.join(d, 'rules', 'geneseed-2.md'), '---\ntrigger: always_on\n---\n## C\nef\n');
+    const root = agentLoadout({ host: 'antigravity', root: d, dir: d }).blocks.filter((b) => b.source === 'root');
+    assert.deepEqual(root.map((b) => [b.label, b.chars]), [['Preamble', 11], ['A', 8], ['B', 35], ['C', 8]]);
+    assert.equal(alwaysOnCost({ host: 'antigravity', root: d, dir: d, footprint: 'lean' }).carrier, 62);
   } finally { restoreProcessHome(); sb.cleanup(); }
 });
