@@ -99,9 +99,11 @@ function saveBaseline(root, sid, stamps) {
  * The session's baseline, written once. SessionStart fires again on resume and compact: keeping the
  * first one means those cannot launder a change made before them. Old sessions' files are dropped.
  */
-export function writeBaseline(root, sid, cwd = null) {
+export function writeBaseline(root, sid, cwd = null, sessionCwd = undefined) {
   try {
-    if (typeof sid !== 'string' || !sid || sovereignBypass(root)) return;
+    // `sessionCwd`: the folder the exclusion list is matched against when the hook runs elsewhere
+    // (Antigravity's payload workspace; Gemini review F7). Absent, the process cwd, as before.
+    if (typeof sid !== 'string' || !sid || sovereignBypass(root, sessionCwd)) return;
     const f = stateFile(root, sid);
     if (existsSync(f)) return;
     saveBaseline(root, sid, scanAll(root, cwd));
@@ -206,7 +208,9 @@ export function storeReport(root, sid, { transcript = null, cwd = null, host = '
     if (!changed.length) return null;
     saveBaseline(root, sid, now);
     const own = homesOf(root).reduce((log, h) => ({ ...log, ...readJson(path.join(h, 'memory', OWN_LOG)) }), {});
-    const approved = typeof transcript === 'string' ? approvedInTranscript(transcript, cwd) : new Set();
+    // Antigravity's transcript is no Claude JSONL (`tool_use`/`tool_result`), so it is not read: every
+    // change is reported there, an approved write included. Detect-only, so the noise is the safe side.
+    const approved = typeof transcript === 'string' && host !== 'antigravity' ? approvedInTranscript(transcript, cwd) : new Set();
     if (!ruleStore) for (const f of approved) if (RULE_FILE_RE.test(f)) approved.delete(f);
     const files = changed.filter((f) => own[f] !== (now[f] ?? 'gone') && !approved.has(normcase(f)));
     if (!files.length) return null;

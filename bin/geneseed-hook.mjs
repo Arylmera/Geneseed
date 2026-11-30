@@ -144,6 +144,12 @@ async function claudeShaped(raw, host) {
 }
 
 /**
+ * Antigravity's session folder for the exclusion list: the payload's absolute workspace, since its
+ * hook runs in the folder of hooks.json (Gemini review F7). undefined elsewhere: the process cwd.
+ */
+const agyWorkspace = (host, cwd) => (host === 'antigravity' && typeof cwd === 'string' && path.isAbsolute(cwd) ? cwd : undefined);
+
+/**
  * The change report's baseline (js/hosts/store-watch.mjs): `context` only, so once per session, after
  * it has printed. Never a gate verb, whose stdout is its verdict and which runs on every tool call.
  * Prints nothing, and a failure costs the report, never the session.
@@ -156,8 +162,8 @@ async function baselineStores(verb, args) {
     const raw = readStdin();
     if (!namesSession(raw)) return;
     const { writeBaseline } = await import('../js/hosts/store-watch.mjs');
-    const { session_id: sid, cwd } = await claudeShaped(raw, args.host);
-    writeBaseline(args.root, sid, cwd);
+    const { session_id: sid, cwd, workspace_cwd: ws } = await claudeShaped(raw, args.host);
+    writeBaseline(args.root, sid, cwd, agyWorkspace(args.host, ws ?? cwd));
   } catch { /* see above */ }
 }
 
@@ -184,8 +190,10 @@ async function trackActivity(verb, args) {
     const raw = readStdin();
     if (!namesSession(raw)) return;
     const { recordActivity } = await import('../js/hosts/activity.mjs');
-    recordActivity(root, args.host === 'antigravity' ? JSON.stringify(await claudeShaped(raw, args.host)) : raw,
-      { host: args.host || 'claude' });
+    if (args.host === 'antigravity') {
+      const p = await claudeShaped(raw, args.host);
+      recordActivity(root, JSON.stringify(p), { host: 'antigravity', cwd: agyWorkspace(args.host, p && (p.workspace_cwd ?? p.cwd)) });
+    } else recordActivity(root, raw, { host: args.host || 'claude' });
   } catch { /* the activity view is best-effort; a hook that fails is a tool call that fails */ }
 }
 

@@ -925,6 +925,9 @@ function injectDocument(render) {
 }
 
 export function cmdContext(args) {
+  // A model-CLI child `learn` spawned (`GENESEED_LEARN_CHILD`): its SessionStart is no user's
+  // session, and a context there only costs the distillation (Gemini review F6). Every host.
+  if (process.env.GENESEED_LEARN_CHILD) return 0;
   const host = (args && args.host) || null;
   // Discovery (and the stand-down) runs against the SESSION's project root, not the harness
   // package dir: `$CLAUDE_PROJECT_DIR` when the host sets it (`hookProjectDir`), because
@@ -940,7 +943,10 @@ export function cmdContext(args) {
   let hookRoot;
   try {
     ({ root, hookRoot } = withDiscardableStderr(() => ({
-      root: resolvePath(process.env.GENESEED_ROOT || hookProjectDir(args && args.cwd)),
+      // On Antigravity the payload's absolute workspace comes first, as in the gates: an agy started
+      // from a Claude Code terminal inherits a CLAUDE_PROJECT_DIR naming another project (Gemini review F7).
+      root: resolvePath(process.env.GENESEED_ROOT || (host === 'antigravity' && typeof args.cwd === 'string'
+        && path.isAbsolute(args.cwd) ? args.cwd : hookProjectDir(args && args.cwd))),
       hookRoot: args.root ? resolvePath(args.root) : null,
     })));
   } catch {

@@ -19,7 +19,7 @@
  */
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import test, { after } from 'node:test';
 import { fileURLToPath } from 'node:url';
@@ -193,4 +193,81 @@ test('F8: hooks.json and carrier chunks under .agent, _agents and _agent are gat
     asks(gate('write_file', { Path: `${dir}/rules/geneseed-3.md`, Content: 'x' }), null, `${dir}/rules/geneseed-3.md`);
   }
   assert.equal(gate('write_file', { Path: 'agents/hooks.json', Content: '{}' }), null, 'no alias: an ordinary file');
+});
+
+// ---- F6: no context inside a learn child -------------------------------------------------------------
+
+// `learn` runs its model CLI with GENESEED_LEARN_CHILD=1; that child's own SessionStart is not the
+// user's session, and its context only costs the distillation tokens. Every host: the variable is ours.
+test('F6: context prints nothing inside a learn child, on agy and on Claude', () => {
+  const payload = JSON.stringify({ hookEventName: 'SessionStart', conversationId: 'c1', cwd: REPO, workspacePaths: [REPO] });
+  const run = (env) => spawnHook(['context', '--host', 'antigravity', '--root', AGENTS], payload, { env: { ...ENV, ...env }, cwd: AGENTS });
+  assert.notEqual(run({}).stdout, '', 'the control prints');
+  const child = run({ GENESEED_LEARN_CHILD: '1' });
+  assert.equal(child.status, 0, child.stderr);
+  assert.equal(child.stdout, '');
+  const claude = spawnHook(['context'], JSON.stringify({ hook_event_name: 'SessionStart', session_id: 's', cwd: REPO }),
+    { env: { ...ENV, GENESEED_LEARN_CHILD: '1' }, cwd: REPO });
+  assert.equal(claude.stdout, '');
+});
+
+// ---- F7: agy's project is the payload's cwd, not an inherited CLAUDE_PROJECT_DIR ---------------------
+
+// An agy started from a Claude Code terminal inherits that session's CLAUDE_PROJECT_DIR, naming
+// another project. agy names its workspace in the payload, and that wins on this host, as it does
+// in the gates (`toolGate`) and learn.
+test('F7: agy context reads the payload cwd project, whatever CLAUDE_PROJECT_DIR says', () => {
+  const other = path.join(sb.path, 'other-project');
+  mkdirSync(other, { recursive: true });
+  writeFileSync(path.join(other, 'README.md'), '# OTHERMARK\n');
+  writeFileSync(path.join(REPO, 'README.md'), '# REPOMARK\n');
+  const r = spawnHook(['context', '--host', 'antigravity', '--root', AGENTS],
+    JSON.stringify({ hookEventName: 'SessionStart', conversationId: 'c1', cwd: REPO, workspacePaths: [REPO] }),
+    { env: { ...ENV, CLAUDE_PROJECT_DIR: other }, cwd: AGENTS });
+  assert.equal(r.status, 0, r.stderr);
+  const text = JSON.parse(r.stdout).injectSteps[0].systemMessage.systemMessage;
+  assert.match(text, /REPOMARK/);
+  assert.doesNotMatch(text, /OTHERMARK/);
+});
+
+// A global agy install runs its hooks in ~/.gemini/config, so its exclusion list is matched against
+// the payload's workspace: in an excluded one, no store baseline and no Activity record are written.
+test('F7: a global agy install writes no baseline and no activity for an excluded workspace', () => {
+  const glob = path.join(sb.path, 'agy-global');
+  const ws = path.join(sb.path, 'excluded-ws');
+  mkdirSync(path.join(glob, 'notebook'), { recursive: true });
+  mkdirSync(ws, { recursive: true });
+  writeFileSync(path.join(glob, '.geneseed-manifest.json'), '{}');
+  writeFileSync(path.join(glob, 'excludes.json'), JSON.stringify({ excludes: [ws] }));
+  const payload = JSON.stringify({ hookEventName: 'SessionStart', conversationId: 'c-excl', cwd: ws, workspacePaths: [ws] });
+  const env = { ...ENV, GENESEED_ACTIVITY: 'on' };
+  const r = spawnHook(['context', '--host', 'antigravity', '--root', glob], payload, { env, cwd: glob });
+  assert.equal(r.status, 0, r.stderr);
+  assert.equal(r.stdout, '', 'the context stands down');
+  assert.equal(existsSync(path.join(glob, 'notebook', 'store-baseline', 'c-excl.json')), false, 'no baseline');
+  assert.equal(existsSync(path.join(glob, 'activity')), false, 'no activity');
+  // The control: the same call for a workspace that is not excluded writes both.
+  const free = path.join(sb.path, 'free-ws');
+  mkdirSync(free, { recursive: true });
+  spawnHook(['context', '--host', 'antigravity', '--root', glob],
+    JSON.stringify({ hookEventName: 'SessionStart', conversationId: 'c-free', cwd: free, workspacePaths: [free] }), { env, cwd: glob });
+  assert.equal(existsSync(path.join(glob, 'notebook', 'store-baseline', 'c-free.json')), true, 'control baseline');
+  assert.equal(existsSync(path.join(glob, 'activity')), true, 'control activity');
+});
+
+// The notes a global agy install's learn writes go to the payload workspace's project too.
+test('F7: notesRootsOf on agy names the payload cwd project, not CLAUDE_PROJECT_DIR', async () => {
+  const { notesRootsOf } = await import('../../js/hosts/hooks-learn.mjs');
+  const glob = path.join(sb.path, 'agy-global-notes');
+  mkdirSync(glob, { recursive: true });
+  writeFileSync(path.join(glob, '.geneseed-emit'), 'antigravity-global');
+  const saved = process.env.CLAUDE_PROJECT_DIR;
+  process.env.CLAUDE_PROJECT_DIR = path.join(sb.path, 'other-project');
+  try {
+    const { project } = notesRootsOf(glob, 'antigravity', REPO);
+    assert.ok(project && path.resolve(project).toLowerCase().startsWith(path.resolve(REPO).toLowerCase()), String(project));
+  } finally {
+    if (saved === undefined) delete process.env.CLAUDE_PROJECT_DIR;
+    else process.env.CLAUDE_PROJECT_DIR = saved;
+  }
 });

@@ -644,7 +644,10 @@ export function notesRootsOf(install, host, payloadCwd) {
   try { machine = sharedPaths().notes; } catch { /* no home directory: no tier */ }
   let base = null;
   try {
-    base = isGlobalInstall(host ?? null, install) ? gitRootOf(hookProjectDir(payloadCwd)) : path.dirname(install);
+    // On Antigravity the payload's absolute cwd first, never an inherited CLAUDE_PROJECT_DIR (Gemini review F7).
+    const project = host === 'antigravity' && typeof payloadCwd === 'string' && path.isAbsolute(payloadCwd)
+      ? payloadCwd : hookProjectDir(payloadCwd);
+    base = isGlobalInstall(host ?? null, install) ? gitRootOf(project) : path.dirname(install);
   } catch { base = null; }
   return { machine, project: projectNotesDir(base) };
 }

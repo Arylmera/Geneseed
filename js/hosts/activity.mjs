@@ -494,11 +494,12 @@ export function applyHookEvent(prev, prevDetail, payload, now, { host = 'claude'
  * Returns whether a snapshot was written. Throws only on an unexpected filesystem error, which
  * the entry swallows; a payload with no `session_id` or a sovereign-bypassed repo writes nothing.
  */
-export function recordActivity(root, raw, { host = 'claude', now = Date.now() / 1000 } = {}) {
+export function recordActivity(root, raw, { host = 'claude', now = Date.now() / 1000, cwd = undefined } = {}) {
   let p;
   try { p = JSON.parse(raw); } catch { return false; }
   if (!p || typeof p !== 'object' || typeof p.session_id !== 'string' || !p.session_id.trim()) return false;
-  if (sovereignBypass(root)) return false;
+  // `cwd`: the session's folder when the hook runs elsewhere (Antigravity's workspace; Gemini review F7).
+  if (sovereignBypass(root, cwd)) return false;
   const dir = path.join(root, 'activity');
   // A linked `activity/` (one a repo could commit) is never written through.
   if (isLink(dir)) return false;
