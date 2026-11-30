@@ -101,8 +101,9 @@ your own: commit as the work advances and push it with a plain push, without ask
 Each commit still holds one intent ({{LAW:one-intent-one-act}}) and passes the commit
 {{SKILL}}'s checks; a forced push asks, even on your own branch. A tag, a release or a
 publish faces outward and asks ({{LAW:deletion-is-deliberate}}). A dispatched worker,
-crew or slice commits, and merges its own sub-workers, only in its own worktree, and
-never pushes: the session that dispatched it pushes the branch and opens the pull
+crew, slice or side session (a session another session started) commits, merges its own
+sub-workers and removes their merged worktrees, only in its own worktree, and never
+pushes: the session that dispatched or started it pushes the branch and opens the pull
 request. Never force-push,
 hard-reset, or rebase the main branch: undo a published mistake with a revert commit;
 the rare legitimate rewrite goes through the git-history {{SKILL}} behind a backup,
@@ -118,8 +119,8 @@ never merge a red, pending or unchecked one; a green one on the user's yes or th
 standing auto-merge rule (ship {{SKILL}}). With no remote, CI or protection, a change to
 main needs explicit acceptance.
 Your own branch: commit and plain-push freely; a forced push asks. Tags, releases and
-publishes ask ({{LAW:deletion-is-deliberate}}). A dispatched worker, crew or slice commits
-and merges only in its own worktree, never pushes. Never force-push, hard-reset or
+publishes ask ({{LAW:deletion-is-deliberate}}). A dispatched worker, crew, slice or side
+session commits and merges only in its own worktree, never pushes. Never force-push, hard-reset or
 rebase main: revert instead (git-history {{SKILL}}, with acceptance, for a real rewrite).
 The host gates both at the tool boundary (on OpenCode, which cannot see the branch, every
 commit and push asks).{{STRICT_CONSENT}}
