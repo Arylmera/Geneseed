@@ -12,6 +12,7 @@
 // checkout's own. The broken twins swap one recorded command for a fixture script whose path
 // carries `geneseed-hook`, so the probe's own-command check lets them through on purpose.
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
@@ -393,4 +394,50 @@ test('Bob: the shipped gate, wired --no-secrets-gate or --no-deletion-gate, stil
       assert.equal(probed.length, 1, flag);
     }
   });
+});
+
+// Antigravity: its own payload (`toolCall`), and a refusal is exit 0 with `decision` deny or
+// force_ask on stdout. Exit 2 and Claude's `permissionDecision` are not its dialect.
+test('Antigravity probe: its payload shape, and the verdict reads only its own refusal', () => {
+  const cmd = '"/x/geneseed-hook" tool-gate --root "/cfg" --host antigravity';
+  const probes = probesFor('antigravity', cmd, '/t');
+  assert.equal(probes.length, 1);
+  assert.deepEqual(JSON.parse(probes[0].bad), {
+    hookEventName: 'PreToolUse', cwd: '/t', conversationId: 'probe',
+    toolCall: { name: 'run_command', args: { CommandLine: BAD_COMMAND } },
+  });
+  assert.equal(JSON.parse(probes[0].good).toolCall.args.CommandLine, GOOD_COMMAND);
+  const deny = { status: 0, stdout: '{"decision":"deny","reason":"x"}' };
+  const ask = { status: 0, stdout: '{"decision": "force_ask"}' };
+  const allow = { status: 0, stdout: '{"decision":"allow"}' };
+  assert.equal(refused('antigravity', deny), true);
+  assert.equal(refused('antigravity', ask), true);
+  assert.equal(refused('antigravity', allow), false);
+  assert.equal(refused('antigravity', { status: 2, stdout: '' }), false);
+  assert.equal(refused('antigravity', { status: 0, stdout: '{"hookSpecificOutput":{"permissionDecision":"deny"}}' }), false);
+  assert.equal(probeVerdict('antigravity', deny, allow), null);
+  assert.match(probeVerdict('antigravity', allow, allow), /^registered but not refusing/);
+});
+
+// The probe's own payloads against the real gate, run straight through the hook entry with the
+// hook's cwd in the config dir as Antigravity sets it. This needs no emit, so it does not hang on
+// how `gateProbe` finds a gate (the recorded hooks in `hooks.json`).
+test('Antigravity probe: the shipped tool-gate refuses the bad payload and passes the good one', () => {
+  const sb = makeSandbox();
+  try {
+    const cfg = path.join(sb.path, 'cfg');
+    mkdirSync(cfg, { recursive: true });
+    const cmd = `"${hookRunnerEntry()}" tool-gate --root "${cfg}" --host antigravity`;
+    const env = { ...process.env, GENESEED_GATE_PROBE: '1', CLAUDE_PROJECT_DIR: sb.path };
+    const run = (payload) => {
+      const r = spawnSync(process.execPath, [path.join(ROOT, 'bin', 'geneseed-hook.mjs'),
+        'tool-gate', '--root', cfg, '--host', 'antigravity'], { input: payload, cwd: cfg, env, encoding: 'utf-8' });
+      return { status: r.status, stdout: r.stdout, stderr: r.stderr };
+    };
+    for (const p of probesFor('antigravity', cmd, sb.path)) {
+      const bad = run(p.bad);
+      const good = run(p.good);
+      assert.equal(probeVerdict('antigravity', bad, good, p.name), null, `${bad.stdout} | ${bad.stderr}`);
+    }
+  } finally { sb.cleanup(); }
 });

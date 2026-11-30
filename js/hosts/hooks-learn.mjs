@@ -26,8 +26,8 @@ import {
   GLOBAL_MANIFEST, globalHookStandingDown, hookProjectDir, isGlobalInstall, resolveMemoryDir, sovereignBypass,
 } from './hosts.mjs';
 import { sharedPaths } from '../lib/machine-dir.mjs';
-import { readStdin, splitLines, splitWords, tailReader } from './hooks-prims.mjs';
-import { doneGate } from './hooks-done.mjs';
+import { SECRET_RE, readStdin, splitLines, splitWords, tailReader } from './hooks-prims.mjs';
+import { antigravityTurnWith, doneGate } from './hooks-done.mjs';
 import { recordOwnWrites, storeReport } from './store-watch.mjs';
 import {
   existingSlugs, readFacts, writeMemories, consolidateMemory, appendAgentLesson, writeLearnLast, appendGateLog, gateEntries,
@@ -35,7 +35,7 @@ import {
 import { captureSpecFeedback, projectNotesDir, subagentReport, turnReply } from './spec-feedback.mjs';
 import { gitRootOf } from './gitref.mjs';
 import { pickStored, storedLine } from './memory-search.mjs';
-import { learnCommandFor } from './learn-command.mjs';
+import { learnCommandFor, llmTimeoutSeconds } from './learn-command.mjs';
 import { opencodeIsolation, opencodeUserConfig } from './opencode-run.mjs';
 import { recordAgentRun } from './agent-runs.mjs';
 import {
@@ -162,11 +162,11 @@ function contentText(content) {
  * whole file's, so the tail `cmdLearn` keeps is the one a full read would give — and a tail of
  * tool output, which flattens to nothing, just reads further back.
  */
-function flattenTranscript(p, read) {
+function flattenTranscript(p, read, host) {
   try {
     // `errors="replace"`: Node's utf8 decoder already substitutes U+FFFD.
     return read(p, (raw, whole) => {
-      const flat = flattenText(raw);
+      const flat = flattenText(raw, host);
       return whole || flat.length >= 2 * MAX_NOTES_CHARS ? flat : null;
     });
   } catch {
@@ -174,10 +174,17 @@ function flattenTranscript(p, read) {
   }
 }
 
-const flattenText = (raw) => flattenMessages(raw).join('\n\n');
+const flattenText = (raw, host) => flattenMessages(raw, host).join('\n\n');
 
-/** A JSONL transcript as its `role: text` messages, one entry per message that has text. */
-function flattenMessages(raw) {
+/**
+ * A JSONL transcript as its `role: text` messages, one entry per message that has text. On `host` antigravity
+ * the file is agy's own step log, read by the reader `bin/geneseed-hook.mjs` (or the worker, `cmdLearnWorker`)
+ * handed in: `USER:`/`MODEL:`/`TOOL:` entries (`antigravityMessages`, ./transcript-antigravity.mjs).
+ */
+function flattenMessages(raw, host) {
+  if (host === 'antigravity' && AGY_MESSAGES) {
+    try { return AGY_MESSAGES(raw); } catch { return []; }
+  }
   const acc = [];
   for (let line of splitLines(raw)) {
     line = line.trim();
@@ -216,6 +223,8 @@ function flattenMessages(raw) {
  * turn (docs `hooks.md`) — detected by the flattened text not already ending in it, so a
  * transcript that already has the final turn never gets a duplicate.
  *
+ * `host` picks the transcript's reader (`flattenMessages`): agy's step log on antigravity, Claude's JSONL else.
+ *
  * EXPORTED FOR THE UNIT TIER, and the rule this follows is written down once here for it and
  * for `./memory-files.mjs`'s `existingSlugs` and `writeMemories`.
  *
@@ -227,11 +236,11 @@ function flattenMessages(raw) {
  * store, a transcript payload that is not JSON. Those are decisions over text, and the corpus
  * reaches none of them.
  */
-export function readNotes(raw, meta = hookMeta(raw), read = tailReader()) {
+export function readNotes(raw, meta = hookMeta(raw), read = tailReader(), host = undefined) {
   if (!raw.trim()) return '';
   const tp = meta.agent_transcript_path || meta.transcript_path;
   if (!tp) return raw;
-  const flat = flattenTranscript(tp, read);
+  const flat = flattenTranscript(tp, read, host);
   const lastMsg = typeof meta.last_assistant_message === 'string'
     ? meta.last_assistant_message.trim() : '';
   if (!flat) return lastMsg || flat;
@@ -307,11 +316,7 @@ export function fenceNotes(notes, lesson = false) {
  * A CLI stopped at the limit has said nothing usable, so its partial reply is dropped, never
  * parsed into half a memory file: one stderr line, and the run ends as if it answered nothing.
  */
-const LLM_TIMEOUT_S = 120;
-function llmTimeoutSeconds() {
-  const n = Number(process.env.GENESEED_LLM_TIMEOUT);
-  return Number.isFinite(n) && n > 0 ? n : LLM_TIMEOUT_S;
-}
+// `llmTimeoutSeconds` lives in ./learn-command.mjs, beside agy's `--print-timeout`, which derives from it.
 
 /**
  * The lean child (D13, S1e). A bare `claude -p` loads the user's whole harness (CLAUDE.md, hooks,
@@ -395,26 +400,79 @@ export function userBinDirs(env = process.env, platform = process.platform) {
     '/opt/homebrew/bin', '/usr/local/bin'];
 }
 
+/**
+ * ANTIGRAVITY'S PROMPT GOES OVER STDIN (Task 7, fix round 2). Measured by the controller on agy 1.5.20 (one model
+ * turn, exit 0): `agy --input-format stream-json --output-format stream-json --disable-slash-commands --mode plan
+ * --print-timeout 60s -p ""` read `{"event":"user","message":{"content":"Reply with exactly STDIN-OK and nothing
+ * else."}}` from stdin and printed, as its last line, `{"event":"result","result":{"status":"SUCCESS","response":
+ * "STDIN-OK\n",…}}`. stream-json refuses a prompt on the command line, so `-p` takes the empty value (`""` in the
+ * command: `spawnPlan` passes it as an empty argument). The prompt is ONE stdin line (`agyLine`) and the answer is
+ * that `result` line's `response` (`agyResult`). Nothing of the prompt is on the command line, so it has no length
+ * cap. `agy.exe` is run directly, never through a `.cmd`/`.bat` shim, and in the temp folder, outside any project
+ * whose hooks or rules agy would load.
+ */
+const SECRET_ALL = new RegExp(SECRET_RE.source, 'g');
+
+/**
+ * The prompt as agy's one stdin message: `{"event":"user","message":{"content":<prompt>}}` and a newline. JSON
+ * escapes every line break and control character, a NUL included (`\u0000`), so a prompt of any shape is one line
+ * and no raw NUL reaches the pipe (I2 needs no stripping here). Every credential `SECRET_RE` (Law I's pattern) finds
+ * is `[redacted]` first (amended G8, I5): the prompt still reaches a model, and a fact written from it outlives the
+ * session. Exported for the unit tier.
+ */
+export function agyLine(prompt) {
+  let t = String(prompt);
+  for (let i = 0; i < 4 && SECRET_RE.test(t); i += 1) t = t.replace(SECRET_ALL, '[redacted]');
+  return `${JSON.stringify({ event: 'user', message: { content: t } })}\n`;
+}
+
+/**
+ * agy's answer from its stream-json stdout: `{ response }` from the LAST line whose JSON has `event: "result"`, when
+ * its `result.status` is `SUCCESS` and `result.response` a string; else `{ fail }` saying why: no result line (a
+ * login prompt, a crash, prose, a torn line), another status, no response. Exported for the unit tier.
+ */
+export function agyResult(stdout) {
+  let last = null;
+  for (const line of String(stdout).split(/\r?\n/)) {
+    if (!line.includes('"result"')) continue;
+    try {
+      const o = JSON.parse(line);
+      if (o && o.event === 'result') last = o;
+    } catch { /* not a JSON line: not the result */ }
+  }
+  if (!last) return { fail: 'agy printed no result line' };
+  const r = last.result && typeof last.result === 'object' ? last.result : {};
+  if (r.status !== 'SUCCESS') return { fail: `agy's result has status ${String(r.status ?? 'none')}` };
+  if (typeof r.response !== 'string') return { fail: "agy's result has no response" };
+  return { response: r.response };
+}
+
 export function spawnPlan(words, prompt, { platform = process.platform, env = process.env, exists = undefined } = {}) {
   // The prompt goes over stdin for `claude`, `openclaude` and `opencode` on every path (`claude -p` and `opencode run`
   // read it there; spec S1):
   // a Windows command line holds 32 767 characters, and a long session's notes overran it (ENOENT/E2BIG, silently).
   // Any other command keeps it as the last argument, which is what `$GENESEED_LLM="llm -m x"` and the CLI cells expect.
-  const viaStdin = prompt !== null && ['claude', 'openclaude', 'opencode'].includes(binName(words[0] ?? ''));
+  // `agy` too, as one stream-json line, with `-p ""` an empty argument and the cwd the temp folder (`agyLine` says why).
+  const agy = binName(words[0] ?? '') === 'agy';
+  const viaStdin = prompt !== null && (agy || ['claude', 'openclaude', 'opencode'].includes(binName(words[0] ?? '')));
   // Not on PATH: the usual install folders of the model CLIs (`userBinDirs`). A console started at login, or by a
   // launcher, runs with the system's short PATH, which misses Homebrew and `~/.opencode/bin` (seen 2026-11-25: the
   // cleanup's `opencode run` exited 1 in 0.2 s). Found on PATH, the word runs as it is.
   const onPath = resolveCommand(words[0], env, exists, platform);
   const elsewhere = onPath ? null : resolveCommand(words[0], { PATH: userBinDirs(env, platform).join(platform === 'win32' ? ';' : ':'),
     PATHEXT: env.PATHEXT }, exists, platform);
-  const direct = { file: elsewhere ?? words[0], args: [...words.slice(1), ...(prompt === null || viaStdin ? [] : [prompt])],
-    input: viaStdin ? prompt : undefined, verbatim: false, refuse: null };
+  const words1 = agy ? words.slice(1).map((w) => (w === '""' ? '' : w)) : words.slice(1);
+  const direct = { file: elsewhere ?? words[0], args: [...words1, ...(prompt === null || viaStdin ? [] : [prompt])],
+    input: viaStdin ? (agy ? agyLine(prompt) : prompt) : undefined, verbatim: false, refuse: null,
+    ...(agy ? { cwd: os.tmpdir(), stream: prompt !== null } : {}) };
   if (platform !== 'win32') return direct;
   const found = onPath ?? elsewhere;
   // Nothing on PATH: the bare word would be handed to CreateProcess, which looks in the CURRENT folder first, and a
   // `claude.exe` planted in a repository would then run at every session end. So nothing runs.
   if (!found) return { ...direct, refuse: `could not run ${words[0]}: not found on PATH - nothing learned` };
   if (!/[.](?:cmd|bat)$/i.test(found)) return { ...direct, file: found };
+  // agy.exe is spawned directly, as measured: its empty `-p ""` value and its stream-json pipe go through no cmd.exe.
+  if (agy) return { ...direct, refuse: `agy must be an .exe to learn with: ${found} is a shim - nothing learned` };
   const parts = [found, ...words.slice(1)];
   const bad = parts.find((a) => /["%\r\n\0]|[\\]$/.test(a));
   if (bad !== undefined) {
@@ -486,7 +544,7 @@ function runLlm(llm, prompt, { seconds = llmTimeoutSeconds(), track = true } = {
     try {
       proc = spawnSync(plan.file, plan.args,
         { windowsVerbatimArguments: plan.verbatim, stdio: [...fds], timeout: seconds * 1000, killSignal: 'SIGKILL',
-          env: childEnv(oc), ...(oc ? { cwd: oc.cwd } : {}), ...NO_WINDOW });
+          env: childEnv(oc), ...(oc ? { cwd: oc.cwd } : plan.cwd ? { cwd: plan.cwd } : {}), ...NO_WINDOW });
     } finally {
       closeAll();
     }
@@ -507,6 +565,16 @@ function runLlm(llm, prompt, { seconds = llmTimeoutSeconds(), track = true } = {
   // bytes, so without this the stored fact is written with `\r\r\n` on every line.
   const universal = (s) => (s === null || s === undefined ? ''
     : String(s).replaceAll('\r\n', '\n').replaceAll('\r', '\n'));
+  // agy's stream-json (`plan.stream`): the answer is its result line's `response`; any other shape is a failed call,
+  // so nothing is stored and the cursor stays where it was.
+  if (plan.stream && !proc.error && proc.status === 0) {
+    const got = agyResult(universal(proc.stdout));
+    if (got.fail) {
+      if (track) noteFail(got.fail);
+      return { stdout: '', stderr: `[learn] ${got.fail}\n`, returncode: 1, error: null };
+    }
+    proc = { ...proc, stdout: got.response };
+  }
   if (track && (proc.error || proc.status !== 0)) {
     const said = universal(proc.stderr).split('\n').find((l) => l.trim()) || '';
     noteFail(proc.error ? `could not run ${argv[0]}: ${proc.error.message}`
@@ -576,7 +644,10 @@ export function notesRootsOf(install, host, payloadCwd) {
   try { machine = sharedPaths().notes; } catch { /* no home directory: no tier */ }
   let base = null;
   try {
-    base = isGlobalInstall(host ?? null, install) ? gitRootOf(hookProjectDir(payloadCwd)) : path.dirname(install);
+    // On Antigravity the payload's absolute cwd first, never an inherited CLAUDE_PROJECT_DIR (Gemini review F7).
+    const project = host === 'antigravity' && typeof payloadCwd === 'string' && path.isAbsolute(payloadCwd)
+      ? payloadCwd : hookProjectDir(payloadCwd);
+    base = isGlobalInstall(host ?? null, install) ? gitRootOf(project) : path.dirname(install);
   } catch { base = null; }
   return { machine, project: projectNotesDir(base) };
 }
@@ -620,6 +691,22 @@ function subagentEnded(meta, args, read, install, { agent, report }) {
   recordAgentRun(install, agent, meta, { done: !ran ? null : judged ? 'ended' : 'not-judged', report, read });
 }
 
+/**
+ * Antigravity's payload lift (`fromAntigravity`, ./antigravity-payload.mjs) and transcript reader
+ * (`antigravityTurn`, ./transcript-antigravity.mjs), handed in by `bin/geneseed-hook.mjs` on
+ * `--host antigravity` only, as the gates get theirs (`liftAntigravityWith`, ./hooks.mjs): no other
+ * host's Stop loads either. agy's Stop sends `hookEventName`, `conversationId` and `transcriptPath`,
+ * so unlifted it reads as no hook call at all, and its JSON as notes to distil.
+ */
+let AGY_LIFT = null;
+/** agy's whole-transcript reader for the distil (`antigravityMessages`), or null: Claude's JSONL is read. */
+let AGY_MESSAGES = null;
+export function liftAntigravityWith(lift, turn, messages) {
+  AGY_LIFT = typeof lift === 'function' ? lift : null;
+  AGY_MESSAGES = typeof messages === 'function' ? messages : null;
+  antigravityTurnWith(turn);
+}
+
 export function cmdLearn(args) {
   // B2: stand straight down inside a model-CLI child `runLlm` just spawned (see its comment).
   // Checked before anything else — a child never gets as far as reading its own stdin, let
@@ -656,10 +743,21 @@ export function cmdLearn(args) {
   if (install && sovereignBypass(install)) return 0;
   // Same install root, and a project install of this host beside it learns on its own Stop: a
   // second LLM call, and the global store learning facts the project owns (Claude B4).
-  if (install && globalHookStandingDown(install, hookProjectDir(), args.host, 'learn')) return 0;
+  // Antigravity runs a hook in the folder of its hooks.json, so its project is the payload's `cwd`, read below.
+  const agy = args.host === 'antigravity';
+  if (install && !agy && globalHookStandingDown(install, hookProjectDir(), args.host, 'learn')) return 0;
 
   const raw = args.file ? readText(args.file) : readStdin();
-  const meta = hookMeta(raw);
+  let meta = hookMeta(raw);
+  if (agy && AGY_LIFT) {
+    try { meta = AGY_LIFT(meta) || meta; } catch { /* a Stop has no tool call to fail on: kept as read */ }
+  }
+  // The payload's own cwd FIRST (I1): an agy started from a Claude Code terminal inherits that session's
+  // CLAUDE_PROJECT_DIR, which names another project. `hookProjectDir` only when the payload names no absolute cwd.
+  const agyProject = typeof meta.cwd === 'string' && path.isAbsolute(meta.cwd) ? meta.cwd : hookProjectDir();
+  // The exclusion is judged by that same payload cwd: the hook's process cwd is the folder of hooks.json.
+  if (install && agy && sovereignBypass(install, agyProject)) return 0;
+  if (install && agy && globalHookStandingDown(install, agyProject, args.host, 'learn')) return 0;
   // A genuine lifecycle-hook call names its own event — `hook_event_name` (Claude/OpenClaude)
   // or `event` (Bob, whose docs give the Stop payload as `{"event":"Stop","session_id":...}`).
   // A MANUAL invocation (plain notes text, a `--file`, or a hand-typed JSON note such as
@@ -712,7 +810,8 @@ export function cmdLearn(args) {
       transcript: typeof meta.transcript_path === 'string' ? meta.transcript_path : null,
       cwd: meta.cwd, host: args.host || 'claude', ruleStore: !args.noRuleStore,
     });
-    if (said && (verdict === 'advisory' || args.host === 'bob')) err(`[geneseed] ${said}\n`);
+    // Antigravity's Stop reads `{decision, reason}` alone (protojson): no `systemMessage` there.
+    if (said && (verdict === 'advisory' || args.host === 'bob' || args.host === 'antigravity')) err(`[geneseed] ${said}\n`);
     else if (said) out(`${JSON.stringify({ systemMessage: said })}\n`);
   }
 
@@ -749,7 +848,10 @@ export function cmdLearn(args) {
 
   // D8: the model runs at the end of a session or before a compaction, never after a turn. A Stop
   // has done its no-model work above; a sub-agent's stop queues its lesson for the session's one run.
-  if (hookEvent === 'Stop') return 0;
+  // Antigravity (G2) has no PreCompact and no SessionEnd, and its Stop fires at every turn's end: a turn the done
+  // gate let end starts the distil worker, and the session cursor with MIN_NOTES_CHARS (`distilTranscript`) keeps
+  // a turn with little new from calling the model.
+  if (hookEvent === 'Stop') return agy && !args.file ? startDistil(meta, args, install, hookEvent, llm) : 0;
   if (hookEvent === 'SubagentStop') {
     queueAgentLesson(meta, args, install);
     return 0;
@@ -762,7 +864,7 @@ export function cmdLearn(args) {
 
   // A person running `learn` by hand: notes on stdin, a file or a transcript, distilled now, and the
   // reply (or the prompt, with no model set) printed for them.
-  let notes = readNotes(raw, meta, read);
+  let notes = readNotes(raw, meta, read, args.host);
   if (!notes.trim()) {
     err('[learn] no notes or transcript content — nothing to distil.\n');
     return 0;
@@ -979,16 +1081,19 @@ function startDistil(meta, args, install, hookEvent, llm) {
     v: 1, event: hookEvent, host: args.host || 'claude', memory: args.memory ?? null, transcript, agents,
     session: typeof meta.session_id === 'string' && meta.session_id ? meta.session_id : null,
   };
+  // agy's Stop fires at every turn's end: a session already distilling starts nothing more (`claimSession`).
+  if (job.host === 'antigravity' && job.session && !claimSession(job.session)) return 0;
   const dropQueue = () => { if (queue) { try { unlinkSync(queue); } catch { /* the sweep gets it */ } } };
   const dir = jobDir();
   if (process.env.GENESEED_LEARN_INLINE) {
-    runJob(job, llm);
+    try { runJob(job, llm); } finally { releaseJob(job); }
     dropQueue();
     return 0;
   }
   // Never inline on a real hook event: it would hold the session on the model (D12). No folder to put the job
   // in, or no install to name its store: skip, say so, and let status and doctor say so too.
   if (!install || !dir) {
+    releaseJob(job);
     const why = !install ? 'no Geneseed install found for this hook' : 'no machine cache folder';
     err(`[learn] ${why} - distil skipped.
 `);
@@ -1006,10 +1111,47 @@ function startDistil(meta, args, install, hookEvent, llm) {
     spawnWorker(file);
     dropQueue();
   } catch (e) {
+    releaseJob(job);
     err(`[learn] could not start the distil worker: ${e instanceof Error ? e.message : e}\n`);
     writeLearnLast(false, `could not start the distil worker: ${e instanceof Error ? e.message : e}`);
   }
   return 0;
+}
+
+/**
+ * THE SESSION CLAIM, antigravity only (fix round 1, I3, controller ruling). agy has no PreCompact or SessionEnd, so
+ * its Stop starts a distil at every turn's end, and two quick turns started two workers over the same notes: two
+ * model calls, the first turn in both prompts. `claim-<session>.json` in the job folder, created exclusively
+ * (`wx`), is the session's one run in flight; a Stop that finds it live starts nothing, and its turn waits past the
+ * cursor for the next Stop. The run removes it when it ends (`releaseJob`), a throw included. A claim older than the
+ * model timeout plus 30 s is a run that died without releasing it, and is taken over. Claude never takes one: its
+ * distils run once per compaction and once per session end.
+ */
+const CLAIM_GRACE_S = 30;
+const claimFile = (session) => { const dir = jobDir(); return dir ? path.join(dir, `claim-${sessionKey(session)}.json`) : null; };
+function claimSession(session) {
+  const file = claimFile(session);
+  if (!file) return true;
+  try { mkdirSync(path.dirname(file), { recursive: true }); } catch { return true; }
+  for (let round = 0; round < 2; round += 1) {
+    try {
+      closeSync(openSync(file, 'wx'));
+      return true;
+    } catch (e) {
+      if (/** @type {NodeJS.ErrnoException} */ (e).code !== 'EEXIST') return true;   // no claim possible: run as before
+      let age = 0;
+      try { age = Date.now() - statSync(file).mtimeMs; } catch { continue; }   // released meanwhile: try again
+      if (age <= (llmTimeoutSeconds() + CLAIM_GRACE_S) * 1000) return false;
+      try { unlinkSync(file); } catch { return false; }
+    }
+  }
+  return false;
+}
+/** The claim a job's run holds, removed: antigravity jobs only, the path derived from the session, never from the job. */
+function releaseJob(job) {
+  if (job?.host !== 'antigravity' || typeof job.session !== 'string' || !job.session) return;
+  const file = claimFile(job.session);
+  if (file) { try { unlinkSync(file); } catch { /* already gone */ } }
 }
 
 /**
@@ -1058,10 +1200,18 @@ function readCursor(session) {
     return Number.isInteger(n) && n >= 0 ? n : 0;
   } catch { return 0; }
 }
-function writeCursor(session, n) {
+/**
+ * MONOTONIC (fix round 1, I3, every host): `seen` is the cursor this run read when it began. If the file still holds
+ * it, no other run moved it meanwhile and `n` is written, which also brings a cursor past a shrunk transcript back
+ * into range (`freshWindow` started over). If another run moved it, the larger of the two stays: a slower run never
+ * writes a lower cursor over a faster one's.
+ */
+function writeCursor(session, n, seen = readCursor(session)) {
   try {
+    const now = readCursor(session);
+    const next = now === seen ? n : Math.max(now, n);
     mkdirSync(jobDir(), { recursive: true });
-    writeFileSync(cursorFile(session), `${JSON.stringify({ n })}\n`);
+    writeFileSync(cursorFile(session), `${JSON.stringify({ n: next })}\n`);
   } catch { /* a cursor is a favour: without it the next run re-mines */ }
 }
 const CONTEXT_CHARS = 2000;
@@ -1077,19 +1227,20 @@ function distilTranscript(job, memDir, llm) {
   const session = typeof job.session === 'string' && job.session ? job.session : null;
   if (!session) {
     const payload = { transcript_path: job.transcript };
-    const notes = tail(readNotes(JSON.stringify(payload), payload), MAX_NOTES_CHARS);
+    const notes = tail(readNotes(JSON.stringify(payload), payload, undefined, job.host), MAX_NOTES_CHARS);
     if (notes.trim()) distil(notes, memDir, llm, event);
     return;
   }
   let all = [];
-  try { all = flattenMessages(readText(job.transcript)); } catch { /* an unreadable transcript has nothing new */ }
-  const { context, fresh, next } = freshWindow(all, readCursor(session));
+  try { all = flattenMessages(readText(job.transcript), job.host); } catch { /* an unreadable transcript has nothing new */ }
+  const seen = readCursor(session);
+  const { context, fresh, next } = freshWindow(all, seen);
   const freshText = fresh.join('\n\n');
   if (freshText.length < MIN_NOTES_CHARS) return;
   const kept = tail(freshText, MAX_NOTES_CHARS);
   const notes = windowNotes(tail(context.join('\n\n'), CONTEXT_CHARS), kept);
   distil(notes, memDir, llm, event);
-  if (!run?.fail) writeCursor(session, next);
+  if (!run?.fail) writeCursor(session, next, seen);
 }
 
 function runJobIn(job, llm) {
@@ -1099,7 +1250,7 @@ function runJobIn(job, llm) {
     for (const row of Array.isArray(job.agents) ? job.agents.slice(0, MAX_LESSON_AGENTS) : []) {
       const agent = resolveAgentName(row?.agent);
       if (!agent || !memDir || !row.payload) continue;
-      const notes = tail(readNotes(JSON.stringify(row.payload), row.payload), MAX_NOTES_CHARS);
+      const notes = tail(readNotes(JSON.stringify(row.payload), row.payload, undefined, job.host), MAX_NOTES_CHARS);
       if (notes.trim()) learnAgentLesson(agent, notes, memDir, llm);
     }
     // The automatic cleanup (./memory-consolidate.mjs): a large store never cleaned at this version, or one that
@@ -1144,7 +1295,7 @@ function allowedMemory(memory) {
  * holds none; and the store it names is the machine tier's memory or an install's. A file outside that folder
  * or not named job-*.json is left exactly as it is; a job inside it that names a foreign store is deleted without being run.
  */
-export function cmdLearnWorker(args) {
+export async function cmdLearnWorker(args) {
   if (process.env.GENESEED_LEARN_CHILD || !args.file) return 0;
   const file = path.resolve(args.file);
   const dir = jobDir();
@@ -1155,7 +1306,11 @@ export function cmdLearnWorker(args) {
       err('[learn] the job names no memory store of ours - refused.\n');
       writeLearnLast(false, 'the job names no memory store of ours - refused');
     } else {
-      runJob(job, process.env.GENESEED_LLM);
+      // The worker's argv names no host: an antigravity job loads agy's transcript reader here, on that host only.
+      if (job.host === 'antigravity' && !AGY_MESSAGES) {
+        try { AGY_MESSAGES = (await import('./transcript-antigravity.mjs')).antigravityMessages; } catch { /* read as Claude's: nothing distils */ }
+      }
+      try { runJob(job, process.env.GENESEED_LLM); } finally { releaseJob(job); }
     }
   } catch (e) {
     // An unreadable job is no job, but the last verdict must not go on saying the run before it was fine.

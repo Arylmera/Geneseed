@@ -54,7 +54,7 @@ const read = (...p) => readFileSync(path.join(ROOT, ...p), 'utf8');
  * `the driver classifies every emit` below is what re-joins the copy to the source.
  */
 const EMITS = ['files', 'opencode', 'opencode-global', 'claude', 'claude-global',
-  'bob', 'bob-global', 'openclaude', 'openclaude-global'];
+  'bob', 'bob-global', 'openclaude', 'openclaude-global', 'antigravity', 'antigravity-global'];
 
 /**
  * The driver's flag surface, frozen, and the same argument applies with more force.
@@ -376,7 +376,14 @@ test('every relocation var moves its global target', () => {
     // its row is a mover — the fork is the one place the two hosts' answers differ.
     ['OPENCLAUDE_CONFIG_DIR', true, 'openclaude-global', 'CLAUDE.md', '.openclaude'],
   ];
-  assert.deepEqual(hosts.map((h) => h[2]).sort(), EMITS.filter((e) => e.endsWith('-global')).sort(),
+  // A host with NO relocation variable is a named exemption with its reason, never a silent gap:
+  // the equality below still has to account for every global emit.
+  const noEnvVar = {
+    'antigravity-global': 'Antigravity documents no config-dir variable: its global dir is ~/.gemini/config '
+      + '(`antigravityConfigDir`), so only HOME moves it, and `cellEnv` already redirects HOME',
+  };
+  assert.deepEqual([...hosts.map((h) => h[2]), ...Object.keys(noEnvVar)].sort(),
+    EMITS.filter((e) => e.endsWith('-global')).sort(),
     'a global emit has no relocation-var row (or this table names one that is not an emit) — that '
     + 'is exactly the omission this table exists to make visible');
 

@@ -8,7 +8,7 @@ description: "Where Geneseed installs, how the CLI and console behave, and where
 ---
 The environment variables Geneseed reads, grouped by what they change. None is required: an install works with all of them unset. Set one in your shell profile (or your tool's environment) when you need to move a default.
 
-"Plugin" means one of the OpenCode plugins — see [OpenCode plugins](opencode-plugins.md). "Hook" means `geneseed-hook`, the small binary your tool's settings call on Claude Code, Bob and OpenClaude (see the [glossary](glossary.md)).
+"Plugin" means one of the OpenCode plugins — see [OpenCode plugins](opencode-plugins.md). "Hook" means `geneseed-hook`, the small binary your tool's settings call on Claude Code, Bob, OpenClaude and Antigravity (see the [glossary](glossary.md)).
 
 The variables that steer context injection and memory are on [Context and memory variables](env-context.md).
 

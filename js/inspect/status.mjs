@@ -41,7 +41,7 @@ import { tuiInventory } from './inventory.mjs';
 import { sourceGeneration } from '../build/render.mjs';
 import { readVersion, sourceFingerprint } from '../build/version.mjs';
 import {
-  claudeConfigDir, bobConfigDir, openclaudeConfigDir, opencodeConfigDir, opencodeShadowedInstall,
+  claudeConfigDir, bobConfigDir, openclaudeConfigDir, antigravityConfigDir, opencodeConfigDir, opencodeShadowedInstall,
   isHostGlobalDir, resolvePath, resolveMemoryDir, sovereignBypass, CLAUDE_STYLE, GATE_LEDGER, ADVISORY_VERB, HOSTS,
 } from '../hosts/hosts.mjs';
 // The install DETECTORS live in `js/hosts/installs.mjs` — `diff` renders its expected copy in
@@ -93,7 +93,7 @@ export function cmdVersion(args) {
   if (installed === null) {
     // A claude/bob/openclaude-only machine must not report "no install detected". The bundle
     // candidates are cwd-relative only: a ROOT-relative one would sit outside the sandbox.
-    for (const base of [claudeConfigDir(), bobConfigDir(), openclaudeConfigDir(),
+    for (const base of [claudeConfigDir(), bobConfigDir(), openclaudeConfigDir(), antigravityConfigDir(),
       path.join(process.cwd(), 'Harness'), process.cwd()]) {
       const v = readVersion(base);
       if (v) { installed = v; target = base; break; }
@@ -285,7 +285,8 @@ export function learnInstalls(targets = installTargets()) {
     let state;
     try { state = installState(root, host, scope); } catch { continue; }
     if (state !== 'active') continue;
-    if (!CLAUDE_STYLE.includes(host) || host === 'bob') { out.push({ host }); continue; }
+    // Antigravity reads no settings `env` (its hooks run under the shell's), so it takes the env-only path too.
+    if (!CLAUDE_STYLE.includes(host) || host === 'bob' || host === 'antigravity') { out.push({ host }); continue; }
     const spec = HOSTS.find((h) => h.host === host);
     const files = [];
     try { files.push(path.join(spec.configDir(), 'settings.json')); } catch { /* no host dir */ }
@@ -355,7 +356,7 @@ export function statusData() {
   let installedFp = null;
   let verTarget = null;
   const otherCfg = [];
-  for (const fn of [claudeConfigDir, bobConfigDir, openclaudeConfigDir]) {
+  for (const fn of [claudeConfigDir, bobConfigDir, openclaudeConfigDir, antigravityConfigDir]) {
     try { otherCfg.push(fn()); } catch { /* a missing host dir must not sink status */ }
   }
   const hostDirs = [...(cfgDir ? [cfgDir] : []), ...otherCfg, path.join(process.cwd(), 'Harness')];

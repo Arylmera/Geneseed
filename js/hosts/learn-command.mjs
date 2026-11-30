@@ -26,9 +26,26 @@ export const LEARN_SESSION = 'session';
  */
 export const LEARN_MODEL_RE = /^[A-Za-z0-9][A-Za-z0-9._:/@-]{0,199}$/;
 
+/**
+ * The learn child's time limit in seconds: `$GENESEED_LLM_TIMEOUT` when it names a positive number, else 120. ONE
+ * home: learn's own kill (`runLlm`, js/hosts/hooks-learn.mjs) and agy's `--print-timeout` both derive from it.
+ */
+export const LLM_TIMEOUT_S = 120;
+export function llmTimeoutSeconds(env = process.env) {
+  const n = Number(env.GENESEED_LLM_TIMEOUT);
+  return Number.isFinite(n) && n > 0 ? n : LLM_TIMEOUT_S;
+}
+
+/**
+ * Antigravity's lean child (amended G8): no slash-command expansion, plan mode, and agy's own limit 5 s inside
+ * learn's, so agy ends a slow turn itself before learn has to kill it. Each flag is one `agy --help` lists (1.5.20).
+ */
+const agyHead = (env) => 'agy --input-format stream-json --output-format stream-json --disable-slash-commands --mode plan '
+  + `--print-timeout ${Math.max(1, Math.floor(llmTimeoutSeconds(env) - 5))}s`;
+
 /** The CLI a host runs its learn child with, or null for a host that does not learn this way. */
-const cliOf = (host) => (host === 'openclaude' ? 'openclaude' : host === 'opencode' ? 'opencode'
-  : host === 'claude' || !host ? 'claude' : null);
+export const cliOf = (host) => (host === 'openclaude' ? 'openclaude' : host === 'opencode' ? 'opencode'
+  : host === 'antigravity' ? 'agy' : host === 'claude' || !host ? 'claude' : null);
 
 /**
  * The model command for `host` and a `--learn-model` value: `<cli> -p --model <m>`, `<cli> -p` for `session`,
@@ -38,11 +55,18 @@ const cliOf = (host) => (host === 'openclaude' ? 'openclaude' : host === 'openco
  * OpenCode's is `opencode run --model <provider/model>`, and plain `opencode run` for `session` (the user's own
  * default). No settings file wires it: OpenCode distils inside its plugin. The console's cleanup job names it
  * (`--host opencode --learn-model <m>`), and learn runs it isolated (./opencode-run.mjs).
+ *
+ * Antigravity's is `agy --input-format stream-json --output-format stream-json --disable-slash-commands --mode plan
+ * --print-timeout <t>s [--model <m>] -p ""` (`agyHead`; `env` gives `t`): the prompt goes over stdin as one
+ * stream-json line, which refuses a prompt on the command line, so `-p` takes the empty value (measured by the
+ * controller, agy 1.5.20; `spawnPlan`, `agyLine` and `agyResult`, js/hosts/hooks-learn.mjs).
  */
-export function learnCommandFor(host, learnModel) {
+export function learnCommandFor(host, learnModel, env = process.env) {
   const cli = cliOf(host);
   if (!cli || typeof learnModel !== 'string' || !learnModel) return null;
-  const head = cli === 'opencode' ? 'opencode run' : `${cli} -p`;
-  if (learnModel === LEARN_SESSION) return head;
-  return LEARN_MODEL_RE.test(learnModel) ? `${head} --model ${learnModel}` : null;
+  const head = cli === 'opencode' ? 'opencode run' : cli === 'agy' ? agyHead(env) : `${cli} -p`;
+  // agy's prompt comes over stdin, so `-p` takes the empty value: `""` here, which `spawnPlan` passes as an empty argument.
+  const tail = cli === 'agy' ? ' -p ""' : '';
+  if (learnModel === LEARN_SESSION) return `${head}${tail}`;
+  return LEARN_MODEL_RE.test(learnModel) ? `${head} --model ${learnModel}${tail}` : null;
 }

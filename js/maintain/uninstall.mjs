@@ -897,12 +897,16 @@ export function cmdUninstall(args) {
   const data = installDataDir(root, host, scope);
   const stores = ['memory', 'notebook'].filter((n) => isDir(path.join(data, n)));
   printOut(`[uninstall] target: ${root} (${host}:${scope})\n`);
+  // The file the summary names: the one the uninstall really rewrites (settings.local.json,
+  // Antigravity's hooks.json), read before the manifest goes.
+  let cfgfile = host === 'opencode' ? 'opencode.json' : 'settings.json';
   if (CLAUDE_STYLE.includes(host)) {
     // Not always settings.json: a Claude/OpenClaude PROJECT install wires settings.local.json
     // (host-compat B4) — read back from the manifest `settingsFile` already resolves, rather
     // than restate the rule here a second time.
     const cfgForSf = claudeCfg(root, scope, host);
     const sfName = path.basename(settingsFile(cfgForSf, managedOf(claudeReadManifest(cfgForSf))));
+    cfgfile = sfName;
     printOut('[uninstall] removes: agents/, skills/, markers, the '
       + `${hostSpec(host).agentFile} managed block, and Geneseed's `
       + `${sfName} hooks/excludes (your own keys/hooks are kept).\n`);
@@ -938,7 +942,6 @@ export function cmdUninstall(args) {
   }
   const archived = s.archived || [];
   const mem = archived.length ? `archived -> ${archived.join(', ')}` : 'kept in place';
-  const cfgfile = host === 'opencode' ? 'opencode.json' : 'settings.json';
   if (s.incomplete && s.incomplete.length) {
     printOut(`[uninstall] INCOMPLETE — removed ${s.removed} file(s), but `
       + `${s.incomplete.length} item(s) survived (see the WARN above); `

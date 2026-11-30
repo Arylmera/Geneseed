@@ -10,7 +10,8 @@ import path from 'node:path';
 
 import { wireClaudeEnv, unwireClaudeEnv } from '../../js/hosts/settings.mjs';
 import { learnModelArg } from '../../js/build/emit-claude.mjs';
-import { learnCommandFor } from '../../js/hosts/learn-command.mjs';
+import { cliOf, learnCommandFor } from '../../js/hosts/learn-command.mjs';
+import { splitWords } from '../../js/hosts/hooks-prims.mjs';
 import { leanArgv } from '../../js/hosts/hooks-learn.mjs';
 import { commandOnPath, learnCommandNotes } from '../../js/inspect/doctor.mjs';
 import { learnInstalls } from '../../js/inspect/status.mjs';
@@ -111,9 +112,15 @@ test('learnModelArg + learnCommandFor: the command the learn hook runs', () => {
     // Bedrock and Vertex ids keep their `.` `:` `@`.
     ['a Bedrock id rides whole', ['light', 'claude', { light: 'us.anthropic.claude-haiku-4-5-20251001-v1:0' }], 'claude -p --model us.anthropic.claude-haiku-4-5-20251001-v1:0'],
     ['a Vertex id rides whole', ['light', 'claude', { light: 'claude-haiku-4-5@20251001' }], 'claude -p --model claude-haiku-4-5@20251001'],
+    // Antigravity (G8): `agy` with no prompt in the command; `spawnPlan` adds it as `-p=<prompt>`. No tier default.
+    ['antigravity light, no map = session', ['light', 'antigravity'], 'agy --input-format stream-json --output-format stream-json --disable-slash-commands --mode plan --print-timeout 115s -p ""'],
+    ['antigravity light, the map names a model', ['light', 'antigravity', { light: 'gemini-4-neon-high' }],
+      'agy --input-format stream-json --output-format stream-json --disable-slash-commands --mode plan --print-timeout 115s --model gemini-4-neon-high -p ""'],
+    ['antigravity off = nothing', ['off', 'antigravity'], null],
+    ['antigravity: a shell character falls back to session', ['light', 'antigravity', { light: 'x$(id)' }], 'agy --input-format stream-json --output-format stream-json --disable-slash-commands --mode plan --print-timeout 115s -p ""'],
   ];
   for (const [what, [learn, host, map], want] of rows) {
-    assert.equal(learnCommandFor(host, learnModelArg(learn, host, map ?? {}, {})), want, what);
+    assert.equal(learnCommandFor(host, learnModelArg(learn, host, map ?? {}, {}), {}), want, what);
   }
 });
 
@@ -568,4 +575,210 @@ test('the gate log records each run: a created fact, a failed call, a prose repl
     // The log is no fact: the index never lists it.
     assert.doesNotMatch(fs.readFileSync(path.join(r.inst, 'memory', 'MEMORY.md'), 'utf8'), /gate-log/);
   } finally { r.sb.cleanup(); }
+});
+
+// ---- Antigravity (Task 7): learn through `agy -p` --------------------------------------------------------------
+
+test('learnCommandFor antigravity: agy, its text output, the lean flags, the model under the model-id rule', () => {
+  assert.equal(cliOf('antigravity'), 'agy');
+  // Amended G8: no slash commands, plan mode, and agy's own limit 5 s inside learn's ($GENESEED_LLM_TIMEOUT, 120 s).
+  // Fix round 2: stream-json in and out, and `-p ""` (stream-json refuses a prompt on the command line).
+  const lean = ['agy', '--input-format', 'stream-json', '--output-format', 'stream-json', '--disable-slash-commands',
+    '--mode', 'plan', '--print-timeout', '115s'];
+  assert.deepEqual(splitWords(learnCommandFor('antigravity', 'gemini-4-neon-high', {})), [...lean, '--model', 'gemini-4-neon-high', '-p', '""']);
+  assert.deepEqual(splitWords(learnCommandFor('antigravity', 'session', {})), [...lean, '-p', '""']);
+  // The limit is derived from learn's own timeout, never typed twice.
+  assert.deepEqual(splitWords(learnCommandFor('antigravity', 'session', { GENESEED_LLM_TIMEOUT: '30' })).slice(-4, -2), ['--print-timeout', '25s']);
+  assert.deepEqual(splitWords(learnCommandFor('antigravity', 'session', { GENESEED_LLM_TIMEOUT: '3' })).slice(-4, -2), ['--print-timeout', '1s']);
+  for (const bad of ['x$(id)', 'a;b', 'a b', '`x`', 'a|b']) assert.equal(learnCommandFor('antigravity', bad), null, bad);
+  // The prompt never rides in the command itself: `-p` takes the empty value.
+  assert.equal(learnCommandFor('antigravity', 'gemini-4-neon-high', {}).endsWith(' -p ""'), true);
+});
+
+/** An agy transcript, one step per line, in the shape measured on agy 1.5.20. */
+const agyStep = (i, type, content, extra = {}) => JSON.stringify({ step_index: i, source: type === 'USER_INPUT' ? 'USER_EXPLICIT' : 'MODEL',
+  type, status: 'DONE', created_at: '2026-11-29T10:51:00Z', content, ...extra });
+const agyTurn = (i, ask, answer) => [
+  agyStep(i, 'USER_INPUT', `<USER_REQUEST>\n${ask}\n</USER_REQUEST>`),
+  agyStep(i + 1, 'PLANNER_RESPONSE', '', { tool_calls: [{ name: 'run_command', args: { CommandLine: 'npm test' } }] }),
+  agyStep(i + 2, 'GENERIC', 'Command exited with code 0.\n\nCommand output:\nok 1 - builds'),
+  agyStep(i + 3, 'SYSTEM_MESSAGE', 'a hook continuation the distil must not read'),
+  agyStep(i + 4, 'PLANNER_RESPONSE', answer),
+].join('\n');
+
+function agyRig(extra = {}) {
+  const r = rig(extra);
+  const echo = path.join(r.sb.path, 'prompt.txt');
+  fs.writeFileSync(r.transcript, `${agyTurn(0, 'why does the build fail on windows '.repeat(6), 'cp1252 is the console code page')}\n`);
+  const env = { ...r.env, FAKE_LLM_ECHO: echo };
+  const stop = (args = []) => spawnHook(['learn', '--memory', path.join(r.inst, 'memory'), '--host', 'antigravity', '--no-done-gate', ...args],
+    JSON.stringify({ hookEventName: 'Stop', conversationId: 'agy-conv-1', transcriptPath: r.transcript, cwd: r.sb.path }),
+    { env, cwd: r.sb.path });
+  return { ...r, env, echo, stop };
+}
+
+test('antigravity Stop distils (G2): USER/MODEL/TOOL lines, then the cursor holds a repeat Stop', () => {
+  const r = agyRig({ GENESEED_LEARN_INLINE: '1' });
+  try {
+    assert.equal(r.stop().status, 0);
+    assert.equal(r.calls().length, 1, 'the Stop ran one distil');
+    assert.ok(fs.existsSync(r.fact), 'the fact was written');
+    const prompt = fs.readFileSync(r.echo, 'utf8');
+    assert.match(prompt, /^USER: why does the build fail on windows/m);
+    assert.match(prompt, /^MODEL: cp1252 is the console code page/m);
+    // Amended G8 (I4): a TOOL line names the tool, never its output, as Claude's flattener sends none.
+    assert.match(prompt, /^TOOL: run_command$/m);
+    assert.doesNotMatch(prompt, /Command exited|ok 1 - builds/, 'no tool output reaches the prompt');
+    assert.doesNotMatch(prompt, /hook continuation/, 'a SYSTEM_MESSAGE is not part of the notes');
+    // Nothing new since: the cursor and MIN_NOTES_CHARS keep the next Stop from calling the model.
+    assert.equal(r.stop().status, 0);
+    assert.equal(r.calls().length, 1, 'no second call for the same turn');
+    // A tiny new turn is still under MIN_NOTES_CHARS: no call either.
+    fs.appendFileSync(r.transcript, `${agyTurn(10, 'ok', 'done')}\n`);
+    r.stop();
+    assert.equal(r.calls().length, 1, 'a trivial turn waits');
+  } finally { r.sb.cleanup(); }
+});
+
+test('antigravity: the detached learn-worker reads an agy transcript (no --host on its argv)', () => {
+  const r = agyRig();
+  try {
+    fs.mkdirSync(r.jobs, { recursive: true });
+    const file = path.join(r.jobs, 'job-agy.json');
+    fs.writeFileSync(file, JSON.stringify({ v: 1, event: 'Stop', host: 'antigravity', memory: path.join(r.inst, 'memory'),
+      transcript: r.transcript, agents: [], session: 'agy-conv-2' }));
+    assert.equal(spawnHook(['learn-worker', file], '', { env: r.env }).status, 0);
+    assert.ok(fs.existsSync(r.fact), 'the worker distilled the agy transcript');
+    assert.match(fs.readFileSync(r.echo, 'utf8'), /^USER: why does the build fail/m);
+  } finally { r.sb.cleanup(); }
+});
+
+// The real CreateProcess round trip (fix round 2): a command named `agy.exe` (a copy of this node) runs the fake model,
+// so `spawnPlan` takes its agy path. The empty `-p ""` value must reach it as an empty argument, the prompt must
+// arrive on stdin as one stream-json line, and the answer must be read from the `result` line it prints.
+test('an agy.exe gets -p "" as an empty argument and the prompt as one stdin line (Windows only)', { skip: process.platform !== 'win32' }, () => {
+  const r = agyRig({ GENESEED_LEARN_INLINE: '1', FAKE_LLM_STDIN: '1' });
+  try {
+    const agy = path.join(r.sb.path, 'agy.exe');
+    fs.copyFileSync(process.execPath, agy);
+    // The canned fact, answered as agy's stream-json: an init event, then the result line.
+    const fact = fs.readFileSync(path.join(r.sb.path, 'reply.md'), 'utf8');
+    const stream = path.join(r.sb.path, 'reply.ndjson');
+    fs.writeFileSync(stream, `${JSON.stringify({ event: 'init' })}\n${JSON.stringify({ event: 'result', result: { status: 'SUCCESS', response: fact } })}\n`);
+    r.env.FAKE_LLM_OUT = stream;
+    // I2's NUL and the quotes and backslashes of round 0 still go through.
+    fs.appendFileSync(r.transcript, `${agyTurn(10, 'quote "this" and C:\\path\\ too '.repeat(8), 'a "quoted"\u0000 answer ending in \\')}\n`);
+    r.env.GENESEED_LLM = `${agy} ${FAKE_LLM} -p ""`;
+    assert.equal(r.stop().status, 0);
+    assert.deepEqual(r.calls().map((l) => JSON.parse(l)), [['-p', '']], 'the empty value arrived as an empty argument');
+    assert.ok(fs.existsSync(r.fact), 'the response of the result line was stored');
+    const line = fs.readFileSync(r.echo, 'utf8');
+    assert.equal(line.trimEnd().split(/\r?\n/).length, 1, 'one stdin line');
+    const prompt = JSON.parse(line).message.content;
+    assert.match(prompt, /^USER: quote "this" and C:\\path\\ too/m);
+    assert.match(prompt, /^MODEL: a "quoted"\u0000 answer ending in \\$/m, 'the NUL travels escaped, the rest kept');
+    assert.match(prompt, /<\/notes>\n\nEND OF NOTES\./, 'the prompt arrived whole, to its last line');
+  } finally { r.sb.cleanup(); }
+});
+
+test('an agy.exe that answers a failed result stores nothing and leaves the cursor (Windows only)', { skip: process.platform !== 'win32' }, () => {
+  const r = agyRig({ GENESEED_LEARN_INLINE: '1' });
+  try {
+    const agy = path.join(r.sb.path, 'agy.exe');
+    fs.copyFileSync(process.execPath, agy);
+    const stream = path.join(r.sb.path, 'reply.ndjson');
+    fs.writeFileSync(stream, `${JSON.stringify({ event: 'result', result: { status: 'ERROR', response: fs.readFileSync(path.join(r.sb.path, 'reply.md'), 'utf8') } })}\n`);
+    r.env.FAKE_LLM_OUT = stream;
+    r.env.GENESEED_LLM = `${agy} ${FAKE_LLM} -p ""`;
+    r.stop();
+    assert.equal(r.calls().length, 1);
+    assert.ok(!fs.existsSync(r.fact), 'a failed result is no answer');
+    assert.match(readLearnLast(lastFile(r)).reason, /agy's result has status ERROR/, 'the run failed on the result, not on its text');
+    r.stop();
+    assert.equal(r.calls().length, 2, 'the cursor did not move: the next Stop tries the same turns again');
+  } finally { r.sb.cleanup(); }
+});
+
+test('antigravity Stop with no --learn-model and no $GENESEED_LLM distils nothing; a Claude Stop still never does', () => {
+  const r = agyRig({ GENESEED_LEARN_INLINE: '1' });
+  try {
+    delete r.env.GENESEED_LLM;
+    assert.equal(r.stop().status, 0);
+    assert.equal(r.calls().length, 0);
+    // Claude's Stop is unchanged: no model after a turn (D8).
+    const c = rig({ GENESEED_LEARN_INLINE: '1' });
+    try {
+      c.run({ session_id: 's', transcript_path: c.transcript, cwd: c.sb.path, hook_event_name: 'Stop' });
+      assert.equal(c.calls().length, 0);
+    } finally { c.sb.cleanup(); }
+  } finally { r.sb.cleanup(); }
+});
+
+// ---- Fix round 1, I3 (controller ruling): one distil per agy session at a time ----------------------------------
+
+const claimOf = (r, session = 'agy-conv-1') => path.join(r.jobs, `claim-${session}.json`);
+const jobsLeft = (r) => (fs.existsSync(r.jobs) ? fs.readdirSync(r.jobs).filter((n) => n.startsWith('job-')).length : 0);
+
+test('antigravity: a second Stop while the session distils starts nothing; the claim goes with the run', async () => {
+  const r = agyRig({ FAKE_LLM_DELAY_MS: '3000' });
+  try {
+    assert.equal(r.stop().status, 0);
+    assert.ok(fs.existsSync(claimOf(r)), 'the first Stop claims the session');
+    // The worker has read the transcript once its model is called: the next turn is past what it mines.
+    assert.ok(await until(() => r.calls().length === 1), 'the first worker is in its model call');
+    fs.appendFileSync(r.transcript, `${agyTurn(10, 'and the same failure on macos '.repeat(8), 'the locale again')}\n`);
+    assert.equal(r.stop().status, 0, 'the second Stop returns at once');
+    assert.ok(await until(() => !fs.existsSync(claimOf(r)) && jobsLeft(r) === 0), 'the worker ran and released the claim');
+    assert.equal(r.calls().length, 1, 'one model call: the second Stop started no second worker');
+    // Released: the next Stop distils what the skipped one left (turn 2 is past the cursor).
+    assert.equal(r.stop().status, 0);
+    assert.ok(await until(() => r.calls().length === 2 && !fs.existsSync(claimOf(r))), 'the next Stop distils');
+    assert.match(fs.readFileSync(r.echo, 'utf8'), /^USER: and the same failure on macos/m);
+  } finally { r.sb.cleanup(); }
+});
+
+test('antigravity: a live claim holds an inline Stop; a stale one (past the model timeout) is taken over', () => {
+  const r = agyRig({ GENESEED_LEARN_INLINE: '1', GENESEED_LLM_TIMEOUT: '30' });
+  try {
+    fs.mkdirSync(r.jobs, { recursive: true });
+    fs.writeFileSync(claimOf(r), '{}\n');
+    r.stop();
+    assert.equal(r.calls().length, 0, 'a live claim: nothing runs');
+    const old = new Date(Date.now() - 10 * 60 * 1000);
+    fs.utimesSync(claimOf(r), old, old);
+    r.stop();
+    assert.equal(r.calls().length, 1, 'a stale claim: the run goes ahead');
+    assert.ok(!fs.existsSync(claimOf(r)), 'and releases the claim it took');
+  } finally { r.sb.cleanup(); }
+});
+
+test('Claude takes no claim: a claim file for its session changes nothing (byte-identical)', () => {
+  const r = rig({ GENESEED_LEARN_INLINE: '1' });
+  try {
+    fs.mkdirSync(r.jobs, { recursive: true });
+    fs.writeFileSync(path.join(r.jobs, 'claim-s.json'), '{}\n');
+    r.run({ session_id: 's', transcript_path: r.transcript, cwd: r.sb.path, hook_event_name: 'PreCompact' });
+    assert.equal(r.calls().length, 1, 'PreCompact distils as before');
+    assert.ok(fs.existsSync(path.join(r.jobs, 'claim-s.json')), 'and leaves a file it never took alone');
+  } finally { r.sb.cleanup(); }
+});
+
+// ---- Task 8 fix round 1, I1: a global agy install stands down in an excluded repo by the PAYLOAD's cwd ---------------
+
+test('antigravity Stop in an excluded repo distils nothing, though the hook runs elsewhere; an unexcluded one distils', () => {
+  const r = agyRig({ GENESEED_LEARN_INLINE: '1' });
+  const hook = makeSandbox('agy-hookdir-');
+  const hookDir = hook.path;
+  try {
+    // Outside the excluded repo: the hook's process cwd is the folder of hooks.json, not the session's repo.
+    const stopFrom = () => spawnHook(['learn', '--memory', path.join(r.inst, 'memory'), '--host', 'antigravity', '--no-done-gate'],
+      JSON.stringify({ hookEventName: 'Stop', conversationId: 'agy-conv-x', transcriptPath: r.transcript, cwd: r.sb.path }),
+      { env: r.env, cwd: hookDir });
+    fs.writeFileSync(path.join(r.inst, 'excludes.json'), JSON.stringify({ excludes: [r.sb.path] }));
+    assert.equal(stopFrom().status, 0);
+    assert.equal(r.calls().length, 0, 'the excluded repo is not learned from');
+    fs.writeFileSync(path.join(r.inst, 'excludes.json'), JSON.stringify({ excludes: [] }));
+    assert.equal(stopFrom().status, 0);
+    assert.equal(r.calls().length, 1, 'with the exclusion gone the same Stop distils');
+  } finally { r.sb.cleanup(); hook.cleanup(); }
 });

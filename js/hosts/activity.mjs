@@ -186,6 +186,7 @@ const baseOf = (p) => (typeof p === 'string' && p ? path.basename(p.replace(/\\/
 function relPath(p, { cwd, root, host }) {
   if (!baseOf(p) || !root || !cwd) return null;
   try {
+    // Bob only. Antigravity is not here at all: its hooks.json wires no `activity` hook (SessionStart, PreToolUse and Stop only).
     const abs = path.resolve(cwd, host === 'bob' ? p.replace(/^~/, os.homedir()) : p);
     const rel = path.relative(root, abs);
     if (!rel || rel === '..' || rel.startsWith(`..${path.sep}`) || path.isAbsolute(rel)) return null;
@@ -353,6 +354,7 @@ export function applyHookEvent(prev, prevDetail, payload, now, { host = 'claude'
   if (!ev && tool) ev = 'PreToolUse';
   if (!KNOWN.has(ev)) return null;
   const compact = ev === 'SessionStart' && p.source === 'compact';
+  // Bob only (it sends no transcript). Antigravity wires no `activity` hook, so it never reaches this.
   if (host === 'bob' && ev === 'SessionStart' && !compact) return null;
   const nowMs = Math.round(now * 1000);
   const det = prevDetail || {};
@@ -492,11 +494,12 @@ export function applyHookEvent(prev, prevDetail, payload, now, { host = 'claude'
  * Returns whether a snapshot was written. Throws only on an unexpected filesystem error, which
  * the entry swallows; a payload with no `session_id` or a sovereign-bypassed repo writes nothing.
  */
-export function recordActivity(root, raw, { host = 'claude', now = Date.now() / 1000 } = {}) {
+export function recordActivity(root, raw, { host = 'claude', now = Date.now() / 1000, cwd = undefined } = {}) {
   let p;
   try { p = JSON.parse(raw); } catch { return false; }
   if (!p || typeof p !== 'object' || typeof p.session_id !== 'string' || !p.session_id.trim()) return false;
-  if (sovereignBypass(root)) return false;
+  // `cwd`: the session's folder when the hook runs elsewhere (Antigravity's workspace; Gemini review F7).
+  if (sovereignBypass(root, cwd)) return false;
   const dir = path.join(root, 'activity');
   // A linked `activity/` (one a repo could commit) is never written through.
   if (isLink(dir)) return false;

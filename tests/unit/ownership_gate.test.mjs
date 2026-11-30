@@ -206,6 +206,24 @@ test('Bob: exit 2 with the one-time tail, never BOB_FINAL; a read defers', () =>
   assert.equal(again.rc, 0, 'the same write passes the second time');
 });
 
+// Antigravity: the deny reaches the MODEL as `{"decision":"deny"}` (its reason is shown verbatim),
+// and the session it is spent in is the payload's `conversationId`.
+test('Antigravity: deny in its own dialect, once per conversation; a read defers', () => {
+  const app = repo();
+  const conv = randomUUID();
+  const agy = (name, args) => JSON.stringify({ conversationId: conv, cwd: app, hookEventName: 'PreToolUse',
+    toolCall: { name, args } });
+  const run = (stdin) => gate(stdin, { verb: 'tool-gate', extra: ['--host', 'antigravity'] });
+  defers(run(agy('read_file', { Path: path.join(app, 'x.js') })), 'read_file');
+  const r = run(agy('write_to_file', { TargetFile: path.join(app, 'x.js'), CodeContent: 'x' }));
+  assert.equal(r.rc, 0, r.err);
+  const doc = JSON.parse(r.out);
+  assert.deepEqual(Object.keys(doc).sort(), ['decision', 'reason']);
+  assert.equal(doc.decision, 'deny');
+  assert.match(doc.reason, /^Geneseed \(Ownership\)/);
+  defers(run(agy('write_file', { Path: path.join(app, 'y.js'), Content: 'x' })), 'second write, same conversation');
+});
+
 test('a sub-agent\'s deferred write does not spend the block: the parent is still refused', () => {
   // D29 defers a sub-agent BEFORE the marker is written, so the parent's first write in the
   // same session and repo is still the one the gate stops.

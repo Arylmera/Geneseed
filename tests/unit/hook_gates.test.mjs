@@ -21,6 +21,10 @@ import { homeOverrides, makeSandbox } from '../helpers/sandbox.mjs';
 import { spawnHook } from '../helpers/hook_run.mjs';
 import os from 'node:os';
 import { LOSS_ROWS, makeLossWorkspace, rowCommand } from '../helpers/loss_repos.mjs';
+import { fromAntigravity } from '../../js/hosts/antigravity-payload.mjs';
+import { SECRET_RE } from '../../js/hosts/hooks-prims.mjs';
+
+const agyLift = (p) => fromAntigravity(p, 'linux');
 
 /** `bin/geneseed-hook.mjs <verb> [--root R]` with `stdin` on fd 0. */
 function hookRun(verb, { root = null, stdin = '', host = null, extra = [], cwd = null, env = null } = {}) {
@@ -374,8 +378,20 @@ test('the alternate path key is read, and a well-formed but empty path defers', 
 // and the first pass row of each `state` — still run as the real child processes, with the same
 // assertions.
 
-/** Claude's and Bob's verdicts on one loss-table row, judged by the same assertions either way. */
-function assertLossRow(row, what, claude, bob) {
+/** Claude's, Bob's and (when given) Antigravity's verdicts on one loss-table row, by the same assertions. */
+function assertLossRow(row, what, claude, bob, agy = null) {
+  if (agy) {
+    // Antigravity: the same verdict as Claude's, in its own dialect (`force_ask`, never `ask`).
+    assert.equal(agy.rc, 0, `antigravity: ${what}: ${agy.err}`);
+    if (row.stop) {
+      assert.doesNotMatch(agy.out, /hookSpecificOutput/, `antigravity: ${what}`);
+      const doc = JSON.parse(agy.out);
+      assert.equal(doc.decision, 'force_ask', `antigravity: ${what}`);
+      assert.match(doc.reason, /Deletion Is Deliberate/, `antigravity: ${what}`);
+    } else {
+      assert.equal(agy.out, '', `antigravity: ${what}: ${agy.out}`);
+    }
+  }
   if (row.stop) {
     const dec = askDecision(claude, what);
     assert.match(dec.permissionDecisionReason, /Deletion Is Deliberate/, what);
@@ -402,8 +418,16 @@ function spawnLossRow(ws, cmd, { claudeExtra, bobExtra }) {
     stdin: JSON.stringify({ tool_name: 'Bash', tool_input: { command: cmd }, cwd: ws.repo }) });
   const bob = hookRun('tool-gate', { host: 'bob', cwd: ws.repo, env: ws.env, extra: bobExtra,
     stdin: JSON.stringify({ event: 'PreToolUse', tool: 'execute_command', input: { command: cmd } }) });
-  return { claude, bob };
+  // Antigravity's own payload, with the workspace as `cwd` while the process stands elsewhere (a
+  // global install's hook runs in `~/.gemini/config`). `--no-consent` as on Claude.
+  const agy = hookRun('tool-gate', { host: 'antigravity', env: ws.env, extra: claudeExtra,
+    stdin: JSON.stringify(agyLossPayload(cmd, ws.repo)) });
+  return { claude, bob, agy };
 }
+
+/** Antigravity's `run_command` for one loss-table command, as `agy` 1.5.20 sends it. */
+const agyLossPayload = (cmd, cwd) => ({ conversationId: 'conv-loss', cwd, hookEventName: 'PreToolUse',
+  toolCall: { name: 'run_command', args: { CommandLine: cmd, WaitMsBeforeAsync: 0 } } });
 
 /**
  * The same two verdicts in process. Each side mirrors its spawn: Claude's payload names the repo
@@ -439,9 +463,12 @@ function decideLossRow(hooks, ws, cmd, { claudeArgs, bobArgs }) {
     { tool_name: 'Bash', tool_input: { command: cmd }, cwd: ws.repo }, 'git-gate', null);
   const bob = judge({ host: 'bob', ...bobArgs }, hooks.normaliseBobPayload(
     { event: 'PreToolUse', tool: 'execute_command', input: { command: cmd } }), 'tool-gate', ws.repo);
+  // The table's commands are POSIX, so the lift is asked for a POSIX platform: on Windows
+  // `run_command` is a PowerShell call, which the spawned sample covers.
+  const agy = judge({ host: 'antigravity', ...claudeArgs }, agyLift(agyLossPayload(cmd, ws.repo)), 'tool-gate', null);
   // A gate that defers must not leave the host switch on Bob for the next Claude call.
   hooks.guardGate(() => 0)({ host: null });
-  return { claude, bob };
+  return { claude, bob, agy };
 }
 
 test('Law IV asks exactly on real loss, per the shared policy table, on Claude and Bob', async () => {
@@ -452,12 +479,12 @@ test('Law IV asks exactly on real loss, per the shared policy table, on Claude a
       const cmd = rowCommand(row, ws);
       const what = `${cmd} [${row.state}, ${row.branch || 'main'}]`;
       ws.inState(row.state, () => {
-        const { claude, bob } = decideLossRow(hooks, ws, cmd,
+        const { claude, bob, agy } = decideLossRow(hooks, ws, cmd,
           { claudeArgs: { noConsent: true }, bobArgs: {} });
-        assertLossRow(row, `in process: ${what}`, claude, bob);
+        assertLossRow(row, `in process: ${what}`, claude, bob, agy);
         if (SPAWNED_LOSS_ROWS.includes(row)) {
           const real = spawnLossRow(ws, cmd, { claudeExtra: ['--no-consent'], bobExtra: [] });
-          assertLossRow(row, `spawned: ${what}`, real.claude, real.bob);
+          assertLossRow(row, `spawned: ${what}`, real.claude, real.bob, real.agy);
         }
       }, row.branch);
     }
@@ -1587,6 +1614,9 @@ const GATE_CONFIG_ASKS = (f) => [
   // Not only at the git root: a monorepo subpackage, a dir with no `.git`, any opencode.json.
   path.join(f.repo, 'pkg', '.claude', 'settings.json'), path.join(f.repo, 'pkg', '.bob', 'settings', 'settings.json'),
   path.join(f.root, '..', 'nogit', '.claude', 'settings.local.json'), path.join(f.repo, 'pkg', 'opencode.jsonc'),
+  // Antigravity's hook wiring and its carrier's overflow chunks, at any chunk number.
+  path.join(f.root, 'hooks.json'), path.join(f.repo, '.agents', 'hooks.json'),
+  path.join(f.repo, '.agents', 'rules', 'geneseed-2.md'), path.join(f.root, 'rules', 'geneseed-17.md'),
 ];
 const GATE_CONFIG_DEFERS = (f) => [
   path.join(f.repo, '.claude', 'settings.json.bak'), path.join(f.repo, 'settings.json'),
@@ -1594,6 +1624,8 @@ const GATE_CONFIG_DEFERS = (f) => [
   path.join(f.root, 'notebook', 'scratch.md'), path.join(f.home, 'binder.txt'),
   path.join(f.repo, 'src', 'excludes.json'), path.join(f.repo, 'pkg', 'claude', 'settings.json'),
   path.join(f.repo, '.claude', 'agents', 'settings.json'),
+  path.join(f.repo, 'hooks.json'), path.join(f.repo, '.agents', 'rules', 'notes.md'),
+  path.join(f.repo, '.agents', 'rules', 'geneseed-x.md'), path.join(f.repo, 'rules', 'geneseed-2.md'),
 ];
 const gateRun = (f, p, extra = {}) => hookRun('rule-gate', {
   root: f.root, stdin: writePayload(p), env: { ...process.env, GENESEED_HOME: f.home }, ...extra,
@@ -1793,9 +1825,9 @@ test('bob: a tool that carries text is a write, whatever its name', () => {
 // The folders whose settings are gate configuration are every host's project dir, in the host
 // table's order: OpenCode, Claude, Bob, OpenClaude. The list is derived from that table, so it is
 // written out here: a host added without its marker landing in this list fails this row.
-test('the gate-config markers are the four host project dirs', async () => {
+test('the gate-config markers are the five host project dirs', async () => {
   const { GATE_CONFIG_MARKERS } = await import('../../js/hosts/hooks.mjs');
-  assert.deepEqual(GATE_CONFIG_MARKERS, ['.opencode', '.claude', '.bob', '.openclaude']);
+  assert.deepEqual(GATE_CONFIG_MARKERS, ['.opencode', '.claude', '.bob', '.openclaude', '.agents']);
 });
 
 // The shim dir the gate inlines is the one `shimHome` resolves, so the copy cannot drift.
@@ -2430,4 +2462,485 @@ test('anything that could commit, push or run the words still asks', () => {
     const r = hookRun('git-gate', { stdin: bashPayload(cmd), cwd: PLAIN });
     assert.match(r.out, /commits or pushes onto the main branch/, cmd);
   }
+});
+
+// ---------------------------------------------------------------------------------------------
+// GOOGLE ANTIGRAVITY (`--host antigravity`). Its PreToolUse payload is `toolCall: { name, args }`
+// with PascalCase args (js/hosts/antigravity-payload.mjs lifts it), and its verdict dialect is
+// `{"decision": "force_ask"|"deny", "reason"}` on stdout with exit 0. Claude's `hookSpecificOutput`
+// is no valid PreToolUse output there (protojson), so a document in that shape is a gate that
+// fails open; plain `ask` was let through in headless `-p`, so the gate never writes it.
+
+const agyPayload = (name, args, cwd = PLAIN, extra = {}) => JSON.stringify({
+  conversationId: 'conv-1', cwd, hookEventName: 'PreToolUse', stepIdx: 1,
+  toolCall: { args, id: 'call_1', name }, transcriptPath: path.join(PLAIN, 'nope.jsonl'), workspacePaths: [cwd], ...extra,
+});
+const agyRun = (stdin, { root = null, extra = [], cwd = null, env = null } = {}) =>
+  hookRun('tool-gate', { host: 'antigravity', stdin, root, extra, cwd, env });
+
+/** The Antigravity verdict on stdout, asserting the dialect on the way: exit 0, one document. */
+function agyVerdict(r, what, decision = 'force_ask') {
+  assert.equal(r.rc, 0, `${what}: exit ${r.rc}. stderr: ${r.err}`);
+  assert.ok(r.out.trim(), `${what}: expected a ${decision}, got nothing. stderr: ${r.err}`);
+  assert.doesNotMatch(r.out, /hookSpecificOutput|permissionDecision/, `${what}: Claude's dialect on Antigravity`);
+  const doc = JSON.parse(r.out);
+  assert.deepEqual(Object.keys(doc).sort(), ['decision', 'reason'], what);
+  assert.equal(doc.decision, decision, what);
+  return doc.reason;
+}
+
+test('antigravity: run_command with a force push asks with force_ask, never plain ask', () => {
+  const reason = agyVerdict(agyRun(agyPayload('run_command', { CommandLine: 'git push --force origin main' })), 'force push');
+  assert.match(reason, /Consent Before Push|Deletion Is Deliberate/);
+  // An unknown name that carries a command line is still a shell call.
+  agyVerdict(agyRun(agyPayload('future_shell', { CommandLine: LAW4_ALWAYS })), 'unknown tool with CommandLine');
+  agyVerdict(agyRun(agyPayload('run_workflow', { Script: LAW4_ALWAYS })), 'run_workflow Script');
+  agyVerdict(agyRun(agyPayload('manage_task', { Action: 'send_input', TaskId: 't', Input: LAW4_ALWAYS })), 'send_input');
+  assertDefers(agyRun(agyPayload('run_command', { CommandLine: 'git status' })), 'git status');
+});
+
+test("antigravity: a write to the gates' own wiring is refused, an empty-body edit too; a read defers", () => {
+  const sb = makeSandbox();
+  try {
+    const repo = path.join(sb.path, 'repo');
+    fs.mkdirSync(path.join(repo, '.git'), { recursive: true });
+    const hooks = path.join(repo, '.agents', 'hooks.json');
+    const env = { ...process.env, GENESEED_HOME: path.join(sb.path, 'gshome') };
+    const flags = ['--no-ownership-gate'];
+    const reason = agyVerdict(agyRun(agyPayload('write_to_file', { TargetFile: hooks, CodeContent: '{}' }, repo),
+      { extra: flags, env }), 'write_to_file hooks.json');
+    assert.match(reason, /External Gate/);
+    // Deleting the hook line is an edit whose new text is empty: it is a write, not a read.
+    agyVerdict(agyRun(agyPayload('edit_file', { Path: hooks, Target: '"geneseed": {}', Replacement: '' }, repo),
+      { extra: flags, env }), 'empty-Replacement edit of hooks.json');
+    agyVerdict(agyRun(agyPayload('future_writer', { Path: path.join(repo, '.agents', 'rules', 'geneseed-2.md') }, repo),
+      { extra: flags, env }), 'unknown write tool on a carrier chunk');
+    for (const name of ['read_file', 'view_file']) {
+      assertDefers(agyRun(agyPayload(name, { Path: hooks, AbsolutePath: hooks }, repo), { extra: flags, env }), name);
+    }
+  } finally { sb.cleanup(); }
+});
+
+test("antigravity: a credential in any PascalCase body is Law I's", () => {
+  const key = ['AK', 'IA', 'IOSFODNN7', 'EXAMPLE'].join('');
+  const flags = ['--no-ownership-gate'];
+  for (const [name, args] of [
+    ['write_to_file', { TargetFile: 'src/a.js', CodeContent: `k = "${key}"` }],
+    ['write_file', { Path: 'src/a.js', Content: `k = "${key}"` }],
+    ['edit_file', { Path: 'src/a.js', Target: 'x', Replacement: `k = "${key}"` }],
+    ['replace_file_content', { TargetFile: 'src/a.js', TargetContent: 'x', ReplacementContent: `k = "${key}"` }],
+    ['multi_replace_file_content', { TargetFile: 'src/a.js', ReplacementChunks: [{ TargetContent: 'x', ReplacementContent: `k = "${key}"` }] }],
+    ['sed_file', { TargetFile: 'src/a.js', Replacement: `k = "${key}"` }],
+    ['future_tool', { Path: 'src/a.js', Content: `k = "${key}"` }],
+    // A command line beside a file body: both halves judge it.
+    ['future_tool', { CommandLine: 'echo ok', Path: 'src/a.js', Content: `k = "${key}"` }],
+  ]) {
+    assert.match(agyVerdict(agyRun(agyPayload(name, args), { extra: flags }), name), /Sealed Secrets|credential/i, name);
+  }
+});
+
+test('antigravity: a weakened test leaves its note on stderr and stdout empty', () => {
+  const sb = makeSandbox();
+  try {
+    const repo = path.join(sb.path, 'repo');
+    fs.mkdirSync(path.join(repo, '.git'), { recursive: true });
+    fs.mkdirSync(path.join(repo, 'tests'));
+    const r = agyRun(agyPayload('edit_file', { Path: path.join(repo, 'tests', 'a.test.js'),
+      Target: "it('x', f)", Replacement: "it.skip('x', f)" }, repo), { extra: ['--no-ownership-gate'] });
+    assert.equal(r.rc, 0, r.err);
+    assert.equal(r.out, '', 'no additionalContext on Antigravity: the schema rejects it');
+    assert.match(r.err, /Cure the Cause.*\.skip added/);
+  } finally { sb.cleanup(); }
+});
+
+test('antigravity: garbage stdin and an unreadable toolCall fail closed with force_ask', () => {
+  assert.match(agyVerdict(agyRun('not json'), 'not json'), /not JSON/);
+  agyVerdict(agyRun(JSON.stringify({ hookEventName: 'PreToolUse', conversationId: 'c', tool: 'x' })), 'no toolCall');
+  // A shape this reader does not know, with no event name to say what it is, still asks.
+  agyVerdict(agyRun(JSON.stringify({ conversationId: 'c', tool_call: { name: 'run_command' } })), 'renamed toolCall');
+  // The entry's own failure path (an argv the parser refuses) speaks the same dialect.
+  const bad = hookRun('tool-gate', { host: 'antigravity', extra: ['--no-such-flag'], stdin: agyPayload('read_file', { Path: 'x' }) });
+  agyVerdict(bad, 'argv error');
+  assertDefers(agyRun(''), 'empty stdin');
+  assertDefers(agyRun('{}'), 'empty object');
+});
+
+// Review round 1, each case measured on the real entry as an allow before the fix.
+// C1: only a known read-only tool is a read; every other name is judged as a write or a command.
+test('antigravity: only the read allowlist skips the write checks (C1)', () => {
+  const sb = makeSandbox();
+  try {
+    const repo = path.join(sb.path, 'repo');
+    fs.mkdirSync(path.join(repo, '.git'), { recursive: true });
+    const hooks = path.join(repo, '.agents', 'hooks.json');
+    const env = { ...process.env, GENESEED_HOME: path.join(sb.path, 'gshome') };
+    const flags = ['--no-ownership-gate'];
+    assert.match(agyVerdict(agyRun(agyPayload('create_file', { Path: hooks }, repo), { extra: flags, env }),
+      'bodyless create_file of hooks.json'), /External Gate/);
+    for (const [name, args] of [['view_file', { AbsolutePath: hooks }], ['list_dir', { Path: path.dirname(hooks) }],
+      ['grep_search', { Path: hooks, Query: 'geneseed' }], ['find_by_name', { Path: repo, Pattern: 'hooks.json' }]]) {
+      assertDefers(agyRun(agyPayload(name, args, repo), { extra: flags, env }), name);
+    }
+  } finally { sb.cleanup(); }
+});
+
+// C2: an unknown tool's every string, at any depth, reaches Law I's scan; a path-like key names its file.
+test('antigravity: every string of an unknown tool reaches the secret scan (C2)', () => {
+  const key = ['AK', 'IA', 'IOSFODNN7', 'EXAMPLE'].join('');
+  const flags = ['--no-ownership-gate'];
+  for (const [name, args] of [
+    ['create_file', { Path: 'src/a.js', Text: `k = "${key}"` }],
+    ['future_tool', { File: 'src/a.js', Body: `k = "${key}"` }],
+    ['call_mcp_tool', { ServerName: 'fs', ToolName: 'write_file', Arguments: { path: 'src/a.js', content: { text: `k = "${key}"` } } }],
+    // A lowercase key in the args never hides the PascalCase body the tool really writes.
+    ['write_file', { Path: 'src/a.js', content: '', Content: `k = "${key}"` }],
+  ]) {
+    assert.match(agyVerdict(agyRun(agyPayload(name, args), { extra: flags }), name), /Sealed Secrets|credential/i, name);
+  }
+});
+
+// I1: a known tool whose args are malformed or renamed has nothing to judge: it asks, never defers.
+test('antigravity: a known tool with malformed or renamed args fails closed (I1)', () => {
+  for (const [name, args] of [['write_file', 'oops'], ['write_file', undefined], ['run_command', { Command: LAW4_ALWAYS }],
+    ['edit_file', { Target: 'a', Replacement: 'b' }], ['run_command', ['git push']]]) {
+    assert.match(agyVerdict(agyRun(agyPayload(name, args)), `${name} ${JSON.stringify(args)}`), /gate error/i);
+  }
+});
+
+// Review round 2 (C2b), each case measured on the real entry as an allow before the fix: an unknown
+// tool names its file under any form of the rule gate's path keys, and a secret with no path asks.
+test('antigravity: an unknown tool is judged by every path key, and by a secret alone (C2b)', () => {
+  const sb = makeSandbox();
+  try {
+    const key = ['AK', 'IA', 'IOSFODNN7', 'EXAMPLE'].join('');
+    const repo = path.join(sb.path, 'repo');
+    fs.mkdirSync(path.join(repo, '.git'), { recursive: true });
+    const env = { ...process.env, GENESEED_HOME: path.join(sb.path, 'gshome') };
+    const flags = ['--no-ownership-gate'];
+    const hooks = path.join(repo, '.agents', 'hooks.json');
+    for (const k of ['Destination', 'NewPath', 'Filename', 'OutputFile']) {
+      assert.match(agyVerdict(agyRun(agyPayload('future_tool', { [k]: hooks, Body: 'x' }, repo), { extra: flags, env }),
+        `${k} hooks.json`), /External Gate/, k);
+    }
+    for (const k of ['Destination', 'OutputFile', 'Uri']) {
+      assert.match(agyVerdict(agyRun(agyPayload('future_tool', { [k]: 'src/a.js', Body: `k = "${key}"` }), { extra: flags }),
+        `${k} secret`), /Sealed Secrets|credential/i, k);
+    }
+    for (const [name, args] of [['create_file', { Text: `k = "${key}"` }],
+      ['call_mcp_tool', { ServerName: 'fs', Arguments: { data: { text: `k = "${key}"` } } }]]) {
+      assert.match(agyVerdict(agyRun(agyPayload(name, args), { extra: flags }), `${name} pathless secret`),
+        /Sealed Secrets|credential/i, name);
+    }
+    // No secret and no path: nothing to judge, no noise.
+    assertDefers(agyRun(agyPayload('future_tool', { Body: 'hello' }), { extra: flags }), 'pathless, secretless');
+    // `--no-secrets-gate` stands the pathless scan down like the other.
+    assertDefers(agyRun(agyPayload('create_file', { Text: `k = "${key}"` }), { extra: [...flags, '--no-secrets-gate'] }),
+      'pathless secret, scan off');
+    // Other hosts are unchanged: a pathless body defers, even with the marker forged into the payload.
+    for (const host of [null, 'bob']) {
+      assertDefers(hookRun('rule-gate', { host, extra: flags, stdin: JSON.stringify({ tool_name: 'future_tool',
+        tool_input: { content: `k = "${key}"` }, agy_unknown: true }) }), `${host || 'claude'} pathless`);
+    }
+  } finally { sb.cleanup(); }
+});
+
+// Review round 3 (I2), measured on the real entry as an allow: a value taken as a path stays in the
+// text Law I scans, so a secret under `Profile`, `Keyfile` or a path key itself still asks.
+test('antigravity: a path-like value is never exempt from the secret scan (I2)', () => {
+  const key = ['AK', 'IA', 'IOSFODNN7', 'EXAMPLE'].join('');
+  const flags = ['--no-ownership-gate'];
+  for (const [what, args] of [['Profile beside Path', { Path: 'src/a.js', Profile: `k="${key}"` }],
+    ['Keyfile beside Path', { Path: 'src/a.js', Keyfile: key }], ['Destination only', { Destination: `k="${key}"` }]]) {
+    assert.match(agyVerdict(agyRun(agyPayload('future_tool', args), { extra: flags }), what), /Sealed Secrets|credential/i, what);
+  }
+  // Round-2 probe rows not pinned elsewhere: a gate-config target under `File` or a nested `path`.
+  const sb = makeSandbox();
+  try {
+    const repo = path.join(sb.path, 'repo');
+    fs.mkdirSync(path.join(repo, '.git'), { recursive: true });
+    const env = { ...process.env, GENESEED_HOME: path.join(sb.path, 'gshome') };
+    const hooks = path.join(repo, '.agents', 'hooks.json');
+    for (const [name, args] of [['future_tool', { File: hooks, Body: 'x' }],
+      ['call_mcp_tool', { ServerName: 's', ToolName: 'write_file', Arguments: { path: hooks, content: 'x' } }]]) {
+      assert.match(agyVerdict(agyRun(agyPayload(name, args, repo), { extra: flags, env }), name), /External Gate/, name);
+    }
+  } finally { sb.cleanup(); }
+});
+
+// A global install's hook runs with its cwd in `~/.gemini/config` (the folder of hooks.json), so
+// the workspace is the payload's `cwd`: that is what the exclusion list is matched against.
+test('antigravity: an excluded workspace stands the gate down by the payload cwd', () => {
+  const sb = makeSandbox();
+  try {
+    const root = path.join(sb.path, 'cfg');
+    const kept = path.join(sb.path, 'kept');
+    const other = path.join(sb.path, 'other');
+    for (const d of [root, kept, other]) fs.mkdirSync(d, { recursive: true });
+    fs.writeFileSync(path.join(root, 'excludes.json'), JSON.stringify({ excludes: [{ path: kept }] }));
+    const stdin = (cwd) => agyPayload('run_command', { CommandLine: LAW4_ALWAYS }, cwd);
+    assertDefers(agyRun(stdin(kept), { root, cwd: root }), 'excluded workspace');
+    agyVerdict(agyRun(stdin(other), { root, cwd: root }), 'workspace not excluded');
+    // The shell's own `Cwd` is where the command is judged, never what the exclusion reads: an
+    // agent that runs from an excluded folder must not stand every gate down.
+    agyVerdict(agyRun(agyPayload('run_command', { CommandLine: LAW4_ALWAYS, Cwd: kept }, other), { root, cwd: root }),
+      'Cwd in an excluded folder');
+  } finally { sb.cleanup(); }
+});
+
+// Review round 4 (controller ruling R1-R4). Rounds 1-3 closed instances of an unbounded space, so a
+// tool neither read nor known is now read WHOLE: every string of its `toolCall` but `name` and `id`,
+// object keys included, is scanned and is a path candidate. And no reason repeats a credential.
+// Each row below is a reviewer probe (probe.mjs .. probe4.mjs) or an F1-F4 finding, on the real entry.
+const R4_KEY = ['AK', 'IA', 'X0X0X0X0', 'X0X0X0X0'].join('');
+const rawCall = (toolCall, cwd) => JSON.stringify({ conversationId: 'conv-r4', cwd, hookEventName: 'PreToolUse',
+  toolCall, workspacePaths: [cwd] });
+/** `want`: secret (Law I), config (External Gate), error (gate error), ask (any force_ask), defer. */
+function agyExpect(r, want, what) {
+  if (want === 'defer') { assertDefers(r, what); return; }
+  const reason = agyVerdict(r, what);
+  // R4: whatever the verdict, its words never carry a credential.
+  assert.doesNotMatch(r.out, SECRET_RE, `${what}: the verdict repeats a credential`);
+  assert.doesNotMatch(reason, SECRET_RE, `${what}: the reason repeats a credential`);
+  const re = { secret: /Sealed Secrets/, config: /External Gate/, error: /gate error/i, ask: /./ }[want];
+  assert.match(reason, re, what);
+}
+const nest = (n, leaf) => { let d = leaf; for (let i = 0; i < n; i += 1) d = { d }; return d; };
+
+test('antigravity: every reviewer probe row, and F1-F4, on the real entry (round 4)', () => {
+  const sb = makeSandbox();
+  try {
+    const ws = path.join(sb.path, 'ws');
+    fs.mkdirSync(path.join(ws, '.git'), { recursive: true });
+    fs.mkdirSync(path.join(ws, '.agents'));
+    const root = path.join(sb.path, 'root');
+    fs.mkdirSync(root);
+    const env = { ...process.env, GENESEED_HOME: path.join(sb.path, 'gshome') };
+    const hooks = path.join(ws, '.agents', 'hooks.json');
+    const rel = '.agents/hooks.json';
+    const k = `k="${R4_KEY}"`;
+    const run = (stdin) => agyRun(stdin, { root, extra: ['--no-ownership-gate'], cwd: ws, env });
+    const rows = [
+      // probe.mjs
+      ['create_file', { Path: rel }, 'config'], ['create_file', { Path: hooks }, 'config'],
+      ['view_file', { AbsolutePath: hooks }, 'defer'], ['view_file', { AbsolutePath: rel }, 'defer'],
+      ['create_file', { Path: 'src/a.js', Text: k }, 'secret'], ['create_file', { Text: k }, 'secret'],
+      ['future_tool', { File: 'src/a.js', Body: k }, 'secret'],
+      ['call_mcp_tool', { ServerName: 'fs', ToolName: 'write', Arguments: { path: 'src/a.js', content: { text: k } } }, 'secret'],
+      ['call_mcp_tool', { ServerName: 'fs', ToolName: 'write', Arguments: { data: { text: k } } }, 'secret'],
+      ['future_tool', { Destination: 'src/a.js', Body: k }, 'secret'], ['future_tool', { OutputFile: 'src/a.js', Body: k }, 'secret'],
+      ['future_tool', { Uri: 'file:///src/a.js', Body: k }, 'secret'],
+      ['write_file', 'oops', 'error'], ['write_file', undefined, 'error'], ['run_command', { Command: 'x' }, 'error'],
+      ['write_file', null, 'error'], ['create_file', undefined, 'defer'],
+      ['write_to_file', { TargetFile: 'src/a.js', CodeContent: k }, 'secret'],
+      ['multi_replace_file_content', { TargetFile: 'src/a.js', ReplacementChunks: [{ Foo: k }] }, 'secret'],
+      ['run_command', { CommandLine: '' }, 'defer'], ['run_command', { CommandLine: 'git reset --hard HEAD~3' }, 'ask'],
+      ['read_file', { Path: 'src/a.js', Content: k }, 'defer'], ['edit_file', { Path: rel, Replacement: 'x' }, 'config'],
+      // probe2.mjs
+      ['future_tool', { File: rel, Body: 'x' }, 'config'],
+      ['call_mcp_tool', { ServerName: 's', ToolName: 'write_file', Arguments: { path: rel, content: 'x' } }, 'config'],
+      ['future_tool', { Destination: rel, Body: 'x' }, 'config'], ['view_file', { AbsolutePath: rel, Content: 'x' }, 'defer'],
+      // probe3.mjs, Antigravity half
+      ['future_tool', { Path: 'src/a.js', Profile: k }, 'secret'], ['future_tool', { Destination: k }, 'secret'],
+      ['future_tool', { Path: 'src/a.js', Keyfile: R4_KEY }, 'secret'], ['future_shell', { CommandLine: 'echo hi', Text: k }, 'secret'],
+      ['sed_file', { Path: 'src/a.js', Expr: `s/x/${R4_KEY}/` }, 'secret'],
+      ['invoke_subagent', { Prompt: k }, 'defer', { agy_unknown: true }],
+      // probe4.mjs; F1 (a credential as an object KEY) and F2 (a gate-config target under any key)
+      ['call_mcp_tool', { Arguments: { data: { [R4_KEY]: 1 } } }, 'secret'],
+      ['future_tool', { Path: 'src/a.js', Json: { [R4_KEY]: true } }, 'secret'],
+      ['future_tool', { Uri: rel, Body: 'x' }, 'config'], ['future_tool', { Location: rel, Body: 'x' }, 'config'],
+      ['future_tool', { Name: rel, Body: 'x' }, 'config'], ['future_tool', { Paths: [rel], Body: 'x' }, 'config'],
+      ['call_mcp_tool', { Arguments: { filename: rel, content: 'x' } }, 'config'],
+      ['future_tool', { Path: 'src/a.js', Body: `${'a'.repeat(2_000_000)} ${k}` }, 'secret'],
+      ['future_tool', { Body: `${'a'.repeat(2_000_000)} ${k}` }, 'secret'],
+      ['future_tool', nest(12, k), 'secret'], ['future_tool', nest(13, k), 'error'],
+      ['future_tool', { Path: 'src/a.js', Lines: [['x', [k]]] }, 'secret'],
+      ['future_shell', { CommandLine: 'echo', Cwd: '.', Text: R4_KEY }, 'secret'],
+      ['manage_task', { Action: 'send_input', Input: `export K=${R4_KEY}` }, 'secret'],
+      ['sed_file', { Path: 'src/a.js', Profile: R4_KEY }, 'secret'], ['notebook_edit', { Path: 'src/a.ipynb', NewSource: R4_KEY }, 'secret'],
+      // An unknown tool's `.env` write with a credential now asks: every other string is a candidate.
+      ['future_tool', { Path: '.env', Body: k }, 'secret'],
+      // Attacker pass: a gate-config target padded past any length bound still lands on the file once
+      // a host cleans the path, so a candidate is judged by its resolved form, never its raw length.
+      ['future_tool', { Uri: `${'./'.repeat(17000)}${rel}`, Body: 'x' }, 'config'],
+      ['future_tool', { Uri: `${'x/../'.repeat(7000)}${rel}`, Body: 'x' }, 'config'],
+      // A string that cannot name a file (more parts than a path to a gated file can have) is text only.
+      ['future_tool', { Body: 'a/'.repeat(15000) }, 'defer'],
+      // F4: the credential is the path candidate itself, or the tool's own path: the reason names the tool.
+      ['write_file', { Path: `src/${R4_KEY}.js`, Content: k }, 'secret'],
+    ];
+    for (const [name, args, want, extra = {}] of rows) {
+      agyExpect(run(agyPayload(name, args, ws, extra)), want, `${name} ${String(JSON.stringify(args)).slice(0, 80)}`);
+    }
+    // F4, the measured row: the ask names the tool, and nothing of the key.
+    const f4 = agyVerdict(run(agyPayload('future_tool', { Destination: k }, ws)), 'F4');
+    assert.match(f4, /credential-shaped string in future_tool\./);
+    // Raw `toolCall`s: F3 (arguments under another key than `args`), a sibling of `args`, `__proto__`,
+    // a credential-shaped tool name.
+    for (const [what, call, want] of [
+      ['F3 Args', { name: 'future_tool', Args: { Path: 'src/a.js', Text: R4_KEY } }, 'error'],
+      ['F3 Args shell', { name: 'future_shell', Args: { CommandLine: LAW4_ALWAYS } }, 'error'],
+      ['sibling key', { name: 'future_tool', id: 'i', args: { Path: 'src/a.js' }, Extra: { [R4_KEY]: 1 } }, 'secret'],
+      ['sibling value', { name: 'future_tool', id: 'i', args: {}, Meta: { note: k } }, 'secret'],
+      ['credential tool name', { name: R4_KEY, id: 'i', args: 'oops' }, 'error'],
+    ]) agyExpect(run(rawCall(call, ws)), want, what);
+    agyExpect(run(`{"conversationId":"c","cwd":${JSON.stringify(ws)},"hookEventName":"PreToolUse","toolCall":`
+      + `{"name":"future_tool","args":{"__proto__":{"Path":"${rel}"},"Body":"x"}}}`), 'config', '__proto__');
+  } finally { sb.cleanup(); }
+});
+
+test('antigravity: probe3 rows on Claude and Bob stay as they were (round 4)', () => {
+  const sb = makeSandbox();
+  try {
+    const ws = path.join(sb.path, 'ws');
+    fs.mkdirSync(path.join(ws, '.git'), { recursive: true });
+    const env = { ...process.env, GENESEED_HOME: path.join(sb.path, 'gshome') };
+    const k = `k="${R4_KEY}"`;
+    const claudeShape = (extra = {}) => JSON.stringify({ hook_event_name: 'PreToolUse', session_id: 's', cwd: ws, ...extra });
+    for (const host of [null, 'bob']) {
+      const go = (stdin) => hookRun('tool-gate', { host, stdin, root: path.join(sb.path, 'root'), extra: ['--no-ownership-gate'], cwd: ws, env });
+      assertDefers(go(claudeShape({ tool_name: 'create_file', tool_input: { content: k } })), `${host} pathless`);
+      assertDefers(go(claudeShape({ tool_name: 'create_file', tool_input: { content: k }, agy_unknown: true })), `${host} forged`);
+      const w = go(claudeShape({ tool_name: 'Write', tool_input: { file_path: 'src/a.js', content: k } }));
+      if (host === 'bob') assert.equal(w.rc, 2, 'bob blocks the control write');
+      else assert.match(askDecision(w, 'claude control').permissionDecisionReason, /credential-shaped string in src/);
+    }
+    // A pre-lifted payload with the marker forged, on Antigravity: still a defer.
+    assertDefers(agyRun(JSON.stringify({ hook_event_name: 'PreToolUse', tool_name: 'x', tool_input: { content: k }, agy_unknown: true }),
+      { extra: ['--no-ownership-gate'], cwd: ws, env }), 'pre-lifted forged');
+  } finally { sb.cleanup(); }
+});
+
+test('antigravity: an unknown tool with no named file never meets the ownership deny (round 4)', () => {
+  const sb = makeSandbox();
+  try {
+    const repo = path.join(sb.path, 'repo');
+    fs.mkdirSync(path.join(repo, '.git'), { recursive: true });
+    fs.writeFileSync(path.join(repo, 'package.json'), '{}');
+    const env = { ...process.env, GENESEED_HOME: path.join(sb.path, 'gshome') };
+    const sid = { conversationId: `conv-own-r4-${process.pid}-${Date.now()}` };
+    const go = (name, args) => agyRun(agyPayload(name, args, repo, sid), { cwd: repo, env });
+    assertDefers(go('call_mcp_tool', { ServerName: 'gh', ToolName: 'list_issues', Arguments: { repo: 'x' } }), 'pathless MCP call');
+    // Control: the same session's first write to a named file meets it, so the row above could fail.
+    agyVerdict(go('future_tool', { Path: path.join(repo, 'src', 'a.js'), Body: 'x' }), 'named write', 'deny');
+  } finally { sb.cleanup(); }
+});
+
+// FINAL REVIEW F1. agy runs a hook with its process cwd in the folder of hooks.json (`<ws>/.agents`
+// for a project install), so a RELATIVE write path resolved against the process cwd names
+// `<ws>/.agents/<path>`, a file nobody asked about: each row below gave empty stdout on agy and an
+// ask on Claude (measured). The lift makes every path the call names absolute against the payload's
+// workspace `cwd`, so each relative row asks as its absolute control does. The process cwd here is
+// `<ws>/.agents`, as agy's is; a row run from the workspace would pass by accident.
+test('antigravity: a relative write path is judged against the workspace, not the hook cwd (F1)', () => {
+  const sb = makeSandbox();
+  try {
+    const home = path.join(sb.path, 'home');
+    const ws = path.join(sb.path, 'ws');
+    const agents = path.join(ws, '.agents');
+    fs.mkdirSync(path.join(ws, '.git'), { recursive: true });
+    fs.mkdirSync(path.join(ws, '.geneseed'));
+    fs.mkdirSync(path.join(ws, 'tests'));
+    fs.mkdirSync(path.join(ws, '.claude'));
+    fs.mkdirSync(agents);
+    fs.writeFileSync(path.join(ws, '.geneseed', 'protected-checks.txt'), 'tests/a.test.mjs\n');
+    fs.writeFileSync(path.join(ws, '.geneseed', 'done-checks.txt'), 'npm test\n');
+    // The 8.3 names exist only for files that exist.
+    fs.writeFileSync(path.join(agents, 'hooks.json'), '{}');
+    fs.writeFileSync(path.join(ws, '.claude', 'settings.json'), '{}');
+    const env = { ...process.env, ...homeOverrides(home) };
+    const run = (p) => agyRun(agyPayload('write_file', { Path: p, Content: 'x' }, ws),
+      { root: agents, extra: ['--no-ownership-gate'], cwd: agents, env });
+    const rows = [
+      ['tests/a.test.mjs', /External Gate/],
+      ['.geneseed/done-checks.txt', /External Gate/],
+      ['.geneseed/protected-checks.txt', /External Gate/],
+    ];
+    if (process.platform === 'win32') {
+      // A row that drops out silently is a gate over nothing: the short names must exist here.
+      for (const short of ['.agents/HOOKS~1.JSO', '.claude/SETTIN~1.JSO']) {
+        assert.ok(fs.existsSync(path.join(ws, short)), `${short}: no 8.3 name on this volume, so the row cannot run`);
+        rows.push([short, /External Gate/]);
+      }
+      rows.push(['.agents/hooks.json::$DATA', /External Gate/]);
+    } else {
+      process.stderr.write('# F1: the 8.3 and ::$DATA rows are Windows-only, skipped here\n');
+    }
+    // Every row is run before any is judged, so a red names each relative path the gate missed.
+    const missed = rows.filter(([rel]) => run(rel).out === '').map(([rel]) => rel);
+    assert.deepEqual(missed, [], 'relative paths the gate let through');
+    for (const [rel, re] of rows) {
+      assert.match(agyVerdict(run(rel), `relative ${rel}`), re, `relative ${rel}`);
+      // Control: the same file named absolutely asks, before the fix and after it.
+      assert.match(agyVerdict(run(path.join(ws, rel)), `absolute ${rel}`), re, `absolute ${rel}`);
+    }
+    // A plain source file stays a defer either way: the fix widens nothing.
+    assertDefers(run('src/a.js'), 'relative src/a.js');
+  } finally { sb.cleanup(); }
+});
+
+// FINAL REVIEW F2. Every host's GLOBAL gate config is gate config from every hook host's project
+// session: its hook wiring, its exclusion list, its carrier's managed block and its rules chunks.
+// Each hook host's global dir is anchored by its marker name (`~/.claude`, `~/.bob`, `~/.openclaude`),
+// but Antigravity's is `~/.gemini/config`, whose name is `config`: all of its files passed silently
+// from Claude, OpenClaude, Bob and an agy project session (measured). The table is keyed by the host
+// table, so a host added without its row fails here. The verdict is the session host's refusal: an
+// ask on Claude and OpenClaude, a block (exit 2) on Bob, a `force_ask` on Antigravity.
+// A hook-settings write turns `disableAllHooks` on (Bob passes one that leaves Geneseed's wiring
+// alone); a carrier write adds a managed block (a write outside it is the user's own).
+// OpenCode's rows are a recorded GAP, not this branch's: its global `AGENT.md` and `excludes.json`
+// are judged by its own guard, and no hook host anchors `~/.config/opencode`, so all of them defer
+// (measured on this branch's head and before it); Bob never reads `opencode.json` by design.
+test("every host's global gate config is refused from every hook host's project session (F2)", async () => {
+  const { HOSTS } = await import('../../js/hosts/hosts.mjs');
+  const BLOCK = '<!-- BEGIN GENESEED -->\nx\n<!-- END GENESEED -->\n';
+  const OFF = '{"disableAllHooks": true}';
+  const ALL = ['claude', 'bob', 'openclaude', 'antigravity'];
+  // [file under the home, body, the session hosts that refuse it]
+  const GLOBAL = {
+    opencode: [['.config/opencode/opencode.json', '{}', ['claude', 'openclaude', 'antigravity']],
+      ['.config/opencode/AGENT.md', 'x', []], ['.config/opencode/excludes.json', '[]', []]],
+    claude: [['.claude/settings.json', OFF, ALL], ['.claude/excludes.json', '[]', ALL], ['.claude/CLAUDE.md', BLOCK, ALL]],
+    bob: [['.bob/settings/settings.json', OFF, ALL], ['.bob/excludes.json', '[]', ALL], ['.bob/rules/geneseed.md', 'x', ALL]],
+    openclaude: [['.openclaude/settings.json', OFF, ALL], ['.openclaude/excludes.json', '[]', ALL],
+      ['.openclaude/CLAUDE.md', BLOCK, ALL]],
+    antigravity: [['.gemini/config/hooks.json', OFF, ALL], ['.gemini/config/excludes.json', '[]', ALL],
+      ['.gemini/config/AGENTS.md', BLOCK, ALL], ['.gemini/config/rules/geneseed-2.md', 'x', ALL],
+      ['.gemini/config/rules/geneseed-17.md', 'x', ALL]],
+  };
+  assert.deepEqual(Object.keys(GLOBAL).sort(), HOSTS.map((h) => h.host).sort(), 'one row per host of the host table');
+  assert.deepEqual(ALL, HOSTS.filter((h) => h.family === 'claude').map((h) => h.host), 'the hook hosts');
+  const sb = makeSandbox();
+  try {
+    const home = path.join(sb.path, 'home');
+    const ws = path.join(sb.path, 'ws');
+    fs.mkdirSync(path.join(ws, '.git'), { recursive: true });
+    const env = { ...process.env, ...homeOverrides(home) };
+    for (const v of ['OPENCODE_CONFIG_DIR', 'BOB_CONFIG_DIR', 'OPENCLAUDE_CONFIG_DIR', 'CLAUDE_CONFIG_DIR']) delete env[v];
+    const marker = Object.fromEntries(HOSTS.map((h) => [h.host, h.projectMarker]));
+    for (const m of ALL) fs.mkdirSync(path.join(ws, marker[m]), { recursive: true });
+    const judge = (session, target, body) => {
+      const agy = session === 'antigravity';
+      const stdin = agy ? agyPayload('write_file', { Path: target, Content: body }, ws)
+        : JSON.stringify({ hook_event_name: 'PreToolUse', session_id: 's', cwd: ws, tool_name: 'Write',
+          tool_input: { file_path: target, content: body } });
+      const r = hookRun('tool-gate', { host: session === 'claude' ? null : session, stdin, env,
+        root: path.join(ws, marker[session]), extra: ['--no-ownership-gate'], cwd: agy ? path.join(ws, '.agents') : ws });
+      if (session === 'bob') return r.rc === 2;
+      return /"(?:ask|force_ask)"/.test(r.out);
+    };
+    const wrong = [];
+    for (const [owner, rows] of Object.entries(GLOBAL)) {
+      for (const [rel, body, refusing] of rows) {
+        for (const session of ALL) {
+          const got = judge(session, path.join(home, rel), body);
+          if (got !== refusing.includes(session)) wrong.push(`${session} session, ${owner}'s ${rel}: ${got ? 'refused' : 'passed'}`);
+        }
+      }
+    }
+    // The home spelled `~`, as an agent writes it: the lift leaves it for the gate to expand.
+    for (const session of ALL) {
+      if (!judge(session, '~/.gemini/config/hooks.json', OFF)) wrong.push(`${session} session, ~/.gemini/config/hooks.json: passed`);
+    }
+    assert.deepEqual(wrong, [], 'verdicts that differ from the table');
+  } finally { sb.cleanup(); }
 });

@@ -14,7 +14,7 @@
  * changed resolver rather than catch it — but `tests/unit/node_driver.test.mjs`'s relocation
  * table, which asserts each host's global target absolutely.
  */
-import { realpathSync } from 'node:fs';
+import { readdirSync, realpathSync } from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
 import { printErr, withDiscardableStderr, isDir, isFile, readText } from '../lib/fs.mjs';
@@ -63,8 +63,12 @@ export const ADVISORY_VERB = 'done-gate-advisory';
  * cwd matches, or the main worktree `mainWorktreeOf` reads off the `.git` file does. An
  * exclusion names a repository the user keeps sovereign, not a folder; a worktree elsewhere
  * (Orca's workspaces) otherwise woke the full global harness inside it.
+ *
+ * `cwd` is the session's folder, the process cwd by default. A host whose hooks run elsewhere
+ * passes it: Antigravity runs a hook in the folder of its `hooks.json` (`~/.gemini/config` for a
+ * global install), so its gates pass the payload's workspace `cwd` (`sessionDir` in ./hooks.mjs).
  */
-export function sovereignBypass(root) {
+export function sovereignBypass(root, cwd = process.cwd()) {
   if (!root) return false;
   const listOf = (file) => {
     try {
@@ -86,12 +90,12 @@ export function sovereignBypass(root) {
   if (!entries.length) return false;
   let heres;
   try {
-    heres = [normcase(resolvePath(process.cwd()))];
+    heres = [normcase(resolvePath(cwd))];
   } catch {
     return false;
   }
   try {
-    const main = mainWorktreeOf(process.cwd());
+    const main = mainWorktreeOf(cwd);
     if (main) heres.push(normcase(resolvePath(main)));
   } catch { /* an unresolvable main worktree degrades to the cwd test alone */ }
   for (const entry of entries) {
@@ -259,6 +263,7 @@ export function ownHookVerb(command, cfg) {
  * from its manifest's `managed.settings_hooks` whose command the settings file that manifest
  * names still carries under the same event — the manifest is a claim, the settings file is what
  * the host runs. A user who deletes `hooks` by hand keeps the manifest (re-review, Important).
+ * Antigravity's `hooks.json` is read through `hooksOnFile`, its named-entry shape.
  * Absent, unparseable or COMMENTED settings fail `JSON.parse` and answer `[]`. Shared by
  * `projectWiresVerb` and the hook-shell drift check (`hookShellProblems`).
  *
@@ -276,10 +281,41 @@ export function liveRecordedHooks(cfg) {
     .filter((h) => typeof h?.command === 'string' && RUNS_HOOK_VERB.test(h.command))
     .map((h) => [r.event, h]));
   if (!wanted.length) return [];
-  const hooks = readJson(settingsFile(cfg, managed))?.hooks;
+  const file = settingsFile(cfg, managed);
+  const hooks = hooksOnFile(file, readJson(file));
   const live = (event, command) => Array.isArray(hooks?.[event]) && hooks[event]
     .some((g) => Array.isArray(g?.hooks) && g.hooks.some((h) => h?.command === command));
   return wanted.filter(([event, h]) => live(event, h.command));
+}
+
+/** Antigravity's hook carrier, `<cfg>/hooks.json`, and the one top-level entry Geneseed writes there. */
+export const ANTIGRAVITY_HOOKS_FILE = 'hooks.json';
+export const ANTIGRAVITY_HOOK_ENTRY = 'geneseed';
+
+/**
+ * The hooks a parsed settings file carries, in Claude's grouped form `{event: [{matcher?, hooks}]}`,
+ * or undefined. A Claude-shaped file answers its `hooks` key. Antigravity's `hooks.json` has no such
+ * key: its top level is named entries (`{"<name>": {"enabled"?, "<event>": [...]}}`), a tool event
+ * holds groups and every other event a flat handler list. Every entry that runs is read, so a copy of
+ * our command under another name still shows; an entry set `"enabled": false` runs nothing and is
+ * skipped. A flat handler comes back wrapped as `{hooks: [h]}`, the form its claim is recorded in.
+ */
+export function hooksOnFile(file, loaded) {
+  if (path.basename(String(file)) !== ANTIGRAVITY_HOOKS_FILE) return loaded?.hooks;
+  if (!loaded || typeof loaded !== 'object' || Array.isArray(loaded)) return undefined;
+  /** @type {Record<string, object[]>} */
+  const out = {};
+  for (const entry of Object.values(loaded)) {
+    if (!entry || typeof entry !== 'object' || Array.isArray(entry) || entry.enabled === false) continue;
+    for (const [event, list] of Object.entries(entry)) {
+      if (!Array.isArray(list)) continue;
+      for (const item of list) {
+        if (!item || typeof item !== 'object' || Array.isArray(item)) continue;
+        (out[event] ??= []).push(Array.isArray(item.hooks) ? item : { hooks: [item] });
+      }
+    }
+  }
+  return out;
 }
 
 /**
@@ -296,6 +332,7 @@ function projectWiresVerb(cand, verb) {
  * The file this install's hooks were actually wired into.
  *
  * `settings.local.json` for a Claude or OpenClaude PROJECT install (personal, untracked),
+ * `hooks.json` for Antigravity, which keeps its hooks in no settings file (`ANTIGRAVITY_HOOKS_FILE`),
  * `settings.json` everywhere else (including Bob's, which documents no local variant), and
  * the manifest is the authority — this reads `managed.settings_file`, it does not re-derive
  * the rule. Every lifecycle path must target the file the EMIT wrote, or the hooks linger in
@@ -373,8 +410,9 @@ export function isCanonical(cfgDir, host) {
  * Bob documents no such variable, but its payload carries `cwd`, the root workspace (2.2.3
  * bundle read; docs/concepts/host-matrix.md, "What is verified"). `payloadCwd` is optional and
  * only a caller that ALREADY holds the parsed payload passes it: `context` does, through the
- * hook entry. The gate verbs do not, because their stand-down runs before they read stdin, and
- * a second read on every tool call is not worth a fallback. A value that is not an absolute
+ * hook entry, and so do the gates on Antigravity, whose hook's own cwd is the config dir, so they
+ * read stdin before standing down. The other hosts' gate verbs do not: their stand-down runs
+ * before they read stdin, and a second read on every tool call is not worth a fallback. A value that is not an absolute
  * path is ignored: the payload is the host's text, and a relative one would resolve against
  * the very cwd it was meant to replace.
  */
@@ -508,6 +546,11 @@ export function bobConfigDir() {
   return resolvePath(path.join(os.homedir(), '.bob'));
 }
 
+/** Google Antigravity (`agy`) — `~/.gemini/config`. No env override: nothing documents one. */
+export function antigravityConfigDir() {
+  return resolvePath(path.join(os.homedir(), '.gemini', 'config'));
+}
+
 /**
  * OpenClaude (`@gitlawb/openclaude`) — `~/.openclaude`, relocatable via `$OPENCLAUDE_CONFIG_DIR`.
  *
@@ -554,8 +597,9 @@ export function openclaudeConfigDir() {
  *
  * `carrierInLayer` joined for host-compat B1 (2026-10) — THE ONE SOURCE for whether a host's
  * PROJECT carrier sits at `<repo>/<projectMarker>/<agentFile>` rather than
- * `<repo>/<agentFile>`. Only OpenClaude has it: its root `CLAUDE.md` is deliberately left
- * unwritten so a Claude Code install can share the repo. Two readers, both DERIVED rather than
+ * `<repo>/<agentFile>`. OpenClaude has it: its root `CLAUDE.md` is deliberately left
+ * unwritten so a Claude Code install can share the repo. Antigravity has it too (D14, measured:
+ * `agy` 1.5.20 loads `<ws>/.agents/AGENTS.md`), so the root `AGENTS.md` stays Bob's or the user's. Two readers, both DERIVED rather than
  * restated: `js/build/driver.mjs`'s `CLAUDE_SHAPED.openclaude.carrierInLayer` reads this
  * column (not a second literal `true`), and `installs.mjs`'s `carriersFor` reads it too — if a
  * future host also nests its carrier, this is the one place that has to say so.
@@ -565,6 +609,12 @@ export const HOSTS = [
   { host: 'claude', family: 'claude', configDir: claudeConfigDir, projectMarker: '.claude', agentFile: 'CLAUDE.md', catalog: { skills: true, agents: true } },
   { host: 'bob', family: 'claude', configDir: bobConfigDir, projectMarker: '.bob', agentFile: 'AGENTS.md', catalog: { skills: true, agents: false } },
   { host: 'openclaude', family: 'claude', configDir: openclaudeConfigDir, projectMarker: '.openclaude', agentFile: 'CLAUDE.md', catalog: { skills: true, agents: true }, carrierInLayer: true },
+  // `agents: true` (D16): an isolated probe (agy 1.5.20, 2026-11-29) showed a folder holding only
+  // `.agents/agents/zebra-auditor.md` (no carrier, rules or hooks), and with no tool call the model listed
+  // `zebra-auditor` among its `invoke_subagent` types. So the project listing is native, and the carrier's §3
+  // Agents table would be a second copy. The global dir (`~/.gemini/config/agents/`) is the documented one and
+  // has not been checked live; if agy does not list it, setting this flag back restores the table.
+  { host: 'antigravity', family: 'claude', configDir: antigravityConfigDir, projectMarker: '.agents', agentFile: 'AGENTS.md', catalog: { skills: true, agents: true }, carrierInLayer: true },
 ];
 
 /**
@@ -617,7 +667,7 @@ export const gateCarrierText = (file, text) => (isSharedCarrier(file) ? carrierB
  * `host`'s own carrier path(s), narrowed off the single `HOSTS` table — `carrierInLayer` and
  * `projectMarker`/`agentFile` — rather than a second hand-rolled host→carrier map.
  *
- * ONE HOST, ONE ANSWER, EXCEPT BOB. `carrierInLayer` true (OpenClaude only) tries the nested
+ * ONE HOST, ONE ANSWER, EXCEPT BOB. `carrierInLayer` true (OpenClaude, Antigravity) tries the nested
  * per-repo path FIRST and the bare `agentFile` SECOND, because the same column name means two
  * different locations depending on scope: `<repo>/.openclaude/CLAUDE.md` for a project
  * install, `<cfgDir>/CLAUDE.md` for a global one (see `CLAUDE_SHAPED.openclaude-global`,
@@ -626,10 +676,46 @@ export const gateCarrierText = (file, text) => (isSharedCarrier(file) ? carrierB
  * `AGENTS.md` (`CLAUDE_SHAPED['bob-global']`'s summary says so) — which `HOSTS` has no column
  * for and this hard-codes, same as the un-narrowed `CARRIERS` above always did.
  */
+/**
+ * The other names agy reads its workspace customizations from, besides `.agents` (its own
+ * agy-customizations skill: "`.agents/` (or `.agent/`, `_agents/`, `_agent/`)"). No host's project
+ * dir, so not in the host table. The gates treat each as a host marker for gate config (`gateConfig`
+ * in ./hooks.mjs), the OpenCode emit asks natively on each one's `hooks.json` (`opencodeEditAsks`),
+ * and the OpenCode guard holds the same list (Gemini review F8).
+ */
+export const AGY_ALIAS_MARKERS = ['.agent', '_agents', '_agent'];
+
+/** Antigravity's carrier overflow chunk, `rules/geneseed-<n>.md` (js/build/emit-claude.mjs writes them). */
+export const AGY_CHUNK_RE = /^geneseed-(\d+)\.md$/i;
+
+/**
+ * The overflow chunks of the Antigravity carrier `file`, as absolute paths in chunk order (2, 3, …, 10:
+ * by number, never by name), listed on disk, never a typed count. `file` is chunk 1 (`AGENTS.md`, whose
+ * chunks are in `rules/` beside it) or a chunk itself (then every chunk of its folder but `file`). Every
+ * build so far put the install markers past chunk 1, so a reader of `AGENTS.md` alone saw none of them
+ * (Gemini review F8): the context hook, the rebuild read-back and the relay ceiling all read these too.
+ */
+export function agyChunkFiles(file) {
+  const own = AGY_CHUNK_RE.test(path.basename(file));
+  const dir = own ? path.dirname(file) : path.join(path.dirname(file), 'rules');
+  let names = [];
+  try { names = readdirSync(dir); } catch { return []; }
+  return names.filter((n) => AGY_CHUNK_RE.test(n))
+    .sort((a, b) => Number(AGY_CHUNK_RE.exec(a)[1]) - Number(AGY_CHUNK_RE.exec(b)[1]))
+    .map((n) => path.join(dir, n))
+    .filter((f) => !own || normcase(f) !== normcase(file));
+}
+
 export function carriersFor(host) {
   const row = HOSTS.find((h) => h.host === host);
   if (!row) return CARRIERS;
   if (host === 'bob') return [path.join('rules', 'geneseed.md'), row.agentFile];
+  // Chunk 1 of the carrier is AGENTS.md; chunks 2..n are `rules/geneseed-<n>.md`. Both nested
+  // first (a project install, read from the repo root), then bare (a global one, or the layer).
+  if (host === 'antigravity') {
+    const chunk2 = path.join('rules', 'geneseed-2.md');
+    return [path.join(row.projectMarker, row.agentFile), row.agentFile, path.join(row.projectMarker, chunk2), chunk2];
+  }
   return row.carrierInLayer
     ? [path.join(row.projectMarker, row.agentFile), row.agentFile]
     : [row.agentFile];

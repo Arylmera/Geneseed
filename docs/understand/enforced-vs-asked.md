@@ -8,7 +8,7 @@ description: "What is guaranteed by code, and what the model is only asked to do
 ---
 Geneseed gives your agent two kinds of instruction, and it matters which kind you are relying on.
 
-- **Enforced.** A hook (Claude Code, Bob, OpenClaude) or a plugin (OpenCode) runs *before* the action, looks at the command or the file about to be written, and can stop it. The model cannot talk its way past it: the check is code, not a request.
+- **Enforced.** A hook (Claude Code, Bob, OpenClaude, Antigravity) or a plugin (OpenCode) runs *before* the action, looks at the command or the file about to be written, and can stop it. The model cannot talk its way past it: the check is code, not a request.
 - **Asked.** Text in the root rules file (`CLAUDE.md`, `AGENT.md`, `AGENTS.md`). The model reads it every session and usually follows it. Nothing guarantees it.
 
 > **You already know this:** a failing CI check versus a line in `CONTRIBUTING.md`. Both say "do not merge untested code". Only one of them actually blocks the merge.
@@ -35,6 +35,8 @@ If a gate crashes, it asks instead of letting the call through. If it cannot sta
 
 **Bob** runs one combined gate and has no "ask": it refuses with exit code 2, and only for the rules whose Bob cell says *block* in [Rule enforcement, by host](../concepts/enforcement-table.md). The commit/push check becomes a log line, and the call goes through. The ownership gate also refuses with exit 2, but once: the same write passes after you answer. For what was checked against Bob itself, see [What is verified](../concepts/host-matrix.md#what-is-verified).
 
+**Antigravity** runs the same combined gate and asks with `force_ask`: a prompt in an interactive session, refused automatically in a headless `agy -p` run. Every `git push` asks there, on your own branch too, because a sub-agent's call looks the same as the session's. The ownership gate denies the first write once. A gate that cannot start fails the call. See [Install for Google Antigravity](../guides/install-antigravity.md).
+
 <!--/harness-->
 <!--harness:opencode-->
 *(OpenCode only)*
@@ -48,7 +50,7 @@ The guard only warns on `.env` edits. It checks credentials by **file path**, no
 
 <!--/harness-->
 
-**Protected wiki folders** are blocked only on OpenCode. On Claude Code, Bob and OpenClaude they are an instruction the model reads. A **plain bundle** installs no hooks or plugins, so everything in it is asked.
+**Protected wiki folders** are blocked only on OpenCode. On Claude Code, Bob, OpenClaude and Antigravity they are an instruction the model reads. A **plain bundle** installs no hooks or plugins, so everything in it is asked.
 
 Everything else, from "verify before you claim it works" to every practice in the doctrine packs, is asked on every host. In a folder you exclude with `geneseed exclude add <folder>`, the gates stand down too.
 

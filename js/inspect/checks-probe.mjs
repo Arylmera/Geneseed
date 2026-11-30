@@ -46,7 +46,7 @@ import { spawnSync } from 'node:child_process';
  * runs everything through `tool-gate --host bob`. OpenCode's guard is an in-process plugin with
  * no command: `guardProbe` below imports it instead.
  */
-export const PROBED_VERB = { claude: 'git-gate', openclaude: 'git-gate', bob: 'tool-gate' };
+export const PROBED_VERB = { claude: 'git-gate', openclaude: 'git-gate', bob: 'tool-gate', antigravity: 'tool-gate' };
 
 // A Law IV act that loses data in EVERY state: since the gate asks only on real loss
 // (2026-10-17), a state-dependent act such as `reset --hard` would pass on a clean tree.
@@ -74,6 +74,19 @@ function probePayload(command, cwd) {
 function legacyBobPayload(command) {
   return JSON.stringify({
     event: 'PreToolUse', session_id: 'geneseed-probe', tool: 'execute_command', input: { command },
+  });
+}
+
+/**
+ * Antigravity's PreToolUse payload for a shell command, as `agy` 1.5.20 sends it: `toolCall.name`
+ * `run_command`, the command in `args.CommandLine`, the session as `conversationId`. `tool-gate
+ * --host antigravity` lifts it (js/hosts/antigravity-payload.mjs) and refuses the bad command with
+ * a `force_ask`, which tests/unit/doctor_probe.test.mjs runs through the real hook entry.
+ */
+function antigravityPayload(command, cwd) {
+  return JSON.stringify({
+    hookEventName: 'PreToolUse', cwd, conversationId: 'probe',
+    toolCall: { name: 'run_command', args: { CommandLine: command } },
   });
 }
 
@@ -114,6 +127,10 @@ export function probesFor(host, command, cwd) {
   const probes = [{
     shape: '', name: badCommand, bad: probePayload(badCommand, cwd), good: probePayload(GOOD_COMMAND, cwd),
   }];
+  if (host === 'antigravity') {
+    // Its own payload, not Claude's: the first (Claude-shaped) pair does not apply.
+    return [{ shape: '', name: badCommand, bad: antigravityPayload(badCommand, cwd), good: antigravityPayload(GOOD_COMMAND, cwd) }];
+  }
   if (host !== 'bob') return probes;
   probes.push({
     shape: "Bob's legacy payload", name: badCommand,
@@ -128,8 +145,9 @@ export function probesFor(host, command, cwd) {
 /**
  * The shell a host runs this handler under, as `{ exe, argv, label, verbatim }` — or null when
  * that shell is not on this machine. Mirrors the emit's own rule: an explicit
- * `shell: "powershell"` wins; Bob runs `cmd /c` on Windows; Claude/OpenClaude run Git Bash
- * there (`claudeGitBashPath`, the rule `claudeHookShell` uses); `sh -c` everywhere else.
+ * `shell: "powershell"` wins; Bob and Antigravity run `cmd /s /c` on Windows (Antigravity's
+ * measured on `agy` 1.5.20 with a `hooks.json` command); Claude/OpenClaude run Git Bash there
+ * (`claudeGitBashPath`, the rule `claudeHookShell` uses); `sh -c` everywhere else.
  */
 function probeShell(host, handler, platform = process.platform, env = process.env) {
   const cmd = handler.command;
@@ -139,7 +157,7 @@ function probeShell(host, handler, platform = process.platform, env = process.en
       : null;
   }
   if (platform !== 'win32') return { exe: which('sh') || '/bin/sh', argv: ['-c', cmd], label: 'sh' };
-  if (host === 'bob') {
+  if (host === 'bob' || host === 'antigravity') {
     // `/s /c "<cmd>"` with verbatim arguments: cmd strips the outer quotes and keeps the
     // command's own quoting. Node's default quoting would turn its `"` into `\"`, which cmd
     // does not unescape.
@@ -151,11 +169,14 @@ function probeShell(host, handler, platform = process.platform, env = process.en
   return bash ? { exe: bash, argv: ['-c', cmd], label: 'Git Bash' } : null;
 }
 
+const AGY_REFUSE_RE = /"decision"\s*:\s*"(?:deny|force_ask)"/;
 const ASK_RE = /"permissionDecision":\s*"(?:ask|deny)"/;
 
 /** Did the gate refuse? Exit 2 on Bob; on Claude-shaped hosts exit 2 or an ask/deny verdict. */
 export function refused(host, r) {
   if (host === 'bob') return r.status === 2;
+  // Antigravity: exit 0 with stdout JSON whose `decision` is `deny` or `force_ask`.
+  if (host === 'antigravity') return r.status === 0 && AGY_REFUSE_RE.test(r.stdout || '');
   return r.status === 2 || (r.status === 0 && ASK_RE.test(r.stdout || ''));
 }
 

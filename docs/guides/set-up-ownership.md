@@ -8,7 +8,7 @@ description: "Give an application repo its `## Ownership` section, so the develo
 ---
 This guide gives one application repository its ownership setup: a `## Ownership` section in the committed root `AGENTS.md`. What ownership is, and how it differs from learn-mode: [Ownership](../concepts/ownership.md).
 
-You need a Geneseed install on your host (any of Claude Code, OpenClaude, OpenCode or Bob) and a repository with a build manifest at its git root (`package.json`, `pom.xml`, `build.gradle*` and the like).
+You need a Geneseed install on your host (any of Claude Code, OpenClaude, OpenCode, Bob or Antigravity) and a repository with a build manifest at its git root (`package.json`, `pom.xml`, `build.gradle*` and the like).
 
 ## 1. Start the setup
 

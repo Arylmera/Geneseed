@@ -2146,9 +2146,19 @@ function repoRel(p) {
 // the edit: this guard must not deny those, or the ask never shows. What stays a deny here is
 // Geneseed-only state of the OTHER hosts, which no user edits through OpenCode — their
 // `excludes.json`, `AGENT.md` and manifests, found by the parent's folder name — and an `AGENT.md`
-// under `$GENESEED_HARNESS`, a carrier the emit cannot name.
+// under `$GENESEED_HARNESS`, a carrier the emit cannot name. A project's `.agents/hooks.json` is
+// asked natively too (final review M6); Antigravity's global one is no native ask, so it stays a deny.
 const GATE_CONFIG_FILES = ['excludes.json', 'AGENT.md', '.geneseed-manifest.json', '.geneseed-emit'];
-const GATE_CONFIG_MARKERS = ['.claude', '.openclaude', '.bob'];
+const GATE_CONFIG_MARKERS = ['.claude', '.openclaude', '.bob', '.agents'];
+// agy's alias roots for `.agents` (the hook's `AGY_ALIAS_MARKERS`, Gemini review F8).
+const AGY_ALIAS_MARKERS = ['.agent', '_agents', '_agent']
+const MARKER_NAMES = [...GATE_CONFIG_MARKERS, ...AGY_ALIAS_MARKERS]
+// Antigravity's carrier overflow, `<marker>/rules/geneseed-<n>.md` at any chunk number (the hook's
+// `CARRIER_CHUNK_RE`): two levels under the marker, so it is matched beside the one-level list.
+const CARRIER_CHUNK_RE = /^geneseed-\d+\.md$/i
+// Antigravity's global dir, whose name (`config`) is no marker (final review F2). The hook reads it
+// from the host table (`antigravityConfigDir` in js/hosts/hosts.mjs), which a plugin cannot import.
+const agyGlobalDir = () => path.join(homedir(), ".gemini", "config")
 function gateConfig(p) {
   if (EXTERNAL_GATE_OFF) return false
   try {
@@ -2156,13 +2166,19 @@ function gateConfig(p) {
     const cfg = path.dirname(PLUGIN_DIR)
     const carriers = CARRIER_DIRS.filter((d) => ![fold(cfg), fold(path.dirname(cfg))].includes(fold(d)))
       .map((d) => fold(path.join(d, "AGENT.md")))
+    const agy = [fold(agyGlobalDir()), fold(resolvePath(agyGlobalDir()))]
     for (const target of [path.resolve(p), resolvePath(p)]) {
       const t = fold(target)
       if (carriers.includes(t)) return true
       if (fold(path.join(machineDir(), "excludes.json")) === t) return true   // the shared exclude list
       const dir = path.dirname(target)
-      if (GATE_CONFIG_MARKERS.some((m) => nocase(m) === nocase(path.basename(dir)))
+      if (MARKER_NAMES.some((m) => nocase(m) === nocase(path.basename(dir)))
         && GATE_CONFIG_FILES.some((f) => fold(path.join(dir, f)) === t)) return true
+      if (CARRIER_CHUNK_RE.test(path.basename(target)) && nocase(path.basename(dir)) === nocase("rules")
+        && MARKER_NAMES.some((m) => nocase(m) === nocase(path.basename(path.dirname(dir))))) return true
+      if (agy.includes(fold(dir)) && [...GATE_CONFIG_FILES, "hooks.json"].some((f) => fold(path.join(dir, f)) === t)) return true
+      if (agy.includes(fold(path.dirname(dir))) && CARRIER_CHUNK_RE.test(path.basename(target))
+        && nocase(path.basename(dir)) === nocase("rules")) return true
     }
   } catch { /* an unresolvable path is no hit, like `protectedIn` */ }
   return false
@@ -2231,7 +2247,8 @@ function nativeAskFile(p) {
     const cfg = path.dirname(PLUGIN_DIR)
     const name = path.basename(cfg)
     const tails = ["opencode.json", "opencode.jsonc", ...[".claude", ".openclaude", ".bob"].flatMap((m) =>
-      [`${m}/settings.json`, `${m}/settings.local.json`]), ".bob/settings/settings.json", ".geneseed/bin/*",
+      [`${m}/settings.json`, `${m}/settings.local.json`]), ...[".agents", ...AGY_ALIAS_MARKERS].map((m) => `${m}/hooks.json`),
+    ".bob/settings/settings.json", ".geneseed/bin/*",
     ...["excludes.json", ".geneseed-manifest.json", ".geneseed-emit", "plugins/*", "plugin/*", "agents/*.md", "agent/*.md",
       "mode/*.md", "modes/*.md", "tool/*", "tools/*", "AGENT.md", "config.json"]
       .map((f) => `${name}/${f}`), ...agentAskTails(cfg)]

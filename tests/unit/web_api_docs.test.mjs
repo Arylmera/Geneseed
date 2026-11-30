@@ -47,7 +47,7 @@ test('the default harness is the emitted host', () => {
 // selector must not offer a host the server cannot file pages for.
 test('the docs families match the console host table', () => {
   assert.deepEqual(HOST_FAMILY, { opencode: 'opencode', claude: 'claude', openclaude: 'claude',
-    bob: 'claude' });
+    bob: 'claude', antigravity: 'claude' });
   assert.deepEqual(HOSTS.map((h) => h.id).sort(), [...HARNESSES].sort());
 });
 
@@ -74,14 +74,15 @@ test('a list of hosts shows to exactly those hosts, page or block', () => {
   const shows = (tag) => HARNESSES.filter((h) => harnessShows(tag, h));
   assert.deepEqual(shows(['claude', 'openclaude']), ['claude', 'openclaude']);
   assert.deepEqual(shows(['opencode', 'bob']), ['opencode', 'bob']);
-  assert.deepEqual(shows('claude'), ['claude', 'openclaude', 'bob']);
-  assert.deepEqual(shows(undefined), ['opencode', 'claude', 'openclaude', 'bob']);
+  assert.deepEqual(shows('claude'), ['claude', 'openclaude', 'bob', 'antigravity']);
+  assert.deepEqual(shows(undefined), ['opencode', 'claude', 'openclaude', 'bob', 'antigravity']);
   const body = 'shared\n<!--harness:claude, openclaude-->\n*(Claude Code and OpenClaude only)*\n'
     + 'two hosts\n<!--/harness-->\ntail';
   const kept = (host) => stripHarnessBlocks(body, host).split('\n');
   assert.deepEqual(kept('claude'), ['shared', 'two hosts', 'tail']);
   assert.deepEqual(kept('openclaude'), ['shared', 'two hosts', 'tail']);
   assert.deepEqual(kept('bob'), ['shared', 'tail']);
+  assert.deepEqual(kept('antigravity'), ['shared', 'tail']);
   assert.deepEqual(kept('opencode'), ['shared', 'tail']);
 });
 

@@ -447,6 +447,12 @@ function claudeAgentFrontmatter(stem, text, model = null, effort = null) {
   // Claude Code only: OpenCode's nearest key (`variant`) names provider-specific variants, so a
   // marker there could name one the user's model lacks; the user's own `variant` override stays.
   if (effort) fm.push(`effort: ${effort}`);
+  fm.push(`disallowedTools: ${claudeDenied(text).join(', ')}`);
+  return fm;
+}
+
+/** The Claude tools `text`'s agent is denied: its safety denies first, then the cost list. */
+function claudeDenied(text) {
   const list = [];
   if (isReadonly(text)) {
     list.push('Write', 'Edit', 'NotebookEdit', 'Agent', 'Task');
@@ -460,8 +466,40 @@ function claudeAgentFrontmatter(stem, text, model = null, effort = null) {
   }
   // The safety denies first, then the cost list, on the one line the host reads.
   list.push(...COST_DENIED);
-  fm.push(`disallowedTools: ${list.join(', ')}`);
-  return fm;
+  return list;
+}
+
+/**
+ * Each Claude tool a Geneseed agent can be denied, as the agy tools that do its work, ONE CANONICAL
+ * NAME PER TOOL: the names agy 1.5.20 lists in its stream-json `init` event (`tools`, printed before
+ * any model call). agy resolves aliases, so `read_file` and `view_file` are one tool, and an agent
+ * whose `tools` names one tool twice never starts ("tool name conflict: multiple tools resolved with
+ * name read_file", measured 2026-11-30). With these names a writer agent wrote its file and a
+ * read-only one could not (one live turn, 2026-11-30). A group is granted when none of its Claude
+ * names is denied; no name is in two groups (tests/unit/antigravity_emit.test.mjs checks it).
+ */
+export const AGY_TOOL_GROUPS = [
+  [['Read'], ['view_file', 'list_dir', 'find_by_name', 'grep_search']],
+  [['Write', 'Edit'], ['write_to_file', 'replace_file_content', 'multi_replace_file_content']],
+  [['Bash', 'PowerShell'], ['run_command', 'manage_task']],
+  // A page fetch and a web search are two Claude tools: a read-only agent is denied WebFetch alone,
+  // and keeps its search.
+  [['WebFetch'], ['read_url_content']],
+  [['WebSearch'], ['search_web']],
+  [['Agent', 'Task'], ['invoke_subagent']],
+];
+
+/**
+ * Antigravity's agent dialect (Gemini review F4). agy reads `tools`, a native ALLOWLIST, and gives
+ * an agent without one a small read-only default (its migrate-agent-settings skill, which lists the
+ * keys `name`, `description`, `subagent`, `mainAgent`, `tools`); Claude's `disallowedTools` is not
+ * among them. So the allowlist is DERIVED from the Claude restrictions (`claudeDenied`), never typed
+ * per agent: the same `Read-only`, bash and webfetch markers decide it. No `model:`, no `effort:`.
+ */
+function agyAgentFrontmatter(stem, text) {
+  const denied = new Set(claudeDenied(text));
+  const tools = AGY_TOOL_GROUPS.filter(([claude]) => !claude.some((t) => denied.has(t))).flatMap(([, agy]) => agy);
+  return [`name: ${stem}`, `description: ${jsonDumps(agentDescription(text))}`, `tools: [${tools.join(', ')}]`];
 }
 
 /**
@@ -872,15 +910,19 @@ export function writeNativeLayer(items, agentsDir, skillsDir, overrides = null, 
   // choice. The caller (`emit-claude.mjs`) routes the suppressed names through
   // `writeAliasCommands(..., alsoUserOnly: true)` into `.bob/commands/*.md` instead (O2).
   bobDialect = false,
+  // Antigravity: Claude's agent dialect minus `model` and `effort`, and `SKILL.md` with `name` and
+  // `description` only. The host has no hidden-skill flag, so a user-only skill is not emitted at all
+  // and an alias folder (a visible duplicate in the catalogue) is not written either.
+  agyDialect = false,
   // `--tiers auto`: `{ map, env, host }` (`loadTierMap`, the build env, the real host: Claude Code,
   // OpenClaude or OpenCode), else null — no tier line. Bob's agents take no model at all.
   tiers = null,
 } = {}) {
   const ov = overrides || {};
   if (bobDialect) warnBobIgnored(ov);
-  else if (host === 'claude') warnClaudeIgnored(ov);
+  else if (host === 'claude' && !agyDialect) warnClaudeIgnored(ov);
   // D11: the build never withholds the alias; the doctor warns about a cloud provider (`tierEnvNotes`).
-  const tiersHere = tiers && !bobDialect ? tiers : null;
+  const tiersHere = tiers && !bobDialect && !agyDialect ? tiers : null;
   let nAgents = 0;
   let nSkills = 0;
   const written = [];
@@ -959,6 +1001,7 @@ export function writeNativeLayer(items, agentsDir, skillsDir, overrides = null, 
     let userOnly = false;
     if (folder === 'agents') {
       if (bobDialect) fm = bobAgentFrontmatter(stem, text);
+      else if (agyDialect) fm = agyAgentFrontmatter(stem, text);
       else if (host === 'claude') fm = claudeAgentFrontmatter(stem, text, agentModel(tier, agentOverride(ov, stem).model, tiersHere).model, effort);
       else fm = opencodeAgentFrontmatter(stem, text, ov, theme, tier, tiersHere);
       dest = path.join(agentsDir, `${stem}.md`);
@@ -979,7 +1022,7 @@ export function writeNativeLayer(items, agentsDir, skillsDir, overrides = null, 
       // model's catalogue as a duplicate; it gets a command instead (`writeAliasCommands`).
       fm = [`name: ${stem}`, `description: ${jsonDumps(skillDescription(text, stem, src))}`];
       userOnly = isUserInvokedOnly(text);
-      if (userOnly && !bobDialect) fm.push('disable-model-invocation: true');
+      if (userOnly && !bobDialect && !agyDialect) fm.push('disable-model-invocation: true');
       body = stripSkillBodyLinks(pointSideFiles(body, stem, skillDirOf ? skillDirOf(stem)
         : SKILL_DIR_PLACEHOLDER));
       dest = path.join(skillsDir, stem, 'SKILL.md');
@@ -990,7 +1033,7 @@ export function writeNativeLayer(items, agentsDir, skillsDir, overrides = null, 
     // The `continue` is BEFORE `claimedSkills.add(stem)` below, so a user-only skill's own
     // side files (none exist today, but the layout allows them) are skipped too — there is
     // no `skills/<stem>/` folder on Bob for one to sit beside.
-    if (kind === 'skill' && userOnly && bobDialect) continue;
+    if (kind === 'skill' && userOnly && (bobDialect || agyDialect)) continue;
     if (!claim(dest)) continue;
     write(dest, `---\n${fm.join('\n')}\n---\n\n${body}`);
     if (kind === 'skill') {
@@ -1004,7 +1047,7 @@ export function writeNativeLayer(items, agentsDir, skillsDir, overrides = null, 
     // aliases; through `claim`, so manifest, prune and uninstall own them; not counted.
     // Only once the target's own claim held: a user's file at the target gets no alias
     // pointing at a skill this install never wrote.
-    if (kind === 'skill' && host === 'claude' && !bobDialect) {
+    if (kind === 'skill' && host === 'claude' && !bobDialect && !agyDialect) {
       // The host announces the ALIAS's folder as the base directory, so a side-file pointer
       // climbs back to the target's.
       const aliasBody = skillDirOf ? body : stripSkillBodyLinks(

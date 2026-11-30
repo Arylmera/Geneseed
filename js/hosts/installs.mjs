@@ -39,8 +39,8 @@ import {
   RETIRED_KIT_IDS, TIERS_CHOICES, TIERS_MARKER, THEMES, WORKFLOW_PROVIDER_HEADING, discoverNames, linkedSkillIds, loadKits, resolveSkillNames,
 } from '../build/source.mjs';
 import {
-  CARRIERS, CLAUDE_STYLE, DISABLED_STASH, GLOBAL_MANIFEST, HOSTS, SHARED_TIER_RE, carriersFor, gateCarrierText, isHostGlobalDir,
-  liveRecordedHooks, resolvePath,
+  CARRIERS, CLAUDE_STYLE, DISABLED_STASH, GLOBAL_MANIFEST, HOSTS, SHARED_TIER_RE, agyChunkFiles, carriersFor, gateCarrierText, isHostGlobalDir,
+  isSharedCarrier, liveRecordedHooks, resolvePath,
 } from './hosts.mjs';
 import { registryRoots } from '../inspect/registry.mjs';
 import { printErr, readText, isFile, isDir } from '../lib/fs.mjs';
@@ -179,7 +179,17 @@ function firstCarrier(d, probe, fallback = null, host = null) {
     const carrierPath = path.join(d, carrier);
     const result = probe(carrierPath);
     if (result !== undefined) return result;
-    if (host !== null && isFile(carrierPath)) return fallback;
+    if (host !== null && isFile(carrierPath)) {
+      // Antigravity's carrier goes on in `rules/geneseed-<n>.md`, where every build so far put the
+      // markers (Gemini review F8): each chunk is Geneseed's whole, probed in chunk order.
+      if (host === 'antigravity') {
+        for (const chunk of agyChunkFiles(carrierPath)) {
+          const r = probe(chunk);
+          if (r !== undefined) return r;
+        }
+      }
+      return fallback;
+    }
   }
   return fallback;
 }
@@ -609,6 +619,27 @@ export function claudeReadManifest(cfgDir) {
 }
 
 /**
+ * Does another ACTIVE Claude-style install in the same root still record `file` as its carrier?
+ * Asked before a carrier block is taken out of a file this install no longer writes: Antigravity's
+ * project carrier moved from the root `AGENTS.md` into `.agents/AGENTS.md` (D14), and an earlier
+ * emit's block at the root is Bob's preamble too while a Bob install there claims the file. Only a
+ * shared carrier (`isSharedCarrier`) and only a sibling marker dir of `cfg`'s root. A disabled
+ * sibling has stashed its block and writes it back on reactivate, so it claims nothing live.
+ */
+export function carrierClaimedElsewhere(cfg, file) {
+  if (!isSharedCarrier(file)) return false;
+  const root = path.dirname(cfg);
+  return HOSTS.some((spec) => {
+    if (!CLAUDE_STYLE.includes(spec.host) || !spec.projectMarker) return false;
+    const other = path.join(root, spec.projectMarker);
+    if (comparePaths(other, cfg) === 0 || !isFile(path.join(other, GLOBAL_MANIFEST))) return false;
+    if (isDir(path.join(other, DISABLED_STASH, spec.host))) return false;
+    const rel = claudeReadManifest(other).managed?.claude_md?.rel;
+    return typeof rel === 'string' && comparePaths(resolvePath(path.join(other, rel)), resolvePath(file)) === 0;
+  });
+}
+
+/**
  * Keyed on the `managed` MAP, not on `claude_md`: a Bob
  * global emit ships no AGENTS.md and records no `claude_md`, and still needs the
  * Claude-style reversal.
@@ -737,6 +768,9 @@ export function installState(root, host = 'opencode', scope = 'global') {
  * above deliberately leaves the root file untouched for OpenClaude so a Claude/Bob install can
  * share the repo). There is no clean fix: excluding the root file would hide the user's OWN
  * content in it too, so the only thing `status`/`doctor` can do is say the doubling exists.
+ *
+ * Antigravity is not a third source: its project carrier is `.agents/AGENTS.md` inside its own
+ * layer (`carrierInLayer`), which OpenClaude never reads, and it leaves the root file untouched.
  *
  * `installState` on the two hosts is enough — a claude/bob PROJECT install is 'active' only
  * once it has actually written its own `.claude`/`.bob` manifest, which is exactly when it has

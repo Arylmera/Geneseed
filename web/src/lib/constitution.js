@@ -181,7 +181,7 @@ export const GATE_HOOK = {
       'string: an AWS access key, a GitHub, Anthropic or Slack token, a private-key block. ' +
       'Files named .env* are exempt.',
     hosts:
-      'Claude Code and OpenClaude ask you. Bob refuses the write. OpenCode refuses it, and ' +
+      'Claude Code, OpenClaude and Antigravity ask you (Antigravity prompts in a session and refuses on its own in a headless run). Bob refuses the write. OpenCode refuses it, and ' +
       'also refuses a write to a key file, such as *.pem, *.key, id_rsa, .ssh/ or .npmrc; ' +
       'on .env* it only warns.',
     blind: 'Text written by a shell command is not scanned, and other token formats pass.',
@@ -192,10 +192,11 @@ export const GATE_HOOK = {
       'The end of a turn that edited files under the git root with a file-write tool. It reads ' +
       'the turn’s shell calls in the transcript and never runs a check itself.',
     hosts:
-      'Claude Code and OpenClaude: with checks listed in .geneseed/done-checks.txt, the turn ' +
+      'Claude Code, OpenClaude and Antigravity: with checks listed in .geneseed/done-checks.txt, the turn ' +
       'cannot end until each one ran unpiped and passed after the last edit (one block per ' +
       'turn). With no list, checks are inferred from the manifests and only warn. OpenCode 1: ' +
-      'a reminder on the next request. OpenCode 2 and Bob: not judged.',
+      'a reminder on the next request. OpenCode 2 and Bob: not judged. On Antigravity the ' +
+      'block applies only when the turn ended without a tool call.',
     blind:
       'A shell edit (sed -i, a redirect) is no edit here. A check that is piped, masked ' +
       '(|| true) or spelled another way (npx vitest) reads as not run.',
@@ -211,7 +212,7 @@ export const GATE_HOOK = {
       'reflog pruned, files git cannot restore removed. Also rm -rf of /, a drive or ~, ' +
       'mkfs, dd over a disk, format, a fork bomb.',
     hosts:
-      'Claude Code and OpenClaude ask you. Bob and OpenCode’s guard refuse. OpenCode’s own ' +
+      'Claude Code, OpenClaude and Antigravity ask you. Bob and OpenCode’s guard refuse. OpenCode’s own ' +
       'prompt also asks on git reflog expire, git gc --prune, and a force push or delete of ' +
       'main or master.',
     blind:
@@ -253,7 +254,7 @@ export const GATE_HOOK = {
       'parsed shell write. A hardlinked file always asks. Memory writes (MEMORY.md, memory/) ' +
       'pass.',
     hosts:
-      'Claude Code and OpenClaude ask you. Bob refuses a file-tool write and only warns on a ' +
+      'Claude Code, OpenClaude and Antigravity ask you. Bob refuses a file-tool write and only warns on a ' +
       'shell write. OpenCode asks with its own prompt; the guard refuses what the host cannot ' +
       'prompt for, and OpenCode 1 refuses a parsed shell write.',
     blind:
@@ -270,7 +271,7 @@ export const GATE_HOOK = {
       'push, a bare git push, or a form the gate cannot read. Under strict consent, every commit ' +
       'and push.',
     hosts:
-      'Claude Code and OpenClaude ask you; commits and plain pushes on your own branch pass. ' +
+      'Claude Code, OpenClaude and Antigravity ask you; commits and plain pushes on your own branch pass. ' +
       'OpenCode asks for every commit and push with its own prompt (its globs cannot see the ' +
       'branch), and allows a push of HEAD to loop/*. Bob only logs a warning; the command runs.',
     blind: 'A commit or push made by another program, a script or an alias.',
@@ -285,7 +286,7 @@ export const GATE_HOOK = {
       'excludes.json, AGENT.md gate markers, the manifest, any opencode.json(c), the hook ' +
       'shim. Parsed shell writes too (>, tee, sed -i, cp, mv, rm, the PowerShell writers).',
     hosts:
-      'Claude Code and OpenClaude ask you. Bob refuses the write; a hook settings.json only ' +
+      'Claude Code, OpenClaude and Antigravity ask you. Bob refuses the write; a hook settings.json only ' +
       'when it changes Geneseed’s own entries. OpenCode asks through its permission.edit ' +
       'keys; its guard refuses a protected check, the other hosts’ Geneseed files, and a ' +
       'shell write to any of them.',
@@ -300,7 +301,7 @@ export const GATE_HOOK = {
     on:
       'A recursive scan rooted at a filesystem root: find /, du /, grep -r or rg at /, /c or ' +
       'C:\\, Get-ChildItem C:\\ -Recurse.',
-    hosts: 'Claude Code and OpenClaude ask you. Bob and OpenCode refuse it.',
+    hosts: 'Claude Code, OpenClaude and Antigravity ask you. Bob and OpenCode refuse it.',
     blind:
       'A deeper path, ls / without -R, a quoted argument, the remote half of ssh, and a scan ' +
       'made by any other program.',

@@ -272,10 +272,10 @@ export function collectSetupLines(kitMap = null) {
   let out = null;
   let root = null;
   let sharedTier = false;
-  // Every PROJECT emit needs the repo root — claude/bob/openclaude included: without `--out`
-  // their CLAUDE.md/.claude land in the generator's default ./Harness, where the host never
-  // looks.
-  if (['opencode', 'claude', 'bob', 'openclaude'].includes(emit)) {
+  // Every PROJECT emit needs the repo root — claude/bob/openclaude/antigravity included: without
+  // `--out` their CLAUDE.md/.claude/.agents land in the generator's default ./Harness, where the
+  // host never looks.
+  if (['opencode', 'claude', 'bob', 'openclaude', 'antigravity'].includes(emit)) {
     root = ask('Repo root to install into', '.');
     out = root;
     sharedTier = askSharedTier(emit, root);
@@ -369,9 +369,10 @@ export function lspPrereqs() {
     + "SDKMAN `sdk install java 21-tem`, or your distro's package"]];
 }
 
-/** The name each host goes by on screen — the same four labels `hostTools` prints. */
+/** The name each host goes by on screen — the same labels `hostTools` prints. */
 const TOOL_NAME = {
   opencode: 'OpenCode', claude: 'Claude Code', bob: 'IBM Bob', openclaude: 'OpenClaude',
+  antigravity: 'Google Antigravity',
 };
 
 /**
@@ -392,6 +393,8 @@ function emitFacts(emit, out) {
   const spec = HOSTS.find((h) => h.host === host);
   const cfg = claudeCfg(scope === 'global' ? spec.configDir() : resolveOut(out || '.'), scope, host);
   const managed = readJsonMaybe(path.join(cfg, GLOBAL_MANIFEST))?.managed ?? {};
+  // Antigravity needs no branch here: its project carrier is `.agents/AGENTS.md` (carrierInLayer),
+  // recorded in the manifest like the others, and `spec.agentFile` is that same name.
   const rootFile = managed.claude_md?.rel
     ? path.resolve(cfg, managed.claude_md.rel)
     : path.join(cfg, host === 'bob' ? path.join('rules', 'geneseed.md') : spec.agentFile);

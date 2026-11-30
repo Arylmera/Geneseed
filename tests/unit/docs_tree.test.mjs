@@ -9,7 +9,7 @@ import path from 'node:path';
 
 import { ROOT } from '../../js/build/source.mjs';
 import {
-  bySection, docSources, parseMapTable, sectionOf, stripHarnessBlocks,
+  HARNESSES, bySection, docSources, parseMapTable, sectionOf, stripHarnessBlocks,
 } from '../../js/web/docs.mjs';
 
 const pages = () => docSources()
@@ -36,7 +36,9 @@ function relativeLinks(text, rel) {
  * `*(Claude Code only)*` for one, `*(Claude Code and OpenClaude only)*` for the list
  * `<!--harness:claude,openclaude-->`, names in the marker's order.
  */
-const HOST_NAME = { opencode: 'OpenCode', claude: 'Claude Code', openclaude: 'OpenClaude', bob: 'IBM Bob' };
+const HOST_NAME = {
+  opencode: 'OpenCode', claude: 'Claude Code', openclaude: 'OpenClaude', bob: 'IBM Bob', antigravity: 'Antigravity',
+};
 const HOSTS = Object.keys(HOST_NAME);
 const hostLabel = (ids) => `*(${ids.map((id) => HOST_NAME[id]).join(' and ')} only)*`;
 function unlabelledHarnessBlocks(text) {
@@ -74,6 +76,10 @@ const BAD_HARNESS = (text) => {
     || !v.every((id) => HOSTS.includes(id));
 };
 
+test('the label table names exactly the hosts the docs server knows', () => {
+  assert.deepEqual([...HOSTS].sort(), [...HARNESSES].sort());
+});
+
 test('each gate fails on a page that breaks it', () => {
   assert.deepEqual(relativeLinks('[a](../concepts/x.md#y)\n```\n[b](z.md)\n```', 'docs/guides/i.md'),
     ['docs/concepts/x.md']);
@@ -82,6 +88,12 @@ test('each gate fails on a page that breaks it', () => {
   assert.deepEqual(unlabelledHarnessBlocks('<!--harness:bob-->\n*(IBM Bob only)*\n'), []);
   assert.deepEqual(unlabelledHarnessBlocks('<!--harness:bob-->\n*(Claude Code only)*\n'), [1]);
   assert.equal(BAD_HARNESS('---\ngroup: guides\nharness: "bob"\n---\nx'), false);
+  assert.deepEqual(unlabelledHarnessBlocks('<!--harness:antigravity-->\n*(Antigravity only)*\n'), []);
+  assert.deepEqual(unlabelledHarnessBlocks('<!--harness:antigravity-->\n*(IBM Bob only)*\n'), [1]);
+  assert.deepEqual(unlabelledHarnessBlocks(
+    '<!--harness:claude,antigravity-->\n*(Claude Code and Antigravity only)*\n'), []);
+  assert.equal(BAD_HARNESS('---\nharness: "antigravity"\n---\nx'), false);
+  assert.equal(BAD_HARNESS('---\nharness: ["bob", "antigravity"]\n---\nx'), false);
   assert.equal(BAD_HARNESS('---\ngroup: guides\n---\nx'), false);
   assert.equal(BAD_HARNESS('---\ngroup: guides\nharness: "copilot"\n---\nx'), true);
   assert.equal(BAD_HARNESS('---\nharness: ["claude", "openclaude"]\n---\nx'), false);

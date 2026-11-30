@@ -84,7 +84,30 @@
  * past it no notification, verdict or edit blocks again until the next human prompt, and the
  * stderr line says the total ceiling was reached. The count lives in a per-session file under the install; without one,
  * `stop_hook_active` (true when this Stop follows a block) ends the turn at once.
+ *
+ * ANTIGRAVITY (`--host antigravity`, agy 1.5.20, measured 2026-11). Its Stop is lifted to Claude's
+ * names by `cmdLearn`, and its transcript (`transcript_full.jsonl`, steps, not messages) is read by
+ * `antigravityTurn` (./transcript-antigravity.mjs), handed in on that host alone
+ * (`antigravityTurnWith`). A result there is text with no `is_error`, so a shell call passes only
+ * when agy's own result header says exit code 0 and no TAP or npm failure line follows (`runPassed`),
+ * and a write landed unless its step's status is `ERROR`. No background run is known there: a run agy moved
+ * to the background has no exit header yet, so it is no pass. The loop guard: agy's
+ * `continuationActive` stayed false through about 20 forced continues, so the `active` flag of the
+ * cap is `executionNum > 0` (it counts the host's continues, 0 to 10, and starts at 0 again when
+ * a sub-agent's message wakes the agent). The cap's turn key is the conversation (`session_id`) and a
+ * hash of `lastUserInput` with the opening USER_INPUT's `step_index`, so a restart at 0 in the same
+ * turn finds the record, and the record decides, while the same words sent again are a new turn.
+ * No task notification exists there, so `notes` stays 0 and a turn's ceiling is CAP_BLOCKS (3) per
+ * prompt, never a fresh count per continuation. With no writable cap file (or no install) nothing is
+ * on record, so a wake that restarts at 0 may block once more: bounded by the host's wakes, not
+ * driven by the gate. A block answers only a Stop whose `terminationReason` is `NO_TOOL_CALL`, the
+ * one value measured (a turn that ended on its own); a cancelled or failed turn is never sent back. A block is `{"decision":"continue","reason"}`, the one verdict that re-enters agy's loop;
+ * the advisory, which agy's protojson Stop cannot carry as `systemMessage`, goes to stderr. A
+ * sub-agent runs as its own conversation with its own Stop and transcript, and its `lastUserInput`
+ * is empty (two real `invoke_subagent` runs): it is judged on that transcript like any turn, with
+ * no USER_INPUT step there, so the whole transcript is its turn (controller ruling I4).
  */
+import { createHash } from 'node:crypto';
 import { mkdirSync, readdirSync, readFileSync, realpathSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { printOut as out, printErr as err } from '../lib/fs.mjs';
@@ -479,6 +502,32 @@ function lastEditId({ calls, results }, roots, cwd) {
   return id;
 }
 
+// ---- Antigravity ---------------------------------------------------------------------------
+let AGY_TURN = null;
+/** Antigravity's transcript reader (`antigravityTurn`), handed in on `--host antigravity` only. */
+export function antigravityTurnWith(fn) { AGY_TURN = typeof fn === 'function' ? fn : null; }
+
+/**
+ * An agy transcript's turn in the shape `missingChecks` reads, or null for a tail with no prompt.
+ * Each call gets an id of its own (its step and place). A call with no result yet has no entry in
+ * `results`: a shell call there is no pass, and a write there counts as landed (the closed side).
+ */
+function agyTurnOf(text, whole, lastUserInput) {
+  const t = AGY_TURN(text, process.platform, whole);
+  if (!t) return null;
+  const calls = [];
+  const results = new Map();
+  t.calls.forEach((c, i) => {
+    const id = `agy-${c.step}-${i}`;
+    calls.push({ id, name: c.name, input: c.args });
+    if (c.result !== null) results.set(id, !c.ok);
+  });
+  const key = `${typeof lastUserInput === 'string' ? lastUserInput : t.prompt}\u0000${t.promptStep}`;
+  return { calls, results, originals: new Map(), background: new Set(), finished: new Map(), cwd: null,
+    opening: `agy:${createHash('sha256').update(key).digest('hex').slice(0, 32)}`, notes: 0,
+    lastText: typeof t.lastText === 'string' ? t.lastText : '' };
+}
+
 // ---- the block cap -------------------------------------------------------------------------
 // A block may repeat within a continuation, but only when it can change something: an edit landed
 // since the last block (the agent is working, and its new edit owes the proof again) or a
@@ -607,6 +656,11 @@ export function doneGate(meta, args, install, read = tailReader()) {
     const here = cwdRoot ? doneChecksOf(cwdRoot) : null;
     const listed = Boolean(here && here.blocking && here.checks.length);
     const file = sub ? meta.agent_transcript_path : meta.transcript_path;
+    const agy = args.host === 'antigravity';
+    if (agy && !AGY_TURN) {
+      if (listed) err('[done-gate] the Antigravity transcript reader is not loaded — turn not judged.\n');
+      return null;
+    }
     // Bob's Stop payload carries no transcript (learn's I2): nothing to judge, and a listed gate
     // says so. Inferred checks stay quiet there: every repo with a manifest would log it.
     if (args.host === 'bob' || typeof file !== 'string' || (sub && !file)) {
@@ -618,7 +672,7 @@ export function doneGate(meta, args, install, read = tailReader()) {
     }
     let turn;
     try {
-      turn = read(file, (text, whole) => turnOf(text, whole, sub));
+      turn = read(file, (text, whole) => (agy ? agyTurnOf(text, whole, meta.lastUserInput) : turnOf(text, whole, sub)));
     } catch {
       // No ask tier on Stop: blocking on an unreadable transcript would trap the user.
       if (sub ? listed : here.checks.length) err('[done-gate] transcript unreadable — turn not judged.\n');
@@ -627,6 +681,8 @@ export function doneGate(meta, args, install, read = tailReader()) {
     // A relay is a hand-off of unfinished work, not a claim that it is done: the relay gate stopped
     // the worker past its context ceiling (./hooks-relay.mjs), the next worker owes the checks and the
     // parent re-runs them before any merge. Blocking here would cost one more turn at that ceiling.
+    // Never on Antigravity: its child ends on a plain Stop with the parent's keys, never a
+    // SubagentStop, so `sub` is false there and an agy relay is judged (Gemini review F5, open).
     if (sub && turn && /^\s*STATUS:\s*RELAY\b/.test(turn.lastText || '')) {
       err('[done-gate] STATUS: RELAY — sub-agent turn not judged; the next worker owes the checks.\n');
       return null;
@@ -654,6 +710,8 @@ export function doneGate(meta, args, install, read = tailReader()) {
         said.push(`${line}. Cure the Cause: fix the code, not the test.`);
       }
       if (sub) return null;
+      // agy's Stop reads `{decision, reason}` alone: the advisory is the stderr lines already written.
+      if (agy) return null;
       out(`${JSON.stringify({ systemMessage: said.join(' ') })}\n`);
       return 'advisory';
     };
@@ -694,7 +752,14 @@ export function doneGate(meta, args, install, read = tailReader()) {
       }
       return said.length || weakened.length ? advise(...said) : null;
     }
-    const active = meta.stop_hook_active === true;
+    // agy: `continuationActive` never turned true in a real loop; `executionNum` counts its continues.
+    // agy: only a turn that ended on its own (`NO_TOOL_CALL`, the one value measured) is sent back.
+    if (agy && meta.terminationReason !== 'NO_TOOL_CALL') {
+      err(`[done-gate] Antigravity stop with terminationReason ${JSON.stringify(meta.terminationReason ?? null)} — `
+        + `not sent back; unproven since the last edit: ${list(owed)}\n`);
+      return settle();
+    }
+    const active = agy ? typeof meta.executionNum === 'number' && meta.executionNum > 0 : meta.stop_hook_active === true;
     const capPath = install ? capFile(install, meta) : null;
     const verdict = bg.map(([l, st]) => `${l}=${st}`).sort().join('\n');
     // Without an install or a session id there is nowhere to count: one block per turn, as before.
@@ -717,12 +782,17 @@ export function doneGate(meta, args, install, read = tailReader()) {
     const pending = named('pending');
     const failed = named('failed');
     out(`${JSON.stringify({
-      decision: 'block',
+      // `continue` is the verdict that re-enters agy's loop; `block` is Claude's.
+      decision: agy ? 'continue' : 'block',
       reason: `${REASON_OPEN} — ${who} edited files, and these `
         + `checks from ${DONE_LIST} have not passed since the last edit: ${list(owed)}. `
         + (pending ? `Still running in the background, with no completion seen: ${pending}; a launch is no pass. ` : '')
         + (failed ? `Run in the background and reported a failure: ${failed}. ` : '')
-        + 'Run them unpiped, or wait for the background run to complete with exit 0, '
+        // `runPassed`'s rule (./transcript-antigravity.mjs, `FAILURE_LINES`), in words.
+        + (agy ? 'Run them unpiped and let each finish (a run counts only when its result says '
+          + '`Command exited with code 0.` in its header, with no TAP `not ok`, no `# fail` with a non-zero '
+          + 'count and no `npm ERR!` or `npm error` line after it), '
+          : 'Run them unpiped, or wait for the background run to complete with exit 0, ')
         + 'or say plainly that they were not run and why.',
     })}\n`);
     return 'block';

@@ -527,6 +527,34 @@ export function decisionDoc(decision, reason) {
 export const asciiJson = (s) => JSON.stringify(s)
   .replace(/[\u007f-￿]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`);
 
+/**
+ * Google Antigravity's PreToolUse verdict: `{"decision": …, "reason": …}` on stdout, exit 0. Its
+ * output schema is protojson and takes only `decision`/`reason`/`overwrite`/`permissionOverrides`,
+ * so Claude's `hookSpecificOutput` is no verdict there. Measured on `agy` 1.5.20: `deny` is a hard
+ * block whose reason the model sees verbatim; `force_ask` prompts, and auto-denies in headless
+ * `-p`; a plain `ask` was LET THROUGH in `-p`, so it is refused here rather than ever written.
+ * Here, beside `askDecision`, so the entry can answer in this dialect when `./hooks.mjs` fails to load.
+ * @param {'force_ask' | 'deny'} decision
+ */
+export function agDecision(decision, reason) {
+  if (decision !== 'force_ask' && decision !== 'deny') {
+    throw new Error(`an Antigravity verdict is force_ask or deny, not ${decision}`);
+  }
+  return `{"decision":"${decision}","reason":${asciiJson(unechoed(reason))}}\n`;
+}
+
+// Sealed Secrets' backstop for the verdict itself (review round 4, ruling R4): every reason on this
+// host leaves through `agDecision`, the gate's, the entry's own failure path and `deny`'s alike, so
+// a credential-shaped run no other guard caught is masked here. A fresh `/g` copy: `.test` on a
+// global regex keeps state between calls.
+const SECRET_ALL = new RegExp(SECRET_RE.source, 'g');
+const MASK = '[a credential, withheld]';
+function unechoed(reason) {
+  let s = String(reason);
+  for (let i = 0; i < 4 && SECRET_RE.test(s); i += 1) s = s.replace(SECRET_ALL, MASK);
+  return SECRET_RE.test(s) ? 'Geneseed withheld this reason: it would have repeated a credential.' : s;
+}
+
 const OFF = ['off', '0', 'false', 'no'];
 
 /**

@@ -32,6 +32,7 @@
  */
 import { closeSync, fstatSync, openSync, readFileSync, readSync } from 'node:fs';
 import path from 'node:path';
+import { agyChunkFiles } from './hosts.mjs';
 
 /**
  * The context, in tokens, past which a task worker must hand off, per `--context-window` value.
@@ -51,6 +52,13 @@ export function windowOfRoot(root) {
   for (const c of RELAY_CARRIERS) {
     let text;
     try { text = readFileSync(path.join(root, c), 'utf8'); } catch { continue; }
+    // Antigravity's `AGENTS.md` goes on in `rules/geneseed-<n>.md`, where the line sits (Gemini
+    // review F8). No other host writes such chunks, so for them this reads nothing more.
+    if (c === 'AGENTS.md' && !WINDOW_LINE_RE.test(text)) {
+      for (const f of agyChunkFiles(path.join(root, c))) {
+        try { text += `\n${readFileSync(f, 'utf8')}`; } catch { /* a chunk that cannot be read adds nothing */ }
+      }
+    }
     const m = WINDOW_LINE_RE.exec(text);
     return m && Object.hasOwn(RELAY_CEILINGS, m[1]) ? m[1] : RELAY_DEFAULT_WINDOW;
   }

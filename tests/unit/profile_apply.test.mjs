@@ -83,7 +83,7 @@ test('--hosts narrows to the profile hosts it names; a host the profile lacks is
   assert.deepEqual(lacks.calls.build, []);
   const unknown = run({ hosts: 'vim' }, ['claude']);
   assert.equal(unknown.rc, 2);
-  assert.match(unknown.out, /--hosts: not a host: 'vim' \(hosts: opencode, claude, bob, openclaude\)/);
+  assert.match(unknown.out, /--hosts: not a host: 'vim' \(hosts: opencode, claude, bob, openclaude, antigravity\)/);
   // Both mistakes at once are named apart: a word that is no host, and a host the profile lacks.
   const both = run({ hosts: 'vim,opencode' }, ['claude', 'opencode'], {}, narrow);
   assert.equal(both.rc, 2);

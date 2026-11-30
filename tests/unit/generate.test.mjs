@@ -1954,6 +1954,9 @@ test('opencodeEditAsks: each tail bare and */-prefixed; the AGENT.md key follows
       '.opencode/AGENT.md',
       '.claude/settings.json', '.claude/settings.local.json', '.openclaude/settings.json',
       '.openclaude/settings.local.json', '.bob/settings.json', '.bob/settings.local.json',
+      // Antigravity's hook wiring is `.agents/hooks.json`; it has no `settings.json` (final review M6).
+      // agy reads the same folder as `.agent`, `_agents` or `_agent` too (Gemini review F8).
+      '.agents/hooks.json', '.agent/hooks.json', '_agents/hooks.json', '_agent/hooks.json',
       '.bob/settings/settings.json',
       // Persist Insight: the two coined rule names anywhere. Memory is written freely (2026-11-08), so no memory key.
       'user-rules.md', 'user-rules.draft.md',

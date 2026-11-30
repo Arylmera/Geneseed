@@ -859,6 +859,8 @@ export function learnState(env = process.env, installs = [], last = null) {
     let state;
     if (host === 'opencode') state = 'active (session model)';
     else if (host === 'bob') state = 'n/a (Bob sends no transcript)';
+    // Antigravity falls through to the env search below: its learn runs from the shell's `$GENESEED_LLM`
+    // (agy has no settings `env` file), or the command its `--learn-model` baked.
     else {
       // The files run user < project < local, and Claude Code applies the later one: search from the end.
       // A `$GENESEED_LLM` wins in the hook (O13); without one, the hook runs the command its `--learn-model` gives.

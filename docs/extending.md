@@ -662,10 +662,10 @@ throws). The same file is what GitHub shows, so write for both
   concept page whose Piece/Kind/Cost table the console turns into the clickable map.
 - `harness: "opencode"|"claude"|"openclaude"|"bob"` hides the page from the other hosts — keep it
   for how-tos that cannot run elsewhere; a reference page says its host in its title instead.
-  `claude` is the Claude-engine family: it shows to Claude Code, OpenClaude and Bob alike.
+  `claude` is the Claude-engine family: it shows to Claude Code, OpenClaude, Bob and Antigravity alike.
   To name several hosts, give a JSON list: `harness: ["claude", "openclaude"]` shows to exactly
   those hosts — inside a list `claude` is Claude Code alone, never the family — so that page
-  is hidden from Bob. The value is JSON like every frontmatter value; `[claude, openclaude]`
+  is hidden from Bob and Antigravity. The value is JSON like every frontmatter value; `[claude, openclaude]`
   unquoted is refused by `tests/unit/docs_tree.test.mjs`.
 - Link pages with relative `.md` links; the console rewrites them to `#/docs/<id>`. A host-only
   passage is `<!--harness:x-->` + a visible `*(OpenCode only)*` / `*(Claude Code only)*` /
@@ -721,7 +721,16 @@ larger change than this list.
     last entry because the menu is answered by number; the host's display name, and its row in
     the "is it installed" detection table (`HOST_TOOLS` in `js/maintain/profile-apply.mjs`).
 13. `js/inspect/cost.mjs` (`userOnlyTest`, `catalogueChars`), `js/inspect/excludes.mjs` and
-    `js/inspect/status.mjs`: each branches on the host id.
+    `js/inspect/status.mjs`: each branches on the host id. So do `js/lib/node-floor.mjs` (the
+    ask a gate prints below the Node floor, in the host's own verdict dialect), `js/inspect/doctor.mjs`
+    (`learnCommandNotes`), `js/hosts/activity.mjs` (Bob's path and SessionStart special cases),
+    `js/hosts/installs.mjs` (`openclaudeDualHarnessRoot`, which asks whether a host shares the root
+    file OpenClaude reads), `js/maintain/setup.mjs` (the project-emit list that asks for a repo
+    root, and `TOOL_NAME`) and `js/hosts/memory-files.mjs` (`learnState`). Decide each, and when
+    the host is left out, say why in a comment.
+    A host whose project carrier sits inside its own layer (`carrierInLayer` on its `HOSTS` row,
+    as OpenClaude and Antigravity have it) never touches a root file, so the shared-carrier code
+    (the managed block, the dual-harness note) does not apply to it.
 14. `tests/host_canary.mjs`: a `HOSTS` entry if the host is on npm. If it is not, say so in
     the docblock and in `## What is verified`, and write the by-hand steps into
     `docs/guides/verify.md`. `GENESEED_HOOK_TAP` records what the host really sends.

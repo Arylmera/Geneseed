@@ -16,7 +16,7 @@ import test from 'node:test';
 import { EMITS } from '../../js/build/args.mjs';
 import { NATIVE_ROOT } from '../../js/hosts/hooks-context.mjs';
 import { GATE_CONFIG_MARKERS } from '../../js/hosts/hooks.mjs';
-import { HOSTS, hookProjectDir } from '../../js/hosts/hosts.mjs';
+import { HOSTS, carriersFor, hookProjectDir, hostCatalogsNatively } from '../../js/hosts/hosts.mjs';
 import { EMIT_FOR, EMIT_HOST_SCOPE } from '../../js/hosts/installs.mjs';
 import { mcpConfigFor } from '../../js/hosts/mcp.mjs';
 import { PROBED_VERB } from '../../js/inspect/checks-probe.mjs';
@@ -29,10 +29,10 @@ const sorted = (xs) => [...xs].sort();
 // Every host, and the ones on the Claude engine (family `claude`): they run hook COMMANDS from a
 // settings file. OpenCode runs plugins in-process, so a table about a hook command has no
 // OpenCode key.
-const ALL = ['bob', 'claude', 'openclaude', 'opencode'];
-const CLAUDE_FAMILY = ['bob', 'claude', 'openclaude'];
+const ALL = ['antigravity', 'bob', 'claude', 'openclaude', 'opencode'];
+const CLAUDE_FAMILY = ['antigravity', 'bob', 'claude', 'openclaude'];
 
-test('HOSTS itself: the four hosts, three of them on the Claude engine', () => {
+test('HOSTS itself: the five hosts, four of them on the Claude engine', () => {
   assert.deepEqual(sorted(HOSTS.map((h) => h.host)), ALL);
   assert.deepEqual(sorted(HOSTS.filter((h) => h.family === 'claude').map((h) => h.host)), CLAUDE_FAMILY);
 });
@@ -63,6 +63,23 @@ test('mcpConfigFor names a file for every host at both scopes', () => {
   }
 });
 
+// Antigravity's paths, written out. The carrier is split: chunk 1 in AGENTS.md, the overflow in
+// `rules/geneseed-2.md` (and -3, ... as it grows; the first is the one a deployed check looks for).
+// The project carrier sits in the layer, `.agents/AGENTS.md` (`carrierInLayer`, as OpenClaude's), so
+// the nested path comes first and the bare one, a global install's, second; the root AGENTS.md is
+// Bob's or the user's. Its global dir is ~/.gemini/config and it has no settings file.
+test('Antigravity: its carrier files and its MCP config paths', () => {
+  assert.equal(HOSTS.find((h) => h.host === 'antigravity').carrierInLayer, true);
+  // Both kinds are catalogued natively: agy 1.5.20 listed the `.agents/agents` files to the model (T9, live).
+  assert.deepEqual(hostCatalogsNatively('antigravity'), { skills: true, agents: true });
+  assert.deepEqual(carriersFor('antigravity'), [path.join('.agents', 'AGENTS.md'), 'AGENTS.md',
+    path.join('.agents', 'rules', 'geneseed-2.md'), path.join('rules', 'geneseed-2.md')]);
+  const root = path.join(os.tmpdir(), 'geneseed-host-tables');
+  assert.equal(mcpConfigFor('antigravity', 'project', root), path.join(root, '.agents', 'mcp_config.json'));
+  assert.equal(mcpConfigFor('antigravity', 'global', root),
+    path.join(os.homedir(), '.gemini', 'config', 'mcp_config.json'));
+});
+
 // THE RULE: the `--emit` choices are `files` plus a project and a global emit per host, and
 // the setup menu offers exactly those. `EMIT_FOR` is the inverse of `EMIT_HOST_SCOPE`, written
 // out here once: `<host>` installs a project, `<host>-global` the global config dir.
@@ -74,6 +91,7 @@ test('the emit names: --emit, the setup menu, and the (host, scope) map', () => 
     'claude project': 'claude', 'claude global': 'claude-global',
     'bob project': 'bob', 'bob global': 'bob-global',
     'openclaude project': 'openclaude', 'openclaude global': 'openclaude-global',
+    'antigravity project': 'antigravity', 'antigravity global': 'antigravity-global',
   });
 });
 
@@ -82,7 +100,7 @@ test('the emit names: --emit, the setup menu, and the (host, scope) map', () => 
 // written-out row is what a new host changes; the OpenCode guard's copy leaves out its own
 // `.opencode`, which OpenCode's `permission.edit` covers instead.
 test('the gate-config markers are every host\'s project marker', () => {
-  assert.deepEqual(sorted(GATE_CONFIG_MARKERS), ['.bob', '.claude', '.openclaude', '.opencode']);
+  assert.deepEqual(sorted(GATE_CONFIG_MARKERS), ['.agents', '.bob', '.claude', '.openclaude', '.opencode']);
   assert.deepEqual(sorted(GATE_CONFIG_MARKERS), sorted(HOSTS.map((h) => h.projectMarker)));
 });
 

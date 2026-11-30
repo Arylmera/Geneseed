@@ -37,7 +37,7 @@ byte-identical to its seed is skipped — it says nothing — so a fresh install
 of them; until 2026-10 the hook read them from the repo root, where a Claude-shaped install
 never puts them, and none reached the session at all. The
 eager-injection path is budget-capped on every host. The SessionStart hook (Claude Code,
-Bob, OpenClaude) keeps its whole payload under 9,000 characters: Claude Code persists a
+Bob, OpenClaude, Antigravity) keeps its whole payload under 9,000 characters: Claude Code persists a
 hook output past ~10k to a file and shows the model a 2 KB preview, so until 2026-10 a
 doc-heavy repo's context was cut off unannounced. Session files come first, in the order
 rules, profile, wiki, memory map, notebook, and a global install counts the shared tier's
@@ -103,7 +103,7 @@ until 2026-09 it did, and the whole harness was paid twice per session.
   carry it today.
 - **Aliases cost 0 always-on.** A merged skill's old names (`<!-- aliases: -->`)
   ship as user-only stubs on Claude Code, Bob and OpenClaude, and as `/name` commands
-  on OpenCode — never in the model's catalogue, so a rename or merge is free.
+  on OpenCode (Antigravity gets none) — never in the model's catalogue, so a rename or merge is free.
 - Plugin JavaScript (OpenCode, about 380 KB on disk) runs in the host runtime and
   never enters the context window.
 
@@ -144,7 +144,7 @@ conversation was measured too (harness on, resumed without it, resumed with it a
 | OpenCode 2 | keeps it in the system prompt (68,273) | loads it a second time (118,720) |
 
 On Claude Code and OpenCode 2 a toggle therefore costs more than it saves. A plain resume,
-with the same configuration, adds only the new message on all four hosts.
+with the same configuration, adds only the new message on every host measured here.
 
 **Why not a ready-made excluded folder.** An [excluded folder](concepts/exclusions.md) is for a
 repo that brings its own setup, not for saving tokens. On Claude Code and OpenClaude it
@@ -179,7 +179,7 @@ token counter also includes, none of which Geneseed controls:
    definitions. On OpenCode this is typically 5–10k tokens before any
    harness content loads.
 2. **Your repo's docs, injected eagerly** — the context delivery
-   (plugin on OpenCode, SessionStart hook on Claude Code / Bob / OpenClaude) discovers and
+   (plugin on OpenCode, SessionStart hook on Claude Code / Bob / OpenClaude / Antigravity) discovers and
    injects `README.md`, `CONTRIBUTING.md`, and files under `docs/`, up to the
    budget: 9,000 characters for the whole hook payload (≈2.3k tokens), 48 KB on
    OpenCode (≈12k tokens).

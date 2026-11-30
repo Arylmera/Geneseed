@@ -90,7 +90,7 @@ const REFUSALS = [
   [{ trust: 'yolo' }, /'trust': invalid value 'yolo'/],
   [{ footprint: 'tiny' }, /'footprint': invalid value 'tiny' \(valid: 'lean', 'full'\)/],
   [{ theme: 'klingon' }, /'theme': unknown theme 'klingon' \(valid: .*'neutral'/],
-  [{ hosts: ['vim'] }, /'hosts': unknown host 'vim' \(valid: 'opencode', 'claude', 'bob', 'openclaude'\)/],
+  [{ hosts: ['vim'] }, /'hosts': unknown host 'vim' \(valid: 'opencode', 'claude', 'bob', 'openclaude', 'antigravity'\)/],
   [{ hosts: [] }, /'hosts' must be a non-empty list/],
   [{ doctrines: ['craft', 'magic'] }, /'doctrines': unknown pack 'magic'/],
   [{ gates: { fooGate: false } }, /'gates': unknown gate 'fooGate' \(valid: 'secretsGate'/],
@@ -347,7 +347,7 @@ test('profile save writes a personal profile by default, a shipped one only from
     // Refusals first: no install, no --from, a --from that is not an install mode.
     assert.equal(save({ name: 'x', from: 'claude-global' }).rc, 1);
     assert.match(save({ name: 'x', from: null }).out,
-      /profile save needs --from, one of: opencode-global, claude-global, bob-global, openclaude-global, opencode, claude, bob, openclaude/);
+      /profile save needs --from, one of: opencode-global, claude-global, bob-global, openclaude-global, antigravity-global, opencode, claude, bob, openclaude, antigravity/);
     assert.equal(save({ name: 'x', from: 'vim' }).rc, 2);
     assert.match(save({ name: 'x', from: 'claude' }).out, /--from claude reads a project install: add --project <dir>/);
 

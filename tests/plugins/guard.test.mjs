@@ -540,9 +540,17 @@ test("denies another host's Geneseed-only state; leaves shared config to OpenCod
     for (const p of [path.join(f.repo, ".claude", ".geneseed-manifest.json"), path.join(f.repo, ".claude", "excludes.json"),
       path.join(f.repo, ".openclaude", "AGENT.md"), path.join(f.repo, ".bob", ".geneseed-emit"),
       path.join(f.repo, "pkg", ".claude", "excludes.json"),
-      path.join(tmp, "gatecfg-nogit", ".claude", "AGENT.md")]) await gateConfigDenied(p)
-    // Asked by OpenCode itself (permission.edit), so the guard must let it through.
+      path.join(tmp, "gatecfg-nogit", ".claude", "AGENT.md"),
+      // Antigravity's carrier overflow chunks (any chunk number).
+      path.join(f.repo, ".agents", "rules", "geneseed-2.md"),
+      path.join(f.repo, ".agents", "rules", "geneseed-17.md"),
+      // agy's alias roots for `.agents` (Gemini review F8).
+      path.join(f.repo, ".agent", "rules", "geneseed-2.md"), path.join(f.repo, "_agents", "excludes.json"),
+      path.join(f.repo, "_agent", "AGENT.md")]) await gateConfigDenied(p)
+    // Asked by OpenCode itself (permission.edit), so the guard must let it through. Antigravity's
+    // project hook wiring, `.agents/hooks.json`, is one of them (final review M6).
     for (const p of [path.join(f.repo, ".claude", "settings.json"), path.join(f.repo, ".claude", "settings.local.json"),
+      path.join(f.repo, ".agents", "hooks.json"),
       path.join(f.repo, ".bob", "settings.json"), path.join(f.repo, "pkg", ".bob", "settings", "settings.json"),
       path.join(f.repo, "AGENT.md"), path.join(path.dirname(CFG), "AGENT.md"),
       path.join(CFG, "excludes.json"), path.join(CFG, "opencode.json"), path.join(CFG, "opencode.jsonc"),
@@ -552,7 +560,27 @@ test("denies another host's Geneseed-only state; leaves shared config to OpenCod
       // Near misses: no anchor at all.
       path.join(f.repo, ".claude", "settings.json.bak"), path.join(f.repo, "settings.json"),
       path.join(f.repo, "config", "settings.json"), path.join(f.repo, "src", "excludes.json"),
-      path.join(f.repo, "pkg", "claude", "settings.json"), path.join(f.repo, ".claude", "agents", "settings.json")]) {
+      path.join(f.repo, "pkg", "claude", "settings.json"), path.join(f.repo, ".claude", "agents", "settings.json"),
+      path.join(f.repo, "hooks.json"), path.join(f.repo, ".agents", "rules", "notes.md"),
+      path.join(f.repo, "rules", "geneseed-2.md")]) {
+      assert.equal(await blocked("write", { filePath: p, content: "x" }), false, p)
+    }
+  })
+})
+
+// Final review F2: Antigravity's global dir is `~/.gemini/config`, whose name is no marker, so its
+// hook wiring, exclusion list and carrier chunks passed the guard (and every hook host). The hook
+// anchors it by the host table's `antigravityConfigDir`, this twin by the same path, and no native
+// ask covers it, so the guard denies. The same names one folder off stay a pass.
+test("Antigravity's global gate config is denied (F2)", async () => {
+  const { antigravityConfigDir } = await import("../../js/hosts/hosts.mjs")
+  const agy = antigravityConfigDir()
+  const f = await gateConfigFixture("gatecfg-agy")
+  await withHome(f.home, async () => {
+    for (const p of [path.join(agy, "hooks.json"), path.join(agy, "excludes.json"),
+      path.join(agy, "rules", "geneseed-2.md"), path.join(agy, "rules", "geneseed-17.md")]) await gateConfigDenied(p)
+    for (const p of [path.join(agy, "notes.json"), path.join(path.dirname(agy), "hooks.json"),
+      path.join(agy, "sub", "hooks.json")]) {
       assert.equal(await blocked("write", { filePath: p, content: "x" }), false, p)
     }
   })
@@ -593,20 +621,26 @@ test("the AGENT.md under $GENESEED_HARNESS is gate configuration", async () => {
   }
 })
 
-// The guard's lists are hooks.mjs's minus exactly what L1's native ask covers: the hook settings and
-// opencode.json(c) names, and the `.opencode` marker. `rules/geneseed.md` is Bob's, two levels under
-// a marker, which the guard's one-level match cannot name.
+// The guard's lists are hooks.mjs's minus exactly what L1's native ask covers: the hook settings, the
+// hook wiring `hooks.json` (`.agents/hooks.json` is asked natively, final review M6; the guard names
+// Antigravity's global one beside the list) and the opencode.json(c) names, and the `.opencode`
+// marker. `rules/geneseed.md` is Bob's, two levels under
+// a marker, which the guard's one-level list cannot name; Antigravity's `rules/geneseed-<n>.md`
+// chunks are matched by a pattern beside the list in both files, not by an entry in it.
 test("the guard's gate-config lists are js/hosts/hooks.mjs's minus OpenCode's own", async () => {
   const guardSrc = await fs.readFile(path.join(process.cwd(), "adapters/opencode/plugins/geneseed-guard.js"), "utf8")
   const hookSrc = await fs.readFile(path.join(process.cwd(), "js/hosts/hooks.mjs"), "utf8")
   const pick = (src, name) => src.match(new RegExp(`const ${name} = (.*?);?\\r?\\n`))?.[1]
   const list = (src, name) => JSON.parse(pick(src, name).replace(/'/g, '"'))
   assert.deepEqual(list(guardSrc, "GATE_CONFIG_FILES"),
-    list(hookSrc, "GATE_CONFIG_FILES").filter((f) => !/settings|opencode|rules\//.test(f)))
+    list(hookSrc, "GATE_CONFIG_FILES").filter((f) => !/settings|opencode|rules\/|^hooks\.json$/.test(f)))
   // The hook derives its markers from the host table (tests/unit/hook_gates.test.mjs writes the
   // four out), so the list is read from the module; the guard's stays a literal in its one file.
   const { GATE_CONFIG_MARKERS } = await import("../../js/hosts/hooks.mjs")
   assert.deepEqual([...list(guardSrc, "GATE_CONFIG_MARKERS")].sort(), GATE_CONFIG_MARKERS.filter((m) => m !== ".opencode").sort())
+  // agy's alias roots (Gemini review F8) are the same three names in both files.
+  const hostsSrc = await fs.readFile(path.join(process.cwd(), "js/hosts/hosts.mjs"), "utf8")
+  assert.deepEqual(list(guardSrc, "AGY_ALIAS_MARKERS"), list(hostsSrc, "AGY_ALIAS_MARKERS"))
 })
 
 // The manifest was `wiki.jsonc` before the `geneseed-` prefix; an install not yet re-emitted still
@@ -919,7 +953,7 @@ test("a shell write reaches what permission.edit asks about, since no ask covers
     for (const p of [path.join(f.repo, "opencode.json"), path.join(f.repo, "pkg", "opencode.jsonc"),
       path.join(f.repo, ".claude", "settings.json"), path.join(f.repo, ".claude", "settings.local.json"),
       path.join(f.repo, ".bob", "settings", "settings.json"), path.join(f.repo, ".claude", "excludes.json"),
-      path.join(f.home, "bin", "geneseed-hook"), path.join(CFG, "plugins", "geneseed-guard.js"), path.join(CFG, "excludes.json")]) {
+      path.join(f.repo, ".agents", "hooks.json"), path.join(f.home, "bin", "geneseed-hook"), path.join(CFG, "plugins", "geneseed-guard.js"), path.join(CFG, "excludes.json")]) {
       assert.match(await run(p) ?? "", /controls the gates that watch the agent[\s\S]*\(External Gate\)/, p)
     }
     // The same files through an edit tool stay OpenCode's native ask, and a near miss is no hit.

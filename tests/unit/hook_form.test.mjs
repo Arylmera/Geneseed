@@ -62,8 +62,8 @@ const GATES = ['git-gate', 'rule-gate', 'tool-gate'];
 const HOOK_OPTS = () => hookRunnerEntry();
 
 /**
- * Every (event, command) pair a Claude OR a Bob emit would wire, for a config dir under
- * `dir`. Both dialects, because the fail-open/fail-closed partition below is about the
+ * Every (event, command) pair a Claude, OpenClaude, Bob or Antigravity emit would wire, for a
+ * config dir under `dir`. Every dialect, because the fail-open/fail-closed partition below is about the
  * COMMAND's tail and Bob's Gemini-named groups carry the same commands under other events.
  */
 function allCommands(dir) {
@@ -74,7 +74,7 @@ function allCommands(dir) {
   const runs = [[process.platform, null], ['win32', 'bash'], ['win32', 'powershell']];
   for (const [platform, shell] of runs) {
     withHookShell(shell, () => {
-      for (const host of ['claude', 'openclaude', 'bob']) {
+      for (const host of ['claude', 'openclaude', 'bob', 'antigravity']) {
         const groups = claudeHookGroups(dir, { ...HOOK_OPTS(), platform }, null, [], host);
         for (const [event, gs] of Object.entries(groups)) {
           for (const g of gs) {
@@ -754,7 +754,7 @@ test('the PowerShell form is emitted for Claude on win32 without Git Bash, and o
     assert.ok(!JSON.stringify(bash).includes('"shell"'), JSON.stringify(bash));
     // Never for OpenClaude (always Git Bash, 2.1.88-era) or Bob (`cmd /c`), never off win32.
     withHookShell('powershell', () => {
-      for (const [host, platform] of [['openclaude', 'win32'], ['bob', 'win32'], ['claude', 'linux']]) {
+      for (const [host, platform] of [['openclaude', 'win32'], ['bob', 'win32'], ['antigravity', 'win32'], ['claude', 'linux']]) {
         const groups = claudeHookGroups(cfg, { ...HOOK_OPTS(), platform }, null, [], host);
         const flat = JSON.stringify(groups);
         assert.ok(!flat.includes('"shell"') && !flat.includes('& '), `${host}/${platform}: ${flat}`);
@@ -762,7 +762,7 @@ test('the PowerShell form is emitted for Claude on win32 without Git Bash, and o
     });
     // `onFailure` is a Claude Code v2.1.295+ field: OpenClaude is a 2.1.88-era fork and must
     // never see a field that version predates, and Bob's own hook doc names no such field.
-    for (const host of ['openclaude', 'bob']) {
+    for (const host of ['openclaude', 'bob', 'antigravity']) {
       const groups = claudeHookGroups(cfg, { ...HOOK_OPTS(), platform: 'win32' }, null, [], host);
       assert.ok(!JSON.stringify(groups).includes('onFailure'), `${host} must not get onFailure`);
     }

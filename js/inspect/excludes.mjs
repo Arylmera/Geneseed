@@ -47,6 +47,8 @@ const claudeMdEntry = (cfg) => resolvePath(path.join(cfg, 'CLAUDE.md')).split(pa
  * writes a tracked file in a repo it was told to leave alone — so it prints the snippet.
  */
 function worktreeNote(host, cfg, repo) {
+  // Antigravity is not listed: its tracked-file risk is `.agents/hooks.json`, which is git-ignored
+  // by the install itself, and it has no settings.local.json to fall back on.
   if (host !== 'claude' && host !== 'openclaude') return null;
   if (!existsSync(path.join(repo, '.git'))) return null;
   const marker = HOSTS.find((h) => h.host === host).projectMarker;
@@ -176,6 +178,7 @@ function addToHost(host, cfg, repo, messages, strict = false) {
   const prior = data.excludes.find((e) => isDict(e) && same(get(e, 'path'), repo));
   const priorWired = (isDict(prior) ? get(prior, 'wired') : null) || {};
   const wired = {};
+  // Claude and OpenClaude only: the exclude lands in their `settings.local.json`; Antigravity has no such file.
   if ((host === 'claude' || host === 'openclaude') && isDir(repo)) {
     const added = wireClaudeExcludes(localSettings(repo, host), [claudeMdEntry(cfg)]);
     if (added.length) {

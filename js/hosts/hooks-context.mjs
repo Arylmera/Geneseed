@@ -12,7 +12,7 @@ import { LEGACY_WIKI_SEED, WIKI_NAMES, sharedPaths } from '../lib/machine-dir.mj
 import { normcase, toPlatformPath } from '../lib/paths.mjs';
 import { relPosix } from '../lib/text.mjs';
 import {
-  SHARED_TIER_RE, carriersFor, gateCarrierText, globalHookStandingDown, hookProjectDir, isGlobalInstall, resolvePath, sovereignBypass,
+  AGY_CHUNK_RE, SHARED_TIER_RE, agyChunkFiles, carriersFor, gateCarrierText, globalHookStandingDown, hookProjectDir, isGlobalInstall, resolvePath, sovereignBypass,
 } from './hosts.mjs';
 import { isFile, isDir, sortPaths, listDir } from './hooks-prims.mjs';
 import { gitRootOf } from './gitref.mjs';
@@ -100,6 +100,7 @@ const EXCLUDE_DIRS = new Set(['node_modules', '.git', 'dist', 'build', 'vendor',
 export const NATIVE_ROOT = {
   claude: ['CLAUDE.md'], bob: ['AGENTS.md'],
   openclaude: ['AGENTS.md', 'CLAUDE.md'],
+  antigravity: ['AGENTS.md'],
 };
 // An `@AGENTS.md` import in a CLAUDE.md: whitespace on both sides, so a `code span` is no import.
 const AGENTS_IMPORT_RE = /(^|\s)@(\.\/)?AGENTS\.md(?=\s|$)/m;
@@ -726,11 +727,29 @@ function installCarrierFile(hookRoot, host) {
   // Last, a plain bundle or git-clone harness dir keeps its AGENT.md in the dir itself.
   const found = [...carriersFor(host || 'claude').map((rel) => path.join(base, rel)), path.join(hookRoot, 'AGENT.md')];
   for (const file of found) {
-    try { return [file, readFileSync(file, 'utf8')]; } catch { /* next candidate */ }
+    let text;
+    try { text = readFileSync(file, 'utf8'); } catch { continue; /* next candidate */ }
+    return host === 'antigravity' ? agyCarrier(file, text) : [file, text, gateCarrierText(file, text)];
   }
-  return ['', ''];
+  return ['', '', ''];
 }
 const installCarrier = (hookRoot, host) => installCarrierFile(hookRoot, host)[1];
+
+/**
+ * Antigravity's whole carrier: chunk 1, the managed block of `AGENTS.md`, then every
+ * `rules/geneseed-<n>.md` beside it in chunk order (2, 3, …, 10: by number, never by name), as
+ * listed on disk, never a typed count. The split puts the gate markers wherever the byte cap falls,
+ * and every build so far put them past chunk 1 (Gemini review F8), so a reader of `AGENTS.md` alone
+ * saw none. `[file, text, gate]`: `text` the files whole, `gate` the part a switch may be read from
+ * (`gateCarrierText`: the block of `AGENTS.md`, each chunk whole, as Geneseed writes all of it).
+ */
+function agyCarrier(file, text) {
+  const own = AGY_CHUNK_RE.test(path.basename(file));
+  const chunks = agyChunkFiles(file).map((f) => { try { return readFileSync(f, 'utf8'); } catch { return ''; } });
+  const head = own ? [[text, text]] : [[text, gateCarrierText(file, text)]];
+  const parts = [...head, ...chunks.map((c) => [c, c])];
+  return [file, parts.map(([t]) => t).join('\n'), parts.map(([, g]) => g).join('\n')];
+}
 
 /**
  * The payload, what it spent against `OUTPUT_BUDGET`, and whether the budget `cut` content from it:
@@ -881,7 +900,29 @@ function subagentRules(root, hookRoot, host) {
   return 0;   // never converged: nothing, rather than a payload the host would cut
 }
 
+/**
+ * Antigravity's SessionStart output: ONE protojson document on stdout, the text wrapped as one
+ * injected system-message step (measured on agy 1.5.20; `hookSpecificOutput` means nothing there).
+ * The budget holds for the whole line, so a render whose JSON runs over is redone with the budget
+ * scaled by how far it ran, as `subagentRules` does. Injected steps persist in the host's history,
+ * so this is SessionStart's alone. Returns the line, or null when no pass converged.
+ * The budget counts CHARACTERS, not bytes, as `cost` and `subagentRules` do: a byte limit would
+ * shrink a CJK context three-fold on a cap the host has not shown to be byte-based.
+ */
+function injectDocument(render) {
+  let budget = OUTPUT_BUDGET;
+  for (let pass = 0; pass < 6; pass += 1) {
+    const line = JSON.stringify({ injectSteps: [{ systemMessage: { systemMessage: render(budget) } }] });
+    if (line.length + 2 <= OUTPUT_BUDGET) return line;
+    budget = Math.min(budget - 1, Math.floor((budget * OUTPUT_BUDGET) / (line.length + 2)));
+  }
+  return null;
+}
+
 export function cmdContext(args) {
+  // A model-CLI child `learn` spawned (`GENESEED_LEARN_CHILD`): its SessionStart is no user's
+  // session, and a context there only costs the distillation (Gemini review F6). Every host.
+  if (process.env.GENESEED_LEARN_CHILD) return 0;
   const host = (args && args.host) || null;
   // Discovery (and the stand-down) runs against the SESSION's project root, not the harness
   // package dir: `$CLAUDE_PROJECT_DIR` when the host sets it (`hookProjectDir`), because
@@ -897,22 +938,33 @@ export function cmdContext(args) {
   let hookRoot;
   try {
     ({ root, hookRoot } = withDiscardableStderr(() => ({
-      root: resolvePath(process.env.GENESEED_ROOT || hookProjectDir(args && args.cwd)),
+      // On Antigravity the payload's absolute workspace comes first, as in the gates: an agy started
+      // from a Claude Code terminal inherits a CLAUDE_PROJECT_DIR naming another project (Gemini review F7).
+      root: resolvePath(process.env.GENESEED_ROOT || (host === 'antigravity' && typeof args.cwd === 'string'
+        && path.isAbsolute(args.cwd) ? args.cwd : hookProjectDir(args && args.cwd))),
       hookRoot: args.root ? resolvePath(args.root) : null,
     })));
   } catch {
     return 0;
   }
-  if (hookRoot && sovereignBypass(hookRoot)) return 0;
+  // Antigravity runs a hook in the folder of its hooks.json, never in the session's repo, so the exclusion is
+  // judged by the payload's cwd there (as the gates do); every other host keeps the process cwd.
+  const agyCwd = host === 'antigravity' && typeof args.cwd === 'string' && path.isAbsolute(args.cwd) ? args.cwd : undefined;
+  if (hookRoot && sovereignBypass(hookRoot, agyCwd)) return 0;
   // The RAW `args.host`, never defaulted to claude, which would key an older
   // OpenClaude emit's `~/.openclaude` (no `--host`) on `.claude` instead of its folder name.
   if (globalHookStandingDown(hookRoot, root, args.host, 'context')) return 0;
   // A sub-agent starts without its rules rather than without its Activity record: a throw here
   // would exit 1 and skip `trackActivity` (spec 2026-11-08, failure table).
+  // Antigravity injects on SessionStart ONLY: its injected steps persist in the conversation history,
+  // so a PreCompact, UserPromptSubmit or SubagentStart (a sub-agent gets a SessionStart of its own)
+  // that printed the document would pile it up. A MISSING event (empty or non-JSON stdin, a person
+  // running the hook by hand) still prints: no host sends one, and a hand run wants the output.
+  if (host === 'antigravity' && args.event && args.event !== 'SessionStart') return 0;
   if (args.event === 'SubagentStart') {
     try { return subagentRules(root, hookRoot, host); } catch { return 0; }
   }
-  const [carrierFile, carrier] = hookRoot ? installCarrierFile(hookRoot, host) : ['', ''];
+  const [, carrier, carrierGate] = hookRoot ? installCarrierFile(hookRoot, host) : ['', '', ''];
   const session = hookRoot ? sessionFiles(hookRoot, host, carrier) : [];
   // A session file discovery would also pick up (a `user-rules.md` at the repo root of an
   // install whose harness dir IS the repo root) is injected once, in the session block.
@@ -928,7 +980,7 @@ export function cmdContext(args) {
   // context plugin's `doneGateOff` reads the same marker with the same pattern.
   const gitRoot = gitRootOf(root);
   const gateOff = (marker) => new RegExp(`^${marker}:[ \\t]*off[ \\t]*\\r?$`, 'm')
-    .test(gateCarrierText(carrierFile, carrier));
+    .test(carrierGate);
   // Bob's Stop carries no transcript, so the gate never judges a turn there (`hooks-done.mjs`).
   const done = gitRoot && !gateOff('Done gate') ? doneLine(gitRoot, host !== 'bob') : null;
   // The ownership decline reminder (`./ownership-gate.mjs`), under the same contract: an install
@@ -939,11 +991,22 @@ export function cmdContext(args) {
   if (!session.length && !eager.length && !lazy.length) {
     err(`[context] nothing to load for ${root} `
       + '(no docs discovered, no manifest entries).\n');
-    if (heads.length) out(`${heads.join('\n')}\n`);
+    if (heads.length) {
+      if (host === 'antigravity') {
+        const line = injectDocument(() => heads.join('\n'));
+        if (line) out(`${line}\n`);
+      } else out(`${heads.join('\n')}\n`);
+    }
     return 0;
   }
 
   // Claude Code takes a SessionStart hook's plain stdout as context; Bob reads it the same way.
+  if (host === 'antigravity') {
+    const line = injectDocument((budget) => renderPayload({ heads, session, eager, lazy, source, root, budget }).text);
+    if (line) out(`${line}
+`);
+    return 0;
+  }
   out(renderPayload({ heads, session, eager, lazy, source, root }).text);
   return 0;
 }

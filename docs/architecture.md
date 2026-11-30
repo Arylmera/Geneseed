@@ -24,7 +24,7 @@ title: Context (C4 L1) — Geneseed
 flowchart TB
   dev(["Developer [person]"])
   gs["Geneseed [software system · Node.js CLI, hooks, web console]"]
-  host["AI coding host [software system · Claude Code, OpenCode, Bob, OpenClaude]"]
+  host["AI coding host [software system · Claude Code, OpenCode, Bob, OpenClaude, Antigravity]"]
   npm["npm registry [external system]"]
   git["Git remote [external system · a clone's origin]"]
   vault["Wiki vault [external system · a folder of Markdown]"]

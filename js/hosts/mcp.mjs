@@ -19,7 +19,7 @@ import { existsSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
-import { CLAUDE_STYLE, bobConfigDir, resolvePath } from './hosts.mjs';
+import { CLAUDE_STYLE, antigravityConfigDir, bobConfigDir, resolvePath } from './hosts.mjs';
 import { installState, installTargets } from './installs.mjs';
 import { printOut, printErr } from '../lib/fs.mjs';
 import { isDict } from '../lib/json.mjs';
@@ -92,6 +92,12 @@ export function mcpConfigFor(host, scope, root) {
     // as an older version did, never loaded.
     return scope === 'project' ? path.join(root, '.bob', 'mcp.json')
       : path.join(bobConfigDir(), 'settings', 'mcp.json');
+  }
+  if (host === 'antigravity') {
+    // `.agents/mcp_config.json` in the project, `<cfg>/mcp_config.json` globally, each
+    // `{"mcpServers": …}`.
+    return scope === 'project' ? path.join(root, '.agents', 'mcp_config.json')
+      : path.join(antigravityConfigDir(), 'mcp_config.json');
   }
   if (host === 'openclaude') {
     // Claude's `.mcp.json` per repo; globally `.openclaude.json` beside the home dir, or

@@ -15,7 +15,7 @@ import { GATE_SWITCHES } from '../../js/build/source.mjs';
 import {
   GATE_VERBS, STAND_DOWN_VERBS, checkProjectFolder, gateRunsInProject, globalLayering, layeringText, markerCollision,
 } from '../../js/maintain/profile-scope.mjs';
-import { resolvePath } from '../../js/hosts/hosts.mjs';
+import { CLAUDE_STYLE, HOSTS, resolvePath } from '../../js/hosts/hosts.mjs';
 import { cellEnv, makeSandbox } from '../helpers/sandbox.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -46,15 +46,29 @@ test('the usage count stands down on exactly tool-gate and activity', () => {
 
 const ALL_OFF = GATE_SWITCHES.filter((g) => g.flag.startsWith('--no-')).map((g) => g.flag);
 
-/** Every hook command string in `file`'s `hooks` object. */
+/**
+ * Every hook command string in `file`: under a Claude-style `hooks` object, or under Antigravity's
+ * `"geneseed"` entry in `hooks.json`, whose events hold flat handlers and `{matcher, hooks}` groups.
+ */
 function hookCommands(file) {
-  const hooks = JSON.parse(fs.readFileSync(file, 'utf8')).hooks ?? {};
-  return Object.values(hooks).flat().flatMap((g) => (g.hooks ?? []).map((h) => h.command));
+  const json = JSON.parse(fs.readFileSync(file, 'utf8'));
+  const events = json.hooks ?? json.geneseed ?? {};
+  return Object.values(events).filter(Array.isArray).flat()
+    .flatMap((g) => (Array.isArray(g.hooks) ? g.hooks : [g]).map((h) => h.command)).filter(Boolean);
 }
+
+/** Each Claude-style host's global config dir under the sandbox home. A new host fails until it has a row. */
+const GLOBAL_DIR = { claude: '.claude', openclaude: '.openclaude', bob: '.bob', antigravity: path.join('.gemini', 'config') };
+
+test('GATE_VERBS has a row for every host, null exactly for the non-Claude-style ones', () => {
+  assert.deepEqual(Object.keys(GATE_VERBS).sort(), HOSTS.map((h) => h.host).sort());
+  for (const { host } of HOSTS) assert.equal(GATE_VERBS[host] === null, !CLAUDE_STYLE.includes(host), host);
+});
 
 // For each Claude-style host: build its global install with every `--no-*` switch on, then read
 // which hook verb each flag rides. That is what `GATE_VERBS` must say.
-for (const [host, dir] of [['claude', '.claude'], ['openclaude', '.openclaude'], ['bob', '.bob']]) {
+for (const host of CLAUDE_STYLE) {
+  const dir = GLOBAL_DIR[host];
   test(`GATE_VERBS.${host} is the verbs each gate flag rides in a real ${host}-global build`, { timeout: 300_000 }, () => {
     const sb = makeSandbox('gs-scope-');
     try {
@@ -63,6 +77,7 @@ for (const [host, dir] of [['claude', '.claude'], ['openclaude', '.openclaude'],
       { cwd: sb.path, env: cellEnv(sb.path), encoding: 'utf8', windowsHide: true });
       assert.equal(r.status, 0, r.stderr);
       // The host's settings file is whichever JSON in its dir carries the hook groups.
+      assert.ok(dir, `no GLOBAL_DIR row for ${host}`);
       const files = fs.readdirSync(path.join(sb.path, dir), { recursive: true })
         .map((f) => path.join(sb.path, dir, String(f))).filter((f) => f.endsWith('.json')
           && fs.statSync(f).isFile() && fs.readFileSync(f, 'utf8').includes('"hooks"'));
@@ -110,6 +125,26 @@ test('the project folder check refuses what the console refuses, and resolves th
       else process.env.CLAUDE_CONFIG_DIR = prev;
     }
   } finally { sb.cleanup(); }
+});
+
+// Antigravity's global dir has no env override: it is `~/.gemini/config`, so the home is moved.
+test('the Antigravity global config dir is no project folder either', () => {
+  const sb = makeSandbox('gs-scope-');
+  const prev = { HOME: process.env.HOME, USERPROFILE: process.env.USERPROFILE };
+  try {
+    const cfg = path.join(sb.path, '.gemini', 'config');
+    fs.mkdirSync(cfg, { recursive: true });
+    process.env.HOME = sb.path;
+    process.env.USERPROFILE = sb.path;
+    assert.match(checkProjectFolder(cfg).error ?? '', /^that's a host global config dir/);
+    assert.deepEqual(checkProjectFolder(sb.path), { root: resolvePath(sb.path) });
+  } finally {
+    for (const [k, v] of Object.entries(prev)) {
+      if (v === undefined) delete process.env[k];
+      else process.env[k] = v;
+    }
+    sb.cleanup();
+  }
 });
 
 // F1: a folder whose marker dir IS a host's global install (`~` for Claude Code, whose `~/.claude`

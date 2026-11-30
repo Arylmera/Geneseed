@@ -4,7 +4,7 @@ order: 7
 title: "Hook gates, settings and the shim"
 kind: "concept"
 section: "Harness"
-description: "Gates fail closed, the settings files hooks are written to, Bob and OpenClaude, and the hook shim."
+description: "Gates fail closed, the settings files hooks are written to, Bob, OpenClaude and Antigravity, and the hook shim."
 ---
 How Geneseed's [hooks](hooks.md) behave when something goes wrong, where they are written on each host, and the one file they all run through.
 
@@ -25,8 +25,9 @@ In an [excluded folder](exclusions.md), every hook of a global install exits sil
 | Claude Code | `~/.claude/settings.json` | `.claude/settings.local.json` |
 | OpenClaude | `~/.openclaude/settings.json` | `.openclaude/settings.local.json` |
 | Bob | `~/.bob/settings/settings.json` | `.bob/settings.json` |
+| Antigravity | `~/.gemini/config/hooks.json` | `.agents/hooks.json` |
 
-Per repo, Claude Code and OpenClaude hooks go into the **local**, untracked settings file: the hook commands contain paths on your machine, and the team-shared `settings.json` would hand every teammate broken hooks.
+Per repo, Claude Code and OpenClaude hooks go into the **local**, untracked settings file: the hook commands contain paths on your machine, and the team-shared `settings.json` would hand every teammate broken hooks. Antigravity's project `hooks.json` holds the same paths, so the install git-ignores it.
 
 The merge is surgical. Every other key and every hook of your own survive, and the install manifest records exactly which hook groups are Geneseed's, so an upgrade replaces and an uninstall removes only those.
 
@@ -43,13 +44,23 @@ The merge is surgical. Every other key and every hook of your own survive, and t
 
 What was checked against each host itself is in [What is verified](host-matrix.md#what-is-verified). If a hook does not fire, the same rules still reach the agent through the instructions file.
 
+## Antigravity
+
+**Antigravity** answers in its own JSON: `{"decision": "force_ask"}` prompts you in an interactive session and is refused automatically in a headless `agy -p` run, and `{"decision": "deny"}` blocks. Its hooks are one `"geneseed"` entry in `hooks.json`, merged by value, so your own hooks stay:
+
+- `SessionStart` → `geneseed-hook context`.
+- `PreToolUse`, matcher `*` → `geneseed-hook tool-gate`, the same fused gate as Bob's, reading Antigravity's payload. Every ask is a `force_ask`, and the [ownership](ownership.md) gate is a `deny`, once.
+- `Stop` → `geneseed-hook learn`: the done gate (a `continue`, only when the turn ended with `terminationReason` `NO_TOOL_CALL`), the [change report](hooks.md#the-change-report) and the distil.
+
+A `PreToolUse` command that cannot run fails the tool call there, so the gate fails closed rather than open. See [Install for Google Antigravity](../guides/install-antigravity.md).
+
 ## The hook shim
 
 Hooks run with your project as the working directory, so each command needs an absolute path. Rather than write the Node path and the Geneseed checkout path into every settings file, every hook points at one stable file, the **hook shim**: `~/.geneseed/bin/geneseed-hook` (`geneseed-hook.cmd` on Windows). The shim holds those two paths; your settings hold none. Set `GENESEED_HOME` to keep it somewhere other than `~/.geneseed`.
 
 Every build rewrites the shim, so moving the checkout and running one build repairs every install at once.
 
-**A stale shim fails silently.** Hooks report through their output and exit 0 on every path — that is what keeps a broken hook from breaking your tool calls. The flip side: if the shim points at a checkout that no longer exists, every hook on the machine stops working and nothing tells you. The agent simply stops getting project context and the gates stop asking. `geneseed doctor` checks the shim; a build repairs it.
+**A stale shim fails silently.** Hooks report through their output and exit 0 on every path — that is what keeps a broken hook from breaking your tool calls. The flip side: if the shim points at a checkout that no longer exists, every hook on the machine stops working and nothing tells you. The agent simply stops getting project context and the gates stop asking. Antigravity is the exception for the gate: its `PreToolUse` command fails, so every tool call fails until a build repairs the shim. `geneseed doctor` checks the shim; a build repairs it.
 
 ```bash
 geneseed doctor

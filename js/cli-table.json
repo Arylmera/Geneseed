@@ -747,7 +747,7 @@
     {
       "name": "exclude",
       "help": "manage the folders where the global installs go dormant",
-      "description": "manage sovereign-repo exclusions: folders where the GLOBAL installs go dormant (hooks silent, preamble suppressed); stored in the shared tier's excludes.json, with the repo-side wiring per host",
+      "description": "manage sovereign-repo exclusions: folders where the GLOBAL installs go dormant (hooks silent, preamble suppressed; the preamble stays on hosts with no exclusion mechanism, such as Antigravity); stored in the shared tier's excludes.json, with the repo-side wiring per host",
       "positionals": [
         {
           "names": [],

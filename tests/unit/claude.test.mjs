@@ -783,8 +783,9 @@ function asHostGlobal(host, cwd, cfgDir, fn) {
   const cwd0 = process.cwd();
   // Claude gets BOTH: HOME at the cwd keeps the daemon's real situation reproduced (above), and
   // `$CLAUDE_CONFIG_DIR` makes the resolver read its variable like the other three hosts.
+  // Antigravity has no variable at all (`~/.gemini/config` under HOME), so HOME at the cwd is its only lever.
   const overrides = host === 'claude' ? { ...homeOverrides(cwd), CLAUDE_CONFIG_DIR: cfgDir }
-    : { [ENV_FOR_HOST[host]]: cfgDir };
+    : host === 'antigravity' ? homeOverrides(cwd) : { [ENV_FOR_HOST[host]]: cfgDir };
   const saved = Object.fromEntries(Object.keys(overrides).map((k) => [k, process.env[k]]));
   Object.assign(process.env, overrides);
   process.chdir(cwd);
@@ -814,7 +815,10 @@ test('no host doubles its own global config dir as a phantom project', () => {
   for (const spec of HOSTS) {
     withDir((d) => {
       const cwd = path.join(d, 'cfg');
-      const cfgDir = path.join(cwd, spec.projectMarker);          // <cwd>/<marker> IS the global
+      // <cwd>/<marker> IS the global; Antigravity's global is `~/.gemini/config` whatever the marker,
+      // so with HOME at the cwd its global sits at <cwd>/.gemini/config and can never be `<cwd>/.agents`.
+      const cfgDir = spec.host === 'antigravity' ? path.join(cwd, '.gemini', 'config')
+        : path.join(cwd, spec.projectMarker);
       fs.mkdirSync(cfgDir, { recursive: true });
       fs.writeFileSync(path.join(cfgDir, GLOBAL_MANIFEST), '{}');
 

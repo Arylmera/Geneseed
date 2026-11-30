@@ -60,7 +60,7 @@ The context plugin loads your eager entries and lists your lazy ones at session 
 <!--harness:claude-->
 *(Claude Code only)*
 
-The context hook loads your eager entries and lists your lazy ones at session start, inside its 9,000-character budget: a note that does not fit is listed instead, and a long listing folds by folder and ends with a count. It also prints your `conventions`, `inbox` and `protected` lines. Bob and OpenClaude run the same hook. Honouring `protected` is an instruction the model follows, not a block. Nothing stops a write at the tool boundary. Plain `AGENT.md` tools have no hook, so the agent reads `geneseed-wiki.jsonc` itself. See [Enforced vs. asked](../understand/enforced-vs-asked.md).
+The context hook loads your eager entries and lists your lazy ones at session start, inside its 9,000-character budget: a note that does not fit is listed instead, and a long listing folds by folder and ends with a count. It also prints your `conventions`, `inbox` and `protected` lines. Bob, OpenClaude and Antigravity run the same hook. Honouring `protected` is an instruction the model follows, not a block. Nothing stops a write at the tool boundary. Plain `AGENT.md` tools have no hook, so the agent reads `geneseed-wiki.jsonc` itself. See [Enforced vs. asked](../understand/enforced-vs-asked.md).
 <!--/harness-->
 
 ## What the agent does with it

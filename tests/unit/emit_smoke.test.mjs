@@ -30,6 +30,7 @@ import test, { after } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
 import { hostCatalogsNatively } from '../../js/hosts/hosts.mjs';
+import { VENDORED_SKILL_DIRS } from '../../js/hosts/native.mjs';
 // The ontology's four section names are theme-INDEPENDENT, so the expected heading comes from
 // the same table the renderer substitutes from rather than from a theme file or a literal.
 import { STRUCTURE } from '../../js/build/render.mjs';
@@ -719,4 +720,95 @@ test('the Bob project rules stub stays a stub', () => {
   assert.ok(existsSync(stub) && statSync(stub).isFile());
   assert.ok(readTextPy(stub).length < 1000,
     'the Bob project rules stub has grown into a full preamble');
+});
+
+// ANTIGRAVITY. Not a row of `EXPECTED`: its carrier is deliberately split across files, each under
+// the host's 24 000-byte read cap (it truncates silently), so the per-carrier floor and ceiling
+// above (whole-carrier size) do not describe it. Its own shape is asserted here instead.
+const AGY_CAP = 22_000;
+// The cap is on the bytes the host reads: the file as written, CRLF line endings included on Windows.
+const lfBytes = (p) => statSync(p).size;
+const AGY = {
+  // The project carrier sits in the layer (`carrierInLayer`); the root AGENTS.md is never written.
+  antigravity: (b) => ({ carrier: path.join(b.bases.out, '.agents', 'AGENTS.md'), layer: path.join(b.bases.out, '.agents') }),
+  'antigravity-global': (b) => ({
+    carrier: path.join(b.bases.home, '.gemini', 'config', 'AGENTS.md'),
+    layer: path.join(b.bases.home, '.gemini', 'config'),
+  }),
+};
+
+test('the Antigravity emit splits the carrier under the per-file cap and writes no settings file', () => {
+  for (const mode of Object.keys(AGY)) {
+    const { carrier, layer } = AGY[mode](ok(mode, 'full'));
+    assert.ok(existsSync(carrier), `--emit ${mode}: no AGENTS.md`);
+    assert.ok(lfBytes(carrier) <= AGY_CAP, `--emit ${mode}: AGENTS.md is ${lfBytes(carrier)} bytes`);
+    const rules = readdirSync(path.join(layer, 'rules')).filter((n) => /^geneseed-\d+\.md$/.test(n)).sort();
+    assert.ok(rules.length >= 1, `--emit ${mode}: the carrier did not overflow into any rules file`);
+    assert.equal(rules[0], 'geneseed-2.md', `--emit ${mode}: chunk numbering starts at 2`);
+    for (const n of rules) {
+      const p = path.join(layer, 'rules', n);
+      assert.ok(readTextPy(p).startsWith('---\ntrigger: always_on\n---\n'), `${mode} ${n}: no always_on frontmatter`);
+      assert.ok(lfBytes(p) <= AGY_CAP, `--emit ${mode} ${n}: ${lfBytes(p)} bytes`);
+    }
+    for (const f of ['settings.json', 'settings.local.json', 'settings']) {
+      assert.ok(!existsSync(path.join(layer, f)), `--emit ${mode}: wrote ${f}, which this host has none of`);
+    }
+    // Chunk 1 + the rules files are the whole carrier: nothing lost to the split.
+    const whole = readTextPy(carrier) + rules.map((n) => readTextPy(path.join(layer, 'rules', n))).join('');
+    assert.ok(whole.includes('## 1. ') && whole.includes('## 3. '), `--emit ${mode}: a section is missing`);
+  }
+});
+
+test('the Antigravity native layer: skills and agents, no hidden skill, no alias folder, no model', () => {
+  for (const mode of Object.keys(AGY)) {
+    const { layer } = AGY[mode](ok(mode, 'full'));
+    assert.ok(existsSync(path.join(layer, 'skills', 'develop', 'SKILL.md')));
+    assert.ok(existsSync(path.join(layer, 'agents', 'reviewer.md')));
+    // learn-mode, teach and adhd are user-only; the host has no flag to hide them, so none is emitted.
+    for (const s of ['learn-mode', 'teach', 'adhd']) {
+      assert.ok(!existsSync(path.join(layer, 'skills', s, 'SKILL.md')), `${mode}: user-only skill ${s} was emitted`);
+    }
+    const skills = dirs(path.join(layer, 'skills')).filter((d) => existsSync(path.join(layer, 'skills', d, 'SKILL.md')));
+    assert.equal(skills.length, N_SKILLS - N_USER_ONLY, `${mode}: ${skills.length} skill folders`);
+    // Vendored third-party folders ride along verbatim, their own frontmatter included.
+    for (const d of skills.filter((x) => !VENDORED_SKILL_DIRS.has(x))) {
+      const t = readTextPy(path.join(layer, 'skills', d, 'SKILL.md'));
+      assert.ok(!t.includes('disable-model-invocation'), `${mode} ${d}: carries a key this host has no use for`);
+      assert.ok(!t.includes('\ndescription: "Alias of '), `${mode} ${d}: an alias folder is a visible duplicate here`);
+    }
+    const agents = readdirSync(path.join(layer, 'agents')).filter((n) => n.endsWith('.md'));
+    assert.equal(agents.length, N_AGENTS);
+    for (const a of agents) assert.ok(!/^model:/m.test(readTextPy(path.join(layer, 'agents', a))), `${mode} ${a}: has a model`);
+  }
+});
+
+test('the Antigravity carrier keeps every heading once, and its rules files name paths from the workspace root', () => {
+  const headings = (t) => t.split('\n').filter((l) => l.startsWith('## ')).sort();
+  for (const mode of Object.keys(AGY)) {
+    const b = ok(mode, 'full');
+    const { carrier, layer } = AGY[mode](b);
+    const rules = readdirSync(path.join(layer, 'rules')).filter((n) => /^geneseed-\d+\.md$/.test(n)).sort();
+    const bodies = rules.map((n) => readTextPy(path.join(layer, 'rules', n)));
+    // The unsplit carrier is the Claude one for the same footprint: same template, same sections.
+    const whole = readTextPy(path.join(ok('claude', 'full').bases.out, 'CLAUDE.md'));
+    assert.deepEqual(headings([readTextPy(carrier), ...bodies].join('\n')), headings(whole),
+      `--emit ${mode}: a section heading was lost or doubled by the split`);
+    if (mode === 'antigravity') {
+      // A project's rules files are read from the workspace root: a backticked path climbing out of
+      // the repo (`../context.json`) points at nothing. Only link targets, which resolve from the
+      // file itself, may start with `../`.
+      for (const [i, body] of bodies.entries()) {
+        assert.ok(!/`\.\.\//.test(body), `${rules[i]}: a backticked path starts with ../`);
+        assert.ok(body.includes('`.agents/'), `${rules[i]}: names no .agents/ path at all`);
+      }
+      // `.agents/AGENTS.md` sits beside the stores: its prose names them from the workspace root
+      // (`.agents/...`), its link targets from the file itself, so no target climbs out or names
+      // the layer a second time. The root AGENTS.md belongs to Bob or the user, and is not written.
+      const top = readTextPy(carrier);
+      assert.ok(top.includes('`.agents/'), 'the carrier names no .agents/ path in its prose');
+      assert.ok(!/`\.\.\//.test(top), 'the carrier has a backticked path starting with ../');
+      assert.ok(!/\]\((?:\.\.\/|\.agents\/)/.test(top), 'a carrier link target climbs out or repeats .agents/');
+      assert.ok(!existsSync(path.join(b.bases.out, 'AGENTS.md')), 'the project emit wrote the root AGENTS.md');
+    }
+  }
 });

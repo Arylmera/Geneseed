@@ -21,7 +21,10 @@ function world() {
   fs.writeFileSync(path.join(cfg, '.geneseed-emit'), 'claude');
   const log = path.join(sb.path, 'prompts.jsonl');
   const llm = path.join(sb.path, 'llm.mjs');
+  const cursor = path.join(sb.path, 'xdg', 'geneseed', 'cache', 'learn-jobs', 'cursor-s1.json');
+  // BUMP stands in for a second worker that moved the cursor further while this model call ran (I3).
   fs.writeFileSync(llm, `import fs from 'node:fs';
+if (fs.existsSync(${JSON.stringify(path.join(sb.path, 'BUMP'))})) fs.writeFileSync(${JSON.stringify(cursor)}, '{"n":999}\\n');
 if (fs.existsSync(${JSON.stringify(path.join(sb.path, 'FAIL'))})) process.exit(1);
 fs.appendFileSync(${JSON.stringify(log)}, JSON.stringify(process.argv.at(-1)) + '\\n');
 console.log('NOTHING');
@@ -45,7 +48,9 @@ console.log('NOTHING');
       for (const [k, v] of Object.entries(saved)) { if (v === undefined) delete process.env[k]; else process.env[k] = v; }
     }
   };
-  return { sb, say, fire, prompts, fail: (on) => (on ? fs.writeFileSync(path.join(sb.path, 'FAIL'), '') : fs.rmSync(path.join(sb.path, 'FAIL'))) };
+  const readCursor = () => JSON.parse(fs.readFileSync(cursor, 'utf8')).n;
+  const setCursor = (n) => { fs.mkdirSync(path.dirname(cursor), { recursive: true }); fs.writeFileSync(cursor, `${JSON.stringify({ n })}\n`); };
+  return { sb, say, fire, prompts, readCursor, setCursor, bump: () => fs.writeFileSync(path.join(sb.path, 'BUMP'), ''), fail: (on) => (on ? fs.writeFileSync(path.join(sb.path, 'FAIL'), '') : fs.rmSync(path.join(sb.path, 'FAIL'))) };
 }
 const windowOf = (prompt) => {
   // The notes are what the <notes> tags hold (fenceNotes, js/hosts/hooks-learn.mjs).
@@ -120,5 +125,35 @@ test('two sessions keep two cursors', () => {
     assert.equal(w.prompts().length, 2, 'session b has its own cursor and mines the same transcript once');
     w.fire('PreCompact', 'a');
     assert.equal(w.prompts().length, 2, 'session a is up to date');
+  } finally { w.sb.cleanup(); }
+});
+
+// Fix round 1, I3 (controller ruling, every host): a slower worker never moves the cursor back.
+test('the cursor never moves back: a run that finishes after another one moved it further keeps the larger value', () => {
+  const w = world();
+  try {
+    w.say(1, 2, 3, 4);
+    w.fire('PreCompact');
+    assert.equal(w.readCursor(), 4);
+    w.say(5, 6);
+    w.bump();   // while this run's model answers, "another worker" writes 999
+    w.fire('SessionEnd');
+    assert.equal(w.prompts().length, 2);
+    assert.equal(w.readCursor(), 999, 'the run that read 4 and ends at 6 does not overwrite 999');
+  } finally { w.sb.cleanup(); }
+});
+
+// The guard on the rule above: a cursor past a SHRUNK transcript (freshWindow starts over) is reset once, by the run
+// that read it, and holds after; a plain max(old, n) would keep it out of range and re-mine the session every time.
+test('a cursor past a shrunk transcript starts over once, then holds', () => {
+  const w = world();
+  try {
+    w.setCursor(50);
+    w.say(1, 2, 3, 4);
+    w.fire('PreCompact');
+    assert.equal(w.prompts().length, 1, 'out of range: the whole transcript is mined');
+    assert.equal(w.readCursor(), 4, 'and the cursor comes back into range');
+    w.fire('SessionEnd');
+    assert.equal(w.prompts().length, 1, 'nothing new: no second distil of the same turns');
   } finally { w.sb.cleanup(); }
 });

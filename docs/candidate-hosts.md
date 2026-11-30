@@ -1,5 +1,9 @@
 # Candidate hosts — what Codex, Cursor and Gemini CLI actually offer
 
+> **Update:** Gemini CLI is retired, and Google Antigravity (`agy`) is now a host. See the
+> [Antigravity install guide](guides/install-antigravity.md). The Gemini CLI column below is kept
+> as the record of what was measured before.
+
 *2026-09-05. Item 6 of the host-gap review. A docs check, not a design: each tool's
 own reference was read for the three surfaces Geneseed emits — an instructions
 carrier, skills, and hooks — so that "add host X" can be costed without re-reading
