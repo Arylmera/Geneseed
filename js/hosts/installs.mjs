@@ -39,7 +39,7 @@ import {
   RETIRED_KIT_IDS, TIERS_CHOICES, TIERS_MARKER, THEMES, WORKFLOW_PROVIDER_HEADING, discoverNames, linkedSkillIds, loadKits, resolveSkillNames,
 } from '../build/source.mjs';
 import {
-  CARRIERS, CLAUDE_STYLE, DISABLED_STASH, GLOBAL_MANIFEST, HOSTS, SHARED_TIER_RE, carriersFor, gateCarrierText, isHostGlobalDir,
+  CARRIERS, CLAUDE_STYLE, DISABLED_STASH, GLOBAL_MANIFEST, HOSTS, SHARED_TIER_RE, agyChunkFiles, carriersFor, gateCarrierText, isHostGlobalDir,
   isSharedCarrier, liveRecordedHooks, resolvePath,
 } from './hosts.mjs';
 import { registryRoots } from '../inspect/registry.mjs';
@@ -179,7 +179,17 @@ function firstCarrier(d, probe, fallback = null, host = null) {
     const carrierPath = path.join(d, carrier);
     const result = probe(carrierPath);
     if (result !== undefined) return result;
-    if (host !== null && isFile(carrierPath)) return fallback;
+    if (host !== null && isFile(carrierPath)) {
+      // Antigravity's carrier goes on in `rules/geneseed-<n>.md`, where every build so far put the
+      // markers (Gemini review F8): each chunk is Geneseed's whole, probed in chunk order.
+      if (host === 'antigravity') {
+        for (const chunk of agyChunkFiles(carrierPath)) {
+          const r = probe(chunk);
+          if (r !== undefined) return r;
+        }
+      }
+      return fallback;
+    }
   }
   return fallback;
 }

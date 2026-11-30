@@ -12,7 +12,7 @@ import { LEGACY_WIKI_SEED, WIKI_NAMES, sharedPaths } from '../lib/machine-dir.mj
 import { normcase, toPlatformPath } from '../lib/paths.mjs';
 import { relPosix } from '../lib/text.mjs';
 import {
-  SHARED_TIER_RE, carriersFor, gateCarrierText, globalHookStandingDown, hookProjectDir, isGlobalInstall, resolvePath, sovereignBypass,
+  AGY_CHUNK_RE, SHARED_TIER_RE, agyChunkFiles, carriersFor, gateCarrierText, globalHookStandingDown, hookProjectDir, isGlobalInstall, resolvePath, sovereignBypass,
 } from './hosts.mjs';
 import { isFile, isDir, sortPaths, listDir } from './hooks-prims.mjs';
 import { gitRootOf } from './gitref.mjs';
@@ -735,8 +735,6 @@ function installCarrierFile(hookRoot, host) {
 }
 const installCarrier = (hookRoot, host) => installCarrierFile(hookRoot, host)[1];
 
-/** Antigravity's carrier overflow chunk, `rules/geneseed-<n>.md` (js/build/emit-claude.mjs writes them). */
-const AGY_CHUNK_RE = /^geneseed-(\d+)\.md$/i;
 /**
  * Antigravity's whole carrier: chunk 1, the managed block of `AGENTS.md`, then every
  * `rules/geneseed-<n>.md` beside it in chunk order (2, 3, …, 10: by number, never by name), as
@@ -747,11 +745,8 @@ const AGY_CHUNK_RE = /^geneseed-(\d+)\.md$/i;
  */
 function agyCarrier(file, text) {
   const own = AGY_CHUNK_RE.test(path.basename(file));
-  const rules = own ? path.dirname(file) : path.join(path.dirname(file), 'rules');
-  const chunks = listDir(rules).filter((n) => AGY_CHUNK_RE.test(n))
-    .sort((a, b) => Number(AGY_CHUNK_RE.exec(a)[1]) - Number(AGY_CHUNK_RE.exec(b)[1]))
-    .map((n) => { try { return readFileSync(path.join(rules, n), 'utf8'); } catch { return ''; } });
-  const head = own ? [] : [[text, gateCarrierText(file, text)]];
+  const chunks = agyChunkFiles(file).map((f) => { try { return readFileSync(f, 'utf8'); } catch { return ''; } });
+  const head = own ? [[text, text]] : [[text, gateCarrierText(file, text)]];
   const parts = [...head, ...chunks.map((c) => [c, c])];
   return [file, parts.map(([t]) => t).join('\n'), parts.map(([, g]) => g).join('\n')];
 }

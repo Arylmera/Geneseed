@@ -14,7 +14,7 @@
  * changed resolver rather than catch it — but `tests/unit/node_driver.test.mjs`'s relocation
  * table, which asserts each host's global target absolutely.
  */
-import { realpathSync } from 'node:fs';
+import { readdirSync, realpathSync } from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
 import { printErr, withDiscardableStderr, isDir, isFile, readText } from '../lib/fs.mjs';
@@ -676,6 +676,27 @@ export const gateCarrierText = (file, text) => (isSharedCarrier(file) ? carrierB
  * `AGENTS.md` (`CLAUDE_SHAPED['bob-global']`'s summary says so) — which `HOSTS` has no column
  * for and this hard-codes, same as the un-narrowed `CARRIERS` above always did.
  */
+/** Antigravity's carrier overflow chunk, `rules/geneseed-<n>.md` (js/build/emit-claude.mjs writes them). */
+export const AGY_CHUNK_RE = /^geneseed-(\d+)\.md$/i;
+
+/**
+ * The overflow chunks of the Antigravity carrier `file`, as absolute paths in chunk order (2, 3, …, 10:
+ * by number, never by name), listed on disk, never a typed count. `file` is chunk 1 (`AGENTS.md`, whose
+ * chunks are in `rules/` beside it) or a chunk itself (then every chunk of its folder but `file`). Every
+ * build so far put the install markers past chunk 1, so a reader of `AGENTS.md` alone saw none of them
+ * (Gemini review F8): the context hook, the rebuild read-back and the relay ceiling all read these too.
+ */
+export function agyChunkFiles(file) {
+  const own = AGY_CHUNK_RE.test(path.basename(file));
+  const dir = own ? path.dirname(file) : path.join(path.dirname(file), 'rules');
+  let names = [];
+  try { names = readdirSync(dir); } catch { return []; }
+  return names.filter((n) => AGY_CHUNK_RE.test(n))
+    .sort((a, b) => Number(AGY_CHUNK_RE.exec(a)[1]) - Number(AGY_CHUNK_RE.exec(b)[1]))
+    .map((n) => path.join(dir, n))
+    .filter((f) => !own || normcase(f) !== normcase(file));
+}
+
 export function carriersFor(host) {
   const row = HOSTS.find((h) => h.host === host);
   if (!row) return CARRIERS;
