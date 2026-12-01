@@ -6,6 +6,8 @@
 - A pipeline crew needs the implementer seat: the
   analyst has scoped the work and code must actually be written or changed.
 - A design or plan is ready to become working code in an isolated worktree/branch.
+- Direct mode hands it one step of an approved plan: it works in the current tree, with no
+  worktree, and never commits.
 
 ## When NOT to dispatch
 - The design itself is still unclear — use [architect](architect.md) first.
@@ -61,6 +63,8 @@
   acceptance criteria), report that blocker instead of guessing (`STATUS: BLOCKED`).
 - In ownership mode: the diff, for the developer's final review — or
   `blocked: decision needed` with the options, on the line after `STATUS: BLOCKED`.
+- Outside a pipeline, test output is the runner's count line and the failing test names, never
+  the raw log; a Foreman task worker's hand-back adds the raw output its section asks for.
 
 ### Task worker (Foreman)
 

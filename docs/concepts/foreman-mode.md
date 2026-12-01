@@ -15,7 +15,13 @@ Mode is chosen at build time, so it does not drift mid-session, and kept across 
 
 ### direct — the default
 
-The agent works every task itself, turn by turn. Nothing is spawned; you talk to one agent from start to finish. Keep it unless you want the session to manage work for you.
+The agent works every task itself, turn by turn, and you talk to it from start to finish. Keep it unless you want the session to manage work for you.
+
+Before an edit, it scores the change's risk on the scale a [loop](loop-risk.md) uses: the highest weight among the kinds of action the change holds, checked against the install's trust preset (`--trust`, `balanced` by default). A silent change goes ahead; a soft one goes ahead and is listed under "to review" in its final summary; a blocking one waits for a plan you approve. So does an ambiguous ask, or one with several steps it could delegate. A clear change confined to one area of the code, a hotfix for one, goes straight through whatever its length.
+
+It may hand one piece of a task to an [agent](agents.md), case by case: a piece a few lines can describe, that needs none of the conversation's history, and that either means reading much the session will not need again or matches that agent's expertise. It keeps a piece whose context it has already read, or one that needs back-and-forth with you. A `light` or `standard` agent also saves model cost when the install routes [tiers](agents.md#model-tiers) (`--tiers auto`); a `strong` one runs on your session's model, so it gets only work that needs much reading or its expertise. One writing agent runs at a time, in your tree, and never commits; read-only ones may run side by side. There is no systematic review: a reviewer runs when you ask or when the risk is blocking. Every brief, a single one too, follows the handoff envelope of the `parallel-agents` skill, which passes `file:line` pointers and short excerpts rather than whole files. Without a dispatch tool (Bob Shell), the session does the piece itself.
+
+Foreman differs in kind: it triages every task and delegates systematically, with a blind review.
 
 ### foreman — a session that triages
 

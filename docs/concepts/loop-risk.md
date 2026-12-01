@@ -34,3 +34,7 @@ Three levels follow from where the score lands:
 - **blocking** — the run ends. `LOOP.md` is written with `status: awaiting`, and a person has to
   answer with `geneseed loop decide --verdict ok|no|amend`. Amending a verdict marks the decision
   `blocking (amended)` in the trailers rather than silently rewriting it to something else.
+
+[Direct mode](foreman-mode.md) scores an edit on the same weights and the same
+preset (the install's `--trust`): soft goes to the final summary's "to review", blocking waits for an
+approved plan.

@@ -37,6 +37,8 @@
   red tests included.
 - The test files written/changed, the command to run them, and the actual run
   output (pass/fail counts). For diagnosis: root cause + recommended fix location.
+- Dispatched by direct mode, the run output is the count line and the failing test names, not
+  the raw log. The crew seat's logs stay raw.
 - If the suite cannot be run or the expected behaviour is unspecified, report
   that blocker (`STATUS: BLOCKED`) instead of delivering tests that were never seen to fail.
 

@@ -24,7 +24,7 @@ task that would block it to one background task worker, and keeps answering the 
   worktree (without worktrees: one tree, one worker at a time). The brief carries the task as the user stated it, BASE, the write set, the
   proof commands, and the rule that it commits only in its own worktree, never pushes, and
   never merges outside its own branch; without a worktree, it never commits. It also covers
-  the **Brief checklist** in the parallel-agents {{SKILL}}: read it before you write the brief. The worker explores, implements and tests in its own context, loading {{SKILLS}}
+  the **Brief checklist** of the handoff envelope in the parallel-agents {{SKILL}}: read it before you write the brief. The worker explores, implements and tests in its own context, loading {{SKILLS}}
   as it needs them. It returns `STATUS: ERROR` when stuck and `STATUS: RELAY` when long.
   The task-worker section of the developer spec sets both bounds
   ({{DOCTRINE:bound-the-loop}}). Check its write set against every task in flight
