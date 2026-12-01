@@ -255,19 +255,27 @@ principle you would want at the START of an unrelated future task.
 CAPTURE only (high altitude, cross-session):
   - a stable USER preference or working style the user showed or stated;
   - a CONVENTION or constraint that will hold across many future tasks;
-  - a durable PROJECT decision or goal that outlives this session.
+  - a durable PROJECT decision or goal that outlives this session;
+  - a TRAP met the hard way: where the docs are wrong, or what only THIS
+    environment does (a version, a config, a proxy). State the constraint and
+    why, not how the mechanism works.
+The test: would it change a future decision? Keep the WHY of a choice; the WHAT
+and the HOW stay in the code and the docs.
 
 NEVER capture (this is the noise to cut):
   - what was done, found, fixed, or resolved this session ("fixed X", "resolved
     issue 7", "cleaned up the TODO", "renamed Y", "the landing screen redirects");
   - anything tied to one file, function, ticket, bug, or feature;
-  - anything derivable from the code, the git history, or the current diff.
+  - anything derivable from the code, the git history, or the current diff;
+  - general or documented knowledge: how an OS, a language, a library, a tool,
+    a command or a public API works. You already know it, or the docs say it.
 
-If you can only phrase it as "this session we …", it is NOT a memory:
+If you can only phrase it as "this session we …", or the docs would say it, it
+is NOT a memory:
   - Too specific:  "Fixed the failing test by adding await on line 42."
   - Right (meta):  "User wants async setup helpers always awaited."
-  - Too specific:  "Resolved the magic-constants issue in config.js."  -> NO memory
-    (a closed task, not a durable lesson).
+  - Too general:   "git rebase rewrites commits."  -> NO memory (the docs say it).
+  - Right (trap):  "Corporate proxy breaks npm TLS unless NODE_EXTRA_CA_CERTS is set."
 
 When in doubt, output exactly: NOTHING.`
 

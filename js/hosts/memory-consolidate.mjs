@@ -31,8 +31,11 @@ import {
 } from './memory-files.mjs';
 import { DUPLICATE_SIMILARITY, nearestFact } from './memory-search.mjs';
 
-/** Bump when the cleanup's judgement changes: every store is then due for one more pass. */
-export const CONSOLIDATE_VERSION = 1;
+/**
+ * Bump when the cleanup's judgement changes: every store is then due for one more pass. 2: general or documented
+ * knowledge is not durable (a fact judged under 1 was kept by a prompt that let it through).
+ */
+export const CONSOLIDATE_VERSION = 2;
 /** A batch holds at most this many facts, and this many characters of them: one model call each. */
 export const BATCH_FACTS = 40;
 export const BATCH_CHARS = 14000;
@@ -124,7 +127,9 @@ export function consolidatePrompt(memDir, batch, facts) {
     "  'merged-into: <the kept name>'.",
     "- ARCHIVE a fact that is not durable: frontmatter holding its name, 'action: archive' and 'reason: <a few",
     "  words>'. Not durable means: what a session did, fixed, merged or released; a PR or ticket number; a one-off",
-    '  status or count; tied to one file or bug; derivable from the code or the git history; or now false.',
+    '  status or count; tied to one file or bug; derivable from the code or the git history; general or documented',
+    '  knowledge (how an OS, a language, a library, a tool or a command works), unless it records a trap: where the',
+    '  docs are wrong, or what only this environment does; or now false.',
     ...(big.length ? [
       `- SPLIT these topics, which are too large to open whole: ${big.join(', ')}. Give each fact of theirs a`,
       "  narrower kebab-case topic (reuse one where it fits; aim for 10 to 30 facts each): output it whole with",
