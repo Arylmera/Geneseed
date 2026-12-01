@@ -37,4 +37,5 @@ Three levels follow from where the score lands:
 
 [Direct mode](foreman-mode.md) scores an edit on the same weights and the same
 preset (the install's `--trust`): soft goes to the final summary's "to review", blocking waits for an
-approved plan.
+approved plan. Its declaration, in `.geneseed/risk-card.json`, is scored again on the real diff when
+the turn ends, with the same three escalations.

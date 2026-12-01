@@ -702,8 +702,24 @@ test('the spawns in the hook entry are the model CLI and its one detached worker
     .filter((f) => importsChildProcess(readFileSync(f, 'utf8')))
     .map((f) => path.relative(ROOT, f).replaceAll('\\', '/'))
     .sort();
-  assert.deepEqual(spawners, ['js/hosts/hooks-learn.mjs', 'js/hosts/loss.mjs'],
-    'a hook verb other than learn and the Law IV state read reaches child_process — the gates run on every tool call');
+  //
+  // A THIRD, WITH A WRITTEN REASON (user decision, 2026-12-01): `js/hosts/risk-card.mjs`, direct
+  // mode's re-score. It needs the diff since the card's base, which only git can give. It runs on
+  // Stop alone, inside `learn` (never a gate's module), and only once a risk card exists. Pinned
+  // like loss.mjs: one binding, one call site running git with `shell: false`, imported by learn.
+  assert.deepEqual(spawners, ['js/hosts/hooks-learn.mjs', 'js/hosts/loss.mjs', 'js/hosts/risk-card.mjs'],
+    'a hook verb other than learn, the Law IV state read and the risk re-score reaches child_process — the gates run on every tool call');
+  const risk = read('js', 'hosts', 'risk-card.mjs');
+  assert.deepEqual([...risk.matchAll(/import\s+(.+?)\s+from\s+'node:child_process'/g)].map((m) => m[1]),
+    ['{ spawnSync }'], 'js/hosts/risk-card.mjs may import exactly one child_process binding');
+  assert.equal((risk.match(/(?<![.\w])spawnSync\s*\(/g) ?? []).length, 1,
+    'js/hosts/risk-card.mjs has more than one spawnSync call site');
+  assert.match(risk, /spawnSync\('git', \[[^\]]*\], \{[^}]*shell: false/,
+    'the risk re-score must run git itself, never through a shell');
+  const importers = [...importClosure(path.join(ROOT, ...HOOK.split('/')))]
+    .filter((f) => /from '\.\/risk-card\.mjs'/.test(readFileSync(f, 'utf8')))
+    .map((f) => path.relative(ROOT, f).replaceAll('\\', '/'));
+  assert.deepEqual(importers, ['js/hosts/hooks-learn.mjs'], 'the risk re-score must be reached from learn alone');
   const loss = read('js', 'hosts', 'loss.mjs');
   assert.deepEqual([...loss.matchAll(/import\s+(.+?)\s+from\s+'node:child_process'/g)].map((m) => m[1]),
     ['{ spawnSync }'], 'js/hosts/loss.mjs may import exactly one child_process binding');

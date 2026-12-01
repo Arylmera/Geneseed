@@ -28,6 +28,7 @@ import {
 import { sharedPaths } from '../lib/machine-dir.mjs';
 import { SECRET_RE, readStdin, splitLines, splitWords, tailReader } from './hooks-prims.mjs';
 import { antigravityTurnWith, doneGate } from './hooks-done.mjs';
+import { riskGate } from './risk-card.mjs';
 import { recordOwnWrites, storeReport } from './store-watch.mjs';
 import {
   existingSlugs, readFacts, writeMemories, consolidateMemory, appendAgentLesson, writeLearnLast, appendGateLog, gateEntries,
@@ -782,8 +783,11 @@ export function cmdLearn(args) {
   // One reader for this Stop: an allowed turn's distillation reuses the windows the gate read.
   const read = tailReader();
   // An advisory verdict already holds stdout: nothing below may print there after it.
-  const verdict = (hookEvent === 'Stop' || hookEvent === 'SubagentStop') && !args.file && !args.noDoneGate
-    ? doneGate(meta, args, install, read) : null;
+  // Direct mode's re-score (./risk-card.mjs) goes first: a block there sends the turn back to the
+  // user's approval, and the done gate judges the Stop that follows. Silent without a risk card.
+  const risk = hookEvent === 'Stop' && !args.file ? riskGate(meta, args, install) : null;
+  const verdict = risk ?? ((hookEvent === 'Stop' || hookEvent === 'SubagentStop') && !args.file && !args.noDoneGate
+    ? doneGate(meta, args, install, read) : null);
 
   // The feedback lines are kept at EVERY stop, a blocked one included, model or none: the reply a
   // block sends back to work is the one that carries the line, and the reply that finally ends the

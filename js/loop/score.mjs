@@ -15,6 +15,9 @@
  */
 import { Buffer } from 'node:buffer';
 
+// ---- risk score twin: BEGIN
+// Copied whole into the OpenCode context plugin by `node tests/twins.mjs --write`, for direct mode's
+// re-score (js/hosts/risk-card.mjs): edit it here, never there.
 export const WEIGHTS = Object.freeze({
   format: 0.1, imports: 0.1, rename: 0.2, logic: 0.4, 'new-file': 0.4,
   api: 0.8, delete: 0.8, architecture: 0.9,
@@ -30,8 +33,6 @@ export const DEFAULT_PRESET = 'balanced';
 
 /** More deleted lines than this in one iteration counts as a code deletion. */
 const DELETION_LINES = 20;
-
-const RANK = { silent: 0, soft: 1, blocking: 2 };
 
 export function declaredRisk(actions, overrides = {}) {
   const w = { ...WEIGHTS, ...overrides };
@@ -174,6 +175,10 @@ export function decide(score, preset) {
   if (score <= t[1]) return 'soft';
   return 'blocking';
 }
+
+// ---- risk score twin: END
+
+const RANK = { silent: 0, soft: 1, blocking: 2 };
 
 export function worst(a, b) {
   if (a === undefined || a === null) return b;

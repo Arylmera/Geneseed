@@ -75,6 +75,9 @@ export const TWINS = [
   ['block', 'learn cursor', 'js/hosts/hooks-learn.mjs', plugin('learn')],
   ['decl', 'fenceNotes', 'js/hosts/hooks-learn.mjs', plugin('learn')],
   ['block', 'done-check tables', 'js/hosts/done-checks.mjs', plugin('context')],
+  // Direct mode's re-score: the loop's arithmetic, then the card's verdict and its words.
+  ['block', 'risk score', 'js/loop/score.mjs', plugin('context')],
+  ['block', 'risk card', 'js/hosts/risk-card.mjs', plugin('context')],
   ['block', 'ownership shape', 'js/hosts/ownership-gate.mjs', plugin('guard')],
   ['block', 'ownership shape', 'js/hosts/ownership-gate.mjs', plugin('context')],
   ['block', 'ownership text', 'js/hosts/ownership-gate.mjs', plugin('guard')],
