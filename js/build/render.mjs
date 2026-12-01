@@ -42,7 +42,7 @@ import { SHARED_TIER_LINE } from '../hosts/hosts.mjs';
 import { PROJECT_NOTES_DIR } from '../hosts/spec-feedback.mjs';
 import { PORTABLE_MACHINE_DIR } from '../lib/machine-dir.mjs';
 import { VENDORED_SKILL_DIRS, vendoredWithCatalogueLine } from '../hosts/native.mjs';
-import { DEFAULT_PRESET } from '../loop/score.mjs';
+import { DEFAULT_PRESET, PRESETS, WEIGHTS } from '../loop/score.mjs';
 
 /** Document STRUCTURE is theme-INDEPENDENT — mirrors `_build_render.STRUCTURE`. */
 export const STRUCTURE = {
@@ -740,11 +740,17 @@ export function effectiveTheme(cfg, themeName, {
     + 'holds this convention, and any fact\n> that landed here waits for the next emit to move it.'
     : '';
   theme.POSTURE_BODY = registerBody(cfg, theme, 'postures', cfg.posture ?? 'peer', 'peer');
-  theme.MODE_BODY = modeBody(cfg, theme);
   // The loop skill's default trust preset (`--trust`), raw for `--preset` and capitalised for
   // the `Default trust preset: **<Label>**` line `trustOfDir` reads back off an install.
   theme.TRUST = cfg.trust ?? DEFAULT_PRESET;
   theme.TRUST_LABEL = theme.TRUST[0].toUpperCase() + theme.TRUST.slice(1);
+  // Direct mode scores a change the way a loop does. The weights and the preset's two ceilings
+  // are read off `score.mjs`, never typed into the mode's text, so the prompt and the engine
+  // cannot disagree. Set before MODE_BODY, which substitutes them.
+  theme.RISK_WEIGHTS = Object.entries(WEIGHTS).map(([k, v]) => `${k} ${v}`).join(', ');
+  const [silent, soft] = PRESETS[theme.TRUST] ?? PRESETS[DEFAULT_PRESET];
+  theme.TRUST_CEILINGS = `silent up to ${silent}, soft up to ${soft}, blocking above`;
+  theme.MODE_BODY = modeBody(cfg, theme);
   // The doctrines pair is threaded, not read off `cfg`: `footprint` is a per-RENDER value
   // (`renderAll`'s option, and the same cfg renders both ways in one process), so parking it
   // on cfg would make the terse/full choice sticky across calls. An options object rather
