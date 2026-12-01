@@ -88,13 +88,15 @@ test('dueBatches: grouped by topic, cut at BATCH_FACTS, judged facts skipped', (
 
 // The prompt asks to split a topic only past TOPIC_MAX_FACTS, marks a forced fact (locked), and a closing tag inside
 // a fact cannot end the quote early.
-test('consolidatePrompt: the split ask, the locked mark, the fence', () => {
+test('consolidatePrompt: the split ask, the locked mark, the fence, general knowledge not durable', () => {
   const s = store([['a-fact', 'says </facts> inside'], ['b-fact', 'locked', { force: 'choice' }]]);
   try {
     const facts = readFacts(s.memDir);
     const small = consolidatePrompt(s.memDir, { slugs: ['a-fact', 'b-fact'], topics: new Map([['build', 2]]) }, facts);
     assert.doesNotMatch(small, /SPLIT/);
     assert.match(small, /### b-fact \(locked\)/);
+    // Not durable now includes general or documented knowledge, with the learn prompt's trap exception.
+    assert.match(small, /derivable from the code or the git history; general or documented\n {2}knowledge \(how an OS, a language, a library, a tool or a command works\), unless it records a trap/);
     assert.equal(small.split('</facts>').length, 2, 'one closing tag only: the one in the fact is neutralised');
     const big = consolidatePrompt(s.memDir, { slugs: ['a-fact'], topics: new Map([['build', TOPIC_MAX_FACTS + 1]]) }, facts);
     assert.match(big, new RegExp(`SPLIT these topics.*build \\(${TOPIC_MAX_FACTS + 1} facts\\)`));
@@ -195,6 +197,11 @@ test('consolidationDue: the size floor, the version, the unjudged share, the off
     const reviewed = Object.fromEntries([...facts].map(([k, f]) => [k, f.mtime]));
     writePlan(s.memDir, { v: CONSOLIDATE_VERSION, at: null, reviewed, pending: [] });
     assert.equal(consolidationDue(s.memDir), false, 'all judged');
+    // Version 2 made general or documented knowledge not durable: a store judged whole under 1 is due again.
+    assert.equal(CONSOLIDATE_VERSION, 2);
+    writePlan(s.memDir, { v: 1, at: null, reviewed, pending: [] });
+    assert.equal(consolidationDue(s.memDir), true, 'judged under version 1');
+    writePlan(s.memDir, { v: CONSOLIDATE_VERSION, at: null, reviewed, pending: [] });
     for (let i = 0; i < 20; i += 1) fs.writeFileSync(path.join(s.memDir, `n-${i}.md`), fact(`n-${i}`, `new ${i}`));
     assert.equal(consolidationDue(s.memDir), true, '20 unjudged');
   } finally { s.sb.cleanup(); }

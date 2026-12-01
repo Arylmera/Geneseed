@@ -48,6 +48,12 @@ file, so each word costs on every recall.
   task: a preference, a convention, a decision and its reason, a trap and its fix. Never
   store task residue: what this session did, fixed, merged or released, a PR or ticket
   number, a session-specific count or status such as "pending" or "next is…". The git history holds those.
+- **Not general knowledge.** How an OS, a language, a library, a tool, a command or a
+  public API works is what the model already knows or the docs say: never store it. The
+  exception is a trap met the hard way, where the docs are wrong or only this environment
+  behaves so (a version, a config, a proxy): store the constraint and why, not the
+  mechanism. The test for any fact: would it change a future decision? `learn` writes to
+  this bar and the cleanup archives what falls below it.
 - **General, not the incident.** State the principle the incident taught. Name a file,
   function or command only when the fact is about it.
 - **Lean.** `description` is one line that states the claim itself, specific enough to

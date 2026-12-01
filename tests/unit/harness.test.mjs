@@ -76,6 +76,23 @@ test('the extracted prompt is substantive', () => {
   assert.ok(head.length > 200, `prompt is ${head.length} chars`);
 });
 
+// The write gate's criteria, written out. The code, the git history and the diff were already
+// excluded; general or documented knowledge (how an OS, a language, a tool works) was not, so it
+// passed while the model already knew it. It is excluded now, and the one exception is a trap met
+// the hard way (the docs are wrong, or only this environment behaves so), kept as a CAPTURE line.
+// The test every fact must pass is whether it changes a future decision.
+test('the learn prompt excludes general knowledge and keeps the trap exception', () => {
+  const head = learnPromptHead();
+  for (const line of [
+    '  - anything derivable from the code, the git history, or the current diff;',
+    '  - general or documented knowledge: how an OS, a language, a library, a tool,',
+    '  - a TRAP met the hard way: where the docs are wrong, or what only THIS',
+    'The test: would it change a future decision? Keep the WHY of a choice; the WHAT',
+    '  - Too general:   "git rebase rewrites commits."  -> NO memory (the docs say it).',
+    '  - Right (trap):  "Corporate proxy breaks npm TLS unless NODE_EXTRA_CA_CERTS is set."',
+  ]) assert.ok(head.split('\n').includes(line), `missing line: ${line}`);
+});
+
 // ---------------------------------------------------------------------------------------------
 // Frontmatter.
 

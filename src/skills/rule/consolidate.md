@@ -15,7 +15,7 @@ instead: it runs this flow topic by topic in its own context and also assigns to
    the repo), *merge* (one file survives, the other's `**Why**` folded in), *rewrite*
    (the fact drifted — fix the claim, keep the lesson), *promote* (a `feedback` lesson
    that fired three times or more goes through Branch B of the rule {{SKILL}}), *retire* (wrong, superseded,
-   or re-derivable by a fresh read). In doubt between keep and retire, keep and date it.
+   re-derivable by a fresh read, or general knowledge the docs hold). In doubt between keep and retire, keep and date it.
 4. **Show the plan, apply it with consent** ({{LAW:deletion-is-deliberate}}). To retire is to
    archive: move the file into `{{PATH_MEMORY}}/archive/`, never delete it; deleting a file
    from `archive/` is a further act that needs its own consent. A merge archives the
