@@ -58,6 +58,8 @@ import * as path from "node:path"
 import { fileURLToPath } from "node:url"
 import { homedir } from "node:os"
 import { createHash } from "node:crypto"
+import { Buffer } from "node:buffer"
+import { spawnSync } from "node:child_process"
 
 const MARKER = "<!-- geneseed-context:v2 -->"
 const PLUGIN_DIR = path.dirname(fileURLToPath(import.meta.url))
@@ -1156,6 +1158,243 @@ function takeWeakened(sid) {
     + "test. State this in your closing summary, with the reason."
 }
 
+// ---- Direct mode's re-score: the OpenCode twin of js/hosts/risk-card.mjs -------------------
+// At a turn's end (V1 `session.idle`, V2 `session.execution.succeeded`), the risk the session
+// declared in `.geneseed/risk-card.json` is scored again on the real diff; when the rise makes the
+// change blocking while the declaration was not, the next request carries one reminder, as the
+// weakened-test one does. OpenCode has no turn-end event a plugin can block on. Once per card per
+// session; no card, no git spawn. The two blocks below are copied by `node tests/twins.mjs --write`;
+// `noteRisk` is the hand twin of `riskGate`, async where the hook is sync.
+// ---- risk score twin: BEGIN
+// Copied whole into the OpenCode context plugin by `node tests/twins.mjs --write`, for direct mode's
+// re-score (js/hosts/risk-card.mjs): edit it here, never there.
+const WEIGHTS = Object.freeze({
+  format: 0.1, imports: 0.1, rename: 0.2, logic: 0.4, 'new-file': 0.4,
+  api: 0.8, delete: 0.8, architecture: 0.9,
+});
+
+/** [silent ceiling, soft ceiling] — above the second is blocking. */
+const PRESETS = Object.freeze({
+  prudent: Object.freeze([0.1, 0.3]),
+  balanced: Object.freeze([0.2, 0.6]),
+  aggressive: Object.freeze([0.4, 0.8]),
+});
+const DEFAULT_PRESET = 'balanced';
+
+/** More deleted lines than this in one iteration counts as a code deletion. */
+const DELETION_LINES = 20;
+
+function declaredRisk(actions, overrides = {}) {
+  const w = { ...WEIGHTS, ...overrides };
+  let score = 0;
+  for (const a of actions) {
+    if (!Object.hasOwn(w, a)) {
+      throw new Error(`unknown action ${JSON.stringify(a)} — one of ${Object.keys(w).join(', ')}`);
+    }
+    score = Math.max(score, w[a]);
+  }
+  return score;
+}
+
+const C_ESCAPES = { a: 7, b: 8, t: 9, n: 10, v: 11, f: 12, r: 13 };
+
+/**
+ * Undo git's C-quoting (core.quotepath, on by default): `"caf\303\251.js"` is `café.js`, its
+ * octal escapes being the UTF-8 bytes. Decoded here rather than by passing `-c core.quotepath=off`
+ * in the skill's verify command, so every caller of `score --diff` is covered, not just the one
+ * the skill types.
+ */
+function unquote(s) {
+  if (s.length < 2 || !s.startsWith('"') || !s.endsWith('"')) return s;
+  const body = s.slice(1, -1);
+  const bytes = [];
+  for (let i = 0; i < body.length; i += 1) {
+    if (body[i] !== '\\') { bytes.push(...Buffer.from(body[i])); continue; }
+    const octal = /^[0-7]{3}/.exec(body.slice(i + 1));
+    if (octal) { bytes.push(Number.parseInt(octal[0], 8)); i += 3; continue; }
+    i += 1;
+    bytes.push(C_ESCAPES[body[i]] ?? body.charCodeAt(i));
+  }
+  return Buffer.from(bytes).toString('utf8');
+}
+
+/**
+ * A numstat path, as [new, old] for a rename or [path] otherwise. Git prints a rename as
+ * `pre/{a => b}/post` (either side may be empty, leaving a `//` to collapse), or as `old => new`
+ * — always that form, each side quoted, when either side needs quoting.
+ */
+function numstatPaths(raw) {
+  const brace = /^(.*)\{(.*) => (.*)\}(.*)$/.exec(raw);
+  if (brace) {
+    const [, pre, a, b, post] = brace;
+    const join = (mid) => `${pre}${mid}${post}`.replace(/\/{2,}/g, '/').replace(/^\//, '');
+    return [join(b), join(a)];
+  }
+  const arrow = raw.indexOf(' => ');
+  if (arrow >= 0) return [unquote(raw.slice(arrow + 4)), unquote(raw.slice(0, arrow))];
+  return [unquote(raw)];
+}
+
+/**
+ * `git diff --numstat` rows. A binary file reports `-` for both counts; it counts as 0. A rename
+ * yields BOTH paths — the new one with the counts, the old one with 0/0 — so a rename out of or
+ * into the write set is checked on each side without counting its lines twice.
+ */
+function parseNumstat(text) {
+  const rows = [];
+  for (const line of String(text).split(/\r?\n/)) {
+    const m = /^(\S+)\t(\S+)\t(.+)$/.exec(line);
+    if (!m) continue;
+    const n = (s) => (s === '-' ? 0 : Number.parseInt(s, 10) || 0);
+    const [file, old] = numstatPaths(m[3]);
+    rows.push({ file, added: n(m[1]), deleted: n(m[2]) });
+    if (old !== undefined) rows.push({ file: old, added: 0, deleted: 0 });
+  }
+  return rows;
+}
+
+const slash = (p) => p.replaceAll('\\', '/');
+
+// The one glob dialect of the loop — a template's `contracts` and `ignoreDeletions`, and LOOP.md's
+// own `contracts`. `*` and `?` stay inside a path segment; `**` crosses segments, and `**/` may
+// match no directory at all, so `**/yarn.lock` covers the root one too. Both sides are
+// slash-normalised first, so a backslash is a separator, never an escape. Hand-rolled because
+// this module may import nothing but node builtins (see the docblock above); a plain path is a
+// glob that matches only itself, so exact-path contracts keep working.
+// A leading `./` or `/` is dropped on both sides: every path here is repo-relative.
+// ponytail: runs of `**/` and `*` collapse first, so stacked wildcards cannot compound; what
+// remains is the regex engine's backtracking over several separate `**` (O(n^k) on a near miss).
+// Patterns come from the template author or the user, never from untrusted input — a linear
+// matcher is the upgrade if that ever changes.
+const globPath = (p) => slash(String(p)).replace(/^(?:\.?\/)+/, '');
+
+function globMatch(pattern, file) {
+  const g = globPath(pattern).replace(/\*{3,}/g, '**').replace(/(?:\*\*\/){2,}/g, '**/');
+  let re = '';
+  for (let i = 0; i < g.length; i += 1) {
+    const c = g[i];
+    if (c === '*' && g[i + 1] === '*') {
+      i += 1;
+      if (g[i + 1] === '/') { i += 1; re += '(?:.*/)?'; } else re += '.*';
+    } else if (c === '*') re += '[^/]*';
+    else if (c === '?') re += '[^/]';
+    else re += c.replace(/[.+^${}()|[\]]/g, '\\$&');
+  }
+  return new RegExp(`^${re}$`).test(globPath(file));
+}
+
+const matchesAny = (globs, file) => globs.some((g) => globMatch(g, file));
+
+function actualRisk(declared, files, {
+  writeSet = [], contracts = [], ignoreDeletions = [], overrides = {},
+} = {}) {
+  const w = { ...WEIGHTS, ...overrides };
+  let score = declared;
+  const reasons = [];
+  // A write-set entry is a glob too (a plain path matches itself): a tool's generated store,
+  // ArchUnit's archunit_store/**, cannot be named file by file before the tool writes it. Only an
+  // entry with a literal segment globs: a wildcard-only one (`**`, `**/*.java`) would declare the
+  // whole repo, so it stays exact-match — matching nothing, the diff fails closed.
+  const inSet = new Set(writeSet.map(slash));
+  const globs = writeSet.filter((g) => globPath(g).split('/').some((seg) => seg && !/[*?]/.test(seg)));
+  const outside = files.filter((f) => !inSet.has(slash(f.file)) && !matchesAny(globs, f.file));
+  if (outside.length) {
+    score = Math.max(score, 0.8);
+    reasons.push(`outside the write set: ${outside.map((f) => slash(f.file)).join(', ')}`);
+  }
+  // ignoreDeletions only leaves the deletion count: the write-set check above still saw the file.
+  const deleted = files.filter((f) => !matchesAny(ignoreDeletions, f.file)).reduce((n, f) => n + f.deleted, 0);
+  if (deleted > DELETION_LINES) {
+    score = Math.max(score, w.delete);
+    reasons.push(`${deleted} lines deleted`);
+  }
+  const hit = files.filter((f) => matchesAny(contracts, f.file));
+  if (hit.length) {
+    score = Math.max(score, w.api);
+    reasons.push(`contract files: ${hit.map((f) => slash(f.file)).join(', ')}`);
+  }
+  return { score, reasons };
+}
+
+function decide(score, preset) {
+  if (!Object.hasOwn(PRESETS, preset)) {
+    throw new Error(`unknown preset ${JSON.stringify(preset)} — one of ${Object.keys(PRESETS).join(', ')}`);
+  }
+  const t = PRESETS[preset];
+  if (score <= t[0]) return 'silent';
+  if (score <= t[1]) return 'soft';
+  return 'blocking';
+}
+
+// ---- risk score twin: END
+
+// ---- risk card twin: BEGIN
+const RISK_CARD = '.geneseed/risk-card.json';
+const strings = (v) => Array.isArray(v) && v.every((s) => typeof s === 'string');
+
+/**
+ * The card's escalation, or null. `card` is the parsed JSON; `rows` the diff's numstat rows plus
+ * one 0/0 row per untracked file. A card that does not parse as one (a missing list, an unknown
+ * action) is no card: null.
+ */
+function cardVerdict(card, rows) {
+  if (!card || typeof card !== 'object' || !strings(card.actions) || !strings(card.writeSet)) return null;
+  if (card.contracts !== undefined && !strings(card.contracts)) return null;
+  const preset = Object.hasOwn(PRESETS, card.preset) ? card.preset : DEFAULT_PRESET;
+  let declared;
+  try { declared = declaredRisk(card.actions); } catch { return null; }
+  const files = rows.filter((r) => r.file !== RISK_CARD);
+  const { score, reasons } = actualRisk(declared, files, { writeSet: card.writeSet, contracts: card.contracts ?? [] });
+  if (decide(score, preset) !== 'blocking' || decide(declared, preset) === 'blocking') return null;
+  return { declared, score, preset, reasons };
+}
+
+/** What the session is told, on every host. */
+function riskReason(v, base) {
+  return `Geneseed (direct mode risk) — the diff since ${base} scores ${v.score}, blocking under the `
+    + `${v.preset} preset, above the ${v.declared} declared in ${RISK_CARD}: ${v.reasons.join('; ')}. `
+    + 'Stop and get the user\'s approval before you go on, then rewrite the card to what the change '
+    + 'really is.';
+}
+// ---- risk card twin: END
+
+const RISK = new Map()        // sessionID -> the reminder owed, once
+const RISK_SEEN = new Map()   // sessionID -> the card text that last raised one
+async function noteRisk(root, sid) {
+  try {
+    if (!sid) return
+    const gitRoot = await gitRootOf(root)
+    if (!gitRoot || await fs.stat(path.join(gitRoot, "LOOP.md")).then(() => true, () => false)) return
+    const cardPath = path.join(gitRoot, RISK_CARD)
+    const text = await fs.readFile(cardPath, "utf8").catch(() => null)
+    if (text === null || RISK_SEEN.get(sid) === text) return
+    let card
+    try { card = JSON.parse(text) } catch { return }
+    const base = card && typeof card.base === "string" && /^[\w./~^-]+$/.test(card.base) ? card.base : null
+    if (!base) return
+    const git = (args) => spawnSync("git", ["-C", gitRoot, ...args], { encoding: "utf8", windowsHide: true, timeout: 10_000 })
+    const diff = git(["diff", "--numstat", base, "--"])
+    if (diff.status !== 0) return
+    const others = git(["ls-files", "--others", "--exclude-standard", "-z"])
+    // Only an untracked file written after the card is this change's (risk-card.mjs says why).
+    const since = (await fs.stat(cardPath)).mtimeMs
+    const untracked = []
+    for (const f of others.status === 0 ? others.stdout.split("\0") : []) {
+      if (f && await fs.stat(path.join(gitRoot, f)).then((st) => st.mtimeMs >= since, () => false)) untracked.push(f)
+    }
+    const v = cardVerdict(card, [...parseNumstat(diff.stdout), ...untracked.map((file) => ({ file, added: 0, deleted: 0 }))])
+    if (!v) return
+    RISK_SEEN.set(sid, text)
+    RISK.set(sid, riskReason(v, base))
+  } catch (err) { log(`risk error: ${err?.message ?? err}`) }
+}
+// The reminder owed to this session, once; null when there is none.
+function takeRisk(sid) {
+  const text = RISK.get(sid) ?? null
+  RISK.delete(sid)
+  return text
+}
+
 // ---- The done gate (#289): the OpenCode twin of js/hosts/hooks-done.mjs ----------------
 // OpenCode has no turn-end event a plugin can block on, so its ceiling is a reminder: on
 // EVERY request — mid-turn, between two tool calls, as much as at the next prompt — whose
@@ -1745,7 +1984,8 @@ export const GeneseedContext = async (ctx) => {
       const sid =
         event.properties?.sessionID ?? event.payload?.sessionID ??
         event.properties?.info?.id ?? event.payload?.info?.id
-      if (event.type === "session.deleted") { modelPins.delete(sid); return }
+      if (event.type === "session.deleted") { modelPins.delete(sid); RISK.delete(sid); RISK_SEEN.delete(sid); return }
+      if (event.type === "session.idle" && !(await bypassed(root))) await noteRisk(root, sid)
       if (INJECT_OFF) return
       if (await bypassed(root)) return
       if (event.type === "session.created") {
@@ -1826,6 +2066,16 @@ export const GeneseedContext = async (ctx) => {
         })
         log("transform: done-gate reminder injected")
       })().catch((err) => log(`done-gate error: ${err?.message ?? err}`))
+      // Direct mode's re-score, owed since the last turn's end: no switch silences it but bypass.
+      const risk = takeRisk(sid)
+      if (risk) {
+        const stamp = Date.now()
+        output.messages.push({
+          info: { id: `geneseed-risk-${stamp}`, role: "user", sessionID: sid, time: { created: stamp } },
+          parts: [{ id: `geneseed-risk-part-${stamp}`, type: "text", text: risk }],
+        })
+        log("transform: risk reminder injected")
+      }
       // The weakened-test reminder, on the same switch: it needs no checks, so not inside the above.
       const weakened = !(await doneGateOff()) && takeWeakened(sid)
       if (weakened) {
@@ -1912,8 +2162,11 @@ async function setupV2(ctx) {
   })
   const remindWeakened = async (event) => {
     try {
-      if (!Array.isArray(event?.messages) || await bypassed(root) || await doneGateOff()) return
+      if (!Array.isArray(event?.messages) || await bypassed(root)) return
       if (await skipSession(event.sessionID)) return
+      const risk = takeRisk(event.sessionID)
+      if (risk) event.messages.push(v2UserMessage(event.messages, risk))
+      if (await doneGateOff()) return
       const weakened = takeWeakened(event.sessionID)
       if (weakened) event.messages.push(v2UserMessage(event.messages, weakened))
     } catch (err) {
@@ -1959,6 +2212,12 @@ async function setupV2(ctx) {
   const controller = new AbortController()
   void (async () => {
     for await (const ev of ctx.event.subscribe({ signal: controller.signal })) {
+      // The turn's end: direct mode's re-score, said on the next request (`remindWeakened`).
+      if (ev?.type === "session.execution.succeeded") {
+        const sid = ev.data?.sessionID ?? ev.properties?.sessionID
+        if (!(await bypassed(root).catch(() => true))) await noteRisk(root, sid)
+        continue
+      }
       if (ev?.type !== "session.created" || INJECT_OFF) continue
       const d = ev.data ?? {}
       try {
