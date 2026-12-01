@@ -8,6 +8,92 @@ label. For the capability ↔ spec map, see [SHIPPED.md](SHIPPED.md).
 
 ## [Unreleased]
 
+## [6.5.0] — 2026-12-01
+
+### Added
+
+- **Google Antigravity (`agy`) is a fifth host.** `geneseed build --emit antigravity` (per repo, under `.agents/`) and `--emit antigravity-global` (under `~/.gemini/config/`) write the same agents and skills as Claude Code, the preamble split into rule files the host will not truncate, and a `hooks.json` with the gates, the session context, the done gate and learning. Our ask is `force_ask`: it prompts in an interactive session and is refused automatically in a headless `agy -p` run. Alias (`/oldname`) and user-only skills are not installed there, and agent `model`/`effort` overrides are ignored. Antigravity is not on npm, so no canary covers it. See the guide `docs/guides/install-antigravity.md`. The web console lists it as a host too.
+- CI builds an API reference of `js/` from its JSDoc with typedoc (`npm run docs:api`, config in
+  `typedoc.json`). Any warning fails the step, for example a `{@link}` to a symbol that is gone.
+  The reference is uploaded as the `api-docs` artifact and not committed. typedoc is a
+  devDependency only, so the package still has zero runtime dependencies.
+- **Direct mode's risk is scored again on the real diff.** The session writes what it declared to
+  `.geneseed/risk-card.json` (kinds of action, write set, base commit, preset). At the turn's end
+  the diff since that base is scored with the loop's arithmetic. It can only rise: a file outside
+  the write set, more than 20 deleted lines, a `contracts` file. When that rise makes a
+  non-blocking declaration blocking, the session is sent back for the user's approval, once per
+  card. Claude Code and OpenClaude do it in the Stop hook; OpenCode says it on the next request.
+  No card, nothing runs, so Foreman and loops are untouched. Bob and Antigravity keep the
+  declaration only.
+- **The done list takes path sections.** In `.geneseed/done-checks.txt`, a `[glob …]` line opens a
+  section. An edit whose path matches one of its globs owes the checks listed under it instead of
+  the plain ones, and an empty section owes nothing, for a git-ignored folder such as
+  `[notebook/**]`. Each check is owed from the last edit that owes it, so a docs edit after a green
+  suite owes only the docs checks. The session line names each section. On this repo's
+  transcripts, 77% of the blocks that no check followed came from turns that edited only `docs/`
+  or `notebook/`.
+- **`geneseed scorecard --tracked`** prints the reading that doctor and the README card score:
+  only the files git tracks. It is the check-by-check view behind a doctor scorecard failure.
+  The plain reading still walks every file on disk, as upstream does.
+
+### Changed
+
+- `ARCHITECTURE.md` now lists the module boundaries and what holds each one: `js/lib/` is a leaf
+  (by convention), there are no runtime npm dependencies, the generator does not spawn, and the
+  OpenCode plugins stay standalone. The C4 table in `docs/architecture.md` no longer says a test
+  bans plugin imports from `js/`. No test does that: the test only holds the copied helpers
+  identical.
+- **Direct mode scores risk and delegates case by case.** Before an edit, the session names the
+  kinds of action it holds and takes the highest loop risk weight against the install's trust
+  preset: silent goes ahead, soft is listed under "to review", blocking waits for an approved
+  plan, as does an ambiguous ask. It may hand a detachable piece to any agent by that agent's
+  "When to dispatch" (one writer at a time, in the current tree, no commit), and a light or
+  standard seat then also runs on a cheaper model when tiers are routed. There is still no
+  systematic review: that stays Foreman's.
+- **The handoff envelope is its own section of the parallel-agents Rite,** used by every
+  delegation, a single one included. Its Brief checklist gains *Context excerpts*: `file:line`
+  pointers, signatures and the snippet to imitate, never whole files; the unit still reads the
+  area it will change. A developer or tester outside a pipeline reports the test count line and
+  the failing tests, not the raw log.
+- **Every background agent is watched the same way, not only a pipeline crew.** The
+  parallel-agents Rite's step 4 now holds the whole watch: a result without proof is acted on
+  at once, the host's end-of-agent notification is the only timer, and an agent silent for
+  15 minutes with no live child process is pinged once, then taken over. It also states that
+  any agent that dispatches its own agents holds every member's result before it ends. The
+  pipeline Rite and Foreman mode point there instead of keeping their own copy.
+- **Side sessions follow the dispatched-worker rule.** Consent Before Push and the commit Rite
+  now name a side session (a session another session started) beside a dispatched worker,
+  crew or slice: it commits and merges only in its own worktree and never pushes.
+- **Memory no longer stores general knowledge.** `learn` already refused what the code, the git
+  history or the diff holds; it now also refuses how an OS, a language, a library, a tool, a
+  command or a public API works, which the model knows or the docs say. A trap met the hard way
+  still goes in, written as the constraint and its reason: the docs are wrong, or only this
+  environment behaves so (a version, a config, a corporate proxy). The cleanup archives such facts
+  by the same bar, and its version moves to 2, so every store is due one more pass: the next
+  automatic cleanup, or a manual one (the console's Memory page, or `geneseed-hook learn
+  --consolidate --merge`), re-judges the facts it had already kept.
+- **`geneseed scorecard` follows upstream f0f6848: 32 checks, ids namespaced by pillar.** A new `testing.code_duplication` check (3 points) measures how much production source repeats in 5-line blocks and whether CI caps it (jscpd, pylint duplicate-code, Sonar's quality gate, PMD CPD). Every check id in `--json` now carries its pillar, `type_safety` becoming `constraints.type_safety`, and a GitHub step with `continue-on-error: true` no longer counts as blocking. This repository scores 96.5 (A), 32 of 32.
+
+### Fixed
+
+- **The console counts the whole Antigravity carrier.** Antigravity reads only 24 000 bytes of a
+  file, so its harness is cut into `AGENTS.md` and `rules/geneseed-<n>.md`, and the host loads
+  every chunk. The root-file bar and the agent loadout read `AGENTS.md` alone, so an install that
+  loads about 75% of the ceiling showed 28%. Both now add every chunk.
+- **`doctor` and `geneseed scorecard --svg` score only the files git tracks.** Before, a
+  git-ignored folder counted: old script copies under `notebook/` raised
+  `testing.code_duplication` from 6 % to 12 % and failed doctor on that checkout alone, while
+  CI's clean checkout stayed green. The set comes from git's index, with no spawn. The text and
+  `--json` readings still walk the whole folder, as upstream does. For doctor and the card, every read
+  follows the tracked set: the file list, directories, `package.json` and the CI configs. On
+  Windows a name matches whatever its case, as git does.
+- **The tracked-files scorecard reading covers subfolders and submodules, and says when it
+  falls back.** A subfolder of a checkout is scored from the tracked files under it, and a
+  submodule from its own index, as a recursive clone brings it. Before, both quietly fell back
+  to every file on disk (a subfolder) or dropped every file (a submodule). When no tracked set
+  can be read (no repository, a split index), `--svg` and `--tracked` print a note on stderr,
+  and each doctor floor failure ends with the reason.
+
 ## [6.4.1] — 2026-11-28
 
 ### Changed
