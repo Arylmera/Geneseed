@@ -482,4 +482,17 @@ describe('cards across installs', () => {
     })
     expect(detailHref('s', undefined)).toBe('#/activity/s')
   })
+
+  it('gives antigravity its own pot glaze distinct from the other hosts', () => {
+    const potColours = (host) =>
+      new Set(
+        gardenTree(sess({ host }))
+          .runs.filter((r) => r.p === -1 && r.y >= 42)
+          .map((r) => r.c),
+      )
+    const agy = potColours('antigravity')
+    for (const other of ['claude', 'bob', 'opencode', 'openclaude']) {
+      expect(agy).not.toEqual(potColours(other))
+    }
+  })
 })

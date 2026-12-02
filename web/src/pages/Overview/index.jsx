@@ -1,4 +1,4 @@
-import React, { lazy, Suspense, useState } from 'react'
+import React, { lazy, Suspense } from 'react'
 import { api } from '../../api/index.js'
 import { useAsync } from '../../hooks/useAsync.js'
 import Loading from '../../components/Loading.jsx'
@@ -13,6 +13,7 @@ import { installTag } from '../../lib/hosts.js'
 import { LAYOUTS } from '../../hooks/useLayout.js'
 import { readSeen, TRACK_GROUP } from '../../lib/track.js'
 import { LEVELS } from '../../lib/tiers.js'
+import { useLocalStorage } from '../../hooks/useLocalStorage.js'
 import { useViewLevel } from '../../hooks/useViewLevel.jsx'
 
 const DISMISS_KEY = 'geneseed-newhere-dismissed'
@@ -24,10 +25,12 @@ const Dashboard = lazy(() => import('../Dashboard/index.jsx'))
 // "New here?": a pointer into the Docs' Understand track with the reader's progress on it.
 // Gone for good once dismissed, or once every understand page has been read.
 export function NewHere({ harness }) {
-  const [dismissed, setDismissed] = useState(() => !!localStorage.getItem(DISMISS_KEY))
+  const [dismissed, setDismissed] = useLocalStorage(DISMISS_KEY, (v) => (v === '1' ? '1' : ''))
   const { data: menu } = useAsync(
-    () => (dismissed ? Promise.resolve(null) : api.docs(harness).catch(() => null)),
+    () => api.docs(harness).catch(() => null),
     [dismissed, harness],
+    null,
+    { enabled: !dismissed },
   )
   const { level } = useViewLevel()
   const pages = menu?.groups?.find((g) => g.id === TRACK_GROUP)?.pages || []
@@ -35,10 +38,7 @@ export function NewHere({ harness }) {
   const next = pages.findIndex((p) => !seen.includes(p.id))
   if (dismissed || !pages.length || next < 0) return null
   const done = pages.filter((p) => seen.includes(p.id)).length
-  const dismiss = () => {
-    localStorage.setItem(DISMISS_KEY, '1')
-    setDismissed(true)
-  }
+  const dismiss = () => setDismissed('1')
   return (
     <section className="newhere" aria-label="New here?">
       <div className="newhere-body">

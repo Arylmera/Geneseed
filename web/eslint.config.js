@@ -19,7 +19,7 @@ export default [
       globals: { ...globals.browser, ...globals.node },
     },
     plugins: { react, 'react-hooks': reactHooks },
-    settings: { react: { version: '18' } },
+    settings: { react: { version: '19' } },
     rules: {
       ...react.configs.recommended.rules,
       ...reactHooks.configs.recommended.rules,

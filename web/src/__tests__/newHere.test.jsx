@@ -1,5 +1,5 @@
 import React from 'react'
-import { render, screen, waitFor, fireEvent } from '@testing-library/react'
+import { act, render, screen, waitFor, fireEvent } from '@testing-library/react'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 
 vi.mock('../api/index.js', () => ({ api: { docs: vi.fn() } }))
@@ -47,13 +47,15 @@ describe('NewHere', () => {
   it('dismisses for good', async () => {
     const { container } = render(<NewHere harness="claude" />)
     fireEvent.click(await screen.findByLabelText('Dismiss'))
+    await act(async () => {})
     expect(localStorage.getItem(DISMISSED)).toBe('1')
     expect(container.innerHTML).toBe('')
   })
 
-  it('stays hidden once dismissed, without fetching', () => {
+  it('stays hidden once dismissed, without fetching', async () => {
     localStorage.setItem(DISMISSED, '1')
     const { container } = render(<NewHere harness="claude" />)
+    await act(async () => {})
     expect(container.innerHTML).toBe('')
     expect(api.docs).not.toHaveBeenCalled()
   })
@@ -88,5 +90,23 @@ describe('NewHere', () => {
     )
     await screen.findByText('Start')
     expect(screen.queryByText(/Showing the/)).toBeNull()
+  })
+
+  it('still renders and dismisses when localStorage throws', async () => {
+    const getSpy = vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
+      throw new Error('blocked')
+    })
+    const setSpy = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new Error('blocked')
+    })
+    try {
+      const { container } = render(<NewHere harness="claude" />)
+      fireEvent.click(await screen.findByLabelText('Dismiss'))
+      await act(async () => {})
+      expect(container.innerHTML).toBe('')
+    } finally {
+      getSpy.mockRestore()
+      setSpy.mockRestore()
+    }
   })
 })

@@ -76,10 +76,10 @@ export default function Console({ runs, open, onToggle, onClear, onCancel, busy,
         <div className="right" onClick={(e) => e.stopPropagation()}>
           <button
             className="iconbtn"
-            title="Clear"
+            title={busy ? 'Wait for the running job to finish' : 'Clear'}
             aria-label="Clear run history"
             onClick={onClear}
-            disabled={!runs.length}
+            disabled={!runs.length || busy}
           >
             <Icon name="clear" />
           </button>

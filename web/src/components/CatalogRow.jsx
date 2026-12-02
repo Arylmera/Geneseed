@@ -33,11 +33,7 @@ export default function CatalogRow({
     data: detail,
     error,
     reload,
-  } = useAsync(
-    () => (isOpen ? api.item('law', addr) : Promise.resolve(null)),
-    [isOpen, addr, rev],
-    'law-item',
-  )
+  } = useAsync(() => api.item('law', addr), [isOpen, addr, rev], 'law-item', { enabled: isOpen })
   const expand = isOpen && (
     <div className="law-expand" id={id}>
       {error ? (

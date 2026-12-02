@@ -212,7 +212,7 @@ describe('Activity page', () => {
     )
     render(<Activity />)
     await screen.findByText('No active sessions') // enabled + empty
-    document.querySelector('.sw-toggle').click()
+    fireEvent.click(document.querySelector('.sw-toggle'))
     await vi.waitFor(() => {
       const post = global.fetch.mock.calls.find((c) => c[1]?.method === 'POST')
       expect(post).toBeTruthy()
@@ -220,6 +220,7 @@ describe('Activity page', () => {
       // The write names the install the switch belongs to.
       expect(JSON.parse(post[1].body)).toEqual({ enabled: false, host: 'opencode', path: '/h/oc' })
     })
+    await act(async () => {})
   })
 
   // AC-5: the server buckets by status and recency, so its order reshuffles on every turn.
@@ -436,12 +437,13 @@ describe('Activity page: Today strip and feed', () => {
     render(<Activity />)
     expect(await screen.findByText('Live sessions are off')).toBeTruthy()
     await screen.findAllByRole('img', { name: /^Took / })
-    screen.getByRole('switch', { name: 'Track live sessions in OpenCode' }).click()
+    fireEvent.click(screen.getByRole('switch', { name: 'Track live sessions in OpenCode' }))
     await vi.waitFor(() => {
       const post = global.fetch.mock.calls.find((c) => c[1]?.method === 'POST')
       expect(post).toBeTruthy()
       expect(JSON.parse(post[1].body)).toEqual({ enabled: true, host: 'opencode', path: '/h/oc' })
     })
+    await act(() => new Promise((r) => setTimeout(r, 0)))
   })
 })
 
@@ -646,6 +648,7 @@ describe('Activity garden switch', () => {
     render(<Activity />)
     fireEvent.click(screen.getByRole('button', { name: 'List' }))
     expect(window.location.hash).toBe('#/activity?f=needs&v=list')
+    await act(async () => {})
   })
 
   // Links written before the garden became the default carry `v=garden`; they still open it.
@@ -842,12 +845,16 @@ describe('Activity across installs', () => {
     )
     render(<Activity />)
     await screen.findByText('seen twice')
-    screen.getByRole('switch', { name: 'Track live sessions in Claude Code' }).click()
+    await act(() => new Promise((r) => setTimeout(r, 0)))
+    await act(async () => {
+      fireEvent.click(screen.getByRole('switch', { name: 'Track live sessions in Claude Code' }))
+    })
     await vi.waitFor(() =>
       expect(screen.getByText('seen twice').closest('a').getAttribute('href')).toBe(
         '#/activity/s?host=opencode&path=%2Fh%2Foc',
       ),
     )
+    await act(() => new Promise((r) => setTimeout(r, 0)))
   })
 
   it('has one switch per install, and flipping one leaves the other on', async () => {
@@ -866,16 +873,20 @@ describe('Activity across installs', () => {
     )
     render(<Activity />)
     await screen.findByText('cl work')
+    await act(() => new Promise((r) => setTimeout(r, 0)))
     const ocSw = screen.getByRole('switch', { name: 'Track live sessions in OpenCode' })
     const clSw = screen.getByRole('switch', { name: 'Track live sessions in Claude Code' })
     expect([ocSw, clSw].map((s) => s.getAttribute('aria-checked'))).toEqual(['true', 'true'])
-    clSw.click()
+    await act(async () => {
+      fireEvent.click(clSw)
+    })
     await vi.waitFor(() => {
       const post = global.fetch.mock.calls.find((c) => c[1]?.method === 'POST')
       expect(JSON.parse(post[1].body)).toEqual({ enabled: false, host: 'claude', path: '/h/cl' })
       expect(clSw.getAttribute('aria-checked')).toBe('false')
     })
     expect(ocSw.getAttribute('aria-checked')).toBe('true')
+    await act(() => new Promise((r) => setTimeout(r, 0)))
     expect(screen.queryByText('cl work')).toBeNull()
     expect(screen.getByText('oc work')).toBeTruthy()
   })

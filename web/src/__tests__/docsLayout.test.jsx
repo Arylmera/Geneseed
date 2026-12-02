@@ -150,6 +150,7 @@ describe('Docs layout', () => {
     try {
       render(<Docs page="quick" overview={{}} />)
       await waitFor(() => expect(document.querySelector('.docs-progress')).toBeTruthy())
+      await act(async () => {})
       const bar = document.querySelector('.docs-reader > .docs-progress')
       expect(bar.getAttribute('aria-hidden')).toBe('true')
       const fill = () => bar.querySelector('i').style.width
@@ -218,6 +219,7 @@ describe('Docs layout', () => {
       expect(doc.scrollTop).toBe(400)
       rerender(<Docs page="verify" overview={{}} />)
       expect(doc.scrollTop).toBe(0)
+      await act(async () => {})
     } finally {
       main.remove()
     }
@@ -234,6 +236,7 @@ describe('Docs layout', () => {
       await screen.findByRole('heading', { level: 1 })
       rerender(<Docs page="clone" overview={{}} />)
       expect(spy.mock.contexts.filter((el) => el.classList?.contains('lib-reader'))).toEqual([])
+      await act(async () => {})
     } finally {
       Element.prototype.scrollIntoView = had
     }
