@@ -136,7 +136,7 @@ export function useAsync(fn, deps = [], key = null, { revalidate = false, enable
     return unsubscribe
     // `revalidate` is a per-call-site constant, not a refetch trigger.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [load])
+  }, [load, enabled])
 
   return { data, error, loading: enabled && loading, reload, setData }
 }

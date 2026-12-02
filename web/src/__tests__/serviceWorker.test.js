@@ -11,7 +11,7 @@ import { stampSwCache } from '../../vite.config.js'
 const SRC = readFileSync(fileURLToPath(new URL('../../public/sw.js', import.meta.url)), 'utf8')
 const ORIGIN = 'http://127.0.0.1:4747'
 
-function boot({ respond, existing = [] }) {
+function boot({ respond, existing = [], src = SRC }) {
   const listeners = {}
   const stores = new Map(existing.map((name) => [name, new Map()]))
   const caches = {
@@ -37,7 +37,7 @@ function boot({ respond, existing = [] }) {
     fetches += 1
     return respond(req)
   }
-  new Function('self', 'caches', 'fetch', SRC)(self, caches, fetch)
+  new Function('self', 'caches', 'fetch', src)(self, caches, fetch)
 
   async function get(path, mode = 'no-cors') {
     const request = { url: ORIGIN + path, method: 'GET', mode }
@@ -128,29 +128,9 @@ describe('service worker asset cache', () => {
     const sw = boot({
       respond: () => js(),
       existing: ['geneseed-assets-v2', 'geneseed-assets-deadbeef'],
+      src: a,
     })
-    // Run the stamped script against the same harness to verify activate drops old build caches.
-    const listeners = {}
-    const stores = new Map([
-      ['geneseed-assets-v2', new Map()],
-      ['geneseed-assets-deadbeef', new Map()],
-    ])
-    const caches = {
-      keys: async () => [...stores.keys()],
-      delete: async (name) => stores.delete(name),
-      open: async () => ({ match: async () => null, put: async () => {} }),
-    }
-    const self = {
-      location: { origin: ORIGIN },
-      addEventListener: (type, fn) => (listeners[type] = fn),
-      skipWaiting: () => {},
-      clients: { claim: async () => {} },
-    }
-    new Function('self', 'caches', 'fetch', a)(self, caches, async () => js())
-    const waits = []
-    listeners.activate({ waitUntil: (p) => waits.push(p) })
-    await Promise.all(waits)
-    expect(stores.size).toBe(0)
-    expect(sw.stores.has('geneseed-assets-v2')).toBe(true)
+    await sw.activate()
+    expect(sw.stores.size).toBe(0)
   })
 })

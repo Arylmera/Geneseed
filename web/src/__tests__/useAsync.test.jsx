@@ -143,4 +143,30 @@ describe('useAsync', () => {
     expect(result.current.data).toBe(null)
     expect(result.current.error).toBe('500')
   })
+
+  it('skips loading when enabled is false and loads once enabled flips true', async () => {
+    let calls = 0
+    const d = deferred()
+    const { result, rerender } = renderHook(
+      ({ enabled }) =>
+        useAsync(
+          () => {
+            calls += 1
+            return d.promise
+          },
+          [],
+          null,
+          { enabled },
+        ),
+      { initialProps: { enabled: false } },
+    )
+    expect(calls).toBe(0)
+    expect(result.current.loading).toBe(false)
+    rerender({ enabled: true })
+    expect(calls).toBe(1)
+    expect(result.current.loading).toBe(true)
+    await act(async () => d.resolve('ok'))
+    expect(result.current.data).toBe('ok')
+    expect(result.current.loading).toBe(false)
+  })
 })
