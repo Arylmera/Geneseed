@@ -85,6 +85,10 @@ test('the list names both sources, the shadowed file, and the installs that foll
   assert.equal(r.personalDir, personal);
   assert.equal(r.shippedDir, PROFILES_DIR);
   assert.equal(r.shippedWritable, true);
+  assert.deepEqual(r.hosts.map((h) => [h.host, h.label]), [
+    ['opencode', 'OpenCode'], ['claude', 'Claude Code'], ['bob', 'IBM Bob'],
+    ['openclaude', 'OpenClaude'], ['antigravity', 'Antigravity'],
+  ]);
 });
 
 test('a global preview lists, per profile host, the install there and what a build puts back', () => {

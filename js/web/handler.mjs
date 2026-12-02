@@ -94,7 +94,7 @@ export function requestGuard(req, token, secret = null, nonces = null) {
     const site = req.headers['sec-fetch-site'];
     const origin = req.headers.origin;
     if (site === 'cross-site' || site === 'same-site'
-        || (origin !== undefined && origin !== `http://${host}`)) {
+        || (origin !== undefined && origin !== `http://${h}`)) {
       return { code: 403, body: { error: 'forbidden origin' } };
     }
   }

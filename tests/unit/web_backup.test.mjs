@@ -14,6 +14,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { makeHandler } from '../../js/web/handler.mjs';
+import { apiBackupsList } from '../../js/web/backup-api.mjs';
 import { webState } from '../../js/web/state.mjs';
 import { restoreProcessHome, sandboxProcessHome } from '../helpers/sandbox.mjs';
 
@@ -123,4 +124,11 @@ test('the list names the folders the last backup scanned', async () => {
   fs.mkdirSync(tier, { recursive: true });
   fs.writeFileSync(path.join(tier, 'backup.json'), JSON.stringify({ projects: [downloads] }));
   assert.deepEqual((await req('POST', '/api/backups/list', {})).json.projects, [downloads]);
+});
+
+test('an unreadable backup folder answers ok: false instead of throwing 500', () => {
+  const err = Object.assign(new Error('EACCES: permission denied'), { code: 'EACCES' });
+  const r = apiBackupsList(null, { folder: downloads }, { readdir: () => { throw err; } });
+  assert.equal(r.ok, false);
+  assert.match(r.error, /EACCES/);
 });

@@ -61,7 +61,7 @@ export function followsProfile(installP, scope, p, root = null) {
 
 /** The hosts row of the tab: `{ host, label, present }` in HOSTS order. */
 function hostRows(tools) {
-  const labels = { opencode: 'OpenCode', claude: 'Claude Code', bob: 'IBM Bob', openclaude: 'OpenClaude' };
+  const labels = { opencode: 'OpenCode', claude: 'Claude Code', bob: 'IBM Bob', openclaude: 'OpenClaude', antigravity: 'Antigravity' };
   const rows = tools();
   return profileHosts().map((host, i) => ({ host, label: labels[host] ?? host, present: Boolean(rows[i]?.[1]) }));
 }

@@ -41,10 +41,16 @@ function folderOf(body) {
  * `projects` are the folders the last backup scanned (the CLI remembers them, `projectRoots`).
  * `{ ok: true, folder, projects, files: [{ name, path, size, mtime }] }` or `{ ok: false, error }`.
  */
-export function apiBackupsList(_state, body) {
+export function apiBackupsList(_state, body, { readdir = readdirSync } = {}) {
   const { folder, error } = folderOf(body);
   if (error) return { ok: false, error };
-  const files = readdirSync(folder).filter((n) => BACKUP_RE.test(n)).flatMap((name) => {
+  let entries;
+  try {
+    entries = readdir(folder);
+  } catch (e) {
+    return { ok: false, error: `cannot read backups in ${folder}: ${e?.code || e?.message || e}` };
+  }
+  const files = entries.filter((n) => BACKUP_RE.test(n)).flatMap((name) => {
     const p = path.join(folder, name);
     const st = statMaybe(p);
     return st?.isFile() ? [{ name, path: p, size: st.size, mtime: st.mtimeMs / 1000 }] : [];
