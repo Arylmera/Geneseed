@@ -242,8 +242,9 @@ test('doctor notes a carrier whose rendered tier is not the run-time one', async
     const root = spelled(path.join(xdg, 'geneseed'));
     const notes = (agent) => {
       fs.writeFileSync(path.join(cfg, 'AGENT.md'), agent);
-      return inEnv({ OPENCODE_CONFIG_DIR: cfg, CLAUDE_CONFIG_DIR: path.join(d, 'c'), BOB_CONFIG_DIR: path.join(d, 'b'),
-        OPENCLAUDE_CONFIG_DIR: path.join(d, 'o'), XDG_CONFIG_HOME: xdg }, renderedPathNotes);
+      return inEnv({ ...homeOverrides(d), OPENCODE_CONFIG_DIR: cfg, CLAUDE_CONFIG_DIR: path.join(d, 'c'),
+        BOB_CONFIG_DIR: path.join(d, 'b'), OPENCLAUDE_CONFIG_DIR: path.join(d, 'o'), XDG_CONFIG_HOME: xdg },
+      renderedPathNotes);
     };
     assert.deepEqual(await notes(`read \`${root}/user-rules.md\`, then`), [], 'the same tier');
     assert.deepEqual(await notes('read `user-rules.md`, then'), [], 'relative with no tier: a pre-tier install');

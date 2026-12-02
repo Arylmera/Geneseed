@@ -302,6 +302,18 @@ function claudeModels(ctx, add, group) {
  * `{ models, groups, notes }` for one install. `ctx`: `{ host, scope, dir, root, inUse?, env?, home?,
  * fetchFn? }`: `dir` the install's config dir, `inUse` the model ids its `agent-overrides.json` holds.
  */
+const AGY_BUILTINS = [
+  ['flash_lite', 'Flash Lite — lightest, fastest subagent model'],
+  ['flash', 'Flash — standard subagent model'],
+  ['pro', 'Pro — larger subagent model for complex work'],
+];
+
+function antigravityModels(add, group) {
+  const g = { provider: 'antigravity', providerName: 'Antigravity', source: 'built-in', note: 'invoke_subagent Model', local: false, available: true };
+  group(g);
+  for (const [id, name] of AGY_BUILTINS) add({ id, name, ...g });
+}
+
 export async function readModelCatalog(ctx0) {
   const ctx = { env: process.env, home: os.homedir(), fetchFn: globalThis.fetch, inUse: [], ...ctx0 };
   const models = [];
@@ -314,6 +326,7 @@ export async function readModelCatalog(ctx0) {
   if (ctx.host === 'claude') claudeModels(ctx, add, group);
   else if (ctx.host === 'opencode') await opencodeModels(ctx, add, group);
   else if (ctx.host === 'openclaude') await openclaudeModels(ctx, add, group);
+  else if (ctx.host === 'antigravity') antigravityModels(add, group);
   const listed = new Set(ids);
   const inUse = [...new Set(ctx.inUse.filter((x) => typeof x === 'string' && x.trim()))];
   if (inUse.length) group({ provider: 'in-use', providerName: 'In use', source: 'in-use', note: 'written in agent-overrides.json', local: false, available: true });

@@ -496,10 +496,12 @@ export const AGY_TOOL_GROUPS = [
  * among them. So the allowlist is DERIVED from the Claude restrictions (`claudeDenied`), never typed
  * per agent: the same `Read-only`, bash and webfetch markers decide it. No `model:`, no `effort:`.
  */
-function agyAgentFrontmatter(stem, text) {
+function agyAgentFrontmatter(stem, text, model = null) {
   const denied = new Set(claudeDenied(text));
   const tools = AGY_TOOL_GROUPS.filter(([claude]) => !claude.some((t) => denied.has(t))).flatMap(([, agy]) => agy);
-  return [`name: ${stem}`, `description: ${jsonDumps(agentDescription(text))}`, `tools: [${tools.join(', ')}]`];
+  const desc = agentDescription(text);
+  const tagged = model && model !== 'inherit' ? `${desc} [invoke_subagent Model: ${model}]` : desc;
+  return [`name: ${stem}`, `description: ${jsonDumps(tagged)}`, `tools: [${tools.join(', ')}]`];
 }
 
 /**
@@ -620,6 +622,7 @@ export const TIER_DEFAULTS = Object.freeze({
   claude: Object.freeze({ standard: 'sonnet', light: 'haiku' }),
   opencode: Object.freeze({}),
   openclaude: Object.freeze({}),
+  antigravity: Object.freeze({ standard: 'flash', light: 'flash_lite' }),
 });
 /** The tier-map keys that take a model; `strong` is the parent's model and takes none (D9). */
 const TIER_MAP_KEYS = ['standard', 'light'];
@@ -680,6 +683,9 @@ export function learnModel(learn, map = {}, env = {}, host = 'claude') {
   const mode = LEARN_CHOICES.includes(learn) ? learn : DEFAULT_LEARN;
   if (mode === 'off') return { model: null, from: 'off', warning: null };
   if (mode === 'session') return { model: null, from: 'session', warning: null };
+  // `agy -p` takes CLI model ids, not `invoke_subagent`'s `Model` enum (`TIER_DEFAULTS.antigravity`),
+  // so unmapped Antigravity learn stays on the session model.
+  if (host === 'antigravity' && !Object.hasOwn(map, mode)) return { model: null, from: 'session', warning: null };
   const { model, warning } = tierModel(mode, map, env, host);
   return model ? { model, from: 'tier', warning } : { model: null, from: 'session', warning: null };
 }
@@ -922,7 +928,7 @@ export function writeNativeLayer(items, agentsDir, skillsDir, overrides = null, 
   if (bobDialect) warnBobIgnored(ov);
   else if (host === 'claude' && !agyDialect) warnClaudeIgnored(ov);
   // D11: the build never withholds the alias; the doctor warns about a cloud provider (`tierEnvNotes`).
-  const tiersHere = tiers && !bobDialect && !agyDialect ? tiers : null;
+  const tiersHere = tiers && !bobDialect ? tiers : null;
   let nAgents = 0;
   let nSkills = 0;
   const written = [];
@@ -1001,7 +1007,7 @@ export function writeNativeLayer(items, agentsDir, skillsDir, overrides = null, 
     let userOnly = false;
     if (folder === 'agents') {
       if (bobDialect) fm = bobAgentFrontmatter(stem, text);
-      else if (agyDialect) fm = agyAgentFrontmatter(stem, text);
+      else if (agyDialect) fm = agyAgentFrontmatter(stem, text, agentModel(tier, agentOverride(ov, stem).model, tiersHere).model);
       else if (host === 'claude') fm = claudeAgentFrontmatter(stem, text, agentModel(tier, agentOverride(ov, stem).model, tiersHere).model, effort);
       else fm = opencodeAgentFrontmatter(stem, text, ov, theme, tier, tiersHere);
       dest = path.join(agentsDir, `${stem}.md`);

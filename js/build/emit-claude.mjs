@@ -201,8 +201,8 @@ export function emitClaudeRender(cfg, job) {
     items, path.join(cfgDir, 'agents'), path.join(cfgDir, 'skills'),
     loadAgentOverrides(cfgDir),
     { host: 'claude', bobDialect: isBob, agyDialect: isAgy, oldOwned, cfg: cfgDir, src: cfg.src, skillDirOf, claim,
-      // Claude Code and OpenClaude route by tier (2026-11-18 D1); Bob's agents take no model.
-      tiers: cfg.tiers === 'auto' && !isBob && !isAgy ? { map: loadTierMap(cfgDir), env: process.env, host } : null });
+      // Claude Code, OpenClaude and Antigravity route by tier; Bob's agents take no model.
+      tiers: cfg.tiers === 'auto' && !isBob ? { map: loadTierMap(cfgDir), env: process.env, host } : null });
   for (const p of written) owned.push(relPosix(cfgDir, p));
 
   // Bob host-compat O2/R1: an alias, or a genuinely user-only skill (unverified

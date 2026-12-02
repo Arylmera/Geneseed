@@ -75,8 +75,8 @@ test('the table is the document the entry reads, and the page is derived from it
   // in tests/unit/hook_cli.test.mjs, which names the native population and fails a verb that
   // has neither a recorded cell nor a place there; this line is the count that says the table
   // did not quietly grow past it.
-  assert.equal(onDisk.commands.length, 38,
-    'the table is no longer the 38-row document — 25 recorded names plus thirteen Node-native '
+  assert.equal(onDisk.commands.length, 39,
+    'the table is no longer the 39-row document — 25 recorded names plus fourteen Node-native '
     + 'verbs. A new row needs a place in NATIVE (tests/unit/hook_cli.test.mjs) before it needs '
     + 'a number here');
   assert.equal(cliReference().commands.length, onDisk.commands.length,

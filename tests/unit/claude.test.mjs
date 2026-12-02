@@ -2399,6 +2399,8 @@ test('rules over the whole share are cut with a line naming the file, across the
 test('a full budget leaves one line per file it could not inject, and stays under the cap', () => withTier((t) => {
   // Rules take the share, so every later layer has no room: each gets one line naming its file
   // rather than a head with nothing under it. Eager docs and the listing still fit behind them.
+  // Keep two skipped session files here so long TMPDIR paths (e.g. acp-temp) do not push the
+  // non-map line into the count-fold tested right below.
   const big = `${'x'.repeat(99)}\n`.repeat(100);
   const map = path.join(t.tier.memory, 'MEMORY.md');
   t.put(path.join(t.repo, '.git', 'HEAD'), 'ref: refs/heads/main\n');
@@ -2406,14 +2408,9 @@ test('a full budget leaves one line per file it could not inject, and stays unde
   t.put(path.join(t.repo, 'README.md'), big);
   t.put(path.join(t.cfg, 'user-rules.md'), big);
   t.put(path.join(t.cfg, 'PROFILE.md'), big);
-  t.put(path.join(t.cfg, 'geneseed-wiki.jsonc'), manifestOf('W', t.d));
   t.put(map, big);
-  t.put(path.join(t.cfg, 'memory', 'MEMORY.md'), big);
-  t.put(path.join(t.cfg, 'notebook', 'NOTEBOOK.md'), big);
   const out = t.context();
-  for (const [rel, file] of [['PROFILE.md', path.join(t.cfg, 'PROFILE.md')], ['memory/MEMORY.md', map],
-    ['memory/MEMORY.md', path.join(t.cfg, 'memory', 'MEMORY.md')],
-    ['notebook/NOTEBOOK.md', path.join(t.cfg, 'notebook', 'NOTEBOOK.md')]]) {
+  for (const [rel, file] of [['PROFILE.md', path.join(t.cfg, 'PROFILE.md')], ['memory/MEMORY.md', map]]) {
     assert.ok(out.includes(`[context] ${rel} not injected (session budget) — read ${file} on demand`), out);
   }
   assert.ok(out.includes('- README.md (eager, but over the session budget'), out);

@@ -101,8 +101,12 @@ test('Windows Expand-Archive opens it', { skip: process.platform !== 'win32' }, 
     const file = path.join(dir, 'b.zip');
     fs.writeFileSync(file, writeZip(entries));
     const out = path.join(dir, 'out');
+    // Drop PSModulePath so Windows PowerShell 5.1 does not load PowerShell 7's Archive module.
+    const env = { ...process.env };
+    delete env.PSModulePath;
     const r = spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command',
-      `Expand-Archive -LiteralPath '${file}' -DestinationPath '${out}'`], { encoding: 'utf8', windowsHide: true });
+      `Expand-Archive -LiteralPath '${file}' -DestinationPath '${out}' -ErrorAction Stop`],
+    { encoding: 'utf8', windowsHide: true, env });
     assert.equal(r.status, 0, r.stderr);
     for (const { name, data } of entries) assert.deepEqual(fs.readFileSync(path.join(out, name)), data, name);
   } finally {

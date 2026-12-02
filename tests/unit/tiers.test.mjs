@@ -260,11 +260,25 @@ test('OpenClaude writes the mapped tier model through the Claude dialect, and so
   assert.equal(modelOf(dir, 'tester'), null, 'no default: the unmapped standard tier inherits');
 });
 
-test('the host default table is one table: Claude Code has two aliases, OpenCode and OpenClaude none', () => {
-  assert.deepEqual(TIER_DEFAULTS, { claude: { standard: 'sonnet', light: 'haiku' }, opencode: {}, openclaude: {} });
+test('the host default table is one table: Claude Code and Antigravity have defaults, OpenCode and OpenClaude none', () => {
+  assert.deepEqual(TIER_DEFAULTS, {
+    claude: { standard: 'sonnet', light: 'haiku' },
+    opencode: {},
+    openclaude: {},
+    antigravity: { standard: 'flash', light: 'flash_lite' },
+  });
   assert.equal(tierModel('light', {}, {}, 'opencode').model, null);
   assert.equal(tierModel('light', {}, {}, 'openclaude').model, null);
+  assert.equal(tierModel('light', {}, {}, 'antigravity').model, 'flash_lite');
+  assert.equal(tierModel('standard', {}, {}, 'antigravity').model, 'flash');
   assert.equal(tierModel('light', { light: 'haiku' }, BEDROCK, 'openclaude').warning, null, 'the cloud-alias advice is Claude Code only');
+});
+
+test('Antigravity tags agent descriptions with [invoke_subagent Model: ...] when --tiers auto is on', () => {
+  const { dir } = emit({}, { agyDialect: true, tiers: { map: {}, env: {}, host: 'antigravity' } });
+  assert.match(read(dir, 'explorer.md'), /\[invoke_subagent Model: flash_lite\]/);
+  assert.match(read(dir, 'tester.md'), /\[invoke_subagent Model: flash\]/);
+  assert.doesNotMatch(read(dir, 'architect.md'), /\[invoke_subagent Model:/);
 });
 
 test('D11 through the writer: a cloud provider changes no line and the build says nothing', () => {

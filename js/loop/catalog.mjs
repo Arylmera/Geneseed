@@ -10,7 +10,7 @@
  *
  * WHY SHIPPED BRICKS ARE READ FROM `src/`, NOT FROM AN INSTALL. The model never reads a brick
  * file: `geneseed loop next` hands it the brick's prompt. So the CLI reads its own source and no
- * host emit has to learn a new directory — four hosts get the catalogue for free and cannot drift.
+ * host emit has to learn a new directory — every host gets the catalogue for free and cannot drift.
  *
  * Templates are parsed with JSON.parse on purpose: they are read, never written back into a
  * user's file, so the int/float distinction `parseJson` preserves has nowhere to matter.

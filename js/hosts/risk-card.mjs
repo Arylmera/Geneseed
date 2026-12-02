@@ -91,7 +91,7 @@ export function riskGate(meta, args, install) {
       err(`[risk-gate] ${RISK_CARD} is not JSON — not judged.\n`);
       return null;
     }
-    const base = card && typeof card.base === 'string' && /^[\w./~^-]+$/.test(card.base) ? card.base : null;
+    const base = card && typeof card.base === 'string' && /^(?!-)[\w./~^-]+$/.test(card.base) ? card.base : null;
     if (!base) return null;
     const hash = createHash('sha256').update(text).digest('hex');
     const flag = flagFile(install, meta);

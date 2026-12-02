@@ -28,10 +28,11 @@ import { emittedHost, sessionFiles, tierSessionChars } from '../hosts/hooks-cont
 import { carriersFor } from '../hosts/installs.mjs';
 import { frontmatter } from '../hosts/memory-files.mjs';
 import { listDir } from '../hosts/hooks-prims.mjs';
-import { agyChunkFiles, liveRecordedHooks } from '../hosts/hosts.mjs';
+import { agyChunkFiles, CLAUDE_STYLE, liveRecordedHooks } from '../hosts/hosts.mjs';
+import { claudeCfg, footprintOfDir, installState, installTargets } from '../hosts/installs.mjs';
 import { loadJsonObject, opencodeTarget } from '../hosts/settings.mjs';
 import { isDict } from '../lib/json.mjs';
-import { isFile, readText } from '../lib/fs.mjs';
+import { isFile, printOut, readText } from '../lib/fs.mjs';
 
 /**
  * THE ANTI-BLOAT CEILING on the carrier, per footprint — the most a root file may weigh with
@@ -272,4 +273,44 @@ export function agentLoadout({ host, root, dir, agent = 'primary' }) {
   const notCounted = ['host system prompt and tools', 'files outside Geneseed (other CLAUDE.md content)'];
   if (!primary) notCounted.push("the project root's own user-rules.md (it depends on the working dir)");
   return { agent, host, blocks, notCounted };
+}
+
+/**
+ * Measure every active install's always-on session cost (`alwaysOnCost`) and print a summary
+ * table or JSON array (`--json`). Read-only, exit 0.
+ */
+export function cmdCost(args = {}) {
+  const rows = [];
+  for (const [host, scope, root] of installTargets()) {
+    let state;
+    try { state = installState(root, host, scope); } catch { continue; }
+    if (state !== 'active') continue;
+    const dir = scope === 'project' && CLAUDE_STYLE.includes(host) ? claudeCfg(root, host) : root;
+    const footprint = footprintOfDir(root);
+    const cost = alwaysOnCost({ host, root, dir, footprint });
+    if (!cost) continue;
+    const total = cost.carrier + cost.skills + cost.agents + cost.context;
+    rows.push({
+      host, scope, root, footprint, ...cost, total,
+      estimatedTokens: Math.round(total / 4),
+    });
+  }
+  if (args.json) {
+    printOut(`${JSON.stringify(rows, null, 2)}\n`);
+    return 0;
+  }
+  if (!rows.length) {
+    printOut('geneseed cost: no active installs found.\n');
+    return 0;
+  }
+  for (const r of rows) {
+    const carrierOver = r.ceiling && r.carrier > r.ceiling ? ' [OVER]' : '';
+    const skillsOver = r.skillCeiling && r.skills > r.skillCeiling ? ' [OVER]' : '';
+    printOut(`${r.host}:${r.scope} (${r.footprint ?? 'unknown'}) — ${r.total} chars (~${r.estimatedTokens} tok)\n`
+      + `  carrier ${r.carrier}${r.ceiling ? ` / ${r.ceiling}` : ''}${carrierOver}`
+      + ` · skills ${r.skills}${r.skillCeiling ? ` / ${r.skillCeiling}` : ''}${skillsOver}`
+      + ` · agents ${r.agents} · context ${r.context}\n`
+      + `  root ${r.root}\n`);
+  }
+  return 0;
 }
