@@ -113,42 +113,12 @@ The asymmetry is deliberate: Branch A costs no question, Branch B costs several.
 The price is the safeguard — make remembering cheap and legislating expensive, or
 the user picks "rule" out of impatience and the set inflates.
 
-**Auto-merge flow** (the user says "turn on auto-merge", or "turn it off"). The wording is fixed
-so the [ship {{SKILL}}](ship.md) reads it reliably: skip reformulation and the counter-example,
-never the consent. Ask one question — every repo (`global`) or this project (`project`) — then
-show this text, with the next free `R<n>`, the scope chosen and today's date, and append it to the
-file Branch B step 5 names for that scope, on explicit consent:
+**Auto-merge flow** (the user says "turn on auto-merge", or "turn it off") → read
+[rule/auto-merge.md](rule/auto-merge.md) and follow it. Its wording is fixed; never skip the consent.
 
-```
-## R<n> — Auto-merge green PRs
-(scope: <global|project> | source: user, <date>)
-Arm auto-merge on a PR I open, only when the forge has required checks.
-- docs-tests: auto
-- normal: human        # human | reviewer
-- sensitive: never
-- Before any further push to a PR with auto-merge armed, disarm it first, then classify, review and arm again on the new head.
-```
-
-`sensitive` never arms, whatever its line says, and nor does a PR whose Merge danger is a
-one-way door (the [ship {{SKILL}}](ship.md) holds both). `docs-tests` accepts `auto | human | reviewer |
-never`, `normal` accepts `human | reviewer | never`; any other value counts as `human`. `human`
-waits for one approving review on the forge. The last line is part of the fixed text: the rule is
-loaded every session, so every path that pushes sees it. `reviewer` is for a solo repo, where the
-forge forbids approving your own PR: the blind reviewer must pass first. The rule arms only the
-forge's merge; pushes still follow {{DOCTRINE:consent-before-push}} (a plain push of your own branch is
-free, a push onto the main branch asks). To turn it off, remove
-the rule with the same consent; to turn it off for one project only, write the rule into that
-project's file with all three tier lines `never` (the later layer wins).
-
-**Review flow** (on request, or when a `trial until:` date has passed): for each rule
-due, ask whether it actually fired since adoption — graduate it (drop the trial
-marker), demote it back to a {{MEMORY}} fact, or delete it. Same consent gate as
-adoption. Two more cases are due at any time:
-- **Contradicted.** The user's later words contradict a rule: the rule is the suspect.
-  Quote both — its `source:` and the new words — and ask which stands.
-- **Broken while only read.** A rule nothing checks but reading it, broken twice
-  anyway, is step 1's mechanical case: propose the hook or check rather than
-  rewording it.
+**Review flow** (on request, when a `trial until:` date has passed, when the user's later words
+contradict a rule, or when a rule nothing checks was broken twice) → read
+[rule/review.md](rule/review.md) and follow it. Same consent gate as adoption.
 
 **Consolidation flow** → read [rule/consolidate.md](rule/consolidate.md) and follow it.
 

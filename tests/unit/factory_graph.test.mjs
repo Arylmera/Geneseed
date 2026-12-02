@@ -593,7 +593,8 @@ test('M12-M15: merge-gate verdicts, the review diff, loop notes from git, and th
   assert.ok(gate.includes('1 when a check is red, 8 when one is pending. That is a verdict, not an environment failure'));
   const panel = shipped('bricks/review-panel.md').replace(/\s+/g, ' ');
   assert.ok(panel.includes("`git diff <merge-base> HEAD -- . ':!FACTORY.md' ':!LOOP.md'`"), 'review-panel diffs the engine files');
-  for (const rel of ['bricks/retro.md', 'skills/factory.md']) {
+  // The factory's $stop report is a side file (`skills/factory/stop-report.md`) the body points at.
+  for (const rel of ['bricks/retro.md', 'skills/factory/stop-report.md']) {
     const text = shipped(rel).replace(/\s+/g, ' ');
     assert.ok(text.includes('git log --format=%H --diff-filter=D <merge-base>..HEAD -- LOOP.md'), `${rel}: no way to the closed loops' notes`);
     assert.ok(text.includes('git show <commit>^:LOOP.md'), rel);
@@ -675,12 +676,17 @@ test('M17: the factory-forge example has the stages of the factory it names', ()
 
 // G7: every shipped factory tells every stage "Push only this worktree's own branch.", so the
 // skill never pushes to the default branch: the proposed done list goes to the base from its own
-// worktree, on its own branch, by a PR the user merges. A text check on the skill's wording.
+// worktree, on its own branch, by a PR the user merges. A text check on the skill's wording. The
+// per-outcome gate text is a side file (`skills/factory/gates.md`) the body points at, so the
+// done-list steps are read there, and the no-push-to-the-base check covers the body and it.
 test('G7: the factory skill lands a done list by its own branch and PR, never by a push to the base', () => {
   for (const name of ['analysis-to-build', 'bug-report-to-fix', 'issue-to-pr']) {
     assert.ok(JSON.parse(shipped(`factories/${name}.json`)).rules.includes('Push only this worktree\'s own branch.'), name);
   }
-  const skill = shipped('skills/factory.md').replace(/\s+/g, ' ');
+  // Both files on purpose: a push to the base must appear in neither the body nor the gate text.
+  assert.doesNotMatch(shipped('skills/factory.md'), /git push origin HEAD:<default>|HEAD:<default>/);
+  assert.ok(shipped('skills/factory.md').includes('](factory/gates.md)'), 'the body no longer points at the gate text');
+  const skill = shipped('skills/factory/gates.md').replace(/\s+/g, ' ');
   assert.doesNotMatch(skill, /git push origin HEAD:<default>|HEAD:<default>/);
   assert.ok(skill.includes('-b geneseed/done-list-<slug> origin/<default>'), 'the done-list worktree has its own branch');
   assert.ok(skill.includes('`git push -u origin HEAD:geneseed/done-list-<slug>`'), 'it pushes that branch');

@@ -99,43 +99,9 @@ in it makes the gate ask. On a record line that ask is a false alarm: the user c
   `geneseed factory decide --verdict ok|no|amend --note-file <that file>` — `ok` follows the
   reported outcome's edge, `no` stops, `amend` re-runs the stage with their note — and continue.
   Their words never go on the command line.
-  The gated outcomes:
-  - `intake` **`needs-info`**: show the user its numbered questions. Their answers go back as
-    `amend`, with the note file holding their answers; `ok` goes on with the assumptions intake
-    wrote.
-  - `intake` **`reject`**: intake refuses the item: already done, a duplicate, or against a rule
-    the project states. Show the user the reason and its evidence. `ok` accepts the refusal and
-    stops the run; `amend` re-runs intake with the user's reason to build it, in the note file;
-    `no` stops the run too. Never post on the issue, and in a queue go on to the next pick.
-  - `checks` **`error`**: every check passed, but the branch changed a locked path (the done
-    list, CI config, a factory, loop or brick). Show each path. `ok` lets the change through; the run report names it.
-    When the finding starts `environment:` (a failed fetch, no default branch, a timeout, a
-    missing tool), show the cause instead: the loop cannot fix it. Once the user has fixed it,
-    `amend` runs `checks` again; `no` stops; `ok` goes on without the done list.
-  - `merge-gate` **`none`**: the repo runs no CI on the PR, or, when the finding starts
-    `environment:`, no verdict could be read (CI pending at the bound, `gh`/`glab` missing or
-    failing). `ok` goes on to `retro`, `amend` waits again, `no` stops.
-  - `checks` **`none`**: the base has no done list (or an empty one), and the note is the one
-    `checks` proposes, or says no manifest gave one. On the user's yes, land it on the base by a
-    PR of its own, never from this worktree and never by a push to `<default>`:
-    `git worktree add ../<repo>-done-list-<slug> -b geneseed/done-list-<slug> origin/<default>`,
-    write `.geneseed/done-checks.txt` there holding exactly the lines of the finding's fenced
-    block, stage that file alone, commit, push that worktree's own branch
-    (`git push -u origin HEAD:geneseed/done-list-<slug>`), and open a PR to `<default>`
-    (`gh pr create --base <default>`, or `glab mr create --target-branch <default>`; each asks).
-    Give the user the PR's URL: they merge it. Remove that worktree once the PR is merged.
-    When the branch or the worktree already exists (a re-run with the same slug), create
-    nothing and overwrite nothing: report it to the user with that worktree's path and the
-    branch's state (`git log -1 geneseed/done-list-<slug>`), and let them reuse, merge or
-    remove it. When the remote already has `geneseed/done-list-<slug>` but this clone has no
-    such branch (`git ls-remote --exit-code --heads origin geneseed/done-list-<slug>` exits 0
-    before the push), the push is refused: push nothing and overwrite nothing, and report it to
-    the user with that worktree's path and the remote branch's name, so they decide whether to
-    reuse, merge or delete it. When `gh` or `glab` is missing or fails at the PR step, the branch is pushed
-    already: report it to the user with that worktree's path and the branch name, so they open
-    the PR themselves. `ok`
-    waits until the file is on the base: answer `decide --verdict ok` only then, and `checks`
-    runs again against it. If it is not to be landed, `no`.
+  **Gated `intake` `needs-info` or `reject`, `checks` `error` or `none`, `merge-gate` `none`** →
+  read [factory/gates.md](factory/gates.md) before you answer `decide`: what `ok`, `amend` and `no`
+  mean differs per outcome.
 - **`{terminal: "$close"}`** or **`{terminal: "$stop"}`** — see *The end*.
 - A `record` or `decide` result (`{stage}`, `{awaiting}`, `{stopped}`) — call `next` again.
 - **`{error}`** — read it; it names the step you skipped or the evidence `record` lacks. Do that
@@ -200,17 +166,9 @@ in it makes the gate ask. On a record line that ask is a false alarm: the user c
    body before arming. The final head is often green already, so `--auto` then merges at once:
    the standing rule is the authorization for that merge, never for the direct `--squash`
    command above. With no rule, or when a tier or probe does not allow it, the proposal applies.
-9. On `$stop`: the engine hands out no stage after a stop, so have the `docs` {{AGENT}} write the
-   run report the `retro` brick would: the stop `reason` first, then the work item, the PR URL if
-   any, every stage with its outcome and each rework with its reason, read from `FACTORY.md` and
-   the loops' notes. Run `geneseed factory report` first and hand its JSON to that {{AGENT}}: the
-   report's table (stage, runs, reworks, work time, tokens) and its waiting time are those
-   numbers, copied, and a `null` is written `unknown`. A closed loop's notes left with its `LOOP.md`: read each from git as the
-   `retro` brick says (`git log --format=%H --diff-filter=D <merge-base>..HEAD -- LOOP.md`, then
-   `git show <commit>^:LOOP.md`); a stopped loop's `LOOP.md` is still at the root. It goes to `.geneseed/factory-runs/<slug>.md`, or to the OS temp directory
-   when `git check-ignore -q <that path>` exits non-zero. No tracked file changes, no commit; only
-   a lesson that holds beyond this run goes into memory, one entry. Leave the branch and
-   `FACTORY.md` as they are.
+9. On `$stop`: the engine hands out no stage after a stop. Read
+   [factory/stop-report.md](factory/stop-report.md) and have the run report written as it says.
+   No tracked file changes, no commit. Leave the branch and `FACTORY.md` as they are.
 10. Report: the PR URL, the final CI state after the close commit, the stages with their outcomes from `summary.history`, every rework and
     its reason, the run report's path, the branch, and whether the PR was merged on the user's yes
     or left open. **Never merge without that yes.**
