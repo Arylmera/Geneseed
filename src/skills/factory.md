@@ -100,7 +100,8 @@ in it makes the gate ask. On a record line that ask is a false alarm: the user c
   reported outcome's edge, `no` stops, `amend` re-runs the stage with their note — and continue.
   Their words never go on the command line.
   **Gated `intake` `needs-info` or `reject`, `checks` `error` or `none`, `merge-gate` `none`** →
-  read [factory/gates.md](factory/gates.md) for what to show the user and what each verdict does.
+  read [factory/gates.md](factory/gates.md) before you answer `decide`: what `ok`, `amend` and `no`
+  mean differs per outcome.
 - **`{terminal: "$close"}`** or **`{terminal: "$stop"}`** — see *The end*.
 - A `record` or `decide` result (`{stage}`, `{awaiting}`, `{stopped}`) — call `next` again.
 - **`{error}`** — read it; it names the step you skipped or the evidence `record` lacks. Do that

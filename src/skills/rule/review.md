@@ -7,5 +7,5 @@ adoption. Two more cases are due at any time:
 - **Contradicted.** The user's later words contradict a rule: the rule is the suspect.
   Quote both — its `source:` and the new words — and ask which stands.
 - **Broken while only read.** A rule nothing checks but reading it, broken twice
-  anyway, is step 1's mechanical case: propose the hook or check rather than
+  anyway, is Branch B step 1's (Triage) mechanical case: propose the hook or check rather than
   rewording it.

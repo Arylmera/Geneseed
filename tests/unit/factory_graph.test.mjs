@@ -683,6 +683,7 @@ test('G7: the factory skill lands a done list by its own branch and PR, never by
   for (const name of ['analysis-to-build', 'bug-report-to-fix', 'issue-to-pr']) {
     assert.ok(JSON.parse(shipped(`factories/${name}.json`)).rules.includes('Push only this worktree\'s own branch.'), name);
   }
+  // Both files on purpose: a push to the base must appear in neither the body nor the gate text.
   assert.doesNotMatch(shipped('skills/factory.md'), /git push origin HEAD:<default>|HEAD:<default>/);
   assert.ok(shipped('skills/factory.md').includes('](factory/gates.md)'), 'the body no longer points at the gate text');
   const skill = shipped('skills/factory/gates.md').replace(/\s+/g, ' ');
