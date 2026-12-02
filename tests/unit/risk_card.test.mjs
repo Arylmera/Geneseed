@@ -106,6 +106,8 @@ test('learn on Stop: no card, a loop, or a base git cannot read is never judged'
     const bad = r.stop();
     assert.equal(bad.out, '');
     assert.match(bad.err, /\[risk-gate\] git diff against no-such-ref failed — not judged\./);
+    r.writeCard({ actions: ['logic'], writeSet: ['src/a.js'], base: '--output=evil' });
+    assert.equal(r.stop().out, '', 'a leading dash in base is rejected before spawning git');
     r.writeCard({ actions: ['logic'], writeSet: ['src/a.js'] });
     r.write('LOOP.md', '# loop\n');
     assert.equal(r.stop().out, '', 'a loop scores its own iterations');

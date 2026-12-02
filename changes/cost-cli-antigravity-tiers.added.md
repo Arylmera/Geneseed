@@ -1,0 +1,2 @@
+- **`geneseed cost` CLI command.** Measure each active install's always-on session token cost (`carrier`, `skills`, `agents`, `context`) against its ceilings from the terminal, with `--json` output.
+- **Antigravity sub-agent model-tier routing.** `--tiers auto` and `agent-overrides.json` now route Antigravity sub-agents (`standard: flash`, `light: flash_lite`, plus `pro`/`inherit` pins) and surface them in `GET`/`POST /api/agent-models`.

@@ -72,8 +72,9 @@ function readOverrides(dir) {
   return { file, exists: true, data, problem: null };
 }
 
-/** The hosts whose agents take a `model:` line: every host but Bob. */
-const ROUTES = ['claude', 'opencode', 'openclaude'];
+/** The hosts whose agents take a model or tier route: every host but Bob. */
+const ROUTES = ['claude', 'opencode', 'openclaude', 'antigravity'];
+const AGY_MODELS = ['inherit', 'flash_lite', 'flash', 'pro'];
 
 /** The view's host, scope and the install's directory; `claude` (routing supported) false only for Bob. */
 function viewOf(state) {
@@ -153,6 +154,9 @@ export function editOverrides(data, edit, names, host = 'claude') {
     // OpenCode names a model `provider/model[#variant]`: the provider ends at the first `/`.
     if (host === 'opencode' && s && !/^[^\s/]+\/[^\s]+$/.test(s)) {
       problems.push(`${where} must look like provider/model, with no whitespace`); return undefined;
+    }
+    if (host === 'antigravity' && s && !AGY_MODELS.includes(s)) {
+      problems.push(`${where} must be one of ${AGY_MODELS.join(', ')}`); return undefined;
     }
     if (s.length > MAX_MODEL) { problems.push(`${where} is longer than ${MAX_MODEL} characters`); return undefined; }
     return s;

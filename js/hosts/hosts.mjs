@@ -1,5 +1,5 @@
 /**
- * The four host config dirs, and the two path primitives they are built on.
+ * The five host config dirs, and the two path primitives they are built on.
  *
  * EXTRACTED IN P5c, and the reason is arithmetic rather than taste. `bin/build-driver.mjs`
  * owned these; `bin/geneseed-cli.mjs` needs the same four to find a global install, and a
@@ -565,7 +565,7 @@ export function openclaudeConfigDir() {
 }
 
 /**
- * `_build_global.HOSTS` — one row per host, IN ITS ORDER: opencode, claude, bob, openclaude.
+ * `_build_global.HOSTS` — one row per host, IN ITS ORDER: opencode, claude, bob, openclaude, antigravity.
  * `EMIT_HOST_SCOPE` and `EMIT_FOR` (`js/hosts/installs.mjs`) and `CLAUDE_STYLE` below are
  * derived from it, but A NEW HOST IS NOT ONE ROW HERE: a dozen hand tables name the hosts
  * too. `docs/extending.md` §4d is the checklist, and `tests/unit/host_tables.test.mjs` fails

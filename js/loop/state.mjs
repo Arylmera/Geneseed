@@ -3,7 +3,7 @@
  *
  * WHY THE MODEL NEVER DECIDES. Every transition, ceiling, score and stop is computed here; the
  * `loop` skill only runs the node it is handed and reports the brick's outcome. That is what
- * makes four hosts behave identically, and what makes a stopped loop explainable afterwards.
+ * makes all hosts behave identically, and what makes a stopped loop explainable afterwards.
  *
  * WHY A BLOCKING STOP ENDS THE RUN. A background task cannot wait for a person. So "blocking"
  * is `status: awaiting` written to LOOP.md and the run ending; the user's answer relaunches it

@@ -23,11 +23,13 @@
 //   while the user's own `rules/mine.md` is not Geneseed's carrier and adds nothing.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 
+import { ROOT } from '../../js/build/source.mjs';
 import { alwaysOnCost, CARRIER_CEILING } from '../../js/inspect/cost.mjs';
-import { makeSandbox } from '../helpers/sandbox.mjs';
+import { homeOverrides, makeSandbox } from '../helpers/sandbox.mjs';
 
 function seed(dir, carrier) {
   fs.mkdirSync(path.join(dir, 'skills', 'x'), { recursive: true });
@@ -100,5 +102,34 @@ test('an Antigravity carrier costs every chunk the host loads, not AGENTS.md alo
     fs.writeFileSync(path.join(sb.path, 'rules', 'geneseed-10.md'), 'h\n');
     fs.writeFileSync(path.join(sb.path, 'rules', 'mine.md'), 'zzzz\n');
     assert.equal(alwaysOnCost({ host: 'antigravity', root: sb.path, dir: sb.path, footprint: 'lean' }).carrier, 12);
+  } finally { sb.cleanup(); }
+});
+
+test('geneseed cost prints each active install and --json returns the parsed breakdown', () => {
+  const sb = makeSandbox('cost-cli-');
+  try {
+    const cli = path.join(ROOT, 'bin', 'geneseed-cli.mjs');
+    const env = { ...process.env, ...homeOverrides(sb.path) };
+    for (const v of ['OPENCODE_CONFIG_DIR', 'CLAUDE_CONFIG_DIR', 'BOB_CONFIG_DIR', 'OPENCLAUDE_CONFIG_DIR']) delete env[v];
+    const empty = spawnSync(process.execPath, [cli, 'cost'], { cwd: sb.path, env, encoding: 'utf8', windowsHide: true });
+    assert.equal(empty.status, 0, empty.stderr);
+    assert.match(empty.stdout, /no active installs found/);
+
+    const claudeDir = path.join(sb.path, '.claude');
+    seed(claudeDir, 'CLAUDE.md');
+    fs.writeFileSync(path.join(claudeDir, '.geneseed-manifest.json'), JSON.stringify({ host: 'claude', scope: 'global' }));
+    fs.writeFileSync(path.join(claudeDir, 'CLAUDE.md'), '<!-- BEGIN GENESEED -->\nab\r\ncd\r\n<!-- END GENESEED -->\n');
+    const text = spawnSync(process.execPath, [cli, 'cost'], { cwd: sb.path, env, encoding: 'utf8', windowsHide: true });
+    assert.equal(text.status, 0, text.stderr);
+    assert.match(text.stdout, /claude:global \(full\) — 61 chars \(~15 tok\)\r?\n\s+carrier 52 \/ 66432 · skills 4 \/ 4051 · agents 5 · context 0/);
+
+    const json = spawnSync(process.execPath, [cli, 'cost', '--json'], { cwd: sb.path, env, encoding: 'utf8', windowsHide: true });
+    assert.equal(json.status, 0, json.stderr);
+    const rows = JSON.parse(json.stdout);
+    assert.equal(rows.length, 1);
+    assert.equal(rows[0].host, 'claude');
+    assert.equal(rows[0].scope, 'global');
+    assert.equal(rows[0].total, 61);
+    assert.equal(rows[0].estimatedTokens, 15);
   } finally { sb.cleanup(); }
 });

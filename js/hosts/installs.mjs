@@ -18,7 +18,7 @@
  * it is the positive control that the PANEL prints neither, and the panel reads two keys of
  * the five whatever the other three hold.
  *
- * WHAT A CELL CANNOT REACH HERE. `installTargets` walks `process.cwd()` and the four host
+ * WHAT A CELL CANNOT REACH HERE. `installTargets` walks `process.cwd()` and the five host
  * config dirs, and both are fenceable — `golden.cell_env` redirects HOME/XDG and every cell
  * chooses its own `cwd`. What it also walks is the persistent registry, which lives under
  * the redirected `$XDG_CONFIG_HOME` and is therefore fenceable too. So unlike `status`, none

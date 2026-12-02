@@ -135,6 +135,7 @@ const VERBS = {
   // name and refuses a verb that falls into neither, and each has its own unit gate stating
   // what it does rather than that it agrees.
   catalog: () => import('../js/build/catalog.mjs').then((m) => m.cmdCatalog),
+  cost: () => import('../js/inspect/cost.mjs').then((m) => m.cmdCost),
   mcp: () => import('../js/hosts/mcp.mjs').then((m) => m.cmdMcp),
   memory: () => import('../js/maintain/memory.mjs').then((m) => m.cmdMemory),
   // Task 5. A fourth native verb: a state machine with

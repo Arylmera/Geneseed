@@ -479,6 +479,30 @@
       "mutex": []
     },
     {
+      "name": "cost",
+      "help": "measure each active install's always-on session token cost",
+      "description": "measure every active install's always-on session cost (carrier, skill listing, agent listing, and injected session context) against its ceilings",
+      "positionals": [],
+      "options": [
+        {
+          "names": [
+            "--json"
+          ],
+          "dest": "json",
+          "metavar": null,
+          "help": "print the per-install cost breakdown as JSON",
+          "choices": null,
+          "default": false,
+          "required": false,
+          "nargs": "0",
+          "is_flag": true,
+          "type": null,
+          "hidden": false
+        }
+      ],
+      "mutex": []
+    },
+    {
       "name": "catalog",
       "help": "list every agent, skill and constitutional rule this harness ships",
       "description": "list what this harness ships: every agent, skill and constitutional rule, with its one-line purpose and lifecycle status",

@@ -236,6 +236,23 @@ test('GET on Bob: a tier per agent, no model, and a save is refused', () => {
   assert.equal(fs.existsSync(path.join(cfg, 'agent-overrides.json')) && read(cfg, 'agent-overrides.json').includes('"x"'), false);
 });
 
+test('GET/POST on Antigravity: defaults to flash/flash_lite and validates invoke_subagent Model values', () => {
+  const d = sandbox('gam-agy-');
+  assert.equal(build('--emit', 'antigravity', '--out', d, '--theme', 'neutral', '--tiers', 'auto'), 0);
+  const cfg = path.join(d, '.agents');
+  const st = webState('neutral', cfg);
+  st.selectView(cfg, d, 'antigravity');
+  const res = apiAgentModels(st);
+  assert.equal(res.claude, true);
+  assert.equal(res.host, 'antigravity');
+  assert.deepEqual(res.defaults, { standard: 'flash', light: 'flash_lite' });
+  assert.deepEqual(rowOf(res, 'explorer'), { name: 'explorer', tier: 'light', pin: null, model: 'flash_lite', from: 'default' });
+  assert.equal(apiAgentModelsSave(st, { tiers: { light: 'bad-model' } }).ok, false);
+  const saved = apiAgentModelsSave(st, { agents: { explorer: 'pro' } });
+  assert.equal(saved.ok, true);
+  assert.equal(rowOf(saved, 'explorer').model, 'pro');
+});
+
 /** An OpenCode project install: the overrides file lives at the project root, beside the bundle. */
 function opencodeInstall(tiers, overrides = null) {
   const d = sandbox('gam-oc-');
