@@ -34,12 +34,13 @@ const rng = (seed) => () => {
 const clamp01 = (n) => Math.max(0, Math.min(1, n))
 
 // Pot glaze per host: dark, mid, light. The mid tones also step apart in luminance
-// (violet ~.06, blue ~.12, clay ~.23, grey ~.36), so the hosts are told apart without hue.
+// (violet ~.06, blue ~.12, teal ~.18, clay ~.23, grey ~.36), so the hosts are told apart without hue.
 const GLAZE = {
   claude: ['#8E4A33', '#C46A4C', '#E3906F'],
   bob: ['#173F8C', '#2A5CC0', '#6A96E8'],
   opencode: ['#5E6670', '#98A2AD', '#C8D0D8'],
   openclaude: ['#2F1F55', '#4E3484', '#8A6CC8'],
+  antigravity: ['#1B5E5A', '#2C8B84', '#5FC2B8'],
 }
 // dark underside -> sunlit top
 const CANOPY = {

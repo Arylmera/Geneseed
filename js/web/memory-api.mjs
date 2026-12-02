@@ -100,7 +100,7 @@ function modelOf(host, cmd) {
   const m = /--model\s+(\S+)/.exec(cmd);
   return { host, model: m ? m[1] : 'session', command: cmd };
 }
-const CLAUDE_FAMILY = ['claude', 'openclaude'];
+const CLAUDE_FAMILY = ['claude', 'openclaude', 'antigravity'];
 const commandAt = (cfg) => {
   const cmd = claudeReadManifest(cfg).managed?.learn_command;
   return typeof cmd === 'string' && cmd.trim() ? cmd : null;

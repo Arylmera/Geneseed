@@ -45,11 +45,11 @@ export function dropAsyncKey(key) {
 // `revalidate` (keyed calls only) makes a cache hit stale-while-revalidate: the
 // memoised value paints at once and one fetch per mount replaces it — for a file
 // something outside the console writes (user-rules.md, by an agent session).
-export function useAsync(fn, deps = [], key = null, { revalidate = false } = {}) {
+export function useAsync(fn, deps = [], key = null, { revalidate = false, enabled = true } = {}) {
   const ck = key === null ? null : `${key}|${deps.join('\u001F')}`
   const [data, setData] = useState(() => (ck !== null && CACHE.has(ck) ? CACHE.get(ck) : null))
   const [error, setError] = useState('')
-  const [loading, setLoading] = useState(() => !(ck !== null && CACHE.has(ck)))
+  const [loading, setLoading] = useState(() => enabled && !(ck !== null && CACHE.has(ck)))
   // Keep the latest loader without forcing it into `deps`, so callers can pass
   // an inline arrow without retriggering on every render. Written in a layout
   // effect, not during render (react-hooks/refs): a render React discards must
@@ -96,15 +96,15 @@ export function useAsync(fn, deps = [], key = null, { revalidate = false } = {})
       .then((d) => {
         if (!live()) return
         setData(d)
+        setLoading(false)
         if (at === null) return
         CACHE.set(at, d)
         for (const set of SUBS.get(at) || []) set(d)
       })
       .catch((e) => {
-        if (live()) setError(e.message)
-      })
-      .finally(() => {
-        if (live()) setLoading(false)
+        if (!live()) return
+        setError(e.message)
+        setLoading(false)
       })
     // deps are the caller's refetch triggers; fnRef keeps the loader fresh.
     // eslint-disable-next-line react-hooks/exhaustive-deps, react-hooks/use-memo
@@ -121,6 +121,10 @@ export function useAsync(fn, deps = [], key = null, { revalidate = false } = {})
       SUBS.get(at).add(setData)
     }
     const unsubscribe = () => SUBS.get(at)?.delete(setData)
+    if (!enabled) {
+      genRef.current++
+      return unsubscribe
+    }
     if (at !== null && CACHE.has(at)) {
       genRef.current++
       setData(CACHE.get(at))
@@ -132,7 +136,7 @@ export function useAsync(fn, deps = [], key = null, { revalidate = false } = {})
     return unsubscribe
     // `revalidate` is a per-call-site constant, not a refetch trigger.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [load])
+  }, [load, enabled])
 
-  return { data, error, loading, reload, setData }
+  return { data, error, loading: enabled && loading, reload, setData }
 }

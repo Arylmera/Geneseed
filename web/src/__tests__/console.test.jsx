@@ -155,4 +155,23 @@ describe('Console phase timeline', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Cancel the build-all run' }))
     expect(onCancel).toHaveBeenCalledWith('r1')
   })
+
+  it('disables Clear while a job is running and enables it once idle', () => {
+    const onClear = vi.fn()
+    const running = { id: 'r1', action: 'doctor', status: 'running', output: '' }
+    const { rerender } = render(<Console runs={[running]} open busy onClear={onClear} />)
+    const clear = screen.getByRole('button', { name: 'Clear run history' })
+    expect(clear.disabled).toBe(true)
+    fireEvent.click(clear)
+    expect(onClear).not.toHaveBeenCalled()
+    rerender(
+      <Console
+        runs={[{ ...running, status: 'done', duration: 1.0 }]}
+        open
+        busy={false}
+        onClear={onClear}
+      />,
+    )
+    expect(screen.getByRole('button', { name: 'Clear run history' }).disabled).toBe(false)
+  })
 })

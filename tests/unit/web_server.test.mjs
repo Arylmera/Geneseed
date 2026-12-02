@@ -440,9 +440,12 @@ for (const [name, headers, status] of [
   ['Sec-Fetch-Site: same-site', { 'Sec-Fetch-Site': 'same-site' }, 403],
   ['a foreign Origin', { Origin: 'http://evil.com' }, 403],
   ['its own Origin, same-origin', { Origin: '<self>', 'Sec-Fetch-Site': 'same-origin' }, 200],
+  ['uppercase Host with lowercase Origin', { Host: '<upper>', Origin: '<lower>', 'Sec-Fetch-Site': 'same-origin' }, 200],
 ]) {
   test(`an /api GET with ${name} answers ${status}`, async () => {
     if (headers.Origin === '<self>') headers.Origin = `http://127.0.0.1:${PORT}`;
+    if (headers.Host === '<upper>') headers.Host = `LOCALHOST:${PORT}`;
+    if (headers.Origin === '<lower>') headers.Origin = `http://localhost:${PORT}`;
     const r = await request('GET', '/api/ping', { headers });
     assert.equal(r.status, status);
     if (status === 403) {

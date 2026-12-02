@@ -6,11 +6,12 @@
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
+import { stampSwCache } from '../../vite.config.js'
 
 const SRC = readFileSync(fileURLToPath(new URL('../../public/sw.js', import.meta.url)), 'utf8')
 const ORIGIN = 'http://127.0.0.1:4747'
 
-function boot({ respond, existing = [] }) {
+function boot({ respond, existing = [], src = SRC }) {
   const listeners = {}
   const stores = new Map(existing.map((name) => [name, new Map()]))
   const caches = {
@@ -36,7 +37,7 @@ function boot({ respond, existing = [] }) {
     fetches += 1
     return respond(req)
   }
-  new Function('self', 'caches', 'fetch', SRC)(self, caches, fetch)
+  new Function('self', 'caches', 'fetch', src)(self, caches, fetch)
 
   async function get(path, mode = 'no-cors') {
     const request = { url: ORIGIN + path, method: 'GET', mode }
@@ -116,5 +117,20 @@ describe('service worker asset cache', () => {
     const sw = boot({ respond: () => js(), existing: ['geneseed-assets-v1'] })
     await sw.activate()
     expect(sw.stores.has('geneseed-assets-v1')).toBe(false)
+  })
+
+  it('stamps a build-specific cache id so activate prunes stale build caches', async () => {
+    const a = stampSwCache(SRC, ['assets/index-111.js'])
+    const b = stampSwCache(SRC, ['assets/index-222.js'])
+    expect(a).not.toBe(SRC)
+    expect(a).not.toBe(b)
+    expect(a).toBe(stampSwCache(SRC, ['assets/index-111.js']))
+    const sw = boot({
+      respond: () => js(),
+      existing: ['geneseed-assets-v2', 'geneseed-assets-deadbeef'],
+      src: a,
+    })
+    await sw.activate()
+    expect(sw.stores.size).toBe(0)
   })
 })

@@ -4,9 +4,9 @@
 // from a cache. HTML navigations and /api/* always hit the network, so the
 // per-session CSRF token and live data are never served stale.
 // v2: v1 may hold index.html cached under a chunk URL (see below); the new name makes
-// activate drop it. shortcut: one name for every build, so old hashed assets pile up
-// until the name changes; stamp a build id into dist/sw.js from vite.config.js to prune per build.
-const CACHE = 'geneseed-assets-v2'
+// activate drop it. vite.config.js stamps a content hash into dist/sw.js so each build
+// prunes older hashed assets on activate.
+const CACHE = 'geneseed-assets-ebc7e413'
 
 self.addEventListener('install', () => self.skipWaiting())
 

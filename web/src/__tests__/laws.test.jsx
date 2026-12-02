@@ -132,6 +132,7 @@ describe('Constitution page — a header row under every open band', () => {
   it('heads the Ethos, the Dictates and each open pack; a folded pack has none', async () => {
     const { container } = render(<Laws />)
     await waitFor(() => expect(container.querySelector('.band-head')).toBeTruthy())
+    await act(async () => {})
     // Each header is the next sibling of its band head, and decorative (rows are buttons).
     const bands = [...container.querySelectorAll('.band-head')]
     expect(bands.length).toBe(5)
@@ -232,6 +233,7 @@ describe('Constitution page', () => {
     // `ontology/universal.md` source line, `counts.ontology`) did not move.
     const { container } = render(<Laws />)
     await waitFor(() => expect(container.querySelector('.band-head')).toBeTruthy())
+    await act(async () => {})
     expect([...container.querySelectorAll('.band-head .tier-h')].map((h) => h.textContent)).toEqual(
       ['Ethos', 'Dictates', 'Craft', 'Process', 'Ops'],
     )
@@ -401,6 +403,7 @@ describe('Constitution page', () => {
     expect(window.location.hash).toBe('#/item/law/process.5')
     expect(screen.getByRole('button', { name: /^All/ }).getAttribute('aria-pressed')).toBe('true')
     expect(document.querySelector('[data-addr="process.5"]')).toBeTruthy()
+    await act(async () => {})
   })
 
   it('deep-links each of the three address shapes to its own row', async () => {
@@ -1610,6 +1613,7 @@ describe('Constitution page — themed tier nouns', () => {
     })
     const { container } = render(<Laws />)
     await waitFor(() => expect(container.querySelector('.band-head')).toBeTruthy())
+    await act(async () => {})
     expect([...container.querySelectorAll('.tier-name')].map((n) => n.textContent)).toEqual([
       'Dictates',
       'Your rules',
@@ -1627,6 +1631,7 @@ describe('Constitution page — themed tier nouns', () => {
     })
     const { container } = render(<Laws />)
     await waitFor(() => expect(container.querySelector('.band-head')).toBeTruthy())
+    await act(async () => {})
     expect([...container.querySelectorAll('.band-head .tier-h')].map((h) => h.textContent)).toEqual(
       ['Ethos', 'Rules', 'Craft', 'Process', 'Ops'],
     )
@@ -1639,6 +1644,7 @@ describe('Constitution page — themed tier nouns', () => {
   it('falls back to Ethos, Dictates and Doctrines without nouns', async () => {
     const { container } = render(<Laws />)
     await waitFor(() => expect(container.querySelector('.band-head')).toBeTruthy())
+    await act(async () => {})
     expect([...container.querySelectorAll('.tier-name')].map((n) => n.textContent)).toEqual([
       'Dictates',
       'Your rules',
@@ -1744,6 +1750,7 @@ describe('Constitution page — the ladder layout', () => {
     expect(screen.getByRole('button', { name: 'Process' }).getAttribute('aria-expanded')).toBe(
       'true',
     )
+    await act(async () => {})
   })
 
   it('prints a gated rule’s ask count from the gate ledger', async () => {

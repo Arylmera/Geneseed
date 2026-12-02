@@ -267,4 +267,9 @@ describe('Settings sheet: the index above the body', () => {
     const tier = tierAt(`@container sheet (max-width: ${fits - 1 + 0.98}px) {`)
     expect(rule('.sheet-index', tier)).toMatch(/position:\s*static/)
   })
+
+  it('uses only the three declared max-width breakpoints across styles.css', () => {
+    const widths = [...css.matchAll(/@media[^{]*\(\s*max-width:\s*(\d+px)\s*\)/g)].map((m) => m[1])
+    expect(widths.filter((w) => !['1180px', '960px', '720px'].includes(w))).toEqual([])
+  })
 })

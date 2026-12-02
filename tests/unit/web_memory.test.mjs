@@ -95,6 +95,13 @@ test('memory-clean: the argv, the dry run, and the refusal', () => {
     fs.writeFileSync(path.join(oc, 'opencode.json'), JSON.stringify({ model: 'p/big', small_model: 'p/small' }));
     assert.deepEqual(apiMemory(ocState, '', []).learn, { host: 'opencode', model: 'p/small', command: 'opencode run --model p/small' });
     assert.deepEqual(memoryCleanCmd(ocState, {}, {}, []).cmd.slice(-4), ['--host', 'opencode', '--learn-model', 'p/small']);
+    // An Antigravity install bakes `managed.learn_command` just like Claude/OpenClaude and resolves its own cleanup model.
+    const agy = path.join(none.sb.path, '.agents');
+    fs.mkdirSync(path.join(agy, 'memory'), { recursive: true });
+    fs.writeFileSync(path.join(agy, '.geneseed-manifest.json'), JSON.stringify({ managed: { learn_command: 'agy -p --model gemini' } }));
+    const agyState = { target: agy, emit: 'antigravity', refresh: () => {} };
+    assert.deepEqual(apiMemory(agyState, '', []).learn, { host: 'antigravity', model: 'gemini', command: 'agy -p --model gemini' });
+    assert.deepEqual(memoryCleanCmd(agyState, {}, {}, []).cmd.slice(-4), ['--host', 'antigravity', '--learn-model', 'gemini']);
   } finally { none.sb.cleanup(); }
 });
 

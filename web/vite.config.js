@@ -1,3 +1,6 @@
+import { createHash } from 'node:crypto'
+import { readFileSync, writeFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 
@@ -30,8 +33,44 @@ function dropWoffFallback() {
   }
 }
 
+export function stampSwCache(src, assetNames) {
+  const digest = createHash('sha256')
+    .update([...assetNames].sort().join('\n'))
+    .digest('hex')
+    .slice(0, 8)
+  return src.replace("'geneseed-assets-v2'", `'geneseed-assets-${digest}'`)
+}
+
+// Stamp a build-specific cache id derived from the emitted asset names into dist/sw.js
+// so activate prunes stale hashed chunks from earlier builds while keeping public/sw.js
+// stable for tests.
+function stampServiceWorker() {
+  let rootDir = process.cwd()
+  let outDir = 'dist'
+  let assetNames = []
+  return {
+    name: 'geneseed-stamp-sw',
+    configResolved(cfg) {
+      rootDir = cfg.root
+      outDir = cfg.build.outDir
+    },
+    generateBundle(_options, bundle) {
+      assetNames = Object.keys(bundle)
+    },
+    closeBundle() {
+      const swPath = resolve(rootDir, outDir, 'sw.js')
+      try {
+        const src = readFileSync(swPath, 'utf8')
+        writeFileSync(swPath, stampSwCache(src, assetNames))
+      } catch {
+        /* non-build or sw.js absent */
+      }
+    },
+  }
+}
+
 export default defineConfig({
-  plugins: [react(), dropWoffFallback()],
+  plugins: [react(), dropWoffFallback(), stampServiceWorker()],
   base: '/',
   build: {
     outDir: 'dist',
