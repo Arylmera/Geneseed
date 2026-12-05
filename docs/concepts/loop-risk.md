@@ -39,3 +39,10 @@ Three levels follow from where the score lands:
 preset (the install's `--trust`): soft goes to the final summary's "to review", blocking waits for an
 approved plan. Its declaration, in `.geneseed/risk-card.json`, is scored again on the real diff when
 the turn ends, with the same three escalations.
+
+The re-score judges the session that ends the turn, never the rest of the tree. Several agents can
+work in one checkout, so the gate reads only the card that session wrote last, and only the files
+it wrote with a write tool (`rule-gate` records them; OpenCode keeps them in memory). Another
+session's card, dirty files, commits and new files are not its change. A file another agent had
+already changed before the session wrote it is a reason of its own: the session asks the user. A
+file changed through a shell is not recorded, so the gate does not see it.

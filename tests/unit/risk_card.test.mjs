@@ -62,28 +62,45 @@ function repo() {
   const env = { ...process.env, ...homeOverrides(path.join(sb.path, 'home')) };
   delete env.GENESEED_LLM;
   delete env.GENESEED_LEARN_CHILD;
-  const writeCard = (card) => {
-    fs.mkdirSync(path.join(proj, '.geneseed'), { recursive: true });
-    fs.writeFileSync(path.join(proj, RISK_CARD), JSON.stringify({ base, ...card }));
+  // A session's write goes through the real rule-gate first, as Claude Code's PreToolUse does:
+  // that is what records the file as the session's (js/hosts/risk-touch.mjs). `as` is the path
+  // the tool call names, the absolute one by default.
+  // `tool: 'Edit'` names no whole content, as Claude Code's Edit does.
+  const touch = (rel, text, { sid = 's', as = path.join(proj, rel), tool = 'Write' } = {}) => {
+    const payload = { hook_event_name: 'PreToolUse', session_id: sid, cwd: proj, tool_name: tool,
+      tool_input: tool === 'Edit' ? { file_path: as, old_string: '', new_string: text } : { file_path: as, content: text } };
+    const p = spawnHook(['rule-gate', '--root', install], JSON.stringify(payload), { cwd: proj, env });
+    assert.equal(p.status, 0, p.stderr);
+    fs.mkdirSync(path.dirname(path.join(proj, rel)), { recursive: true });
+    fs.writeFileSync(path.join(proj, rel), text);
+  };
+  // `sid: null`: another agent's card, written where no gate of this install saw it.
+  const writeCard = (card, { sid = 's', tool = 'Write' } = {}) => {
+    const text = JSON.stringify({ base, ...card });
+    if (sid === null) {
+      fs.mkdirSync(path.join(proj, '.geneseed'), { recursive: true });
+      fs.writeFileSync(path.join(proj, RISK_CARD), text);
+    } else touch(RISK_CARD, text, { sid, tool });
   };
   const stop = (extra = {}) => {
     const payload = { hook_event_name: 'Stop', session_id: 's', cwd: proj, stop_hook_active: false, ...extra };
     const p = spawnHook(['learn', '--memory', path.join(install, 'memory')], JSON.stringify(payload), { cwd: proj, env });
     return { rc: p.status, out: p.stdout, err: p.stderr };
   };
-  return { sb, proj, writeCard, stop, write: (rel, text) => fs.writeFileSync(path.join(proj, rel), text) };
+  // `write`: another agent's change, made where no gate of this session saw it.
+  return { sb, proj, base, writeCard, stop, touch, write: (rel, text) => fs.writeFileSync(path.join(proj, rel), text) };
 }
 
 test('learn on Stop: a diff that leaves its write set is sent back once per card', () => {
   const r = repo();
   try {
     r.writeCard({ actions: ['logic'], writeSet: ['src/a.js'] });
-    r.write('src/a.js', 'b\n');
+    r.touch('src/a.js', 'b\n');
     const inside = r.stop();
     assert.equal(inside.rc, 0, inside.err);
     assert.equal(inside.out, '', 'a change inside what it declared prints nothing');
 
-    r.write('src/new.js', 'x\n');
+    r.touch('src/new.js', 'x\n');
     const outside = r.stop();
     assert.equal(outside.rc, 0, outside.err);
     const v = JSON.parse(outside.out);
@@ -121,7 +138,148 @@ test('learn on Stop: an untracked file older than the card is not the change\'s'
     const past = new Date(Date.now() - 60_000);
     fs.utimesSync(path.join(r.proj, 'scratch.txt'), past, past);
     r.writeCard({ actions: ['logic'], writeSet: ['src/a.js'] });
-    r.write('src/a.js', 'b\n');
+    r.touch('src/a.js', 'b\n');
     assert.equal(r.stop().out, '');
+  } finally { r.sb.cleanup(); }
+});
+
+// ---- other sessions in the same tree (Terra R3) -------------------------------------------------
+// Several agents can work on one checkout. The gate judges the session that stops, on the files that
+// session wrote, against the card that session wrote; the rest of the tree is other agents' work.
+
+const outsideBlock = /outside the write set: src\/new\.js\./;
+
+test('learn on Stop: a card another session wrote is not this session\'s to answer for', () => {
+  const r = repo();
+  try {
+    r.writeCard({ actions: ['logic'], writeSet: ['src/a.js'] }, { sid: 'a' });
+    r.touch('src/new.js', 'x\n', { sid: 'a' });
+    assert.equal(r.stop({ session_id: 'b' }).out, '', 'session b wrote nothing: never blocked by a\'s card');
+    // Control: the session that wrote the card is still judged by it.
+    assert.match(JSON.parse(r.stop({ session_id: 'a' }).out).reason, outsideBlock);
+    // A card no gate saw written (another install, a hand edit) belongs to no session here.
+    r.writeCard({ actions: ['logic'], writeSet: ['src/a.js'], preset: 'balanced' }, { sid: null });
+    assert.equal(r.stop({ session_id: 'a' }).out, '', 'a overwritten by an unrecorded writer');
+  } finally { r.sb.cleanup(); }
+});
+
+test('learn on Stop: a card another session rewrote after this one is no longer this session\'s', () => {
+  const r = repo();
+  try {
+    r.writeCard({ actions: ['logic'], writeSet: ['src/a.js'] }, { sid: 'a' });
+    r.touch('src/new.js', 'x\n', { sid: 'a' });
+    // b's card would block a's change all the same: only its writer makes it not a's.
+    r.writeCard({ actions: ['logic'], writeSet: ['src/a.js'], preset: 'balanced' }, { sid: 'b' });
+    assert.equal(r.stop({ session_id: 'a' }).out, '', 'the card on disk is b\'s now');
+    // a's own last card write an Edit (no whole content to compare): b's later write still tells.
+    r.writeCard({ actions: ['logic'], writeSet: ['src/a.js'], preset: 'aggressive' }, { sid: 'a', tool: 'Edit' });
+    r.writeCard({ actions: ['logic'], writeSet: ['src/a.js'], preset: 'prudent' }, { sid: 'b', tool: 'Edit' });
+    r.writeCard({ actions: ['logic'], writeSet: ['src/a.js'], contracts: [] }, { sid: null });
+    assert.equal(r.stop({ session_id: 'a' }).out, '', 'b wrote the card after a\'s Edit');
+  } finally { r.sb.cleanup(); }
+});
+
+test('learn on Stop: only the files this session wrote are judged', () => {
+  const r = repo();
+  try {
+    r.writeCard({ actions: ['logic'], writeSet: ['src/a.js'] });
+    r.touch('src/a.js', 'b\n');
+    // Another agent's work: a new file, a large deletion, and a commit after the card's base.
+    r.write('src/other.js', 'o\n');
+    r.write('big.txt', `${'l\n'.repeat(40)}`);
+    git(r.proj, 'add', 'big.txt');
+    git(r.proj, 'commit', '-qm', 'other agent');
+    r.write('big.txt', '');
+    assert.equal(r.stop().out, '', 'other agents\' files, commits and deletions are not this change');
+    // The session's own file outside its write set still blocks: the gate keeps its teeth.
+    r.touch('src/new.js', 'x\n');
+    const v = JSON.parse(r.stop().out);
+    assert.match(v.reason, outsideBlock);
+    assert.doesNotMatch(v.reason, /other\.js|big\.txt|lines deleted/, 'only the session\'s own rows are scored');
+  } finally { r.sb.cleanup(); }
+});
+
+test('learn on Stop: a recorded path in another case or a relative form still matches', () => {
+  const r = repo();
+  try {
+    r.writeCard({ actions: ['logic'], writeSet: ['src/a.js'] });
+    // Claude Code on Windows can name the file with a different drive-letter case; a relative path
+    // resolves against the session's cwd.
+    const abs = path.join(r.proj, 'src', 'new.js');
+    const as = process.platform === 'win32' ? abs[0].toLowerCase() === abs[0] ? abs[0].toUpperCase() + abs.slice(1)
+      : abs[0].toLowerCase() + abs.slice(1) : abs;
+    r.touch('src/new.js', 'x\n', { as });
+    assert.match(JSON.parse(r.stop().out).reason, outsideBlock);
+    // A new card (the one above blocked once already), still without the new files.
+    r.writeCard({ actions: ['logic'], writeSet: ['src/a.js'], preset: 'balanced' });
+    r.touch('src/rel.js', 'x\n', { as: path.join('src', 'rel.js') });
+    assert.match(JSON.parse(r.stop().out).reason, /outside the write set: src\/new\.js, src\/rel\.js\./);
+  } finally { r.sb.cleanup(); }
+});
+
+test('learn on Stop: a file another agent had changed before this session wrote it is asked about', () => {
+  const r = repo();
+  try {
+    r.writeCard({ actions: ['logic'], writeSet: ['src/a.js'] });
+    r.write('src/a.js', 'other agent\n');
+    r.touch('src/a.js', 'mine\n');
+    const v = JSON.parse(r.stop().out);
+    assert.equal(v.decision, 'block');
+    assert.match(v.reason, /another agent had changed before this session wrote it: src\/a\.js/);
+    assert.doesNotMatch(v.reason, /scores/, 'no score rise to report: the shared file is the reason');
+    // Control: a file the session alone changed is not shared, CRLF on disk or not.
+    const r2 = repo();
+    try {
+      r2.writeCard({ actions: ['logic'], writeSet: ['src/a.js'] });
+      r2.write('src/a.js', 'a\r\n');
+      r2.touch('src/a.js', 'mine\n');
+      assert.equal(r2.stop().out, '', 'a CRLF copy of the base is the base');
+    } finally { r2.sb.cleanup(); }
+  } finally { r.sb.cleanup(); }
+});
+
+test('learn on Stop: a large file beside a shared one does not switch the shared check off', () => {
+  const r = repo();
+  try {
+    // Base blobs past spawnSync's default 1 MiB stdout once silenced the check for every file.
+    r.write('big.txt', `${'x'.repeat(1023)}\n`.repeat(1500));
+    git(r.proj, 'add', 'big.txt');
+    git(r.proj, 'commit', '-qm', 'big');
+    r.writeCard({ actions: ['logic'], writeSet: ['src/a.js', 'big.txt'], base: git(r.proj, 'rev-parse', 'HEAD').trim() });
+    r.touch('big.txt', 'small now\n');
+    r.write('src/a.js', 'other agent\n');
+    r.touch('src/a.js', 'mine\n');
+    const out = r.stop().out;
+    assert.notEqual(out, '', 'the shared file is still reported');
+    assert.match(JSON.parse(out).reason, /another agent had changed before this session wrote it: src\/a\.js/);
+    assert.doesNotMatch(JSON.parse(out).reason, /big\.txt/, 'big.txt was the base');
+  } finally { r.sb.cleanup(); }
+});
+
+test('learn on Stop: write records older than 30 days are pruned', () => {
+  const r = repo();
+  try {
+    r.writeCard({ actions: ['logic'], writeSet: ['src/a.js'] });
+    const dir = path.join(r.sb.path, 'install', 'notebook', 'done-gate');
+    const old = path.join(dir, 'touched-gone.jsonl');
+    const recent = path.join(dir, 'touched-kept.jsonl');
+    fs.writeFileSync(old, '');
+    fs.writeFileSync(recent, '');
+    const past = new Date(Date.now() - 31 * 86_400_000);
+    fs.utimesSync(old, past, past);
+    r.stop();
+    assert.equal(fs.existsSync(old), false, 'a month-old record is gone');
+    assert.equal(fs.existsSync(recent), true, 'a recent one stays');
+    assert.equal(fs.existsSync(path.join(dir, 'touched-s.jsonl')), true, 'the session\'s own stays');
+  } finally { r.sb.cleanup(); }
+});
+
+test('rule-gate: a risk card write gives .geneseed/ its personal .gitignore first', () => {
+  const r = repo();
+  try {
+    r.writeCard({ actions: ['logic'], writeSet: ['src/a.js'] });
+    assert.ok(fs.readFileSync(path.join(r.proj, '.geneseed', '.gitignore'), 'utf8').startsWith('/*\n'));
+    assert.equal(git(r.proj, 'status', '--porcelain', '--untracked-files=all').split('\n')
+      .filter((l) => l.includes('risk-card')).length, 0, 'the card never shows as untracked');
   } finally { r.sb.cleanup(); }
 });
