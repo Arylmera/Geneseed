@@ -43,8 +43,6 @@ The first line is for Windows (cmd, PowerShell 5.1 or 7), the second for macOS a
 npx geneseed setup
 ```
 
-Want to read what it leaves behind before installing anything? [**geneseed-demo**](https://github.com/Arylmera/geneseed-demo) is a repository exactly as the plain bundle emits it — nothing hand-written.
-
 ### Why not just a CLAUDE.md?
 
 A hand-written instructions file is prose the model may or may not honour, copied into every repo and drifting in each one. Geneseed is a build, and that changes five things:
