@@ -1389,9 +1389,11 @@ function parseCatFile(buf, rels) {
     const head = buf.subarray(at, nl).toString('utf8');
     at = nl + 1;
     if (head.endsWith(' missing')) { keys.set(rel, null); continue; }
-    const size = Number.parseInt(head.split(' ')[2], 10);
+    const [, type, bytes] = head.split(' ');
+    const size = Number.parseInt(bytes, 10);
     if (!Number.isFinite(size)) return null;
-    keys.set(rel, contentKey(buf.subarray(at, at + size).toString('utf8')));
+    // A tree or a submodule commit at that path is no file content to compare: not keyed.
+    if (type === 'blob') keys.set(rel, contentKey(buf.subarray(at, at + size).toString('utf8')));
     at += size + 1;
   }
   return keys;
@@ -1486,7 +1488,7 @@ async function noteRisk(root, sid) {
     const own = ownOf(TOUCHED.get(sid) ?? [], gitRoot, text,
       (c, t) => { const w = CARD_WRITER.get(cardKey(c)); return Boolean(w && w.sid !== sid && w.t > t) },
       (rels) => {
-        const p = git(["cat-file", "--batch"], { encoding: "buffer", input: Buffer.from(rels.map((r) => `${base}:${r}\n`).join(""), "utf8") })
+        const p = git(["cat-file", "--batch"], { encoding: "buffer", maxBuffer: 256 * 1024 * 1024, input: Buffer.from(rels.map((r) => `${base}:${r}\n`).join(""), "utf8") })
         return p.status === 0 && Buffer.isBuffer(p.stdout) ? parseCatFile(p.stdout, rels) : null
       })
     if (!own) return

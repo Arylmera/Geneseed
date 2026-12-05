@@ -42,7 +42,9 @@ async function setup() {
   git("config", "user.name", "t")
   await fs.writeFile(path.join(repo, "src", "a.js"), "a\n")
   git("add", ".")
-  git("commit", "-qm", "base")
+  // A message of its own: two repos built in one second would share a base sha, so a card text, and
+  // the plugin's once-per-card memory (module-wide, keyed by session) would take the second as seen.
+  git("commit", "-qm", `base ${n}`)
   const base = git("rev-parse", "HEAD").trim()
   const hooks = await GeneseedContext({ client, directory: repo, worktree: repo })
   // A session's write: the tool hook first, as OpenCode runs it, then the file.

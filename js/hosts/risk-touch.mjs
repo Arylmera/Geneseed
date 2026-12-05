@@ -27,13 +27,15 @@
  * cannot be written leaves the gate blind to that write, never blocks the write.
  */
 import { createHash } from 'node:crypto';
-import { appendFileSync, mkdirSync, readdirSync, readFileSync, statSync } from 'node:fs';
+import { appendFileSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { writeGeneseedGitignore } from './geneseed-dir.mjs';
 import { DONE_GATE_DIR } from './hosts.mjs';
 
 /** A file larger than this is recorded as `"?"`: its content is not read on the hot path. */
 const MAX_KEYED_BYTES = 2 * 1024 * 1024;
+/** Another session's record untouched this long is deleted when a Stop reads the folder. */
+const PRUNE_MS = 30 * 24 * 60 * 60 * 1000;
 
 /** The session id as a file-name part; '' for none. */
 export function sidKey(sid) {
@@ -131,12 +133,16 @@ export function writtenSinceByOther(install, sid, file, since) {
   const dir = path.dirname(own);
   let names;
   try { names = readdirSync(dir); } catch { return false; }
+  const stale = Date.now() - PRUNE_MS;
   for (const name of names) {
     if (!name.startsWith(touchPrefix) || !name.endsWith('.jsonl')) continue;
     const p = path.join(dir, name);
     if (samePath(p, own)) continue;
     try {
-      if (statSync(p).mtimeMs < since) continue;
+      const { mtimeMs } = statSync(p);
+      // A record nobody wrote to for a month belongs to a session long ended: pruned on this pass.
+      if (mtimeMs < stale) { rmSync(p, { force: true }); continue; }
+      if (mtimeMs < since) continue;
       if (parseLines(readFileSync(p, 'utf8')).some((r) => r.t > since && samePath(r.f, file))) return true;
     } catch { /* unreadable: not evidence */ }
   }

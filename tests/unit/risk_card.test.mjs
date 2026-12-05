@@ -238,6 +238,42 @@ test('learn on Stop: a file another agent had changed before this session wrote 
   } finally { r.sb.cleanup(); }
 });
 
+test('learn on Stop: a large file beside a shared one does not switch the shared check off', () => {
+  const r = repo();
+  try {
+    // Base blobs past spawnSync's default 1 MiB stdout once silenced the check for every file.
+    r.write('big.txt', `${'x'.repeat(1023)}\n`.repeat(1500));
+    git(r.proj, 'add', 'big.txt');
+    git(r.proj, 'commit', '-qm', 'big');
+    r.writeCard({ actions: ['logic'], writeSet: ['src/a.js', 'big.txt'], base: git(r.proj, 'rev-parse', 'HEAD').trim() });
+    r.touch('big.txt', 'small now\n');
+    r.write('src/a.js', 'other agent\n');
+    r.touch('src/a.js', 'mine\n');
+    const out = r.stop().out;
+    assert.notEqual(out, '', 'the shared file is still reported');
+    assert.match(JSON.parse(out).reason, /another agent had changed before this session wrote it: src\/a\.js/);
+    assert.doesNotMatch(JSON.parse(out).reason, /big\.txt/, 'big.txt was the base');
+  } finally { r.sb.cleanup(); }
+});
+
+test('learn on Stop: write records older than 30 days are pruned', () => {
+  const r = repo();
+  try {
+    r.writeCard({ actions: ['logic'], writeSet: ['src/a.js'] });
+    const dir = path.join(r.sb.path, 'install', 'notebook', 'done-gate');
+    const old = path.join(dir, 'touched-gone.jsonl');
+    const recent = path.join(dir, 'touched-kept.jsonl');
+    fs.writeFileSync(old, '');
+    fs.writeFileSync(recent, '');
+    const past = new Date(Date.now() - 31 * 86_400_000);
+    fs.utimesSync(old, past, past);
+    r.stop();
+    assert.equal(fs.existsSync(old), false, 'a month-old record is gone');
+    assert.equal(fs.existsSync(recent), true, 'a recent one stays');
+    assert.equal(fs.existsSync(path.join(dir, 'touched-s.jsonl')), true, 'the session\'s own stays');
+  } finally { r.sb.cleanup(); }
+});
+
 test('rule-gate: a risk card write gives .geneseed/ its personal .gitignore first', () => {
   const r = repo();
   try {
