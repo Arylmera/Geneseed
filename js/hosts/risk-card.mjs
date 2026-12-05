@@ -20,6 +20,12 @@
  * an approval. A declaration that was already blocking was the session's to get approved, and is
  * not policed here.
  *
+ * ONE SESSION'S CHANGE. Several sessions can share one working tree, and the diff holds all of
+ * their work. The gate judges a card only when the stopping session wrote it last, and scores only
+ * the rows of the files that session wrote (`ownOf`, from the record ./risk-touch.mjs keeps). A
+ * file another agent had changed before the session's first write after the card is a reason of
+ * its own. Files changed through a shell are not recorded, so the gate does not see them.
+ *
  * ONCE PER CARD. The block is recorded with the card's text; the same card never blocks twice.
  * After the user approves, the session rewrites the card to what the change really is, and the
  * next Stop judges that.
@@ -83,29 +89,16 @@ function riskReason(v, base) {
     + 'Stop and get the user\'s approval before you go on, then rewrite the card to what the change '
     + 'really is.';
 }
-// ---- risk card twin: END
-
-const git = (root, args, opts = {}) => spawnSync('git', ['-C', root, ...args], { encoding: 'utf8', shell: false, ...NO_WINDOW, timeout: 10_000, ...opts });
-
-/** The once-per-card record, under the install's notebook beside the done gate's cap files. */
-function flagFile(install, meta) {
-  const sid = sidKey(meta.session_id);
-  return install && sid ? path.join(install, DONE_GATE_DIR, `risk-${sid}.json`) : null;
-}
 
 /**
- * `<base>:<path>` for each of `rels`, read in one `git cat-file --batch`: a Map from path to its
- * `contentKey`, or null where the base has no such file. Null on any failure: no shared check.
+ * `git cat-file --batch`'s answer for `rels` (asked in that order, as `<base>:<path>` lines): a
+ * Map from path to its `contentKey`, null where the base has no such file; null on a malformed
+ * answer, and then there is no shared check.
  */
-function baseKeys(root, base, rels) {
-  const asked = rels.filter((r) => !/[\r\n]/.test(r));
-  if (!asked.length) return new Map();
-  const p = git(root, ['cat-file', '--batch'], { encoding: 'buffer', input: Buffer.from(asked.map((r) => `${base}:${r}\n`).join(''), 'utf8') });
-  if (p.status !== 0 || !Buffer.isBuffer(p.stdout)) return null;
-  const buf = p.stdout;
+function parseCatFile(buf, rels) {
   const keys = new Map();
   let at = 0;
-  for (const rel of asked) {
+  for (const rel of rels) {
     const nl = buf.indexOf(10, at);
     if (nl < 0) return null;
     const head = buf.subarray(at, nl).toString('utf8');
@@ -120,18 +113,17 @@ function baseKeys(root, base, rels) {
 }
 
 /**
- * What this session wrote, for `cardVerdict`'s `own`, or null when the card on disk is not this
- * session's: it never wrote it, or another session wrote it after (./risk-touch.mjs).
+ * What this session wrote, for `cardVerdict`'s `own`, or null when the card on disk (`text`) is
+ * not this session's: it never wrote it, its last Write left other content (`w`), or another
+ * session wrote it after (`otherWrote(cardAbs, t)`). `touches` is the session's write record
+ * (js/hosts/risk-touch.mjs), oldest first; `keysOf(rels)` reads those paths at the card's base.
  */
-function ownership(install, meta, root, base, text) {
-  const touches = readTouches(install, meta.session_id);
+function ownOf(touches, root, text, otherWrote, keysOf) {
   const cardAbs = path.join(root, RISK_CARD);
   const last = touches.filter((r) => samePath(r.f, cardAbs)).at(-1);
   if (!last) return null;
-  const cardT = last.t;
-  // A Write recorded the card it leaves (`w`); other content on disk came from another writer.
   if (typeof last.w === 'string' && last.w !== contentKey(text)) return null;
-  if (writtenSinceByOther(install, meta.session_id, cardAbs, cardT)) return null;
+  if (otherWrote(cardAbs, last.t)) return null;
   const first = new Map();
   for (const r of touches) {
     const rel = path.relative(root, path.resolve(r.f));
@@ -141,10 +133,26 @@ function ownership(install, meta, root, base, text) {
   }
   // Shared: a file this session first wrote after the card, whose content just before that write
   // was not the base's. A file it wrote before the card is its own earlier work, not judged here.
-  const fresh = [...first].filter(([, r]) => r.t >= cardT && r.h !== '?').map(([rel]) => rel);
-  const keys = fresh.length ? baseKeys(root, base, fresh) : new Map();
+  const fresh = [...first].filter(([, r]) => r.t >= last.t && r.h !== '?').map(([rel]) => rel)
+    .filter((rel) => !/[\r\n]/.test(rel));
+  const keys = fresh.length ? keysOf(fresh) : new Map();
   const shared = keys ? fresh.filter((rel) => keys.has(rel) && keys.get(rel) !== (first.get(rel).h ?? null)) : [];
   return { touched: [...first.keys()], shared, fold: process.platform === 'win32' };
+}
+// ---- risk card twin: END
+
+const git = (root, args, opts = {}) => spawnSync('git', ['-C', root, ...args], { encoding: 'utf8', shell: false, ...NO_WINDOW, timeout: 10_000, ...opts });
+
+/** The once-per-card record, under the install's notebook beside the done gate's cap files. */
+function flagFile(install, meta) {
+  const sid = sidKey(meta.session_id);
+  return install && sid ? path.join(install, DONE_GATE_DIR, `risk-${sid}.json`) : null;
+}
+
+/** `<base>:<path>` for each of `rels`, in one `git cat-file --batch` (`parseCatFile`). */
+function baseKeys(root, base, rels) {
+  const p = git(root, ['cat-file', '--batch'], { encoding: 'buffer', input: Buffer.from(rels.map((r) => `${base}:${r}\n`).join(''), 'utf8') });
+  return p.status === 0 && Buffer.isBuffer(p.stdout) ? parseCatFile(p.stdout, rels) : null;
 }
 
 /**
@@ -171,7 +179,8 @@ export function riskGate(meta, args, install) {
     const flag = flagFile(install, meta);
     try { if (flag && JSON.parse(readFileSync(flag, 'utf8')).card === hash) return null; } catch { /* none yet */ }
     // Another session's card, or one no gate saw written: not this session's to answer for.
-    const own = ownership(install, meta, root, base, text);
+    const own = ownOf(readTouches(install, meta.session_id), root, text,
+      (card, t) => writtenSinceByOther(install, meta.session_id, card, t), (rels) => baseKeys(root, base, rels));
     if (!own) return null;
     const diff = git(root, ['diff', '--numstat', base, '--']);
     if (diff.status !== 0) {

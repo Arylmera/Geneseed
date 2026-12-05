@@ -78,6 +78,10 @@ export const TWINS = [
   // Direct mode's re-score: the loop's arithmetic, then the card's verdict and its words.
   ['block', 'risk score', 'js/loop/score.mjs', plugin('context')],
   ['block', 'risk card', 'js/hosts/risk-card.mjs', plugin('context')],
+  // The write record the card's owner is read from (the plugin keeps its rows in memory).
+  ['decl', 'contentKey', 'js/hosts/risk-touch.mjs', plugin('context')],
+  ['decl', 'samePath', 'js/hosts/risk-touch.mjs', plugin('context')],
+  ['line', 'GENESEED_GITIGNORE', 'js/hosts/geneseed-dir.mjs', plugin('context')],
   ['block', 'ownership shape', 'js/hosts/ownership-gate.mjs', plugin('guard')],
   ['block', 'ownership shape', 'js/hosts/ownership-gate.mjs', plugin('context')],
   ['block', 'ownership text', 'js/hosts/ownership-gate.mjs', plugin('guard')],

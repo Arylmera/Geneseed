@@ -1332,34 +1332,138 @@ function decide(score, preset) {
 const RISK_CARD = '.geneseed/risk-card.json';
 const strings = (v) => Array.isArray(v) && v.every((s) => typeof s === 'string');
 
+/** A repo-relative path as a comparison key: forward slashes, case-folded when `fold`. */
+const pathKey = (p, fold) => { const s = String(p).replaceAll('\\', '/'); return fold ? s.toLowerCase() : s; };
+
 /**
  * The card's escalation, or null. `card` is the parsed JSON; `rows` the diff's numstat rows plus
  * one 0/0 row per untracked file. A card that does not parse as one (a missing list, an unknown
  * action) is no card: null.
+ *
+ * `own`, when given, is what THIS session wrote: `touched`, its repo-relative paths, and
+ * `shared`, those of them another agent had already changed before the session's first write
+ * (`fold`: compare case-insensitively, as on Windows). Only the touched rows are scored: the rest
+ * of the tree is other agents' work. A shared file is a reason of its own, whatever the score:
+ * two agents in one file is the user's call.
  */
-function cardVerdict(card, rows) {
+function cardVerdict(card, rows, own = null) {
   if (!card || typeof card !== 'object' || !strings(card.actions) || !strings(card.writeSet)) return null;
   if (card.contracts !== undefined && !strings(card.contracts)) return null;
   const preset = Object.hasOwn(PRESETS, card.preset) ? card.preset : DEFAULT_PRESET;
   let declared;
   try { declared = declaredRisk(card.actions); } catch { return null; }
-  const files = rows.filter((r) => r.file !== RISK_CARD);
+  const fold = Boolean(own && own.fold);
+  const mine = own ? new Set(own.touched.map((f) => pathKey(f, fold))) : null;
+  const files = rows.filter((r) => r.file !== RISK_CARD && (!mine || mine.has(pathKey(r.file, fold))));
   const { score, reasons } = actualRisk(declared, files, { writeSet: card.writeSet, contracts: card.contracts ?? [] });
-  if (decide(score, preset) !== 'blocking' || decide(declared, preset) === 'blocking') return null;
-  return { declared, score, preset, reasons };
+  const escalated = decide(score, preset) === 'blocking' && decide(declared, preset) !== 'blocking';
+  const shared = own && Array.isArray(own.shared) ? own.shared : [];
+  if (!escalated && !shared.length) return null;
+  const why = escalated ? [...reasons] : [];
+  if (shared.length) why.push(`files another agent had changed before this session wrote it: ${shared.join(', ')}`);
+  return { declared, score, preset, reasons: why, escalated };
 }
 
 /** What the session is told, on every host. */
 function riskReason(v, base) {
-  return `Geneseed (direct mode risk) — the diff since ${base} scores ${v.score}, blocking under the `
-    + `${v.preset} preset, above the ${v.declared} declared in ${RISK_CARD}: ${v.reasons.join('; ')}. `
+  const head = v.escalated === false
+    ? `Geneseed (direct mode risk) — this session shares files with another agent's change since ${base}: `
+    : `Geneseed (direct mode risk) — the diff since ${base} scores ${v.score}, blocking under the `
+      + `${v.preset} preset, above the ${v.declared} declared in ${RISK_CARD}: `;
+  return `${head}${v.reasons.join('; ')}. `
     + 'Stop and get the user\'s approval before you go on, then rewrite the card to what the change '
     + 'really is.';
+}
+
+/**
+ * `git cat-file --batch`'s answer for `rels` (asked in that order, as `<base>:<path>` lines): a
+ * Map from path to its `contentKey`, null where the base has no such file; null on a malformed
+ * answer, and then there is no shared check.
+ */
+function parseCatFile(buf, rels) {
+  const keys = new Map();
+  let at = 0;
+  for (const rel of rels) {
+    const nl = buf.indexOf(10, at);
+    if (nl < 0) return null;
+    const head = buf.subarray(at, nl).toString('utf8');
+    at = nl + 1;
+    if (head.endsWith(' missing')) { keys.set(rel, null); continue; }
+    const size = Number.parseInt(head.split(' ')[2], 10);
+    if (!Number.isFinite(size)) return null;
+    keys.set(rel, contentKey(buf.subarray(at, at + size).toString('utf8')));
+    at += size + 1;
+  }
+  return keys;
+}
+
+/**
+ * What this session wrote, for `cardVerdict`'s `own`, or null when the card on disk (`text`) is
+ * not this session's: it never wrote it, its last Write left other content (`w`), or another
+ * session wrote it after (`otherWrote(cardAbs, t)`). `touches` is the session's write record
+ * (js/hosts/risk-touch.mjs), oldest first; `keysOf(rels)` reads those paths at the card's base.
+ */
+function ownOf(touches, root, text, otherWrote, keysOf) {
+  const cardAbs = path.join(root, RISK_CARD);
+  const last = touches.filter((r) => samePath(r.f, cardAbs)).at(-1);
+  if (!last) return null;
+  if (typeof last.w === 'string' && last.w !== contentKey(text)) return null;
+  if (otherWrote(cardAbs, last.t)) return null;
+  const first = new Map();
+  for (const r of touches) {
+    const rel = path.relative(root, path.resolve(r.f));
+    if (!rel || rel.startsWith('..') || path.isAbsolute(rel)) continue;
+    const key = rel.replaceAll('\\', '/');
+    if (key !== RISK_CARD && !first.has(key)) first.set(key, r);
+  }
+  // Shared: a file this session first wrote after the card, whose content just before that write
+  // was not the base's. A file it wrote before the card is its own earlier work, not judged here.
+  const fresh = [...first].filter(([, r]) => r.t >= last.t && r.h !== '?').map(([rel]) => rel)
+    .filter((rel) => !/[\r\n]/.test(rel));
+  const keys = fresh.length ? keysOf(fresh) : new Map();
+  const shared = keys ? fresh.filter((rel) => keys.has(rel) && keys.get(rel) !== (first.get(rel).h ?? null)) : [];
+  return { touched: [...first.keys()], shared, fold: process.platform === 'win32' };
 }
 // ---- risk card twin: END
 
 const RISK = new Map()        // sessionID -> the reminder owed, once
 const RISK_SEEN = new Map()   // sessionID -> the card text that last raised one
+// What each session wrote, in this process: the twin of js/hosts/risk-touch.mjs's on-disk record,
+// kept in memory because OpenCode runs one process for its sessions. `CARD_WRITER`: who wrote a
+// card path last. A file changed through the shell tool is not recorded, as on Claude Code.
+const TOUCHED = new Map()     // sessionID -> [{ t, f, h, w? }], oldest first
+const CARD_WRITER = new Map() // card path (case-folded on Windows) -> { sid, t }
+const RISK_TOOLS = new Set(["edit", "write", "patch", "apply_patch", "multiedit"])
+const cardKey = (f) => (process.platform === "win32" ? path.resolve(f).toLowerCase() : path.resolve(f))
+// js/hosts/risk-touch.mjs's twins, copied by `node tests/twins.mjs --write`.
+function contentKey(text) {
+  return createHash('sha256').update(String(text).replaceAll('\r', '')).digest('hex');
+}
+function samePath(a, b) {
+  const n = (p) => { const r = path.resolve(p); return process.platform === 'win32' ? r.toLowerCase() : r; };
+  return n(a) === n(b);
+}
+const GENESEED_GITIGNORE = '/*\n!/.gitignore\n!/bricks/\n!/loops/\n!/factories/\n!/protected-checks.txt\n!/done-checks.txt\n';
+async function noteTouch(root, sid, tool, args) {
+  try {
+    if (!sid || !args || !RISK_TOOLS.has(String(tool).toLowerCase())) return
+    const fp = args.filePath ?? args.file_path
+    if (typeof fp !== "string" || !fp) return
+    const f = path.resolve(root, fp)
+    const h = await fs.stat(f).then(
+      (st) => (st.size > 2 * 1024 * 1024 ? "?" : fs.readFile(f, "utf8").then(contentKey, () => "?")),
+      (e) => (e?.code === "ENOENT" || e?.code === "ENOTDIR" ? null : "?"))
+    const row = { t: Date.now(), f, h }
+    if (path.basename(f) === "risk-card.json" && path.basename(path.dirname(f)) === ".geneseed") {
+      await fs.mkdir(path.dirname(f), { recursive: true }).catch(() => {})
+      await fs.writeFile(path.join(path.dirname(f), ".gitignore"), GENESEED_GITIGNORE, { flag: "wx" }).catch(() => {})
+      if (typeof args.content === "string") row.w = contentKey(args.content)
+      CARD_WRITER.set(cardKey(f), { sid, t: row.t })
+    }
+    if (!TOUCHED.has(sid)) TOUCHED.set(sid, [])
+    TOUCHED.get(sid).push(row)
+  } catch (err) { log(`risk touch error: ${err?.message ?? err}`) }
+}
 async function noteRisk(root, sid) {
   try {
     if (!sid) return
@@ -1372,17 +1476,21 @@ async function noteRisk(root, sid) {
     try { card = JSON.parse(text) } catch { return }
     const base = card && typeof card.base === "string" && /^[\w./~^-]+$/.test(card.base) ? card.base : null
     if (!base) return
-    const git = (args) => spawnSync("git", ["-C", gitRoot, ...args], { encoding: "utf8", windowsHide: true, timeout: 10_000 })
+    const git = (args, opts = {}) => spawnSync("git", ["-C", gitRoot, ...args], { encoding: "utf8", windowsHide: true, timeout: 10_000, ...opts })
+    // Another session's card, or one no write of this process made: not this session's.
+    const own = ownOf(TOUCHED.get(sid) ?? [], gitRoot, text,
+      (c, t) => { const w = CARD_WRITER.get(cardKey(c)); return Boolean(w && w.sid !== sid && w.t > t) },
+      (rels) => {
+        const p = git(["cat-file", "--batch"], { encoding: "buffer", input: Buffer.from(rels.map((r) => `${base}:${r}\n`).join(""), "utf8") })
+        return p.status === 0 && Buffer.isBuffer(p.stdout) ? parseCatFile(p.stdout, rels) : null
+      })
+    if (!own) return
     const diff = git(["diff", "--numstat", base, "--"])
     if (diff.status !== 0) return
+    // Untracked files count as 0/0 rows; `own` keeps only those this session wrote.
     const others = git(["ls-files", "--others", "--exclude-standard", "-z"])
-    // Only an untracked file written after the card is this change's (risk-card.mjs says why).
-    const since = (await fs.stat(cardPath)).mtimeMs
-    const untracked = []
-    for (const f of others.status === 0 ? others.stdout.split("\0") : []) {
-      if (f && await fs.stat(path.join(gitRoot, f)).then((st) => st.mtimeMs >= since, () => false)) untracked.push(f)
-    }
-    const v = cardVerdict(card, [...parseNumstat(diff.stdout), ...untracked.map((file) => ({ file, added: 0, deleted: 0 }))])
+    const untracked = others.status === 0 ? others.stdout.split("\0").filter(Boolean) : []
+    const v = cardVerdict(card, [...parseNumstat(diff.stdout), ...untracked.map((file) => ({ file, added: 0, deleted: 0 }))], own)
     if (!v) return
     RISK_SEEN.set(sid, text)
     RISK.set(sid, riskReason(v, base))
@@ -1977,6 +2085,7 @@ export const GeneseedContext = async (ctx) => {
   return {
     "tool.execute.before": async (input, output) => {
       await noteWeakened(root, input?.sessionID, input?.tool, output?.args)
+      await noteTouch(root, input?.sessionID, input?.tool, output?.args)
     },
 
     event: async ({ event }) => {
@@ -1984,7 +2093,7 @@ export const GeneseedContext = async (ctx) => {
       const sid =
         event.properties?.sessionID ?? event.payload?.sessionID ??
         event.properties?.info?.id ?? event.payload?.info?.id
-      if (event.type === "session.deleted") { modelPins.delete(sid); RISK.delete(sid); RISK_SEEN.delete(sid); return }
+      if (event.type === "session.deleted") { modelPins.delete(sid); RISK.delete(sid); RISK_SEEN.delete(sid); TOUCHED.delete(sid); return }
       if (event.type === "session.idle" && !(await bypassed(root))) await noteRisk(root, sid)
       if (INJECT_OFF) return
       if (await bypassed(root)) return
