@@ -77,6 +77,7 @@ import {
 import { recordUse } from './usage.mjs';
 import { WRITE_NAME_RE, ownershipBlock } from './ownership-gate.mjs';
 import { relayDue, relayReason } from './hooks-relay.mjs';
+import { recordTouch } from './risk-touch.mjs';
 
 // ======================================================================================
 // git-gate — Doctrine process 5's tool-boundary backstop
@@ -1737,6 +1738,9 @@ export function ruleDecide(args, payload) {
   const targets = agyUnknown ? [...new Set([...paths, ...(Array.isArray(ti.agy_candidates) ? ti.agy_candidates : [])
     .filter((v) => typeof v === 'string' && v && nameable(v, payload.cwd))])] : paths;
   if (!paths.length) return agyUnknown ? agyPathless(args, ti, payload, targets) : 0;
+  // Direct mode's re-score judges a session on the files it wrote (./risk-touch.mjs): recorded
+  // before any verdict below, on the hosts whose Stop runs that re-score.
+  if (HOST !== 'bob' && HOST !== 'antigravity') recordTouch(args.root, payload, paths);
   // A task worker past the relay ceiling writes nothing more: it commits and hands off.
   const relay = relayDue(payload, args.root);
   if (relay !== null) return deny(args, 'rule-gate', 'relay', relayReason(relay));
