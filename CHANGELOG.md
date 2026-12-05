@@ -8,6 +8,33 @@ label. For the capability ↔ spec map, see [SHIPPED.md](SHIPPED.md).
 
 ## [Unreleased]
 
+## [6.6.0] — 2026-12-05
+
+### Added
+
+- **`geneseed cost` CLI command.** Measure each active install's always-on session token cost (`carrier`, `skills`, `agents`, `context`) against its ceilings from the terminal, with `--json` output.
+- **Antigravity sub-agent model-tier routing.** `--tiers auto` and `agent-overrides.json` now route Antigravity sub-agents (`standard: flash`, `light: flash_lite`, plus `pro`/`inherit` pins) and surface them in `GET`/`POST /api/agent-models`.
+
+### Changed
+
+- **Four heavy skills load lighter.** `document-project`, `factory`, `rule` and `parallel-agents`
+  moved the branches most runs skip into side files beside their `SKILL.md`: the doc-set
+  templates, the HTML page detail and AsciiDoc mode; the factory's per-outcome gates and its stop
+  report; the rule auto-merge and review flows; the plan-with-blocking-edges run. Each body keeps
+  its rules and a pointer line, and a run that takes the branch reads the side file as before.
+
+### Fixed
+
+- **The risk re-score no longer blocks a session for another agent's work.** In a tree that several
+  sessions share, direct mode's Stop-side re-score read the one card at the git root and the whole
+  diff, so a session that changed nothing was blocked by another session's card, dirty files,
+  commits and new files. It now judges only a card the stopping session wrote last, and only the
+  files it wrote with a write tool, recorded by `rule-gate` (in memory on OpenCode). A file another
+  agent had changed before the session wrote it is a reason to ask the user. A risk card write
+  gives `.geneseed/` its personal `.gitignore`. Files changed through a shell are not recorded.
+- **Antigravity support in Memory, Profiles, and Activity garden.** `apiMemory` now resolves Antigravity's baked `learn_command`, `apiProfiles` labels `antigravity` as `Antigravity`, and the Activity garden gives Antigravity sessions a distinct pot glaze.
+- **Console drawer Clear guard and storage resilience.** The console Clear button stays disabled while a job is running, `NewHere` handles blocked `localStorage`, `apiBackupsList` catches unreadable folders cleanly, `requestGuard` normalizes uppercase `Host` headers against `Origin`, and `dist/sw.js` stamps a per-build cache key to prune old asset caches on activate.
+
 ## [6.5.0] — 2026-12-01
 
 ### Added
