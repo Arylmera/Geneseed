@@ -1447,21 +1447,26 @@ const GENESEED_GITIGNORE = '/*\n!/.gitignore\n!/bricks/\n!/loops/\n!/factories/\
 async function noteTouch(root, sid, tool, args) {
   try {
     if (!sid || !args || !RISK_TOOLS.has(String(tool).toLowerCase())) return
+    // `apply_patch` names its files only in `patchText` markers (`patchSections`), both sides of a move.
     const fp = args.filePath ?? args.file_path
-    if (typeof fp !== "string" || !fp) return
-    const f = path.resolve(root, fp)
-    const h = await fs.stat(f).then(
-      (st) => (st.size > 2 * 1024 * 1024 ? "?" : fs.readFile(f, "utf8").then(contentKey, () => "?")),
-      (e) => (e?.code === "ENOENT" || e?.code === "ENOTDIR" ? null : "?"))
-    const row = { t: Date.now(), f, h }
-    if (path.basename(f) === "risk-card.json" && path.basename(path.dirname(f)) === ".geneseed") {
-      await fs.mkdir(path.dirname(f), { recursive: true }).catch(() => {})
-      await fs.writeFile(path.join(path.dirname(f), ".gitignore"), GENESEED_GITIGNORE, { flag: "wx" }).catch(() => {})
-      if (typeof args.content === "string") row.w = contentKey(args.content)
-      CARD_WRITER.set(cardKey(f), { sid, t: row.t })
+    const named = typeof fp === "string" && fp ? [fp]
+      : typeof args.patchText === "string" ? patchSections(args.patchText).flatMap((s) => [s.from, s.path]).filter(Boolean) : []
+    const t = Date.now()
+    for (const p of named) {
+      const f = path.resolve(root, p)
+      const h = await fs.stat(f).then(
+        (st) => (st.size > 2 * 1024 * 1024 ? "?" : fs.readFile(f, "utf8").then(contentKey, () => "?")),
+        (e) => (e?.code === "ENOENT" || e?.code === "ENOTDIR" ? null : "?"))
+      const row = { t, f, h }
+      if (path.basename(f) === "risk-card.json" && path.basename(path.dirname(f)) === ".geneseed") {
+        await fs.mkdir(path.dirname(f), { recursive: true }).catch(() => {})
+        await fs.writeFile(path.join(path.dirname(f), ".gitignore"), GENESEED_GITIGNORE, { flag: "wx" }).catch(() => {})
+        if (typeof args.content === "string") row.w = contentKey(args.content)
+        CARD_WRITER.set(cardKey(f), { sid, t })
+      }
+      if (!TOUCHED.has(sid)) TOUCHED.set(sid, [])
+      TOUCHED.get(sid).push(row)
     }
-    if (!TOUCHED.has(sid)) TOUCHED.set(sid, [])
-    TOUCHED.get(sid).push(row)
   } catch (err) { log(`risk touch error: ${err?.message ?? err}`) }
 }
 async function noteRisk(root, sid) {

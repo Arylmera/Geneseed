@@ -247,6 +247,24 @@ test('Stop, SubagentStop and PreCompact all run one and the same learn command',
   });
 });
 
+// Direct mode's re-score reads, at Stop, the write record rule-gate keeps under its `--root`
+// (js/hosts/risk-touch.mjs) from `learn`'s install, `--memory`'s parent. Two different folders and
+// the record is never found: the gate goes silent with every behaviour test still green.
+test('rule-gate records writes where learn reads them: --root is --memory\'s parent', () => {
+  withGeneseedHome((home) => {
+    for (const host of ['claude', 'openclaude']) {
+      const cfg = path.join(home, 'cfg');
+      const groups = claudeHookGroups(cfg, HOOK_OPTS(), null, [], host);
+      const rule = groups.PreToolUse.map((g) => g.hooks[0].command).find((c) => c.includes(' rule-gate '));
+      const learn = groups.Stop[0].hooks[0].command;
+      const root = /rule-gate --root "([^"]+)"/.exec(rule)?.[1];
+      const memory = /learn --memory "([^"]+)"/.exec(learn)?.[1];
+      assert.ok(root && memory, `${host}: ${rule} / ${learn}`);
+      assert.equal(path.resolve(root), path.resolve(path.dirname(memory)), host);
+    }
+  });
+});
+
 // `onFailure: "block"` (hooks.md, v2.1.295+): a `command` hook that cannot start, times out, or
 // exits anything other than 0 or 2 — even one that prints valid JSON — counts as a FAILURE, and
 // the field makes that failure block the action instead of sliding through as the non-blocking

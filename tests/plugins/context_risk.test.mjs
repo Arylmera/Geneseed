@@ -61,7 +61,7 @@ async function setup() {
     return output.messages
   }
   const idle = (sid = "s1") => hooks.event({ event: { type: "session.idle", properties: { sessionID: sid } } })
-  return { repo, touch, writeCard, write, request, idle }
+  return { repo, hooks, touch, writeCard, write, request, idle }
 }
 const said = (msgs) => msgs.some((m) => (m.parts ?? []).some((p) => String(p.text ?? "").startsWith(MARK)))
 
@@ -115,4 +115,15 @@ test("OpenCode V1: a file another agent had changed before this session wrote it
   assert.match(msgs.at(-1).parts[0].text, /another agent had changed before this session wrote it: src\/a\.js/)
   const g = await fs.readFile(path.join(r.repo, ".geneseed", ".gitignore"), "utf8")
   assert.ok(g.startsWith("/*\n"), "the card's .geneseed/ got its personal .gitignore")
+})
+
+test("OpenCode V1: an apply_patch write is this session's too", async () => {
+  const r = await setup()
+  await r.writeCard({ actions: ["logic"], writeSet: ["src/a.js"] })
+  // gpt-5 models edit through `apply_patch`, whose only argument is the patch text.
+  await r.hooks["tool.execute.before"]({ tool: "apply_patch", sessionID: "s1", callID: "p1" },
+    { args: { patchText: "*** Begin Patch\n*** Add File: src/new.js\n+x\n*** End Patch\n" } })
+  await r.write("src/new.js", "x\n")
+  await r.idle()
+  assert.match((await r.request()).at(-1).parts[0].text, /outside the write set: src\/new\.js/)
 })
