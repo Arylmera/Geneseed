@@ -58,7 +58,7 @@
   },
   "piomin-spring-boot": {
     "repo": "piomin/claude-ai-spring-boot",
-    "commit": "cbd289d4adadef06bd2ac118294319a2f49f79ee",
+    "commit": "1e8c9f601331ca0e1e3d8104510cc36bac8dbd35",
     "author": "Piotr Mińkowski",
     "license": "Apache-2.0",
     "licenseFile": "licenses/piomin-spring-boot.txt"
