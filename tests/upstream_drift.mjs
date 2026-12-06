@@ -92,8 +92,11 @@ export function githubCompare(call) {
   return async (repo, commit) => {
     const data = await call('GET', `/repos/${repo}/compare/${commit}...HEAD`);
     if (!data) throw new Error(`${repo}: commit ${commit} not found`);
-    const files = (data.files ?? []).map((f) => f.filename);
-    if (files.length < 300) return files;
+    // A rename is one entry with the old path in `previous_filename`; a cited path is the old one,
+    // so both count, or a cited file moved upstream reads as no drift.
+    const entries = data.files ?? [];
+    const files = entries.flatMap((f) => (f.previous_filename ? [f.filename, f.previous_filename] : [f.filename]));
+    if (entries.length < 300) return files;
     // The API caps the list at 300 files; a truncated list could hide a cited change, and "no
     // drift" would then close the issue. At the cap, diff the two whole trees instead.
     const [pinned, head] = [await treeOf(call, repo, commit), await treeOf(call, repo, 'HEAD')];

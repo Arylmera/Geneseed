@@ -113,6 +113,19 @@ test('a tree that is truncated or missing, or an unknown commit, still fails lou
   await assert.rejects(githubCompare(stub({ '/repos/o/r/compare/abc...HEAD': null }).call)('o/r', 'abc'), /commit abc not found/);
 });
 
+// Below the cap, the compare API reports a rename as ONE entry: the new path in `filename`, the old
+// one in `previous_filename`. A cited path is the old one, so the old path must be returned too, or
+// the move of a cited file reads as no drift.
+test('a cited file renamed upstream drifts: the compare list yields its old path too', async () => {
+  const renamed = { filename: 'skills/new/SKILL.md', previous_filename: 'skills/old/SKILL.md', status: 'renamed' };
+  const s = stub({ '/repos/o/r/compare/abc...HEAD': { files: [renamed, { filename: 'other.md' }] } });
+  assert.deepEqual((await githubCompare(s.call)('o/r', 'abc')).sort(),
+    ['other.md', 'skills/new/SKILL.md', 'skills/old/SKILL.md']);
+  const rows = await driftReport({ k: { repo: 'o/r', commit: 'abc' } },
+    new Map([['k', new Set(['skills/old/SKILL.md'])]]), githubCompare(s.call));
+  assert.deepEqual(rows.map((r) => [r.key, r.changed]), [['k', ['skills/old/SKILL.md']]]);
+});
+
 test('a vendored key is compared only inside its vendored folder and a root licence', async () => {
   const sb = makeSandbox('drft-');
   try {
