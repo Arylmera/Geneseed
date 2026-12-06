@@ -21,13 +21,15 @@ The skill follows the [Agent Skills](https://agentskills.io/) format (`SKILL.md`
 
 ## What was trimmed
 
-Upstream's `skills/diagram-design/` is about 6.4 MB. This copy keeps about 0.8 MB:
+Upstream's `skills/diagram-design/` is about 6.1 MB. This copy keeps about 0.9 MB:
 
-- **Kept:** `SKILL.md`; every `references/*.md` except the seven below; the five
+- **Kept:** `SKILL.md`; every `references/*.md` except the seven below (so the three type
+  references added upstream after the first pin, `type-git-graph.md`, `type-packet-structure.md` and
+  `type-procedure-chart.md`, are kept); the five
   `assets/template*.html` files (§10 tells the agent to copy them); two examples,
   `assets/example-venn.html` and `assets/example-architecture.html`.
-- **Dropped:** `scripts/` (eight Python helpers — Geneseed carries no Python at runtime); the other
-  ~230 `assets/example-*.html` files, `assets/index.html` (the example gallery) and
+- **Dropped:** `scripts/` (eleven Python helpers — Geneseed carries no Python at runtime); the other
+  ~240 `assets/example-*.html` files, `assets/index.html` (the example gallery) and
   `assets/icons.html` (a gallery of the icons `references/primitive-icons.md` already holds);
   `references/export.md` and `references/export-registry.md` (the Python/Playwright export
   helpers); `references/doctor.md` (Python and host-plugin diagnostics);
@@ -92,10 +94,28 @@ Each one removes a dependency on a dropped file. Re-apply them on update.
   upstream's and not shipped, and the float values are recomputed by hand.
 - `SKILL.md` §11 step 1 keeps upstream's Mermaid `quadrantChart` routing sentence, worded for a
   read by hand; §12 keeps upstream's note that the render-and-look preview is not an export.
+- `SKILL.md` §9: the connector-rules item keeps upstream's "no box overlaps another" check, but
+  checks it on the render-and-look view instead of running the geometry verifier.
+- `SKILL.md` §10: upstream's step 5 "Check, then fix from the messages" (it runs `self_check.py`
+  and `verify_geometry.py`) is left out, so render-and-look stays step 5 and the taste gate step 6.
+- `SKILL.md` §12: the heading names PDF too, and the paragraph says this copy cannot produce a
+  `.pdf` (upstream's `export_pdf.py` is not shipped).
+- `SKILL.md` §13 (reporting a problem): upstream runs `scripts/report_issue.py`, which can submit
+  the issue itself (`--submit`, or unattended with `DIAGRAM_DESIGN_AUTO_REPORT=1`). This copy drafts
+  the issue by hand, scrubs it, shows it to the user and never submits it; the security-advisory
+  sentence is kept.
+- `references/output-spec.md`: the format table marks `pdf` as not available.
+- `references/onboarding.md`: the after-onboarding check opens `assets/example-architecture.html`
+  instead of the unshipped `assets/example-flowchart.html`, and names the gallery as not shipped.
+- `references/type-git-graph.md`, `references/type-packet-structure.md`,
+  `references/type-procedure-chart.md`: each verifier or generator command is named as upstream's
+  and not shipped, to be checked by hand; the procedure chart's link to the dropped
+  `export-registry.md` becomes a code span.
 
 Every Markdown link left in the folder resolves inside it. No Python invocation remains (the
 repository's no-Python gates scan `src/`).
 
 To update, re-copy the kept files from upstream's `skills/diagram-design/`, re-apply the
-modifications above, check that no new file needs a script, and bump the entry's `commit` in
+modifications above, give any new kept file the same scrub (no script invocation unless named as
+upstream's and not shipped, no link to a dropped file), check that no new file needs a script, and bump the entry's `commit` in
 `src/upstreams.json`.
