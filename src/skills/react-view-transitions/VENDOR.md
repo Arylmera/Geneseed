@@ -10,7 +10,7 @@ listed in the generator's `VENDORED_SKILL_DIRS`.
 - **Credit:** {{CREDIT:react-view-transitions:skills/react-view-transitions}}
 
 The licence is MIT, declared in the upstream repo README's `## License`. Upstream ships no LICENSE
-file (neither at the pinned commit nor on `main`; re-checked at 1a2c79d4), so there is no license text to carry here
+file (neither at the pinned commit nor on `main`; re-checked at 5a37a632), so there is no license text to carry here
 and the entry's `licenseFile` is null; the README's declaration is the whole grant.
 
 The skill follows the [Agent Skills](https://agentskills.io/) format (`SKILL.md` +

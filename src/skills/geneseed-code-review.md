@@ -10,7 +10,8 @@
 
 ## Procedure
 1. Pin the diff: `git diff <base>...HEAD` for committed work, `git diff <base>`
-   for uncommitted, or the PR the user names. `<base>` is `origin/<default branch>` after a
+   for uncommitted plus the untracked files (`git ls-files --others --exclude-standard`),
+   or the PR the user names. `<base>` is `origin/<default branch>` after a
    `git fetch`, never a local branch that may be stale. Confirm the base resolves and the
    diff is non-empty.
 2. Find the spec: issue refs in the commits, a path the user gave, a match under

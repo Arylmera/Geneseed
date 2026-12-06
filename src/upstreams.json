@@ -1,28 +1,28 @@
 {
   "daydream": {
     "repo": "glebis/claude-skills",
-    "commit": "b8e34966661bd7b6834af6a0548ce3ccd371ee30",
+    "commit": "3b696c98afa7423b65968b8c3a2c1e1e1969ee73",
     "author": "Gleb Kalinin",
     "license": "MIT",
     "licenseFile": "skills/daydream/LICENSE"
   },
   "react-view-transitions": {
     "repo": "vercel-labs/agent-skills",
-    "commit": "1a2c79d4e6c4a2283dc2c614b6538cbe1ed5ca62",
+    "commit": "5a37a6329fbad3666c3207392a6a7c0110e92efb",
     "author": "Vercel Engineering",
     "license": "MIT",
     "licenseFile": null
   },
   "diagram-design": {
     "repo": "cathrynlavery/diagram-design",
-    "commit": "d7b0176d7e60c6f2ff54067991491ac7622c81fb",
+    "commit": "bba73a8115d619bf7b48256b1bf81d5351f26463",
     "author": "Cathryn Lavery",
     "license": "MIT",
     "licenseFile": "skills/diagram-design/LICENSE"
   },
   "mattpocock-skills": {
     "repo": "mattpocock/skills",
-    "commit": "5863806dd4e15c63174bee4e7515a4256792ecfa",
+    "commit": "c31e1691f9d22911b0819d8bf8e4624fdf190a9f",
     "author": "Matt Pocock",
     "license": "MIT",
     "licenseFile": "licenses/mattpocock-skills.txt"
@@ -51,35 +51,35 @@
   },
   "mattpocock-skills-2509": {
     "repo": "mattpocock/skills",
-    "commit": "5beb35b040e3de97e54fa9e386d7e42d15c295c2",
+    "commit": "c31e1691f9d22911b0819d8bf8e4624fdf190a9f",
     "author": "Matt Pocock",
     "license": "MIT",
     "licenseFile": "licenses/mattpocock-skills.txt"
   },
   "piomin-spring-boot": {
     "repo": "piomin/claude-ai-spring-boot",
-    "commit": "cbd289d4adadef06bd2ac118294319a2f49f79ee",
+    "commit": "1e8c9f601331ca0e1e3d8104510cc36bac8dbd35",
     "author": "Piotr Mińkowski",
     "license": "Apache-2.0",
     "licenseFile": "licenses/piomin-spring-boot.txt"
   },
   "everything-claude-code": {
     "repo": "affaan-m/everything-claude-code",
-    "commit": "d2ef2680594f9a17526a6e1a2e18b3d242c5d17b",
+    "commit": "4adeee6732a12d1540f49a4d50a38ce8c97f9a53",
     "author": "Affaan Mustafa",
     "license": "MIT",
     "licenseFile": "licenses/everything-claude-code.txt"
   },
   "herdr": {
     "repo": "herdrdev/herdr",
-    "commit": "1cbd794559fb139f95f1bdb4b2a8998082017d0e",
+    "commit": "fc0f99a5c54e40e60270c4f91c20ebaef03bb924",
     "author": "herdrdev",
     "license": "Apache-2.0",
     "licenseFile": "licenses/herdr.txt"
   },
   "i-have-adhd": {
     "repo": "ayghri/i-have-adhd",
-    "commit": "1ecea1993b7fce257ffbd686c070948b5e07eda6",
+    "commit": "cac5dd3efd9edbc241056c5059e0d7cf6da89311",
     "author": "Ayoub Ghriss",
     "license": "MIT",
     "licenseFile": "licenses/i-have-adhd.txt"

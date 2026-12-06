@@ -35,7 +35,7 @@ class OutboxRelay {
     @Transactional
     void relay() {
         for (OutboxEvent e : outbox.findTop100ByPublishedFalseOrderByIdAsc()) {
-            publisher.send(e);                // broker client; may throw, row stays unpublished
+            publisher.send(e);                // waits for the broker's ack; may throw, row stays unpublished
             e.setPublished(true);
         }
     }

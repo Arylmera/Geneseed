@@ -10,8 +10,8 @@ generator's `VENDORED_SKILL_DIRS`.
 - **Inspired by:** Gwern's [LLM Daydreaming](https://gwern.net/ai-daydreaming)
 
 The licence (MIT, declared upstream in `.claude-plugin/plugin.json`) is in `LICENSE`, copied
-from upstream's root `LICENSE` as added in 93677f479f40ab43520883e7a6c954b755ab39ef (the
-pinned commit predates the file; its copyright line covers 2025-2026).
+from upstream's root `LICENSE` as added in 93677f479f40ab43520883e7a6c954b755ab39ef (an
+ancestor of the pinned commit, which carries the same text; its copyright line covers 2025-2026).
 
 ## Geneseed adaptation
 

@@ -175,7 +175,7 @@ Write the new tokens to `style-guide.md`. Suggest rebuilding one example (upstre
 
 After onboarding, the user should:
 
-1. Open `assets/index.html` (gallery) and confirm the new palette feels coherent across all 51 visual types.
+1. Open a bundled example such as `assets/example-architecture.html` and confirm the new palette reads cleanly. Upstream's gallery (`assets/index.html`) is not shipped in this copy.
 2. If any type looks off, they usually need to tune `muted` (often too dark or too light against the new `paper`).
 
 ---

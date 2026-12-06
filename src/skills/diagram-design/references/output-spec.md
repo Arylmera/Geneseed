@@ -20,6 +20,7 @@ Infer choices that are clear from the request (for example, "for my deck" implie
 | `html` | self-contained `.html` (default) | header, diagram, summary cards, footer, live fonts | nothing |
 | `svg` | `.svg` next to the source | the `<svg>` node, vector text | editorial wrapper; fonts substitute in offline tools |
 | `png` | **not available in this copy** (upstream: `.png` at `device_scale_factor`) | — | — |
+| `pdf` | **not available in this copy** (upstream: `.pdf` vector document via `export_pdf.py`) | — | — |
 | `html+png` | **not available in this copy** (upstream: both) | — | — |
 
 Always generate the HTML first — `svg` is produced *from* it by copying the `<svg>` node out by hand; this copy ships no export helper and cannot produce `png`. Never hand-author an SVG file directly; the HTML is the source of truth and the only artifact the taste gate (SKILL.md §9) is written against.
