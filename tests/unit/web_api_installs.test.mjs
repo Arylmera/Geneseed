@@ -409,7 +409,8 @@ test('GET /api/kits answers 200-shaped error and empty lists for a malformed man
 
 // The Kits pages read rules, budget, banned list and credits straight from `/api/kits`, and the
 // Library reads `kit` off each skill/agent row. Values are those of the shipped spring-boot and react
-// kits: each manifest's own banned list, and the one upstream its members credit.
+// kits: each manifest's own banned list, and the upstreams its members credit (react's two: its
+// own skills' and the vendored react-view-transitions folder's).
 test('GET /api/kits carries rules, budget, banned list and resolved credits per kit', () => {
   const k = apiKits(neutral()).kits.find((x) => x.name === 'spring-boot');
   assert.match(k.rules, /^\S/);
@@ -425,7 +426,7 @@ test('GET /api/kits carries rules, budget, banned list and resolved credits per 
   assert.equal(r.rulesWordBudget, 300);
   assert.deepEqual(r.banned,
     ['ReactDOM.render(', 'findDOMNode', 'enzyme', 'react-test-renderer', '@testing-library/react-hooks']);
-  assert.deepEqual(r.credits.map((c) => [c.key, c.license]), [['everything-claude-code', 'MIT']]);
+  assert.deepEqual(r.credits.map((c) => [c.key, c.license]), [['everything-claude-code', 'MIT'], ['react-view-transitions', 'MIT']]);
 });
 
 test('GET /api/kits skips a credit key src/upstreams.json does not know instead of failing', async () => {

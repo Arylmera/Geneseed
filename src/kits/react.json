@@ -1,6 +1,6 @@
 {
   "description": "React on Vite or webpack, in TypeScript or JavaScript, tested with Jest and Testing Library: components, hooks, state, data fetching, accessibility, build and test failures, review.",
-  "skills": ["react", "react-testing"],
+  "skills": ["react", "react-testing", "react-view-transitions"],
   "agents": ["react-engineer", "react-reviewer"],
   "rules": "kits/react/rules.md",
   "rulesWordBudget": 300,
@@ -8,7 +8,8 @@
   "catalogue": {
     "skills": [
       "| [react]({{DIR_SKILLS}}/react.md) | building or changing React components, hooks, state or data fetching in a Vite or webpack app; bundler config, client-side routing, env variables and build failures; accessibility |",
-      "| [react-testing]({{DIR_SKILLS}}/react-testing.md) | writing or fixing React tests with Jest and Testing Library, MSW network mocks, jest-axe; making Jest run against a Vite or webpack project |"
+      "| [react-testing]({{DIR_SKILLS}}/react-testing.md) | writing or fixing React tests with Jest and Testing Library, MSW network mocks, jest-axe; making Jest run against a Vite or webpack project |",
+      "| [react-view-transitions]({{DIR_SKILLS}}/react-view-transitions/SKILL.md) | animating React UIs with the View Transition API (`<ViewTransition>`, shared elements, Next.js) |"
     ],
     "agents": [
       "| [react-engineer]({{DIR_AGENTS}}/react-engineer.md) | a React component, page, hook or form must be implemented, or a broken Vite or webpack build or Jest run made green |",

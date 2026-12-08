@@ -94,7 +94,7 @@ until 2026-09 it did, and the whole harness was paid twice per session.
   Skills natively.
 - **Skill bodies (~54k) and agent bodies (~14k) are lazy** on every host —
   loaded only when invoked. A typical skill costs ≤3k per invocation; the
-  heaviest (`react-view-transitions`, ~20k with its reference files) loads
+  heaviest (`react-view-transitions`, react kit, ~20k with its reference files) loads
   its references progressively.
 - **User-only skills leave the catalogue.** A skill whose source carries
   `<!-- invocation: user -->` renders `disable-model-invocation: true`; Claude

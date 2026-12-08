@@ -38,7 +38,7 @@ const MEMBERS = ['brainstorm', 'debug', 'geneseed-code-review', 'plan', 'review-
 const OPENCODE_OFF = ['adhd', 'brick-forge', 'bruno', 'codebase-design', 'commit', 'daydream', 'deck',
   'dependencies', 'develop', 'diagram-design', 'document-project', 'explain-changes', 'factory', 'factory-forge',
   'forge-mcp', 'fresh-eyes', 'frontend-design', 'geneseed', 'git-history', 'handoff', 'ingest', 'learn-mode', 'loop',
-  'ownership', 'parallel-agents', 'pipeline', 'ponytail', 'profile', 'prose', 'prototype', 'react-view-transitions',
+  'ownership', 'parallel-agents', 'pipeline', 'ponytail', 'profile', 'prose', 'prototype',
   'refactor', 'release', 'research', 'roast-me', 'rule', 'security-audit', 'ship', 'skill-forge', 'teach',
   'token-report', 'wayfinder', 'wiki', 'workflow', 'worktree'];
 // Claude Code adds the user-only alias folders of its merged skills.
