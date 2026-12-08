@@ -28,7 +28,7 @@ limitation to be aware of on a shared repo.
   - `skills/<name>/SKILL.md` — **byte-identical** to every other host; skills
     are model-invoked via the `skill` tool. The one exception is the folder skills'
     own directory — see *Bob-ism 3*.
-  - `rules/geneseed.md` — a **slim shadow stub** (see *Bob-ism 1* below).
+  - `rules/geneseed.md` — a **slim precedence stub** (see *Bob-ism 1* below).
   - `settings.json` — Geneseed's lifecycle hooks (gitignored by the emit's
     `.bob/.gitignore`, see the caveat below).
   - `mcp.json` — yours: Geneseed lists the servers in it (`geneseed mcp`, the web console) and never writes it.
@@ -51,22 +51,25 @@ Only a **project-root `AGENTS.md`** is auto-loaded; a global one is not. So:
   `~/.bob/rules/geneseed.md` (with `../`-prefixed pointers, since the rules file
   sits one level down from the `laws/`/`memory/` stores);
 - at **project** scope the root `AGENTS.md` already carries the preamble, so
-  `.bob/rules/geneseed.md` is a **slim stub** whose only job is to *shadow* the
-  global rules file by filename.
+  `.bob/rules/geneseed.md` is a **slim stub** that tells the model to ignore the
+  global rules file and follow the root `AGENTS.md`.
 
-This same-named workspace rule **is** Bob's project-bypasses-global mechanism:
-the workspace copy wins over the global one, so a project install suppresses the
-global voice without re-paying the preamble's per-turn token cost. (Because this
-is filename-shadowing, Bob never needs Claude's `claudeMdExcludes` — see
-*Bob-ism 2*.) A **global** emit warns, non-blocking, when project Bob installs
-already exist, since both preambles may load together in those repos unless
-Bob's precedence is honoured.
+**The stub does not shadow the global file.** Bob's rule loader (read, not run, in
+bob-code 2.2.3 `dist/extension.js`) reads `~/.bob/rules/` and `.bob/rules/` as two
+separate lists and puts both in the prompt, in this order: workspace rules, the root
+`AGENTS.md`, global rules. It drops no file because another file has the same name.
+So with a global and a project install, **both preambles load** (about 35 KB twice),
+and no file the project install writes can stop the global one: the global file
+serves every workspace, and the committed `AGENTS.md` serves teammates who have no
+global install. The stub comes first and says which copy applies; the token cost of
+the second copy is a limit of the host. A **global** emit warns, non-blocking, when
+project Bob installs already exist, for this reason.
 
 ## Bob-ism 2 — no `claudeMdExcludes`
 
 `claudeMdExcludes` is a Claude-Code-only knob with unknown Bob semantics, so Bob
-never gets one; the `rules/geneseed.md` shadow above covers the same
-project-bypasses-global need. An older Bob install that wrote a stale exclude is
+never gets one; the `rules/geneseed.md` precedence stub above is the nearest
+Bob has to that project-bypasses-global need, and it hides no tokens. An older Bob install that wrote a stale exclude is
 **self-healed** (the entry is removed) on the next emit.
 
 ## Bob-ism 3 — a folder skill is told where it lives

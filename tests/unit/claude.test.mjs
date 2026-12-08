@@ -1475,9 +1475,9 @@ test('an OpenClaude project emit keeps the repo root clean and excludes ITS glob
 
 test('a Bob project emit ships a slim rules stub and no exclude', () => {
   // Bob's bypass is the rules file, NOT claudeMdExcludes — a Claude-only key whose Bob
-  // semantics are unknown. The project ships `.bob/rules/geneseed.md`, always injected and
-  // SHADOWING the same-named global rule, and it is a STUB: the root AGENTS.md already
-  // auto-loads the preamble, so a full second copy would double the per-turn token cost.
+  // semantics are unknown. The project ships `.bob/rules/geneseed.md`, always injected, and it
+  // is a STUB: the root AGENTS.md already auto-loads the preamble, so a full second copy would
+  // add a third. It shadows nothing (see the BOB1 test below); it says which copy applies.
   withoutStackGlobal(() => withDir((d) => {
     const repo = path.join(d, 'bobrepo');
     fs.mkdirSync(repo);
@@ -1499,6 +1499,41 @@ test('a Bob project emit ships a slim rules stub and no exclude', () => {
     assert.ok(agentsMd.includes('<!-- BEGIN GENESEED -->'));
     assert.ok(agentsMd.length > stub.length);
     assert.ok(new Set(readJson(repo, '.bob', GLOBAL_MANIFEST).owned).has('rules/geneseed.md'));
+  }));
+});
+
+test('beside a global Bob install, the project stub names the one preamble that applies (BOB1)', () => {
+  // HOW BOB LOADS RULES, read (not run) in bob-code 2.2.3 `dist/extension.js`: its rule loader
+  // reads `~/.bob/rules/` and `<workspace>/.bob/rules/` as TWO separate lists and renders them
+  // as separate groups, in this order: `workspace_rules`, `agents_md` (the repo-root AGENTS.md),
+  // `global_rules`. Nothing drops a global file because a workspace file has its name. So a
+  // same-named stub shadows nothing, and both preambles load; the earlier stub said it shadowed.
+  // No file a project emit writes can stop the global load (the global file serves every
+  // workspace, and the committed AGENTS.md serves teammates with no global install), so the
+  // stub is a precedence line instead: Bob shows it FIRST, and it tells the model which copy
+  // to drop. This models the effective rule set from the emitted files and checks that line.
+  withoutStackGlobal(() => withDir((d) => {
+    const cfg = path.join(d, 'dotbob');
+    const repo = path.join(d, 'bobrepo');
+    fs.mkdirSync(repo);
+    globalEmit('bob', path.join(d, 'bundle'), cfg);
+    projectEmit('bob', repo, undefined);
+    const files = (dir) => fs.readdirSync(dir).map((n) => readTextPy(path.join(dir, n)));
+    const effective = {
+      workspace_rules: files(path.join(repo, '.bob', 'rules')),
+      agents_md: [read(repo, 'AGENTS.md')],
+      global_rules: files(path.join(cfg, 'rules')),
+    };
+    // The preamble opens with the first-reply override (`bobFirstReply`); count the copies.
+    const preambles = Object.values(effective).flat()
+      .filter((t) => t.includes('**First-reply override')).length;
+    assert.equal(preambles, 2, 'Bob loads the global preamble and the AGENTS.md one');
+    const [stub] = effective.workspace_rules;
+    assert.equal(effective.workspace_rules.length, 1);
+    assert.ok(!/shadow/i.test(stub), 'the stub still claims a shadowing Bob does not do');
+    assert.ok(stub.includes('ignore the global Geneseed rules file `~/.bob/rules/geneseed.md`'),
+      'the stub does not tell the model to drop the global copy');
+    assert.ok(stub.includes('repo-root `AGENTS.md`'), 'the stub does not name the copy that applies');
   }));
 });
 

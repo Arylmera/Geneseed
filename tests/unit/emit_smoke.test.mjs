@@ -713,8 +713,8 @@ const dirs = (p) => (existsSync(p)
 
 test('the Bob project rules stub stays a stub', () => {
   // Bob PROJECT scope: the repo-root AGENTS.md is the preamble, and `.bob/rules/geneseed.md`
-  // exists only to shadow the global copy. If it ever grows into a second full preamble, Bob
-  // loads the harness twice.
+  // only says which copy applies (Bob loads the global one beside it). If it ever grows into a
+  // second full preamble, Bob loads the harness a third time.
   const b = ok('bob', 'full');
   const stub = path.join(b.bases.out, '.bob', 'rules', 'geneseed.md');
   assert.ok(existsSync(stub) && statSync(stub).isFile());
