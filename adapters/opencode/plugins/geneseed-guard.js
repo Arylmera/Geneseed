@@ -341,7 +341,7 @@ const SECRET_WARN_RE = [/(^|[\\/])\.env(\.local|\.[^\\/]+\.local)?$/i]
 // tests/twins.mjs. The env files SECRET_WARN_RE names are exempt, through the same path check the
 // WARN tier uses.
 // ---- secret pattern twin: BEGIN — the OpenCode guard, learn and activity plugins carry this
-// block verbatim (tests/twins.mjs). Its name there is the guard's: its own `SECRET_RE` is a path pattern.
+// block verbatim (tests/twins.mjs). The name is the guard's own: the guard's path list is `SECRET_FILES`.
 const SECRET_CONTENT_RE =
   /\b(?:AKIA[0-9A-Z]{16}|gh[pous]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{30,}|hf_[A-Za-z0-9]{30,}|sk-ant-[A-Za-z0-9_-]{20,}|xox[abprs]-[0-9A-Za-z-]{10,})\b|-----BEGIN [A-Z ]*PRIVATE KEY-----|\b(?:sk-(?:proj|svcacct|admin)-[A-Za-z0-9_-]{20,}|sk-[A-Za-z0-9]{40,}|sk-(?=[A-Za-z_-]*\d)[A-Za-z0-9_-]{20,}|AIza[0-9A-Za-z_-]{35}|npm_[A-Za-z0-9]{36,}|[sr]k_(?:live|test)_[A-Za-z0-9]{24,}|glpat-[A-Za-z0-9_-]{20,}|eyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]*)|\bBearer [A-Za-z0-9._~+/-]{20,}=*|\bAccountKey=[A-Za-z0-9+/]{20,}=*|https:\/\/hooks\.slack\.com\/(?:services|workflows|triggers)\/[A-Za-z0-9_/-]{20,}|\b[a-z][a-z0-9+.-]*:\/\/[^\s:/@]+:(?!(?:pass(?:word)?|secret|changeme|x+)@)[^\s:/@$<>{}*]{3,}@/;
 // ---- secret pattern twin: END
