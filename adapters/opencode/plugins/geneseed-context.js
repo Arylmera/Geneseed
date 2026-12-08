@@ -952,6 +952,54 @@ async function renderSet(out, { eager, lazy }, state, { fold = false } = {}) {
   state.lazy += lazyLines.length
 }
 
+// A session file over its room keeps its head: cut at the last line break that fits, and a line
+// saying how many lines were cut and where the rest is. Hand twin of capToRoom in
+// js/hosts/hooks-context.mjs, in bytes (the plugin's unit) and with the count the hook does not
+// print. A file was demoted WHOLE past 16 KB before (review B1): half the user's rules beat none.
+// Null when not one line fits beside the marker: the caller names the file instead.
+function capToRoom(text, room, abs) {
+  const size = (t) => Buffer.byteLength(t, "utf8")
+  if (size(text) <= room) return text
+  const lines = text.split("\n")
+  const marker = (n) => `[context] truncated (session budget) — ${n} more line${n === 1 ? "" : "s"} — read ${abs} on demand`
+  for (let keep = lines.length - 1; keep >= 1; keep--) {
+    const out = [...lines.slice(0, keep), marker(lines.length - keep)].join("\n")
+    if (size(out) <= room) return out
+  }
+  return null
+}
+
+// Each user-rules layer's text, allocated from the LAST layer back, within `room` bytes together
+// and EAGER_FILE_KB each: the project's rules, which win on conflict, are cut last, and the shared
+// layer's tail first. They still print shared, host, project. Hand twin of rulesText in
+// js/hosts/hooks-context.mjs.
+function rulesText(session, room) {
+  const texts = new Map()
+  for (const s of [...session].reverse()) {
+    if (s.rel !== "user-rules.md") continue
+    const text = room > 0 ? capToRoom(s.text, Math.min(room, EAGER_FILE_KB * 1024), s.abs) : null
+    texts.set(s, text)
+    if (text !== null) room -= Buffer.byteLength(text, "utf8")
+  }
+  return texts
+}
+
+// The project root's user-rules.md, when it is eager, moves from the eager docs into the rules
+// layers, last: as an eager doc it spent after every session file and was demoted first, although
+// it is the layer that wins on conflict (review B1). A copy at its seed is dropped, as a session
+// file is. Hand twin of withProjectRules in js/hosts/hooks-context.mjs.
+async function withProjectRules(session, sets) {
+  const at = sets.eager.findIndex((e) => e.rel === "user-rules.md")
+  if (at < 0) return session
+  const e = sets.eager[at]
+  if (!(await isFile(e.abs))) return session
+  sets.eager = sets.eager.filter((_, i) => i !== at)
+  const text = await sessionText(e.abs)
+  if (text === null) return session
+  const last = session.map((s) => s.rel).lastIndexOf("user-rules.md")
+  return [...session.slice(0, last + 1), { rel: "user-rules.md", abs: e.abs, label: "", text }, ...session.slice(last + 1)]
+}
+
 async function buildBlock(sets, wikis = [], commands = [], session = [], done = null) {
   const state = { spent: 0, injected: 0, lazy: 0, headingsRead: 0 }
 
@@ -960,16 +1008,18 @@ async function buildBlock(sets, wikis = [], commands = [], session = [], done = 
   const seen = new Set(session.map((s) => path.resolve(s.abs)))
   const fresh = (x) => !seen.has(path.resolve(x.abs))
   sets = { eager: sets.eager.filter(fresh), lazy: sets.lazy.filter(fresh) }
+  session = await withProjectRules(session, sets)
   const ses = []
+  const rules = rulesText(session, EAGER_TOTAL_KB * 1024)
   for (const s of session) {
-    const size = Buffer.byteLength(s.text, "utf8")
     ses.push(`----- ${s.rel}${s.label ? ` (${s.label})` : ""} -----`)
-    if (size > EAGER_FILE_KB * 1024) {
-      ses.push(`[demoted: ${s.rel} exceeded ${EAGER_FILE_KB} KB — read ${s.abs} on demand]`, "")
+    const text = rules.has(s) ? rules.get(s) : capToRoom(s.text, EAGER_FILE_KB * 1024, s.abs)
+    if (text === null) {
+      ses.push(`[context] ${s.rel} not injected (session budget) — read ${s.abs} on demand`, "")
       continue
     }
-    ses.push(s.text, "")
-    state.spent += size
+    ses.push(text, "")
+    state.spent += Buffer.byteLength(text, "utf8")
     state.injected++
   }
 

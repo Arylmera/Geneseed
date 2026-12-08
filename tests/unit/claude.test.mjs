@@ -2370,8 +2370,9 @@ test('the budget cuts the memory map first, and the cut names the file', () => w
 }));
 
 test('rules are capped only past the whole share: the lines above them never push one out', () => withTier((t) => {
-  // The runtime-floor line opens the payload and spends the budget before the rules. 7 400 chars of
-  // rules fit the 7 500 share alone, so they arrive whole; spent-based room would have cut them.
+  // The runtime-floor line opens the payload and spends the budget before the rules. The rules'
+  // room counts it, but only 500 plus the project block's real need is held back, not 1 500
+  // (review B1), so 7 400 chars of rules still arrive whole.
   t.put(path.join(t.repo, '.git', 'HEAD'), 'ref: refs/heads/main\n');
   t.put(path.join(t.repo, 'package.json'), '{}\n');
   const rules = `${'x'.repeat(99)}\n`.repeat(73);
@@ -2384,15 +2385,15 @@ test('rules are capped only past the whole share: the lines above them never pus
 }));
 
 test('rules over the whole share are cut with a line naming the file, across their layers', () => withTier((t) => {
-  // Layers count together: 5 000 shared and 5 000 host pass the share, so the host layer takes the
-  // cut and its line names the host file. The shared layer arrives whole.
-  const shared = `${'s'.repeat(99)}\n`.repeat(50);
-  const hostFile = path.join(t.cfg, 'user-rules.md');
-  t.put(t.tier.rules, shared);
-  t.put(hostFile, `${'h'.repeat(99)}\n`.repeat(50));
+  // Layers count together: 5 000 shared and 5 000 host pass the share. The later layer wins on
+  // conflict, so it is kept whole and the SHARED layer takes the cut, its line naming the tier
+  // file (review B1: the host layer took the cut before, and the shared one arrived whole).
+  const host = `${'h'.repeat(99)}\n`.repeat(50);
+  t.put(t.tier.rules, `${'s'.repeat(99)}\n`.repeat(50));
+  t.put(path.join(t.cfg, 'user-rules.md'), host);
   const out = t.context();
-  assert.ok(out.includes(shared), 'the shared layer was cut');
-  assert.ok(out.includes(`[context] truncated (session budget) — read ${hostFile} on demand`), out);
+  assert.ok(out.includes(host), 'the host layer was cut');
+  assert.ok(out.includes(`[context] truncated (session budget) — read ${t.tier.rules} on demand`), out);
   assert.ok(out.length < 9000, `payload ${out.length} chars is over budget`);
 }));
 
@@ -2650,8 +2651,10 @@ const CUT_ROWS = [
   { name: 'rules truncated', files: { 'user-rules.md': LONG(16000) }, cut: true },
   { name: 'memory map truncated', files: { 'memory/MEMORY.md': LONG(16000) }, cut: true },
   { name: 'rules 5k, memory truncated', files: { 'user-rules.md': LONG(5040), 'memory/MEMORY.md': LONG(16000) }, cut: true },
-  // Rules that fit whole spend 7 499, so the next file has no room: left out, nothing truncated.
-  { name: 'a file left out', files: { 'user-rules.md': LONG(7280), 'notebook/NOTEBOOK.md': 'a note\n' }, cut: true },
+  // With no project docs only 500 is held back (for the left-out lines), so the session files may
+  // spend to 8 500 with the banner. 8 240 chars of rules (103 lines) cost 8 343 and fit whole, which
+  // leaves the next file no room: left out, nothing truncated.
+  { name: 'a file left out', files: { 'user-rules.md': LONG(8240), 'notebook/NOTEBOOK.md': 'a note\n' }, cut: true },
 ];
 for (const { name, files, cut } of CUT_ROWS) {
   test(`the session-start measure reports the cut: ${name}`, () => {

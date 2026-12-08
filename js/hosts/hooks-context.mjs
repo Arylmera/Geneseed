@@ -131,10 +131,13 @@ function claudeLoadsAgents(root) {
 // a 16.5 KB SessionStart output, both persisted); the exact threshold is not documented, hence
 // the margin. The old 48 KB eager budget never bound — the host's cap always cut first.
 // Priority inside the budget: session files (the user's own), then eager docs (whole, or
-// listed lazy), then the lazy listing, folded per directory and cut with a count. Session files
-// spend in `SESSION_FILES` order, so what the budget cuts first is what comes last.
+// listed lazy), then the lazy listing, folded per directory and cut with a count. The user-rules
+// layers spend first, the project layer before the host's and the host's before the shared one
+// (`rulesText`), so the shared tail is what the budget cuts first. The other session files spend
+// next, in `SESSION_FILES` order.
 export const OUTPUT_BUDGET = 9000;
-// Kept back from the eager docs so the lazy listing always has room to say what exists.
+// The most the lazy listing may hold back from the session files and eager docs. It holds back
+// only what the real listing needs (`projectNeed`), up to this.
 const LAZY_RESERVE = 1500;
 // A directory with this many undescribed lazy files is listed once, with its count.
 const LAZY_FOLD_AT = 3;
@@ -668,7 +671,9 @@ function capToRoom(text, room, where) {
   let cut = text.length;
   do cut = text.lastIndexOf('\n', cut - 1);
   while (cut > 0 && cost(text.slice(0, cut) + marker) > room);
-  return `${cut > 0 ? text.slice(0, cut) : ''}${marker}`;
+  // Not one line fits: null, so the caller names the file on a `not injected` line instead of
+  // printing a head with only the cut line under it.
+  return cut > 0 ? `${text.slice(0, cut)}${marker}` : null;
 }
 
 /**
@@ -763,6 +768,45 @@ const SESSION_TITLE = '=== SESSION FILES — your harness files, injected at ses
 // The sub-agent's banner (`subagentRules`): the user's rules alone, under their own title.
 export const USER_RULES_TITLE = '=== USER RULES — the user\'s standing rules; obey them as you obey the Dictates ===';
 
+const LAZY_TITLE = '--- Lazy entries (load only when the task needs them) ---';
+const projectBanner = (source) => `=== PROJECT CONTEXT \u2014 binding for this repo (via ${source}) ===`;
+const sessionHead = (s) => `----- ${s.rel}${s.label ? ` (${s.label})` : ''} -----`;
+
+/**
+ * What the project block below the session files spends at most: its banner, and the lazy
+ * listing as if every eager doc were demoted into it, the listing capped at `LAZY_RESERVE`.
+ * Computed before the session files spend, so they hold back what the listing really needs (a
+ * fixed 1 500 was held back while about 230 was used, review B1) and get the rest.
+ */
+function projectNeed(eager, lazy, source, root) {
+  if (!eager.length && !lazy.length) return 0;
+  const listing = lazyLines([...lazy, ...eager.map((e) => ({ ...e, over: true }))], root, LAZY_RESERVE);
+  const listed = Math.min(LAZY_RESERVE, [LAZY_TITLE, ...listing, ''].reduce((n, l) => n + cost(l), 0));
+  return cost(projectBanner(source)) + cost('') + listed;
+}
+
+/**
+ * The text of each user-rules layer, allocated from the LAST layer back: the project's rules,
+ * which win on conflict, are kept whole first, then the host's, and the shared layer's tail is cut
+ * first (review B1: the project layer was cut first, and on a sub-agent only its title survived).
+ * `room` is what the layers spend together, heads and blank lines included. A layer left no room
+ * maps to null. They still print in `session` order, so a narrower rule reads after the rule it
+ * narrows.
+ */
+function rulesText(session, room) {
+  const texts = new Map();
+  for (const s of [...session].reverse()) {
+    if (s.rel !== 'user-rules.md') continue;
+    const head = sessionHead(s);
+    const left = room - cost(head) - cost('');
+    if (left <= 0) { texts.set(s, null); continue; }
+    const text = capToRoom(s.text, left, `${s.abs} on demand`);
+    texts.set(s, text);
+    if (text !== null) room -= cost(head) + cost(text) + cost('');
+  }
+  return texts;
+}
+
 function renderPayload({ heads, session, eager, lazy, source, root, title = SESSION_TITLE, budget = OUTPUT_BUDGET }) {
   const lines = [];
   // `spent` counts every character pushed, headers included: the budget is the host's cap on
@@ -770,31 +814,34 @@ function renderPayload({ heads, session, eager, lazy, source, root, title = SESS
   let spent = 0;
   let cut = false;
   const push = (...ls) => { for (const l of ls) { lines.push(l); spent += cost(l); } };
+  // Held back from the session files and the eager docs: what the project block needs, and room
+  // for the lines that name each session file the budget left out.
+  const need = projectNeed(eager, lazy, source, root);
+  const reserve = need + (session.length ? LIST_RESERVE : 0);
   if (heads.length) push(...heads, '');
   if (session.length) {
     push(title, '');
-    // Rules answer only to their own size: the lines above them never push one out, so they are
-    // capped when their layers together pass the share, and everything after them spends `spent`.
-    let rulesSpent = 0;
+    // The rules spend first, and among them the project layer first (`rulesText`). The other
+    // session files spend what is left, in `SESSION_FILES` order.
+    const rules = rulesText(session, budget - reserve - spent);
     const left = [];
     for (const s of session) {
-      const head = `----- ${s.rel}${s.label ? ` (${s.label})` : ''} -----`;
-      const rules = s.rel === 'user-rules.md';
-      const room = budget - LAZY_RESERVE - (rules ? rulesSpent : spent) - cost(head) - cost('');
+      const head = sessionHead(s);
+      const room = budget - reserve - spent - cost(head) - cost('');
       const where = `${s.abs} on demand`;
-      if (room <= 0) {
+      const text = rules.has(s) ? rules.get(s)
+        : room > 0 ? capToRoom(s.wiki && cost(s.text) > room ? renderWiki(s.wiki, room) : s.text, room, where) : null;
+      if (text === null) {
         left.push({ rel: s.rel, line: `[context] ${s.rel} not injected (session budget) \u2014 read ${where}` });
         continue;
       }
-      const text = capToRoom(s.wiki && cost(s.text) > room ? renderWiki(s.wiki, room) : s.text, room, where);
       if (text !== s.text || (s.wiki && text.includes(OVER_BUDGET))) cut = true;
       push(head, text, '');
-      if (rules) rulesSpent += cost(head) + cost(text) + cost('');
     }
     // Paths have no length limit, so these lines answer to the budget like any listing.
     if (left.length) {
       cut = true;
-      const room = budget - LIST_RESERVE - spent - cost('');
+      const room = budget - need - spent - cost('');
       const tail = (n) => `[context] ${n} more session files not injected (session budget)`;
       // The memory map first, and by its short name when its path cannot fit: a count line must
       // never replace the one file C12 owes a line that names it.
@@ -810,7 +857,7 @@ function renderPayload({ heads, session, eager, lazy, source, root, title = SESS
     }
   }
   if (eager.length || lazy.length) {
-    push(`=== PROJECT CONTEXT \u2014 binding for this repo (via ${source}) ===`, '');
+    push(projectBanner(source), '');
   }
   const demoted = [];
   for (const entry of eager) {
@@ -825,7 +872,7 @@ function renderPayload({ heads, session, eager, lazy, source, root, title = SESS
       push(head, `[context] MISSING eager file: ${asOsError(e, target)}`, '');
       continue;
     }
-    if (spent + cost(head) + cost(text) + cost('') > budget - LAZY_RESERVE) {
+    if (spent + cost(head) + cost(text) + cost('') > budget - need) {
       demoted.push({ ...entry, over: true });
       continue;
     }
@@ -833,8 +880,7 @@ function renderPayload({ heads, session, eager, lazy, source, root, title = SESS
   }
 
   if (lazy.length || demoted.length) {
-    const title = '--- Lazy entries (load only when the task needs them) ---';
-    push(title);
+    push(LAZY_TITLE);
     push(...lazyLines([...lazy, ...demoted], root, budget - spent - cost('')), '');
   }
   return { text: `${lines.join('\n')}\n`, spent, cut: cut || demoted.length > 0 };
@@ -919,6 +965,27 @@ function injectDocument(render) {
   return null;
 }
 
+/**
+ * The project root's `user-rules.md`, when discovery or the manifest loads it eager, moves from
+ * the eager docs into the session's rules layers, last, as `userRuleLayers` places it for a
+ * sub-agent. As an eager doc it spent after every session file and was listed lazy whenever they
+ * filled the budget, although it is the layer that wins on conflict (review B1). A copy still at
+ * its seed says nothing and is dropped, as a session file is. Mutates `session`; returns the
+ * eager docs left.
+ */
+function withProjectRules(session, eager, root) {
+  const abs = path.join(root, 'user-rules.md');
+  const key = normcase(path.resolve(abs));
+  const at = eager.findIndex((e) => normcase(path.resolve(path.isAbsolute(e.path) ? e.path : path.join(root, e.path))) === key);
+  if (at < 0 || !isFile(abs)) return eager;
+  const text = sessionText(abs);
+  if (text !== null) {
+    const last = session.map((s) => s.rel).lastIndexOf('user-rules.md');
+    session.splice(last + 1, 0, { rel: disp(abs, root), abs, label: '', text });
+  }
+  return eager.filter((_, i) => i !== at);
+}
+
 export function cmdContext(args) {
   // A model-CLI child `learn` spawned (`GENESEED_LEARN_CHILD`): its SessionStart is no user's
   // session, and a context there only costs the distillation (Gemini review F6). Every host.
@@ -974,6 +1041,7 @@ export function cmdContext(args) {
   let [eager, lazy, source] = resolveContextSets(root, hookRoot, host || 'claude');
   eager = eager.filter(fresh);
   lazy = lazy.filter(fresh);
+  eager = withProjectRules(session, eager, root);
   // The done gate's checks for this repo, and where they come from (`./hooks-done.mjs`). No git
   // root, no gate, no line. Printed even when there is nothing else to load. An install built
   // `--no-done-gate` carries `Done gate: off` in its AGENT.md and gets no line — the OpenCode
