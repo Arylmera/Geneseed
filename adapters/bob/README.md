@@ -159,6 +159,13 @@ column to `BLOCK_RULES` in `js/hosts/hooks.mjs`. A build without the `process` p
 alone is excluded): the commit/push warning stops, as Claude's ask does. Nothing else in the
 group changes.
 
+**Beside a project install, the global hooks stand down** for `context`, `learn` and
+`activity`, so one session does not get two. They do not stand down when the project's
+`.bob/settings.json` has `"disableWorkspaceHooks": true`: Bob then runs only the global hooks
+(bob-code 2.2.3 `dist/extension.js`, read, not run), and a stand-down would leave the session
+with no context. Folder trust needs no such test: in a folder you have not trusted, Bob runs no
+hooks and loads no rules at all, global ones included. Bob Shell's trust handling is not verified.
+
 **When the hook cannot start** (the shim is gone, node will not load), Bob sees a non-zero
 exit that is not 2 and lets the call through; nothing is added to the command to change that.
 The two ways a command could answer are both wrong here: Bob ignores a `PreToolUse` hook's

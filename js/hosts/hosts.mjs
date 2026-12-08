@@ -202,6 +202,7 @@ export function globalHookStandingDown(hookRoot, projectDir, host, verb) {
       if (normcase(resolvePath(cand)) === normcase(resolvePath(hookRoot))) return false;
       if (isHostGlobalDir(null, cand)) return false;
       if (isDir(path.join(cand, DISABLED_STASH, markerHost))) return false;
+      if (markerHost === 'bob' && bobWorkspaceHooksOff(cand)) return false;
       return projectWiresVerb(cand, verb, path.join(projectDir, marker));
     });
   } catch {
@@ -336,6 +337,27 @@ function projectWiresVerb(cand, verb, spelled = cand) {
   let managed;
   try { managed = JSON.parse(readText(path.join(cand, GLOBAL_MANIFEST)))?.managed; } catch { return false; }
   return untrackedByGit(settingsFile(cand, managed));
+}
+
+/**
+ * Has the user switched Bob's workspace hooks off for the project at `cand` (`<repo>/.bob`)?
+ * Bob's own test, read (not run) in bob-code 2.2.3 `dist/extension.js` (review 2026-12, BOB3):
+ * `getWorkspaceHooksEnabled` reads `<workspace>/.bob/settings.json` and runs the workspace hooks
+ * only when `disableWorkspaceHooks !== true`, while the global hooks keep running. Standing down
+ * there would leave the session with no Geneseed hook at all, so a `true` here keeps the global.
+ * Any read or parse failure is false: the other checks decide, as before.
+ *
+ * NOT FOLDER TRUST. An untrusted workspace is not observable without a process (Bob takes it from
+ * VS Code's workspace trust, kept in a SQLite store), and it needs no test: there Bob replaces its
+ * whole config with the defaults, whose hooks are all empty, so the global hooks do not run
+ * either and nothing here is reached. Bob Shell's trust handling is not verified.
+ */
+function bobWorkspaceHooksOff(cand) {
+  try {
+    return JSON.parse(readText(path.join(cand, 'settings.json')))?.disableWorkspaceHooks === true;
+  } catch {
+    return false;
+  }
 }
 
 /**
