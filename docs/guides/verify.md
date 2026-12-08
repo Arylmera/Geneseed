@@ -20,7 +20,7 @@ If the sigil is missing, the tool is not loading `AGENT.md`. Check that your too
 geneseed doctor
 ```
 
-`npx geneseed doctor` runs the same check without installing anything. Doctor renders the harness and checks the result for unresolved theme tokens, dead links, missing files and drift from the source. It checks the theme you installed, unless you pass `--theme NAME` for another theme or `--all` for every theme. A clean run ends with a line like this:
+`npx geneseed doctor` runs the same check without installing anything. Doctor renders the harness and checks the result for unresolved theme tokens, dead links, missing files and drift from the source. It checks the theme you installed, unless you pass `--theme NAME` for another theme or `--all` for every theme. With `--all`, doctor writes the first theme out for every host. It renders each other theme in memory and checks that text for theme tokens, links and skill and agent descriptions: a theme changes only the text, never which files exist. A clean run ends with a line like this:
 
 ```
 [doctor] ok — 1 theme(s) clean: no unresolved tokens, no dead …

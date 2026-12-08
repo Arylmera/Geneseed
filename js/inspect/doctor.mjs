@@ -33,8 +33,11 @@
 import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { emitGlobalInto, emitProjectInto, main as driverMain } from '../build/driver.mjs';
-import { ROOT, upgradeCommand } from '../build/source.mjs';
-import { CLAUDE_STYLE, opencodeShadowedInstall, resolvePath } from '../hosts/hosts.mjs';
+import { renderAll } from '../build/render.mjs';
+import { ROOT, makeCfg, upgradeCommand } from '../build/source.mjs';
+import {
+  CLAUDE_STYLE, HOSTS, hostCatalogsNatively, opencodeShadowedInstall, resolvePath,
+} from '../hosts/hosts.mjs';
 import {
   hookShellProblems, installTargets, installedDefaults, openclaudeDualHarnessRoots, themeFiles,
 } from '../hosts/installs.mjs';
@@ -44,11 +47,12 @@ import { validateIsVendored } from '../hosts/native.mjs';
 import { learnState, readLearnLast } from '../hosts/memory-files.mjs';
 import { learnInstalls } from './status.mjs';
 import { printErr, printOut } from '../lib/fs.mjs';
+import { renderedSharedRoot } from '../lib/machine-dir.mjs';
 import { resolveCommand } from '../lib/proc.mjs';
 import { authoringProblems, factoryProblems, loopProblems } from './checks-authoring.mjs';
 import { gateProbe, guardProbe } from './checks-probe.mjs';
 import {
-  checkBuild, colorThemeProblems, renderedPathNotes, renderedProblems, themeParityProblems, tierEnvNotes,
+  checkBuild, checkRendered, colorThemeProblems, fileSetOf, renderedPathNotes, renderedProblems, themeParityProblems, tierEnvNotes,
 } from './checks-build.mjs';
 import {
   bobBlockProblems, hostMatrixProblems, localNoteProblems, moduleMapProblems, scorecardProblems,
@@ -234,6 +238,66 @@ export function claudeBobEmitProblems(themeName) {
 }
 
 /**
+ * THE RENDER ROWS of the in-memory sweep: one per `renderAll` call the full sweep's emits make,
+ * with that call's options, so a theme rendered here meets the same text it would on disk.
+ * `check` and `label` are the full sweep's, so a red lands in the same group under the same name.
+ * Each row names the call it copies; change both together.
+ * - `build`: the `files` bundle `driverMain(['--theme', t, '--out', out])` writes —
+ *   `bundle.mjs` `build`, at `args.mjs`'s default footprint `lean`, `nativeCatalog: false`.
+ * - `global`: `emitOpencodeGlobalRender` (`emit-opencode.mjs`), both footprints. Its `sharedRoot`
+ *   is `sharedRootFor` of a temp dir, never canonical, so `renderedSharedRoot()`.
+ * - `claude_bob`: `emitClaudeRender` (`emit-claude.mjs`) at project scope, footprint `full` (the
+ *   `emitProjectInto` default). `lawsPrefix` is the layer's folder unless the carrier sits in the
+ *   layer (OpenClaude); Antigravity's prose keeps `.agents/` though its carrier is in the layer.
+ * Only the bundle row checks links: see `checkRendered`.
+ */
+export function renderRows() {
+  const sharedRoot = renderedSharedRoot();
+  return [
+    { check: 'build', label: '', links: true, opts: { footprint: 'lean', nativeCatalog: false } },
+    ...['lean', 'full'].map((footprint) => ({
+      check: 'global', label: ` global/${footprint}`, links: false,
+      opts: { footprint, nativeCatalog: hostCatalogsNatively('opencode'), sharedRoot, pluginHost: 'opencode', host: 'opencode' },
+    })),
+    ...CLAUDE_STYLE.map((host) => {
+      const { projectMarker, carrierInLayer } = HOSTS.find((h) => h.host === host);
+      return {
+        check: 'claude_bob', label: ` ${host}`, links: false,
+        opts: {
+          footprint: 'full', lawsPrefix: host === 'antigravity' || !carrierInLayer ? `${projectMarker}/` : '',
+          nativeCatalog: hostCatalogsNatively(host), pluginHost: host === 'claude' ? 'claude' : '', host,
+        },
+      };
+    }),
+  ];
+}
+
+/**
+ * One theme of the sweep IN MEMORY (P3): every render row through `checkRendered`, no file
+ * written. `files` is the bundle file set of a theme the sweep emitted to disk. A refused theme
+ * is `[<theme>] build failed`, as on the full path. Returns `{ check, problems }` per group.
+ */
+export function inMemoryThemeProblems(themeName, files, cfg = makeCfg()) {
+  const groups = new Map();
+  for (const row of renderRows()) {
+    const label = `${themeName}${row.label}`;
+    let items;
+    try {
+      ({ items } = swallowStdout(() => renderAll(cfg, themeName, row.opts)));
+    } catch (e) {
+      if (e && e.exitCode !== undefined) {
+        groups.set(row.check, [...(groups.get(row.check) ?? []), `[${label}] build failed`]);
+        continue;
+      }
+      throw e;
+    }
+    const probs = checkRendered(label, items, { src: cfg.src, files: row.links ? files : null });
+    groups.set(row.check, [...(groups.get(row.check) ?? []), ...probs]);
+  }
+  return groups;
+}
+
+/**
  * Run every check; return `[themes, problems]`.
  *
  * There is no `on_progress` parameter: nothing in this tree can supply one.
@@ -276,10 +340,22 @@ export function doctorCollect({
   const probeRun = probe ? gateProbe() : null;
   if (probeRun && probed) probed.push(...probeRun.probed);
   let problems = [];
+  // P3: the first theme is emitted to disk on every shape; each later one is rendered in memory
+  // (`inMemoryThemeProblems`), its links read against the bundle file set the emitted theme left.
+  // Until one theme has built, there is no file set, so a failed first build hands the full path on.
+  let files = null;
   withTempDir((tmp) => {
     for (const [i, themeName] of themes.entries()) {
-      // A sweep of several themes runs for minutes; the caller may say where it is.
+      // A sweep of several themes takes a while, even in memory; the caller may say where it is.
       if (onTheme && themes.length > 1) onTheme(i + 1, themes.length, themeName);
+      if (files) {
+        const groupsOf = inMemoryThemeProblems(themeName, files);
+        problems = problems.concat(ran('build', `Build scan (${themeName})`, groupsOf.get('build') ?? []));
+        problems = problems.concat(ran('global', `Global install (${themeName})`, groupsOf.get('global') ?? []));
+        problems = problems.concat(ran('claude_bob',
+          `Claude/Bob/OpenClaude per-repo emit (${themeName})`, groupsOf.get('claude_bob') ?? []));
+        continue;
+      }
       const out = path.join(tmp, themeName);
       // capture_output=True: BOTH streams, unlike the emits below, which redirect stdout
       // only. A failing build's stderr is not doctor's output either — the return code is.
@@ -291,6 +367,7 @@ export function doctorCollect({
       }
       problems = problems.concat(ran('build', `Build scan (${themeName})`,
         checkBuild(themeName, out)));
+      files = fileSetOf(out);
       problems = problems.concat(ran('global', `Global install (${themeName})`,
         globalEmitProblems(themeName)));
       problems = problems.concat(ran('claude_bob',
