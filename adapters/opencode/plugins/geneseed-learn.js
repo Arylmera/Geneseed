@@ -608,10 +608,14 @@ function mergeFeedback(old, bullets, cap = MAX_FEEDBACK_BULLETS, budget = MAX_NO
 }
 // ---- spec-feedback twin: END
 
-// Law I's credential pattern: a hand twin of js/hosts/hooks-prims.mjs SECRET_RE (two lines there,
-// so no tool-kept line twin); tests/plugins/learn.test.mjs holds the two sources equal.
-const FEEDBACK_SECRET_RE =
-  /\b(?:AKIA[0-9A-Z]{16}|ghp_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{30,}|sk-ant-[A-Za-z0-9_-]{20,}|xox[abprs]-[0-9A-Za-z-]{10,})\b|-----BEGIN [A-Z ]*PRIVATE KEY-----|\b(?:sk-(?:proj|svcacct|admin)-[A-Za-z0-9_-]{20,}|sk-[A-Za-z0-9]{40,}|AIza[0-9A-Za-z_-]{35}|npm_[A-Za-z0-9]{36,}|[sr]k_live_[A-Za-z0-9]{24,})/
+// Law I's credential pattern, copied from js/hosts/hooks-prims.mjs by tests/twins.mjs.
+// ---- secret pattern twin: BEGIN — the OpenCode guard, learn and activity plugins carry this
+// block verbatim (tests/twins.mjs). Its name there is the guard's: its own `SECRET_RE` is a path pattern.
+const SECRET_CONTENT_RE =
+  /\b(?:AKIA[0-9A-Z]{16}|gh[pous]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{30,}|hf_[A-Za-z0-9]{30,}|sk-ant-[A-Za-z0-9_-]{20,}|xox[abprs]-[0-9A-Za-z-]{10,})\b|-----BEGIN [A-Z ]*PRIVATE KEY-----|\b(?:sk-(?:proj|svcacct|admin)-[A-Za-z0-9_-]{20,}|sk-[A-Za-z0-9]{40,}|sk-(?=[A-Za-z_-]*\d)[A-Za-z0-9_-]{20,}|AIza[0-9A-Za-z_-]{35}|npm_[A-Za-z0-9]{36,}|[sr]k_(?:live|test)_[A-Za-z0-9]{24,}|glpat-[A-Za-z0-9_-]{20,}|eyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]*)|\bBearer [A-Za-z0-9._~+/-]{20,}=*|\bAccountKey=[A-Za-z0-9+/]{20,}=*|https:\/\/hooks\.slack\.com\/(?:services|workflows|triggers)\/[A-Za-z0-9_/-]{20,}|\b[a-z][a-z0-9+.-]*:\/\/[^\s:/@]+:(?!(?:pass(?:word)?|secret|changeme|x+)@)[^\s:/@$<>{}*]{3,}@/;
+// ---- secret pattern twin: END
+// The name the spec-feedback reader and tests/plugins/learn.test.mjs know it by.
+const FEEDBACK_SECRET_RE = SECRET_CONTENT_RE
 
 // The two notes roots, `{ machine, project }`: the twin of js/hosts/hooks-learn.mjs `notesRootsOf`,
 // which says why. MACHINE is the tier's notes/ for every install. PROJECT is <project>/notebook:

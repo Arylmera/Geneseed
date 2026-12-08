@@ -1380,8 +1380,10 @@ function sameAsRule(f, rules) {
 const ruleFilesUnder = (homes) => homes.filter(Boolean).flatMap((h) => ['user-rules.md', 'user-rules.draft.md'].map((n) => path.join(h, n)));
 
 // Law I's boundary half is `SECRET_RE` (`./hooks-prims.mjs`, where the activity writer reads it
-// too). `.env*` is exempt because Law I names it as the place a secret may live.
-const DOTENV_RE = /(^|[\\/])\.env(\.[^\\/]*)?$/;
+// too). `.env`, `.env.local` and `.env.<mode>.local` are exempt: Law I names them as the place a
+// secret may live, untracked. `.env.example` and `.env.production` are often committed, so they are
+// scanned (review 2026-12, S4; tests/unit/secret_pattern.test.mjs).
+const DOTENV_RE = /(^|[\\/])\.env(\.local|\.[^\\/]+\.local)?$/;
 
 export const SENSOR_LIST = '.geneseed/protected-checks.txt';
 // The done gate's list (`DONE_LIST`, `./hooks-prims.mjs`; #289) protects itself too, with or

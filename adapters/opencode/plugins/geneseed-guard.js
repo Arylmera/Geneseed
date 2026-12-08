@@ -337,24 +337,21 @@ const SECRET_RE = [
   /(^|\/)\.npmrc$/i,
   /(^|\/)\.pypirc$/i,
 ]
-// .env files are often edited legitimately → WARN, don't hard-block. Considered aligning this
-// with js/hosts/hooks.mjs's DOTENV_RE (`/(^|[\\/])\.env(\.[^\\/]*)?$/`) the way SECRET_CONTENT_RE
-// is aligned with SECRET_RE below — but the two diverge beyond case/slash-style: DOTENV_RE's
-// suffix is `*` (zero-or-more, any non-slash char — matches `.env.` and `.env!`), this one's is
-// `+` over `[\w.-]` (one-or-more, word/dot/hyphen only). Widening to DOTENV_RE's shape would
-// change which filenames warn instead of block on THIS host, not just fold case, so it is left
-// as-is rather than silently changing guard behaviour for a parity task.
-const SECRET_WARN_RE = [/(^|\/)\.env(\.[\w.-]+)?$/i]
+// The env files a secret may live in, untracked → WARN, don't hard-block: `.env`, `.env.local`
+// and `.env.<mode>.local`, the same names as js/hosts/hooks.mjs's DOTENV_RE, case-folded for
+// Windows. `.env.example` and `.env.production` are often committed, so their content is scanned
+// (review 2026-12, S4).
+const SECRET_WARN_RE = [/(^|[\\/])\.env(\.local|\.[^\\/]+\.local)?$/i]
 
-// Twin of js/hosts/hooks-prims.mjs's SECRET_RE (Law I's boundary half) — scans WRITE CONTENT for a
-// credential-shaped string, not the target path (SECRET_RE above is the path twin, file names
-// only). High-precision vendor prefixes only, same rationale as the Node side: a generic
-// "looks like entropy" scan fires on every hash and lockfile. Kept byte-identical by the parity
-// test in tests/plugins/guard.test.mjs — simple enough to literally diff, like the loss twin
-// block below. `.env*` is exempt (SECRET_WARN_RE above already names it as where a
-// secret may legitimately live) via the same path check used for the WARN tier.
+// Law I's boundary half, scanning WRITE CONTENT for a credential-shaped string, not the target path
+// (SECRET_RE above is the path pattern, file names only). Copied from js/hosts/hooks-prims.mjs by
+// tests/twins.mjs. The env files SECRET_WARN_RE names are exempt, through the same path check the
+// WARN tier uses.
+// ---- secret pattern twin: BEGIN — the OpenCode guard, learn and activity plugins carry this
+// block verbatim (tests/twins.mjs). Its name there is the guard's: its own `SECRET_RE` is a path pattern.
 const SECRET_CONTENT_RE =
-  /\b(?:AKIA[0-9A-Z]{16}|ghp_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{30,}|sk-ant-[A-Za-z0-9_-]{20,}|xox[abprs]-[0-9A-Za-z-]{10,})\b|-----BEGIN [A-Z ]*PRIVATE KEY-----|\b(?:sk-(?:proj|svcacct|admin)-[A-Za-z0-9_-]{20,}|sk-[A-Za-z0-9]{40,}|AIza[0-9A-Za-z_-]{35}|npm_[A-Za-z0-9]{36,}|[sr]k_live_[A-Za-z0-9]{24,})/
+  /\b(?:AKIA[0-9A-Z]{16}|gh[pous]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{30,}|hf_[A-Za-z0-9]{30,}|sk-ant-[A-Za-z0-9_-]{20,}|xox[abprs]-[0-9A-Za-z-]{10,})\b|-----BEGIN [A-Z ]*PRIVATE KEY-----|\b(?:sk-(?:proj|svcacct|admin)-[A-Za-z0-9_-]{20,}|sk-[A-Za-z0-9]{40,}|sk-(?=[A-Za-z_-]*\d)[A-Za-z0-9_-]{20,}|AIza[0-9A-Za-z_-]{35}|npm_[A-Za-z0-9]{36,}|[sr]k_(?:live|test)_[A-Za-z0-9]{24,}|glpat-[A-Za-z0-9_-]{20,}|eyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]*)|\bBearer [A-Za-z0-9._~+/-]{20,}=*|\bAccountKey=[A-Za-z0-9+/]{20,}=*|https:\/\/hooks\.slack\.com\/(?:services|workflows|triggers)\/[A-Za-z0-9_/-]{20,}|\b[a-z][a-z0-9+.-]*:\/\/[^\s:/@]+:(?!(?:pass(?:word)?|secret|changeme|x+)@)[^\s:/@$<>{}*]{3,}@/;
+// ---- secret pattern twin: END
 
 // Catastrophic, effectively irreversible shell → BLOCK. Both Unix and Windows shells,
 // since OpenCode runs natively on Windows and the agent may emit cmd / PowerShell.

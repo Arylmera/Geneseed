@@ -65,8 +65,9 @@ export const TWINS = [
   ['line', 'RELAY_DEFAULT_WINDOW', 'js/hosts/hooks-relay.mjs', plugin('guard')],
   ['decl', 'relayReason', 'js/hosts/hooks-relay.mjs', plugin('guard')],
   ['block', 'test-weakening', 'js/hosts/hooks-prims.mjs', plugin('context')],
-  // Law I's credential pattern: the activity writer redacts every snippet with it.
-  ['block', 'secret pattern', 'js/hosts/hooks-prims.mjs', plugin('activity')],
+  // Law I's credential pattern: the guard's content scan, learn's spec-feedback filter, and the
+  // activity writer's redaction of every snippet.
+  ...['guard', 'learn', 'activity'].map((p) => ['block', 'secret pattern', 'js/hosts/hooks-prims.mjs', plugin(p)]),
   ['block', 'rules preamble', 'js/hosts/hooks-context.mjs', plugin('context')],
   ['decl', 'runsUnpiped', 'js/hosts/hooks-done.mjs', plugin('context')],
   ['decl', 'normalizeRun', 'js/hosts/hooks-done.mjs', plugin('context')],
