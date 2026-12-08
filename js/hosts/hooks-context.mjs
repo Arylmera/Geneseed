@@ -489,11 +489,22 @@ function disp(pathStr, root) {
 }
 
 
+/**
+ * Every doc under `dir`, following symlinks. An `EXCLUDE_DIRS` entry is pruned by name before
+ * anything is read: filtering after the walk still traversed `docs/node_modules`. No such name
+ * is a doc's name, so a file pruned with it was never listed. The dirent's own type answers for
+ * a plain file or folder, so only a symlink (or a type the filesystem does not report) costs a
+ * stat; there were two per entry before (review P1).
+ */
 function rglobDocs(dir, acc = []) {
-  for (const name of listDir(dir)) {
-    const full = path.join(dir, name);
-    if (isDir(full)) rglobDocs(full, acc);
-    else if (isFile(full) && isDoc(name)) acc.push(full);
+  let entries;
+  try { entries = readdirSync(dir, { withFileTypes: true }); } catch { return acc; }
+  for (const e of entries) {
+    if (EXCLUDE_DIRS.has(e.name)) continue;
+    const full = path.join(dir, e.name);
+    const plain = e.isFile() || e.isDirectory();   // a symlink's dirent is neither
+    if (plain ? e.isDirectory() : isDir(full)) rglobDocs(full, acc);
+    else if (isDoc(e.name) && (plain ? e.isFile() : isFile(full))) acc.push(full);
   }
   return acc;
 }
@@ -520,8 +531,6 @@ export function discoverContext(root, host = 'claude') {
     const sub = path.join(root, d);
     if (!isDir(sub)) continue;
     for (const md of sortPaths(rglobDocs(sub))) {
-      const parts = path.relative(root, md).split(/[\\/]/);
-      if (parts.some((part) => EXCLUDE_DIRS.has(part))) continue;
       if (!eager.has(md) && !lazy.has(md)) lazy.set(md, null);
     }
   }
