@@ -148,3 +148,99 @@ test("OpenCode V1: a repo-configured fsmonitor program never runs", async () => 
   assert.match((await r.request()).at(-1).parts[0].text, /outside the write set: src\/new\.js/, "the re-score reached its diff")
   assert.equal(await fs.stat(marker).then(() => true, () => false), false, "the plugin ran the repo's fsmonitor program")
 })
+
+// With no card (review 2026-12, C1), the turn's end scores the files this session wrote against
+// HEAD, as js/hosts/risk-card.mjs's `diffGate` does: only more than 20 deleted lines, or a file
+// another agent changed first, speaks. Once per base and kind of reason; Direct mode only.
+const lines = (k) => Array.from({ length: k }, (_, i) => `l${i}`).join("\n") + "\n"
+async function bigRepo() {
+  const r = await setup()
+  await r.write("src/big.js", lines(40))
+  execFileSync("git", ["-C", r.repo, "add", "-A"])
+  execFileSync("git", ["-C", r.repo, "-c", "user.email=t@example.invalid", "-c", "user.name=t", "commit", "-qm", `big ${n}`])
+  return r
+}
+
+test("OpenCode V1, no card: this session's deletions are said once per base and kind", async () => {
+  const r = await bigRepo()
+  await r.touch("src/a.js", "b\n")
+  await r.idle()
+  assert.equal(said(await r.request()), false, "a one-line change says nothing")
+  await r.touch("src/big.js", lines(10))
+  await r.idle()
+  assert.match((await r.request()).at(-1).parts[0].text,
+    /^Geneseed \(direct mode risk\) — this session's uncommitted change since [0-9a-f]{40} scores 0\.8, blocking under the balanced preset: 31 lines deleted\. Stop and get the user's approval before you go on\.$/)
+  await r.touch("src/big.js", lines(3))
+  await r.idle()
+  assert.equal(said(await r.request()), false, "more deleted lines is the same ask")
+
+  const q = await bigRepo()
+  await q.write("src/big.js", "")
+  await q.touch("src/a.js", "b\n")
+  await q.idle()
+  assert.equal(said(await q.request()), false, "another agent's deletions are not this change")
+})
+
+test("OpenCode V1, no card: a Foreman install is not judged", async () => {
+  const harness = path.join(tmp, `harness-${n}`)
+  await fs.mkdir(harness, { recursive: true })
+  await fs.writeFile(path.join(harness, "AGENT.md"), "## Mode\n\n**Foreman** — the mode.\n")
+  process.env.GENESEED_HARNESS = harness
+  try {
+    const r = await bigRepo()
+    await r.touch("src/big.js", "")
+    await r.idle()
+    assert.equal(said(await r.request()), false)
+    // Control: the same change under a Direct install is said.
+    await fs.writeFile(path.join(harness, "AGENT.md"), "## Mode\n\n**Direct** — the mode.\n")
+    const q = await bigRepo()
+    await q.touch("src/big.js", "")
+    await q.idle()
+    assert.match((await q.request()).at(-1).parts[0].text, /40 lines deleted/)
+  } finally { delete process.env.GENESEED_HARNESS }
+})
+
+// `riskModeAndPreset` is a hand copy of js/hosts/installs.mjs's `modeOfDir` and `trustOfDir`, as
+// they read an OpenCode install. Each row is a harness layout. The original, read at test time,
+// decides what the turn's end must say about a 40-line deletion (0.8): nothing under Foreman or
+// under aggressive (blocking only above 0.8), otherwise a block under the preset read, else balanced.
+test("OpenCode, no card: the mode and preset are read as modeOfDir and trustOfDir read them", async () => {
+  const { modeOfDir, trustOfDir } = await import("../../js/hosts/installs.mjs")
+  const lead = (l) => `## Mode\n\n**${l}** — the mode.\n`
+  const trust = (l) => `# loop\n\nDefault trust preset: **${l}**\n`
+  const LAYOUTS = [
+    {},
+    { "AGENT.md": lead("Foreman") },
+    { "AGENT.md": `${lead("Foreman")}${lead("Direct")}` },
+    { "AGENT.md": "# no mode here\n", "CLAUDE.md": lead("Foreman") },
+    { "AGENT.md": lead("Direct"), "skills/loop/SKILL.md": trust("Aggressive") },
+    { "AGENT.md": lead("Direct"), "skills/loop/SKILL.md": "# loop\n", "skills/loop.md": trust("Prudent") },
+    { "AGENT.md": lead("Direct"), ".opencode/skills/loop.md": trust("Prudent") },
+    { "AGENT.md": lead("Direct"), ".claude/skills/loop.md": trust("Prudent") },
+  ]
+  const seen = new Set()
+  try {
+    for (const [i, files] of LAYOUTS.entries()) {
+      const harness = path.join(tmp, `parity-${n}-${i}`)
+      await fs.mkdir(harness, { recursive: true })
+      for (const [rel, text] of Object.entries(files)) {
+        await fs.mkdir(path.dirname(path.join(harness, rel)), { recursive: true })
+        await fs.writeFile(path.join(harness, rel), text)
+      }
+      process.env.GENESEED_HARNESS = harness
+      const mode = modeOfDir(harness, "opencode")
+      const preset = trustOfDir(harness, "opencode") ?? "balanced"
+      const want = mode === "foreman" || preset === "aggressive" ? null : `blocking under the ${preset} preset: 40 lines deleted`
+      seen.add(want === null ? `${mode}/${preset}` : preset)
+      const r = await bigRepo()
+      await r.touch("src/big.js", "")
+      await r.idle()
+      const last = (await r.request()).at(-1).parts[0].text
+      const what = JSON.stringify(Object.keys(files))
+      if (want === null) assert.ok(!last.startsWith(MARK), `${what}: nothing said, got ${last}`)
+      else assert.ok(last.startsWith(MARK) && last.includes(want), `${what}: ${want}, got ${last}`)
+    }
+  } finally { delete process.env.GENESEED_HARNESS }
+  // The table reaches every outcome, so no row agrees vacuously.
+  assert.deepEqual([...seen].sort(), ["balanced", "direct/aggressive", "foreman/balanced", "prudent"])
+})

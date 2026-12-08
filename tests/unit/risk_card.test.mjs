@@ -10,7 +10,7 @@ import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 
-import { cardVerdict, RISK_CARD } from '../../js/hosts/risk-card.mjs';
+import { cardVerdict, diffLatch, diffVerdict, reflogMovedAt, RISK_CARD } from '../../js/hosts/risk-card.mjs';
 import { homeOverrides, makeSandbox } from '../helpers/sandbox.mjs';
 import { spawnHook } from '../helpers/hook_run.mjs';
 
@@ -304,4 +304,182 @@ test('learn on Stop: a repo-configured fsmonitor program never runs', () => {
     assert.match(JSON.parse(v.out).reason, outsideBlock, 'the gate reached its diff');
     assert.equal(fs.existsSync(marker), false, 'the gate ran the repo\'s fsmonitor program');
   } finally { r.sb.cleanup(); }
+});
+
+// ---- no card: the Stop scores the real diff (review 2026-12, C1) ----------------------------------
+// The mode text no longer asks for a card before an edit. With none, the Stop scores the files this
+// session wrote against HEAD: nothing is declared, so the score starts at 0 and the write set is
+// those files, and only the diff's own escalation (more than 20 deleted lines, 0.8) or a file
+// another agent changed first can speak. Direct mode only, under the install's trust preset.
+
+const lines = (n, tag = 'l') => Array.from({ length: n }, (_, i) => `${tag}${i}`).join('\n') + '\n';
+const commitAll = (r, msg) => { git(r.proj, 'add', '-A'); git(r.proj, '-c', 'user.email=t@example.invalid', '-c', 'user.name=t', 'commit', '-qm', msg); };
+const noCardBlock = (n) => new RegExp(`^Geneseed \\(direct mode risk\\) — this session's uncommitted change since [0-9a-f]{40} scores 0\\.8, blocking under the balanced preset: ${n} lines deleted\\. Stop and get the user's approval before you go on\\.$`);
+
+test('reflogMovedAt: the last entry\'s time, rounded up, only when it names HEAD', () => {
+  const sha = 'a'.repeat(40);
+  const entry = (to, secs) => `${'0'.repeat(40)} ${to} t <t@example.invalid> ${secs} +0100\tcommit: x`;
+  const rows = [
+    ['the last entry names HEAD', `${entry('b'.repeat(40), 5)}\n${entry(sha, 1000)}\n`, 1_001_000],
+    ['a stale log, HEAD moved without it', `${entry(sha, 5)}\n${entry('b'.repeat(40), 1000)}\n`, null],
+    ['no log at all', '', null],
+    ['a torn last line', `${entry(sha, 1000)}\n${sha} ${sha} t <t`, null],
+  ];
+  for (const [what, text, want] of rows) assert.equal(reflogMovedAt(text, sha), want, what);
+});
+
+test('diffLatch: the base and the kinds of reason, never their counts', () => {
+  const v = (...reasons) => ({ reasons });
+  assert.equal(diffLatch('b1', v('25 lines deleted')), diffLatch('b1', v('31 lines deleted')), 'one more deleted line is the same ask');
+  assert.notEqual(diffLatch('b1', v('25 lines deleted')), diffLatch('b2', v('25 lines deleted')), 'a commit is a new base');
+  assert.notEqual(diffLatch('b1', v('25 lines deleted')),
+    diffLatch('b1', v('25 lines deleted', 'files another agent had changed before this session wrote it: src/a.js')), 'a shared file is a new reason');
+});
+
+test('diffVerdict: no write set to leave, so only deletions and shared files speak', () => {
+  const own = { touched: ['src/a.js', 'src/new.js'], shared: [], fold: false };
+  assert.equal(diffVerdict([row('src/a.js', 50, 3), row('src/new.js', 9)], own, 'balanced'), null, 'additions alone: silent');
+  assert.equal(diffVerdict([row('src/other.js', 0, 90)], own, 'balanced'), null, 'another agent\'s deletions are not this change');
+  const v = diffVerdict([row('src/a.js', 0, 21)], own, 'balanced');
+  assert.deepEqual([v.score, v.declared, v.reasons, v.card], [0.8, 0, ['21 lines deleted'], false]);
+  assert.equal(diffVerdict([row('src/a.js', 0, 20)], own, 'balanced'), null, 'twenty lines is not more than twenty');
+  assert.equal(diffVerdict([row('src/a.js', 0, 21)], own, 'aggressive'), null, '0.8 is soft under aggressive');
+  assert.deepEqual(diffVerdict([], { ...own, shared: ['src/a.js'] }, 'balanced').reasons,
+    ['files another agent had changed before this session wrote it: src/a.js']);
+});
+
+test('learn on Stop, no card: this session\'s deletions block once per base and kind', () => {
+  const r = repo();
+  try {
+    r.write('src/big.js', lines(40));
+    commitAll(r, 'big');
+    r.touch('src/a.js', 'b\n');
+    assert.equal(r.stop().out, '', 'a small change with no card prints nothing');
+    r.touch('src/big.js', lines(10));
+    const v = JSON.parse(r.stop().out);
+    assert.equal(v.decision, 'block');
+    assert.match(v.reason, noCardBlock(31), 'every file it wrote: 30 lines in big.js, the one replaced in a.js');
+    assert.equal(r.stop().out, '', 'the same ask never twice');
+    r.touch('src/big.js', lines(4));
+    assert.equal(r.stop().out, '', 'more deleted lines is the same kind of reason');
+    commitAll(r, 'approved');
+    r.write('src/big2.js', lines(30));
+    commitAll(r, 'big2');
+    r.touch('src/big2.js', lines(5));
+    assert.match(JSON.parse(r.stop().out).reason, noCardBlock(25), 'a new base asks afresh');
+  } finally { r.sb.cleanup(); }
+});
+
+test('learn on Stop, no card: another agent\'s deletions, and a session that wrote nothing, are not judged', () => {
+  const r = repo();
+  try {
+    r.write('src/big.js', lines(40));
+    commitAll(r, 'big');
+    r.write('src/big.js', '');
+    assert.equal(r.stop().out, '', 'this session wrote nothing');
+    r.touch('src/a.js', 'b\n');
+    assert.equal(r.stop().out, '', 'its one-line change is all it is judged on');
+  } finally { r.sb.cleanup(); }
+});
+
+test('learn on Stop, no card: Direct mode only, under the install\'s trust preset', () => {
+  const run = (setup, want) => {
+    const r = repo();
+    try {
+      r.write('src/big.js', lines(40));
+      commitAll(r, 'big');
+      setup(path.join(r.sb.path, 'install'));
+      r.touch('src/big.js', '');
+      const { out } = r.stop();
+      if (want) assert.match(JSON.parse(out).reason, want);
+      else assert.equal(out, '');
+    } finally { r.sb.cleanup(); }
+  };
+  const carrier = (lead) => (install) => fs.writeFileSync(path.join(install, 'CLAUDE.md'), `## Mode\n\n${lead} — the mode.\n`);
+  const loop = (label) => (install) => {
+    fs.mkdirSync(path.join(install, 'skills', 'loop'), { recursive: true });
+    fs.writeFileSync(path.join(install, 'skills', 'loop', 'SKILL.md'), `# loop\n\nDefault trust preset: **${label}**\n`);
+  };
+  run(carrier('**Foreman**'), null);
+  run(carrier('**Direct**'), /scores 0\.8, blocking under the balanced preset: 40 lines deleted/);
+  run(() => {}, /blocking under the balanced preset/);
+  run(loop('Aggressive'), null);
+  run(loop('Prudent'), /blocking under the prudent preset: 40 lines deleted/);
+});
+
+test('learn on Stop, no card: a file another agent changed first is asked about, a file the session committed is not', () => {
+  const r = repo();
+  try {
+    // HEAD moved a minute ago: the session's writes below all come after it.
+    const log = path.join(r.proj, '.git', 'logs', 'HEAD');
+    fs.writeFileSync(log, fs.readFileSync(log, 'utf8').replace(/> (\d+) /g, (_, s) => `> ${Number(s) - 60} `));
+    r.write('src/a.js', 'other agent\n');
+    r.touch('src/a.js', 'mine\n');
+    const v = JSON.parse(r.stop().out);
+    assert.match(v.reason, /^Geneseed \(direct mode risk\) — this session shares files with another agent's change since [0-9a-f]{40}: files another agent had changed before this session wrote it: src\/a\.js\. Stop and get the user's approval before you go on\.$/);
+
+    const q = repo();
+    try {
+      q.touch('src/a.js', 'mine\n');
+      commitAll(q, 'mine');
+      q.touch('src/a.js', 'mine again\n');
+      assert.equal(q.stop().out, '', 'its first write came before HEAD moved: its own committed work');
+    } finally { q.sb.cleanup(); }
+  } finally { r.sb.cleanup(); }
+});
+
+// `installMode` and `installPreset` are hand copies of ./installs.mjs's `modeOfDir` and `trustOfDir`
+// (importing that module costs every Stop some 50 ms). Each row is an install layout; for every host
+// the no-card gate runs on, and for no host, the copy must read what the original reads. The
+// original is the reference, read at test time, never a stored answer. The copies name the two modes
+// and the three presets by hand, so a new mode or preset fails the first two assertions: give
+// `installMode` and the context plugin's `riskModeAndPreset` a branch for it, then extend them.
+test('installMode and installPreset read what modeOfDir and trustOfDir read', async () => {
+  const { modeOfDir, trustOfDir } = await import('../../js/hosts/installs.mjs');
+  const { discoverNames } = await import('../../js/build/source.mjs');
+  const { PRESETS } = await import('../../js/loop/score.mjs');
+  const { installMode, installPreset } = await import('../../js/hosts/risk-card.mjs');
+  assert.deepEqual(discoverNames('modes', 'direct'), ['direct', 'foreman'], 'a new mode: teach the hand copies to read it');
+  assert.deepEqual(Object.keys(PRESETS).sort(), ['aggressive', 'balanced', 'prudent'], 'a new preset: teach the hand copies to read it');
+  const lead = (l) => `## Mode\n\n**${l}** — the mode.\n`;
+  const trust = (l) => `# loop\n\nDefault trust preset: **${l}**\n`;
+  const LAYOUTS = [
+    {},
+    { 'AGENT.md': lead('Direct') },
+    { 'AGENT.md': lead('Foreman') },
+    { 'AGENT.md': `${lead('Foreman')}${lead('Direct')}` },
+    { 'AGENT.md': '# no mode here\n', 'CLAUDE.md': lead('Foreman') },
+    { '.openclaude/CLAUDE.md': lead('Direct'), 'CLAUDE.md': lead('Foreman') },
+    { 'CLAUDE.md': '# no mode here\n', 'rules/geneseed.md': lead('Foreman') },
+    { 'AGENTS.md': lead('Foreman') },
+    { 'skills/loop/SKILL.md': trust('Aggressive') },
+    { 'skills/loop.md': trust('Prudent') },
+    { 'skills/loop/SKILL.md': '# loop\n', 'skills/loop.md': trust('Balanced') },
+    { '.claude/skills/loop/SKILL.md': trust('Aggressive') },
+    { '.opencode/skills/loop.md': trust('Prudent') },
+    { '.openclaude/skills/loop/SKILL.md': trust('Prudent'), '.claude/skills/loop.md': trust('Aggressive') },
+  ];
+  const HOSTS_JUDGED = [null, 'claude', 'openclaude', 'opencode'];
+  const sb = makeSandbox('rc-parity-');
+  const seen = { mode: new Set(), preset: new Set() };
+  try {
+    LAYOUTS.forEach((files, i) => {
+      const d = path.join(sb.path, `i${i}`);
+      fs.mkdirSync(d, { recursive: true });
+      for (const [rel, text] of Object.entries(files)) {
+        fs.mkdirSync(path.dirname(path.join(d, rel)), { recursive: true });
+        fs.writeFileSync(path.join(d, rel), text);
+      }
+      for (const host of HOSTS_JUDGED) {
+        const what = `${JSON.stringify(Object.keys(files))} host=${host}`;
+        assert.equal(installMode(d, host), modeOfDir(d, host), `mode: ${what}`);
+        assert.equal(installPreset(d, host), trustOfDir(d, host), `preset: ${what}`);
+        seen.mode.add(modeOfDir(d, host));
+        seen.preset.add(trustOfDir(d, host));
+      }
+    });
+  } finally { sb.cleanup(); }
+  // The table reaches every answer, so no row agrees vacuously.
+  assert.deepEqual([...seen.mode].sort(), [null, 'direct', 'foreman'].sort());
+  assert.deepEqual([...seen.preset].sort(), [null, 'aggressive', 'balanced', 'prudent'].sort());
 });

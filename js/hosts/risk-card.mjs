@@ -1,18 +1,25 @@
 /**
- * Direct mode's re-score: at a turn's end, the risk the session DECLARED for its change, scored
- * again on the real diff. Wired into `learn` on Stop (Claude Code, OpenClaude); the OpenCode twin
+ * Direct mode's re-score: at a turn's end, the session's change scored on the real diff, against
+ * what it declared when it wrote a card. Wired into `learn` on Stop (Claude Code, OpenClaude); the OpenCode twin
  * runs at the turn's end too (V1 `session.idle`, V2 `session.execution.succeeded`) and says it on
- * the next request. Bob and Antigravity: the declaration in the mode's text only.
+ * the next request. Bob and Antigravity: the scoring in the mode's text only.
  *
- * THE CARD. Direct mode tells the session to write `.geneseed/risk-card.json` at the git root
- * before an edit: `{ "actions": [...], "writeSet": [...], "base": "<HEAD sha>", "preset": "..." }`,
- * `contracts` optional. `.geneseed/` is ignored by its own `.gitignore` (rule-gate writes it before
- * the card's first write), so the card is never committed. No card, no re-score: Foreman and a loop never write one, which is how "only in direct
- * mode" holds without reading the install's mode. A repo with a `LOOP.md` at its root is skipped
- * all the same — a loop scores its own iterations.
+ * NO CARD, THE DEFAULT (review 2026-12, C1). Writing a card before each edit cost one tool call
+ * per edit, a silent one too, so the mode text no longer asks for one: the session scores in its
+ * head, and `diffGate` scores the files it wrote against HEAD. Nothing is declared, so the score
+ * starts at 0 and the write set is those files: only more than 20 deleted lines, or a file another
+ * agent changed first, can speak. Only in direct mode, read back off the install's carrier
+ * (`installMode`), under its trust preset (`installPreset`), since nothing else marks the mode now.
+ *
+ * THE CARD, STILL READ. A session may write `.geneseed/risk-card.json` at the git root:
+ * `{ "actions": [...], "writeSet": [...], "base": "<HEAD sha>", "preset": "..." }`, `contracts`
+ * optional. `.geneseed/` is ignored by its own `.gitignore` (rule-gate writes it before the card's
+ * first write), so the card is never committed. A card on disk takes the card path below, whatever
+ * the mode. A repo with a `LOOP.md` at its root is skipped either way — a loop scores its own
+ * iterations.
  *
  * WHY ONLY ON STOP. The hook path costs ~14 ms per tool call; a turn ends once. Spawning git there
- * costs one diff per turn, and only when a card exists.
+ * costs one diff per turn, and only when the session wrote a file in the repository.
  *
  * THE SCORE CAN ONLY RISE (`actualRisk`, js/loop/score.mjs): a file outside the write set, more
  * than 20 deleted lines, a `contracts` file. The gate speaks only when that rise makes the change
@@ -28,19 +35,25 @@
  *
  * ONCE PER CARD. The block is recorded with the card's text; the same card never blocks twice.
  * After the user approves, the session rewrites the card to what the change really is, and the
- * next Stop judges that.
+ * next Stop judges that. With no card, once per base and kind of reason (`diffLatch`): a commit,
+ * or a new shared file, asks again; one more deleted line does not.
+ *
+ * WITH NO CARD, WHOSE FILE. A file counts as shared only when the session first wrote it after
+ * HEAD last moved (the reflog's last entry, `headMovedAt`, read off disk at Stop): an earlier first
+ * write may be the session's own work, committed since. Without a reflog none is judged shared.
+ * Recording HEAD on each write instead cost rule-gate's hot path up to 4 ms a write (2026-12-08).
  */
 import { createHash } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { Buffer } from 'node:buffer';
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { closeSync, existsSync, mkdirSync, openSync, readFileSync, readSync, statSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { printOut as out, printErr as err } from '../lib/fs.mjs';
 import { NO_WINDOW } from '../lib/proc.mjs';
 import { actualRisk, declaredRisk, decide, DEFAULT_PRESET, parseNumstat, PRESETS } from '../loop/score.mjs';
-import { gitRootOf } from './gitref.mjs';
+import { gitDirOf, gitRootOf, headCommit } from './gitref.mjs';
 import { recordGate } from './hooks.mjs';
-import { DONE_GATE_DIR } from './hosts.mjs';
+import { carriersFor, CARRIERS, DONE_GATE_DIR, HOSTS } from './hosts.mjs';
 import { contentKey, readTouches, samePath, sidKey, writtenSinceByOther } from './risk-touch.mjs';
 
 // ---- risk card twin: BEGIN
@@ -79,15 +92,47 @@ function cardVerdict(card, rows, own = null) {
   return { declared, score, preset, reasons: why, escalated };
 }
 
+/**
+ * With no card: the verdict on this session's own uncommitted change, `rows` being the diff since
+ * HEAD. Nothing was declared, so the score starts at 0 and the write set is the files themselves:
+ * only the diff's own escalations (more than 20 deleted lines) and a shared file can speak.
+ */
+function diffVerdict(rows, own, preset) {
+  const mine = new Set(own.touched.map((f) => pathKey(f, own.fold)));
+  const files = rows.filter((r) => r.file !== RISK_CARD && mine.has(pathKey(r.file, own.fold)));
+  const v = cardVerdict({ actions: [], writeSet: files.map((r) => r.file), preset }, files, own);
+  return v && { ...v, card: false };
+}
+
+/**
+ * The no-card verdict's once-only key: the base and the KINDS of reason, never their counts, so
+ * one more deleted line does not ask again; a new shared file, or a commit (a new base), does.
+ */
+const diffLatch = (base, v) => `${base}\n${v.reasons.map((r) => r.replace(/\d+/g, 'N')).join('\n')}`;
+
+/**
+ * When HEAD last moved (ms), from the text of `<gitdir>/logs/HEAD` (its tail is enough): the
+ * last entry's time, rounded up to the next second, so a write in the second of the commit counts
+ * as before it. null when the last entry does not name `head` (no reflog, or a stale one).
+ */
+function reflogMovedAt(text, head) {
+  const last = String(text).split('\n').map((l) => l.trim()).filter(Boolean).at(-1) ?? '';
+  const m = /^[0-9a-f]+ ([0-9a-f]+) .*> (\d+) [+-]\d{4}\t/.exec(last);
+  return m && m[1] === head ? (Number(m[2]) + 1) * 1000 : null;
+}
+
 /** What the session is told, on every host. */
 function riskReason(v, base) {
   const head = v.escalated === false
     ? `Geneseed (direct mode risk) — this session shares files with another agent's change since ${base}: `
-    : `Geneseed (direct mode risk) — the diff since ${base} scores ${v.score}, blocking under the `
-      + `${v.preset} preset, above the ${v.declared} declared in ${RISK_CARD}: `;
+    : v.card === false
+      ? `Geneseed (direct mode risk) — this session's uncommitted change since ${base} scores ${v.score}, `
+        + `blocking under the ${v.preset} preset: `
+      : `Geneseed (direct mode risk) — the diff since ${base} scores ${v.score}, blocking under the `
+        + `${v.preset} preset, above the ${v.declared} declared in ${RISK_CARD}: `;
   return `${head}${v.reasons.join('; ')}. `
-    + 'Stop and get the user\'s approval before you go on, then rewrite the card to what the change '
-    + 'really is.';
+    + 'Stop and get the user\'s approval before you go on'
+    + (v.card === false ? '.' : ', then rewrite the card to what the change really is.');
 }
 
 /**
@@ -126,6 +171,22 @@ function ownOf(touches, root, text, otherWrote, keysOf) {
   if (!last) return null;
   if (typeof last.w === 'string' && last.w !== contentKey(text)) return null;
   if (otherWrote(cardAbs, last.t)) return null;
+  return touchedSince(touches, root, last.t, keysOf);
+}
+
+/**
+ * The `own` of `diffVerdict`, with no card: every file this session wrote, and as shared those it
+ * first wrote since HEAD last moved (`movedAt`, ms; null: none is judged shared) whose content
+ * just before that write was not HEAD's. A file first written before HEAD moved may be the
+ * session's own committed work. null when the session wrote nothing under `root`.
+ */
+function ownSince(touches, root, movedAt, keysOf) {
+  const own = touchedSince(touches, root, movedAt ?? Infinity, keysOf);
+  return own.touched.length ? own : null;
+}
+
+/** `ownOf` and `ownSince`'s common half: the files touched, and the shared ones first written at or after `since`. */
+function touchedSince(touches, root, since, keysOf) {
   const first = new Map();
   for (const r of touches) {
     const rel = path.relative(root, path.resolve(r.f));
@@ -133,9 +194,9 @@ function ownOf(touches, root, text, otherWrote, keysOf) {
     const key = rel.replaceAll('\\', '/');
     if (key !== RISK_CARD && !first.has(key)) first.set(key, r);
   }
-  // Shared: a file this session first wrote after the card, whose content just before that write
-  // was not the base's. A file it wrote before the card is its own earlier work, not judged here.
-  const fresh = [...first].filter(([, r]) => r.t >= last.t && r.h !== '?').map(([rel]) => rel)
+  // Shared: a file this session first wrote after the card (or HEAD's last move), whose content
+  // just before that write was not the base's. A file it wrote before is its own earlier work.
+  const fresh = [...first].filter(([, r]) => r.t >= since && r.h !== '?').map(([rel]) => rel)
     .filter((rel) => !/[\r\n]/.test(rel));
   const keys = fresh.length ? keysOf(fresh) : new Map();
   const shared = keys ? fresh.filter((rel) => keys.has(rel) && keys.get(rel) !== (first.get(rel).h ?? null)) : [];
@@ -180,7 +241,7 @@ export function riskGate(meta, args, install) {
     const root = gitRootOf(cwd);
     if (!root || existsSync(path.join(root, 'LOOP.md'))) return null;
     let text;
-    try { text = readFileSync(path.join(root, RISK_CARD), 'utf8'); } catch { return null; }
+    try { text = readFileSync(path.join(root, RISK_CARD), 'utf8'); } catch { return diffGate(meta, args, install, root); }
     let card;
     try { card = JSON.parse(text); } catch {
       err(`[risk-gate] ${RISK_CARD} is not JSON — not judged.\n`);
@@ -222,4 +283,99 @@ export function riskGate(meta, args, install) {
   }
 }
 
-export { cardVerdict, riskReason, RISK_CARD };
+/**
+ * The install's mode and trust preset, read as `modeOfDir` and `trustOfDir` (./installs.mjs) read
+ * them: hand twins, because importing that module costs every Stop some 50 ms (measured
+ * 2026-12-08), and this path reads two short files. The mode is a mode's bold lead in a carrier
+ * (`**Direct**` first, as `discoverNames` orders them): with a host, the first of its carriers that
+ * exists decides; with none, the first carrier holding a lead. Antigravity's chunk files are not
+ * read: `riskGate` never runs there. The preset is the loop skill's `Default trust preset` line,
+ * at the install root, then under each host's project marker (the host's own, with a host).
+ * tests/unit/risk_card.test.mjs holds both against the originals, row by row.
+ */
+function installMode(install, host) {
+  for (const c of host ? carriersFor(host) : CARRIERS) {
+    let text;
+    try { text = readFileSync(path.join(install, c), 'utf8'); } catch { continue; }
+    if (text.includes('**Direct**')) return 'direct';
+    if (text.includes('**Foreman**')) return 'foreman';
+    if (host) return null;
+  }
+  return null;
+}
+const TRUST_RE = /^Default trust preset: \*\*(Prudent|Balanced|Aggressive)\*\*/m;
+function installPreset(install, host) {
+  const rows = host ? HOSTS.filter((h) => h.host === host) : HOSTS;
+  for (const base of ['', ...rows.map((h) => h.projectMarker)]) {
+    for (const rel of [['skills', 'loop', 'SKILL.md'], ['skills', 'loop.md']]) {
+      try {
+        const m = TRUST_RE.exec(readFileSync(path.join(install, base, ...rel), 'utf8'));
+        if (m) return m[1].toLowerCase();
+      } catch { /* not deployed here */ }
+    }
+  }
+  return null;
+}
+
+/** When HEAD last moved in `root` (`reflogMovedAt`), off the reflog's last 4 KiB; null when unreadable. */
+function headMovedAt(root, head) {
+  let fd;
+  try {
+    const file = path.join(gitDirOf(root), 'logs', 'HEAD');
+    const size = statSync(file).size;
+    const len = Math.min(size, 4096);
+    const buf = Buffer.alloc(len);
+    fd = openSync(file, 'r');
+    readSync(fd, buf, 0, len, size - len);
+    return reflogMovedAt(buf.toString('utf8'), head);
+  } catch {
+    return null;
+  } finally {
+    if (fd !== undefined) try { closeSync(fd); } catch { /* closed */ }
+  }
+}
+
+/**
+ * The gate with no card (review 2026-12, C1): the mode text no longer asks for one, so the Stop
+ * scores the real diff of the files this session wrote against HEAD. Direct mode only (the
+ * install's mode, read back off its carrier; an unreadable one is the default, direct), under the
+ * install's trust preset, else `balanced`. Spawns nothing when the session wrote nothing in this
+ * repository. A block is recorded with its `diffLatch`: the same reasons on the same base never
+ * block twice.
+ */
+function diffGate(meta, args, install, root) {
+  const host = args.host || null;
+  const mode = install ? installMode(install, host) : null;
+  if (mode && mode !== 'direct') return null;
+  const touches = readTouches(install, meta.session_id);
+  if (!touches.length) return null;
+  const base = headCommit(root);
+  if (!base) return null;
+  const own = ownSince(touches, root, headMovedAt(root, base), (rels) => baseKeys(root, base, rels));
+  if (!own) return null;
+  const diff = git(root, ['diff', '--numstat', base, '--']);
+  if (diff.status !== 0) {
+    err(`[risk-gate] git diff against ${base} failed — not judged.\n`);
+    return null;
+  }
+  const preset = (install && installPreset(install, host)) || DEFAULT_PRESET;
+  const v = diffVerdict(parseNumstat(diff.stdout), own, preset);
+  if (!v) return null;
+  const latch = diffLatch(base, v);
+  const flag = flagFile(install, meta);
+  let seen = {};
+  try { seen = flag ? JSON.parse(readFileSync(flag, 'utf8')) : {}; } catch { /* none yet */ }
+  if (seen && seen.diff === latch) return null;
+  if (flag) {
+    try {
+      mkdirSync(path.dirname(flag), { recursive: true });
+      writeFileSync(flag, JSON.stringify({ ...(seen && typeof seen === 'object' ? seen : {}), diff: latch }));
+    } catch { /* unrecorded: may block once more, never forever (stop_hook_active) */ }
+  }
+  if (!flag && meta.stop_hook_active === true) return null;
+  recordGate(install, 'risk-gate', 'echo-the-intent');
+  out(`${JSON.stringify({ decision: 'block', reason: riskReason(v, base) })}\n`);
+  return 'block';
+}
+
+export { cardVerdict, diffLatch, diffVerdict, installMode, installPreset, reflogMovedAt, riskReason, RISK_CARD };

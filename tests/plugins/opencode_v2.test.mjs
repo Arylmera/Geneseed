@@ -464,6 +464,63 @@ test("context: prepends the block once per request, skips child sessions", async
   assert.equal(child.messages.length, 1)
 })
 
+// Direct mode's re-score on V2 (review 2026-12, C1): `execute.before` records the session's write
+// (`noteTouch`), `session.execution.succeeded` scores it against HEAD (`noteRisk`), and the next
+// request's `context` hook says it as the LAST message. A file deleted whole, 40 lines, scores 0.8
+// (delete): blocking under balanced. The same deletion made with no tool call of this session (another
+// agent's) is not this session's change, and says nothing. Before `noteTouch` was wired here, V2
+// recorded no write, and the turn-end listener ran in visible delivery only, so no V2 turn was ever
+// scored. That listener now runs in the default (invisible) delivery too, where a new session still
+// gets no synthetic message: the block rides the `context` hook there.
+test("context: a V2 session's own deletion is scored at the turn's end and said on the next request", async () => {
+  const repo = path.join(tmp, "repo-risk-v2")
+  const git = (...args) => execFileSync("git", ["-C", repo, "-c", "user.email=t@example.invalid", "-c", "user.name=t", ...args], { encoding: "utf8" })
+  await fs.mkdir(path.join(repo, "src"), { recursive: true })
+  git("init", "-q")
+  const lines = Array.from({ length: 40 }, (_, i) => `l${i}`).join("\n") + "\n"
+  await fs.writeFile(path.join(repo, "src", "big.js"), lines)
+  await fs.writeFile(path.join(repo, "src", "other.js"), lines)
+  git("add", ".")
+  git("commit", "-qm", "base")
+  const { ctx, hooks, emit, calls } = fakeCtx({ directory: repo, session: { get: async () => ({ title: "work" }) } })
+  const cleanup = await (await load("context")).setup(ctx)
+  const MARK = "Geneseed (direct mode risk)"
+  const last = async (sessionID) => {
+    const ev = { sessionID, model: { providerID: "a", id: "m" }, system: [],
+      messages: [{ role: "user", content: [{ type: "text", text: "go" }] }] }
+    await hooks.session.context(ev)
+    return ev.messages.at(-1).content[0].text
+  }
+  const end = async (sessionID) => {
+    emit("session.execution.succeeded", { sessionID })
+    await settle()
+  }
+  try {
+    emit("session.created", { sessionID: "r1", title: "work" })
+    await settle()
+    assert.deepEqual(calls.filter(([m]) => m === "synthetic"), [], "invisible delivery posts no synthetic message")
+    // Another agent's deletion: no execute.before of this session saw it.
+    await fs.writeFile(path.join(repo, "src", "other.js"), "")
+    await end("r1")
+    assert.ok(!(await last("r1")).startsWith(MARK), "another agent's deletion is not this session's change")
+    git("checkout", "--", "src/other.js")
+
+    const file = path.join(repo, "src", "big.js")
+    await hooks.tool["execute.before"]({ id: "c1", sessionID: "r1", tool: "write", input: { filePath: file, content: "" } })
+    await fs.writeFile(file, "")
+    await end("r1")
+    let said = ""
+    // The score spawns git three times: under a loaded suite that takes more than one settle, so wait for
+    // the reminder, up to 5 s, as `until` does.
+    for (const stop = Date.now() + 5000; !said.startsWith(MARK) && Date.now() < stop;) {
+      said = await last("r1")
+      if (!said.startsWith(MARK)) await settle()
+    }
+    assert.match(said, /^Geneseed \(direct mode risk\) — this session's uncommitted change since [0-9a-f]{40} scores 0\.8, blocking under the balanced preset: 40 lines deleted\. Stop and get the user's approval before you go on\.$/)
+    assert.ok(!(await last("r1")).startsWith(MARK), "said once")
+  } finally { cleanup?.() }
+})
+
 // ---- ponytail -------------------------------------------------------------------
 // The switch is read off the expanded /ponytail template's first line (no
 // command.execute.before on V2); the ruleset goes into the request's system parts.
