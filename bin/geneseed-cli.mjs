@@ -160,6 +160,9 @@ const VERBS = {
   // Native: writes an install profile from a global install (`setup --profile` installs one).
   // Its absolute gate is tests/unit/profiles.test.mjs.
   profile: () => import('../js/maintain/profiles.mjs').then((m) => m.cmdProfile),
+  // Native: the gate ledger as a list of events, classed (asked you, sent the agent back,
+  // blocked). Read-only. Its absolute gate is tests/unit/gates_api.test.mjs.
+  gates: () => import('../js/inspect/gates.mjs').then((m) => m.cmdGates),
 };
 
 /** Levenshtein distance, for the one "did you mean" an unknown verb gets. */

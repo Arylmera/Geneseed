@@ -152,7 +152,7 @@ export function GatesKpi({ gates, laws, read, pending }) {
   return (
     <Kpi
       id="ldg-k-gates"
-      title="Gate asks · 30 days"
+      title="Gate events · 30 days"
       className="ldg-kpi-gates"
       aside={
         <a className="ldg-kpi-aside" href="#/laws" aria-label="Open the Constitution">
@@ -165,12 +165,12 @@ export function GatesKpi({ gates, laws, read, pending }) {
       ) : !gates ? (
         <ReadFailed what="Gate activity" read={read} />
       ) : !g.total ? (
-        <p className="dim">No gate asked in 30 days.</p>
+        <p className="dim">No gate event in 30 days.</p>
       ) : (
         <>
           <span className="ldg-kpi-line">
             <span className="mono ldg-kpi-fig">{g.total}</span>{' '}
-            <span className="dim">{`· ${g.top.name} ${g.top.n}`}</span>
+            <span className="dim">{g.split ? `· ${g.split}` : `· ${g.top.name} ${g.top.n}`}</span>
           </span>
           {g.perDay.length > 1 ? <Spark vals={g.perDay} i={1} fill /> : null}
         </>

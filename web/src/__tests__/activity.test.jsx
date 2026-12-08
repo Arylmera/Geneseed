@@ -273,7 +273,7 @@ describe('Activity page', () => {
     expect(names(2)).toEqual([
       'Live sessions are on',
       'Runs per day · 14 days',
-      'Gate asks by rule · 30 days',
+      'Gate events by rule · 30 days',
       'Waiting on you',
       'fix it',
     ])
@@ -359,9 +359,54 @@ describe('Activity page: Today strip and feed', () => {
     render(<Activity />)
     await screen.findAllByRole('img', { name: /^Took / })
     expect(within(region('Runs per day · 14 days')).getByText('3')).toBeTruthy()
-    const gates = region('Gate asks by rule · 30 days')
+    const gates = region('Gate events by rule · 30 days')
     expect(within(gates).getByText('7')).toBeTruthy() // 4 + 3
     expect(within(gates).getByText('law-4')).toBeTruthy()
+  })
+
+  // With the server's split, the card states the classes, each rule names its own, and the feed
+  // line carries the split under a "gates" badge, never "asked" for a send-back.
+  it('shows the class split in the card and the feed when the server sends it', async () => {
+    const per = new Array(30).fill(0)
+    per[29] = 4
+    const zero = new Array(30).fill(0)
+    const base = fixture()
+    global.fetch = vi.fn((url, opts) =>
+      url === '/api/gates'
+        ? Promise.resolve(
+            okResp({
+              days: utcDays(30),
+              rules: [
+                {
+                  rule: 'law-3',
+                  n: 4,
+                  per_day: per,
+                  by_class: { asked: 0, 'sent-back': 4, blocked: 0, ended: 0, unknown: 0 },
+                },
+              ],
+              classes: [
+                { class: 'asked', label: 'asked you', n: 0, per_day: zero },
+                { class: 'sent-back', label: 'sent the agent back', n: 4, per_day: per },
+                { class: 'blocked', label: 'blocked', n: 0, per_day: zero },
+                { class: 'ended', label: 'turn ended unproven', n: 0, per_day: zero },
+                { class: 'unknown', label: 'unknown', n: 0, per_day: zero },
+              ],
+            }),
+          )
+        : base(url, opts),
+    )
+    render(<Activity />)
+    await screen.findAllByRole('img', { name: /^Took / })
+    const card = region('Gate events by rule · 30 days')
+    expect(
+      within(card).getByText(
+        'asked you 0 · sent the agent back 4 · blocked 0 · turn ended unproven 0',
+      ),
+    ).toBeTruthy()
+    expect(within(card).getByText('sent the agent back 4')).toBeTruthy()
+    const feed = within(region('Feed'))
+    expect(feed.getByText('gates')).toBeTruthy()
+    expect(feed.queryAllByText('asked')).toEqual([])
   })
 
   it('says "gate asks", never "block", in the strip and the feed', async () => {
@@ -370,7 +415,7 @@ describe('Activity page: Today strip and feed', () => {
     await screen.findAllByRole('img', { name: /^Took / })
     const text = [
       region('Runs per day · 14 days'),
-      region('Gate asks by rule · 30 days'),
+      region('Gate events by rule · 30 days'),
       region('Waiting on you'),
       region('Feed'),
     ]
