@@ -2083,7 +2083,7 @@ test('git-gate asks on a root scan citing Commands Must Return, even with --no-c
     const dec = askDecision(hookRun('git-gate', { extra, stdin: bashPayload('find / -name x') }),
       `root scan ${extra.join(' ')}`);
     assert.match(dec.permissionDecisionReason, /Commands Must Return/);
-    assert.match(dec.permissionDecisionReason, /specific directory/);
+    assert.match(dec.permissionDecisionReason, /search a named directory, e\.g\. find/);
   }
   assertDefers(hookRun('git-gate', { stdin: bashPayload('find . -name x') }), 'find .');
 });

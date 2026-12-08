@@ -451,9 +451,9 @@ const GATE_ASKS = {
     safe: 'Deny.', why: 'nothing could restore what it removes', impact: 'everything under that path is gone for good',
     can: 'You can check what this command was meant to remove.' }),
   'root-scan': (f) => ({ rule: 'Commands Must Return', quote: true, line: `This command, ${gateName(f.name)}, scans a whole filesystem root.`,
-    safe: 'Deny, then search a specific directory.', why: 'a whole root spans every drive',
-    impact: 'the scan can run for hours', tail: 'search one named directory',
-    can: 'You can name the directory to search.' }),
+    safe: 'Deny; search one directory.', why: 'a whole root spans every drive',
+    impact: 'the scan can run for hours', tail: 'search a named directory, e.g. find ./src -name x',
+    can: 'You can name the directory to search, e.g. Get-ChildItem ./src -Recurse.' }),
   // An outward-facing act (`outboundAct`, ./hooks.mjs): `name` is the act's key.
   outbound: (f) => ({ ...GATE_LOSS, line: `This command ${GATE_OUTBOUND[f.name] ?? GATE_OUTBOUND.publish}, which cannot be taken back.`,
     safe: 'Deny, unless you asked for exactly this.', why: 'an act that reaches other people is your decision',
