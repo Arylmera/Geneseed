@@ -24,9 +24,16 @@ test('STAND_DOWN_VERBS is exactly the verbs the hooks pass to globalHookStanding
   const verbs = new Set();
   for (const f of fs.readdirSync(path.join(ROOT, 'js', 'hosts')).filter((n) => n.endsWith('.mjs'))) {
     const text = fs.readFileSync(path.join(ROOT, 'js', 'hosts', f), 'utf8');
-    for (const m of text.matchAll(/globalHookStandingDown\(.*?'([a-z-]+)'\)/g)) verbs.add(m[1]);
+    // Antigravity's `tool-gate` stand-down is no whole verb's: it is `gateRunsInProject`'s own row
+    // (AGY1), checked below, and it must be the only call that names its host.
+    for (const m of text.matchAll(/globalHookStandingDown\(.*?'([a-z-]+)'\)/g)) {
+      if (!/'antigravity', 'tool-gate'\)$/.test(m[0])) verbs.add(m[1]);
+    }
   }
   assert.deepEqual([...verbs].sort(), [...STAND_DOWN_VERBS].sort());
+  const agy = fs.readFileSync(path.join(ROOT, 'js', 'hosts', 'hosts.mjs'), 'utf8')
+    .match(/globalHookStandingDown\([^)]*'antigravity', 'tool-gate'\)/g);
+  assert.equal(agy?.length, 1, 'one Antigravity tool-gate stand-down, in agyProjectJudges');
 });
 
 // The usage COUNT stands down on its own, through `usageStandingDown` (js/hosts/hosts.mjs): only
@@ -102,6 +109,12 @@ test('a gate still runs in a project unless every verb it rides stands down', ()
   assert.equal(gateRunsInProject('claude', 'externalGate'), true);
   assert.equal(gateRunsInProject('bob', 'deletionGate'), true);
   assert.equal(gateRunsInProject('bob', 'doneGate'), false);
+  // Antigravity (AGY1): the global `tool-gate` keeps judging only when the project switched off a
+  // must-keep check (secrets, deletion, root scan, External Gate); else the project's judges alone,
+  // so the global's ownership gate and test note do not run there. `learn` stands down as on Claude.
+  const agy = Object.fromEntries(['secretsGate', 'deletionGate', 'externalGate', 'ownershipGate', 'testNote', 'doneGate']
+    .map((k) => [k, gateRunsInProject('antigravity', k)]));
+  assert.deepEqual(agy, { secretsGate: true, deletionGate: true, externalGate: true, ownershipGate: false, testNote: false, doneGate: false });
   // OpenCode's gates are plugins, and they do not stand down.
   for (const g of GATE_SWITCHES) assert.equal(gateRunsInProject('opencode', g.key), true, g.key);
 });

@@ -222,6 +222,43 @@ export function usageStandingDown(hookRoot, projectDir, host, verb) {
   return globalHookStandingDown(hookRoot, projectDir, host, verb);
 }
 
+/**
+ * The project flags that switch off a check no stand-down may lose: Law I's secret scan, Law IV's
+ * loss check, the root scan (ops 2) and External Gate's shell-write check (rigor 5). The
+ * catastrophic class runs whatever any flag says. The one home of the list:
+ * `js/maintain/profile-scope.mjs` derives from it which gate switches still run in a project beside
+ * an Antigravity global (`gateRunsInProject`).
+ */
+export const AGY_MUST_KEEP_FLAGS = ['--no-secrets-gate', '--no-deletion-gate', '--no-root-scan', '--no-external-gate'];
+const MUST_KEEP_OFF = new RegExp(` (?:${AGY_MUST_KEEP_FLAGS.join('|')})(?=[\\s"';]|$)`);
+
+/**
+ * Does the GLOBAL Antigravity tool-gate at `hookRoot` leave this call to the project install's
+ * (review 2026-12, AGY1)? agy runs the global `hooks.json` and the project's both, so the user got
+ * two prompts for one call. Exactly one judges, and the project's is the one, only when:
+ *   - S1's test holds (`globalHookStandingDown`): `<projectDir>/.agents/hooks.json` is untracked or
+ *     ignored, and its recorded tool-gate command starts with this machine's hook runner and
+ *     carries the project's own `--root`;
+ *   - that command switches none of the must-keep checks off (`MUST_KEEP_OFF`), so the project
+ *     instance, the same binary, runs the catastrophic, loss, root-scan, shell-write and secret
+ *     checks the global would have (tests/unit/antigravity_review_gates.test.mjs proves each);
+ *   - the project's own `excludes.json` does not bypass the workspace, which would leave no judge.
+ * Anything else, or any failure, is false: the global judges, and two prompts beat none. The
+ * project's consent, store and ownership choices then hold alone, as S1 lets them on Claude.
+ */
+export function agyProjectJudges(hookRoot, projectDir) {
+  if (!projectDir || !globalHookStandingDown(hookRoot, projectDir, 'antigravity', 'tool-gate')) return false;
+  try {
+    const cand = path.join(resolvePath(projectDir), '.agents');
+    if (sovereignBypass(cand, projectDir)) return false;
+    const mine = liveRecordedHooks(cand).map(([, h]) => h.command)
+      .filter((c) => emittedFor(c, 'tool-gate', [cand, path.join(projectDir, '.agents')]));
+    return mine.length > 0 && mine.every((c) => !MUST_KEEP_OFF.test(c));
+  } catch {
+    return false;
+  }
+}
+
 // The marker lives in the shim's FILENAME, not its directory: GENESEED_HOME relocates the dir,
 // and a relocated install's hooks must stay recognisable to `GENESEED_HOOK_SNIFF`. Declared here
 // rather than in ./shim.mjs because `ownHookVerb` below reads it, and shim.mjs imports this module.
