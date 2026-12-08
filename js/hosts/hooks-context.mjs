@@ -4,6 +4,7 @@
  * `js/hosts/hooks.mjs`'s header for the contract every hook verb holds.
  */
 import { readFileSync, readdirSync, statSync } from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
 import { readText, printOut as out, printErr as err, withDiscardableStderr } from '../lib/fs.mjs';
@@ -123,6 +124,44 @@ function claudeLoadsAgents(root) {
   if (!v) return false;
   const [major, minor, patch] = v.slice(1).map(Number);
   return (major - 2 || minor - 1 || patch - 277) >= 0;
+}
+
+// An `@path` import in a CLAUDE.md, after whitespace as `AGENTS_IMPORT_RE` has it; `\ ` escapes a space.
+const IMPORT_RE = /(^|\s)@((?:\\ |\S)+)/gm;
+
+/**
+ * The files a Claude Code root file imports, each resolved and normcased: `~/` from the home
+ * directory, any other relative path from the importing file's own directory (Claude Code docs,
+ * /en/memory). Fenced blocks, code spans and HTML comments import nothing, as there. Read off the
+ * carrier text the hook already holds, so it costs no file read.
+ */
+export function claudeImports(file, text) {
+  const found = new Set();
+  if (!file || !text) return found;
+  const body = text.replace(/```[\s\S]*?```|~~~[\s\S]*?~~~|<!--[\s\S]*?-->|`[^`\n]*`/g, '');
+  for (const m of body.matchAll(IMPORT_RE)) {
+    const spec = m[2].replace(/\\ /g, ' ');
+    const abs = spec.startsWith('~/') ? path.join(os.homedir(), spec.slice(2)) : path.resolve(path.dirname(file), spec);
+    found.add(normcase(path.resolve(abs)));
+  }
+  return found;
+}
+
+/**
+ * `session` without each user-rules layer the Claude Code carrier imports (review B1(b)): Claude
+ * then loads that file whole, at user level with no dialog, and the hook would print it twice.
+ * As `claudeLoadsAgents` does for AGENTS.md, the answer is read at session start from the file
+ * Claude loads, never decided at emit: a block the user edited, or a layer created after the
+ * emit, stays on the hook path. Claude Code only (`host` null or `claude`): OpenClaude's handling
+ * of an `@` import is unverified, so it keeps every layer. PROFILE and MEMORY are never imported
+ * (an import gives a file an instruction file's authority) and always stay here, framed as data.
+ */
+function withoutImported(session, host, carrierFile, carrierText) {
+  if (host !== null && host !== 'claude') return session;
+  const imported = claudeImports(carrierFile, carrierText);
+  if (!imported.size) return session;
+  return session.filter((s) => path.basename(s.abs) !== 'user-rules.md'
+    || !imported.has(normcase(path.resolve(s.abs))));
 }
 
 // The whole payload's budget, in characters. Claude Code does not hand a hook's stdout to the
@@ -905,7 +944,8 @@ function renderPayload({ heads, session, eager, lazy, source, root, title = SESS
  * exclusion depends on the session's cwd, and the console has no session. Reads files, writes nothing.
  */
 export function sessionStartSize(hookRoot, host) {
-  const session = sessionFiles(hookRoot, emittedHost(host));
+  const [file, carrier] = installCarrierFile(hookRoot, emittedHost(host));
+  const session = withoutImported(sessionFiles(hookRoot, emittedHost(host), carrier), emittedHost(host), file, carrier);
   const { spent, cut } = renderPayload({ heads: [], session, eager: [], lazy: [], source: '', root: hookRoot });
   return { chars: spent, budget: OUTPUT_BUDGET, cut };
 }
@@ -1040,8 +1080,8 @@ export function cmdContext(args) {
   if (args.event === 'SubagentStart') {
     try { return subagentRules(root, hookRoot, host); } catch { return 0; }
   }
-  const [, carrier, carrierGate] = hookRoot ? installCarrierFile(hookRoot, host) : ['', '', ''];
-  const session = hookRoot ? sessionFiles(hookRoot, host, carrier) : [];
+  const [carrierFile, carrier, carrierGate] = hookRoot ? installCarrierFile(hookRoot, host) : ['', '', ''];
+  let session = hookRoot ? sessionFiles(hookRoot, host, carrier) : [];
   // A session file discovery would also pick up (a `user-rules.md` at the repo root of an
   // install whose harness dir IS the repo root) is injected once, in the session block.
   const seen = new Set(session.map((s) => normcase(path.resolve(s.abs))));
@@ -1051,6 +1091,8 @@ export function cmdContext(args) {
   eager = eager.filter(fresh);
   lazy = lazy.filter(fresh);
   eager = withProjectRules(session, eager, root);
+  // After the project layer joins the session, so an imported repo `user-rules.md` leaves both.
+  session = withoutImported(session, host, carrierFile, carrier);
   // The done gate's checks for this repo, and where they come from (`./hooks-done.mjs`). No git
   // root, no gate, no line. Printed even when there is nothing else to load. An install built
   // `--no-done-gate` carries `Done gate: off` in its AGENT.md and gets no line — the OpenCode

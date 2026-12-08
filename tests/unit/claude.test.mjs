@@ -2063,6 +2063,8 @@ test('the session files reach the hook from the harness dir, and an untouched se
   // the root file told the model to read them "beside this file", where they are not. Three
   // directions: a changed file IS injected, an untouched seed is NOT (it says nothing), and a
   // manifest in the harness dir is honoured when the repo has none of its own.
+  // The changed file is PROFILE.md: the install's user-rules.md reaches Claude Code by the
+  // `@.claude/user-rules.md` import in CLAUDE.md now (review B1(b)), so the hook leaves it out.
   withoutStackGlobal(() => withDir((d) => {
     const repo = path.join(d, 'repo');
     fs.mkdirSync(repo);
@@ -2071,6 +2073,7 @@ test('the session files reach the hook from the harness dir, and an untouched se
     assert.ok(fs.existsSync(path.join(cfg, 'context.json')),
       'the claude emit seeds no context.json, yet the root names it');
     fs.appendFileSync(path.join(cfg, 'user-rules.md'), '\n- R1 always state the plan first\n');
+    fs.writeFileSync(path.join(cfg, 'PROFILE.md'), '# Profile\nI review every diff myself.\n');
     fs.mkdirSync(path.join(repo, 'docs'));
     fs.writeFileSync(path.join(repo, 'docs', 'house.md'), '# House rules\nno friday deploys\n');
     fs.writeFileSync(path.join(cfg, 'context.json'),
@@ -2080,9 +2083,12 @@ test('the session files reach the hook from the harness dir, and an untouched se
     const [rc, out] = capturedOut(() => cmdContext({ root: cfg }));
     assert.equal(rc, 0);
     assert.ok(out.includes('=== SESSION FILES'), `no session block:\n${out}`);
-    assert.ok(out.includes('----- user-rules.md -----')
-      && out.includes('R1 always state the plan first'), `the changed rules file is missing:\n${out}`);
-    for (const seed of ['PROFILE.md', 'memory/MEMORY.md', 'notebook/NOTEBOOK.md', 'geneseed-wiki.jsonc']) {
+    assert.ok(out.includes('----- PROFILE.md -----')
+      && out.includes('I review every diff myself.'), `the changed profile is missing:\n${out}`);
+    assert.ok(/\r?\n@\.claude\/user-rules\.md\r?\n/.test(fs.readFileSync(path.join(repo, 'CLAUDE.md'), 'utf8')),
+      'CLAUDE.md does not import the install\'s rules');
+    assert.ok(!out.includes('R1 always state the plan first'), `the imported rules were printed again:\n${out}`);
+    for (const seed of ['memory/MEMORY.md', 'notebook/NOTEBOOK.md', 'geneseed-wiki.jsonc']) {
       assert.ok(!out.includes(`----- ${seed} -----`), `the untouched ${seed} seed was injected:\n${out}`);
     }
     assert.ok(out.includes('no friday deploys'), `the harness-dir manifest was ignored:\n${out}`);

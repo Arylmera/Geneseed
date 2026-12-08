@@ -38,7 +38,7 @@ import {
 } from './stubs.mjs';
 import { writeVersion } from './version.mjs';
 import { existsSync, mkdirSync } from 'node:fs';
-import { EOL } from 'node:os';
+import { EOL, homedir } from 'node:os';
 
 /**
  * What an Antigravity rules file carries before its chunk: the frontmatter without which the host
@@ -306,6 +306,8 @@ export function emitClaudeRender(cfg, job) {
     }
   }
 
+  if (claudeMdText !== null && host === 'claude') claudeMdText += ruleImports(claudeMd, cfgDir, scope, sharedRoot);
+
   // WIRE — see `claudeWire` below. One child per emit, so the two halves are two
   // functions rather than two spawns; the seam between them is a call, not a process.
   const managed = claudeWire(job, claudeMdText, agentText !== null, cfg.doctrines,
@@ -321,6 +323,44 @@ export function emitClaudeRender(cfg, job) {
     kept: [...new Set([...claim.kept, ...held])],
     keptHashes: claim.keptHashes(oldKeptHashes),
   };
+}
+
+/**
+ * The `@` imports that hand Claude Code each user-rules layer whole, for the end of the managed
+ * block (review B1(b)). The hook's 9 000-character payload cut the shared layer near its middle;
+ * an import is not capped, and at user level it loads with no dialog, up to four hops deep (Claude
+ * Code docs, /en/memory). The context hook leaves out each layer it finds imported
+ * (`withoutImported`), so a layer is never printed twice.
+ *
+ * Which layers, by scope:
+ * - global: the machine tier when this install reads it, then the install's own file;
+ * - project: the install's file (`.claude/user-rules.md`), then the repo's `user-rules.md` when
+ *   it exists. The tier is left to the hook there: a project CLAUDE.md is committed, and a path
+ *   outside the repo is this machine's and asks for an approval dialog.
+ * The repo layer under a global install stays on the hook path too: one global CLAUDE.md cannot
+ * name each repo's file. A layer is imported whether or not it is still its seed, so the block
+ * reads the same for every install of the same axes (`geneseed diff` renders one to compare).
+ *
+ * Spelled relative to CLAUDE.md inside its folder, `~/` under the home directory, else absolute
+ * and `/`-separated. A path with whitespace gets no import and stays on the hook path. PROFILE.md
+ * and MEMORY.md are never imported: an import gives a file an instruction file's authority, and
+ * MEMORY is written by the learn worker, PROFILE informs and never binds.
+ */
+export function ruleImports(claudeMd, cfgDir, scope, sharedRoot) {
+  const at = path.dirname(claudeMd);
+  const files = [];
+  if (scope === 'global' && sharedRoot !== null) files.push(path.join(sharedRoot, 'user-rules.md'));
+  files.push(path.join(cfgDir, 'user-rules.md'));
+  if (scope === 'project' && existsSync(path.join(at, 'user-rules.md'))) files.push(path.join(at, 'user-rules.md'));
+  const inside = (base, abs) => {
+    const rel = path.relative(base, abs);
+    return rel && !rel.startsWith('..') && !path.isAbsolute(rel) ? rel.split(path.sep).join('/') : null;
+  };
+  const spell = (abs) => inside(at, abs) ?? (inside(homedir(), abs) !== null ? `~/${inside(homedir(), abs)}`
+    : path.resolve(abs).split(path.sep).join('/'));
+  const lines = files.map(spell).filter((s) => !/\s/.test(s)).map((s) => `@${s}`);
+  return lines.length ? '\nThe user\'s standing rules (`user-rules.md`, rank 2 of the precedence), imported whole; '
+    + `the context hook leaves out each layer imported here:\n\n${lines.join('\n')}\n` : '';
 }
 
 /**
