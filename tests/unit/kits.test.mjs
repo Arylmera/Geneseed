@@ -99,11 +99,11 @@ test('parseKits refuses an unknown kit with exit 2 and names every known kit', (
   assert.equal(r.msg, "argument --kits: unknown kit 'gamma' (choose from alpha, beta, or 'none')");
 });
 
-// The shipped tree has eight kits, `ci-pipelines`, `council`, `docker`, `react`, `spring-boot`, `superpowers`, `terminal-tools` and `visuals`, listed sorted: no flag, `none` and an
+// The shipped tree has nine kits, `ci-pipelines`, `council`, `docker`, `react`, `spring-boot`, `superpowers`, `terminal-tools`, `visuals` and `wiki`, listed sorted: no flag, `none` and an
 // empty value all mean no kits; `--kits spring-boot` selects one, `--kits react,spring-boot` both; any
 // other name is refused with exit 2, naming the real kits and the reserved `none`.
-test('the shipped tree has the ci-pipelines, council, docker, react, spring-boot, superpowers, terminal-tools and visuals kits: --kits none passes, each name selects its kit, any other name is refused', () => {
-  assert.deepEqual([...loadKits().keys()], ['ci-pipelines', 'council', 'docker', 'react', 'spring-boot', 'superpowers', 'terminal-tools', 'visuals']);
+test('the shipped tree has the ci-pipelines, council, docker, react, spring-boot, superpowers, terminal-tools, visuals and wiki kits: --kits none passes, each name selects its kit, any other name is refused', () => {
+  assert.deepEqual([...loadKits().keys()], ['ci-pipelines', 'council', 'docker', 'react', 'spring-boot', 'superpowers', 'terminal-tools', 'visuals', 'wiki']);
   assert.deepEqual(parseDriverArgs(['--emit', 'files', '--kits', 'spring-boot']).kits, ['spring-boot']);
   assert.deepEqual(parseDriverArgs(['--emit', 'files', '--kits', 'react,spring-boot']).kits, ['react', 'spring-boot']);
   assert.deepEqual(parseDriverArgs(['--emit', 'files']).kits, []);
@@ -111,7 +111,7 @@ test('the shipped tree has the ci-pipelines, council, docker, react, spring-boot
   assert.deepEqual(parseDriverArgs(['--emit', 'files', '--kits=']).kits, []);
   const r = refusal(() => parseDriverArgs(['--emit', 'files', '--kits', 'foo']));
   assert.equal(r.code, 2);
-  assert.equal(r.msg, "argument --kits: unknown kit 'foo' (choose from ci-pipelines, council, docker, react, spring-boot, superpowers, terminal-tools, visuals, or 'none')");
+  assert.equal(r.msg, "argument --kits: unknown kit 'foo' (choose from ci-pipelines, council, docker, react, spring-boot, superpowers, terminal-tools, visuals, wiki, or 'none')");
 });
 
 test('makeCfg carries kits as a copy, and defaults to none', () => {

@@ -162,7 +162,8 @@ test('the wiki prose reads the host file, then the tier, on a global emit only',
   // The fold re-seeds the host file to `"wikis": []`, so a Rite that read only that file would stop
   // and say the machine has no knowledge base while the hook still injects the wiki.
   await withDir(async (home) => {
-    driver(home, 'claude-global');
+    // daydream reads the wiki too; it ships with the wiki kit, so the kit is on here.
+    driver(home, 'claude-global', ['--kits', 'wiki']);
     const wiki = `${spelled(tierOf(home))}/geneseed-wiki.jsonc`;
     const hop = `, then, when that one declares no wiki, the shared \`${wiki}\``;
     assert.ok(read(home, '.claude', 'skills', 'wiki', 'SKILL.md').includes(`or at \`$GENESEED_WIKI\`${hop}. No`), 'wiki Rite');

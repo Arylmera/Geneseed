@@ -348,7 +348,7 @@ const EXPECTED = {
 // SKILL.md for it at all (host-compat R1), only a `.bob/commands/<name>.md`, so Bob's own
 // skills count is N_SKILLS minus N_USER_ONLY and every other host's is the full N_SKILLS.
 const N_AGENTS = 14;   // core only: the seven council-kit seats (advocate, pragmatist, visionary, framer, empiricist, operator, historian) are off in a default build
-const N_SKILLS = 42;   // kit skills are off in a default build: council, react-view-transitions (react kit), deck and diagram-design (visuals kit)
+const N_SKILLS = 41;   // kit skills are off in a default build: council, react-view-transitions (react kit), deck and diagram-design (visuals kit), daydream (wiki kit)
 const N_ALIASES = 11;
 const N_USER_ONLY = 3;
 
