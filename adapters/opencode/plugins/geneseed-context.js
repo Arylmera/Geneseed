@@ -2433,9 +2433,11 @@ async function setupV2(ctx) {
 
   // The weakened-test reminder, which INJECT_OFF and visible delivery leave on, as on V1 —
   // and, as on V1, the LAST message of the request, so the context block stays message 0. A V2
-  // callback that throws fails the agent step, so both swallow their errors.
+  // callback that throws fails the agent step, so both swallow their errors. `noteTouch` records the
+  // session's write before it runs, as on V1: direct mode's re-score judges those files only.
   await ctx.tool?.hook?.("execute.before", async (event) => {
     await noteWeakened(root, event?.sessionID, event?.tool, event?.input)
+    await noteTouch(root, event?.sessionID, event?.tool, event?.input)
   })
   const remindWeakened = async (event) => {
     try {
@@ -2450,6 +2452,34 @@ async function setupV2(ctx) {
       log(`test-weakening error: ${err?.message ?? err}`)
     }
   }
+
+  // The event stream, in both deliveries: the turn's end re-scores direct mode's risk (the reminder
+  // rides the next request's `context` hook), and in visible delivery a new session gets the block.
+  const controller = new AbortController()
+  void (async () => {
+    for await (const ev of ctx.event.subscribe({ signal: controller.signal })) {
+      // The turn's end: direct mode's re-score, said on the next request (`remindWeakened`).
+      if (ev?.type === "session.execution.succeeded") {
+        const sid = ev.data?.sessionID ?? ev.properties?.sessionID
+        if (!(await bypassed(root).catch(() => true))) await noteRisk(root, sid)
+        continue
+      }
+      if (ev?.type !== "session.created" || !VISIBLE || INJECT_OFF) continue
+      const d = ev.data ?? {}
+      try {
+        if (isSkippedSession({ parentID: d.parentID, title: d.title })) continue
+        if (await bypassed(root)) continue
+        const { block } = await resolveBlock(root, false)
+        if (!block) continue
+        await ctx.session.synthetic({
+          sessionID: d.sessionID, text: withModel(block.text, v2Model(d.model) || envModelStr()),
+          description: "Geneseed project context", resume: false,
+        })
+      } catch (err) {
+        log(`visible injection error: ${err?.message ?? err}`)
+      }
+    }
+  })().catch((err) => log(`event stream ended: ${err?.message ?? err}`))
 
   // One `context` hook either way: only `remindWeakened` in visible delivery.
   if (VISIBLE) await ctx.session.hook("context", remindWeakened)
@@ -2470,7 +2500,7 @@ async function setupV2(ctx) {
         log(`context hook error: ${err?.message ?? err}`)
       }
     })
-    return
+    return () => controller.abort()
   }
 
   // Visible delivery (GENESEED_CONTEXT_VISIBLE): one synthetic message when a session is
@@ -2486,31 +2516,6 @@ async function setupV2(ctx) {
       log(`compaction error: ${err?.message ?? err}`)
     }
   })
-  const controller = new AbortController()
-  void (async () => {
-    for await (const ev of ctx.event.subscribe({ signal: controller.signal })) {
-      // The turn's end: direct mode's re-score, said on the next request (`remindWeakened`).
-      if (ev?.type === "session.execution.succeeded") {
-        const sid = ev.data?.sessionID ?? ev.properties?.sessionID
-        if (!(await bypassed(root).catch(() => true))) await noteRisk(root, sid)
-        continue
-      }
-      if (ev?.type !== "session.created" || INJECT_OFF) continue
-      const d = ev.data ?? {}
-      try {
-        if (isSkippedSession({ parentID: d.parentID, title: d.title })) continue
-        if (await bypassed(root)) continue
-        const { block } = await resolveBlock(root, false)
-        if (!block) continue
-        await ctx.session.synthetic({
-          sessionID: d.sessionID, text: withModel(block.text, v2Model(d.model) || envModelStr()),
-          description: "Geneseed project context", resume: false,
-        })
-      } catch (err) {
-        log(`visible injection error: ${err?.message ?? err}`)
-      }
-    }
-  })().catch((err) => log(`event stream ended: ${err?.message ?? err}`))
   return () => controller.abort()
 }
 
