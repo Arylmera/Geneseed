@@ -550,11 +550,12 @@ function ledger(root, verb, rule) {
  * ledger records the block, never the warning — a warning asked nothing of anyone. `id` and
  * `facts` are `gateText`'s, and the words are built here, last, through `gateSafe`: this runs
  * from `guardGate`'s catch, where a throw is a bad exit, and Claude lets that call through. The
- * host and the rule pick the mode. `facts.bobWhy` says why Bob refused a settings write.
+ * host and the rule pick the mode. `facts.bobWhy` says why Bob refused a settings write;
+ * `facts.bobWarn` makes a blocking rule's ask a warning on Bob (an admin merge, S9).
  */
 function ask(args, verb, rule, id, facts) {
   if (HOST === 'bob') {
-    if (!BLOCK_RULES.has(rule)) {
+    if (!BLOCK_RULES.has(rule) || (facts && facts.bobWarn === true)) {
       // No ask tier; a stderr line is the nudge, and the call goes through.
       err(`[geneseed] ${gateSafe(id, 'warned', facts)}\n`);
       return 0;
@@ -1083,6 +1084,59 @@ export function shellReading(command, shell = null) {
   return out;
 }
 
+// An outward-facing act no later command can take back (review 2026-12, S9): the Credo counts a
+// release among the irreversible acts, and Deletion Is Deliberate asks for every outward-facing
+// one. The cheap prefilter: one of the programs as a word. The wrappers run the words after them.
+const OUTBOUND_RE = /(?:^|[\s;&|(`"'])(?:npm|npx|np|gh)(?:\.cmd|\.exe)?(?=[\s;&|)`"']|$)/i;
+const OUTBOUND_WRAPPERS = new Set(['env', 'sudo', 'doas', 'command', 'time', 'nice', 'nohup', 'exec']);
+// npm verbs that only name `publish` as their subject: help about it, a package's metadata.
+const NPM_ABOUT = new Set(['help', 'view', 'info', 'show', 'search', 'v']);
+const outboundProg = (t) => t.split(/[\\/]/).pop().toLowerCase().replace(/\.(?:cmd|exe)$/, '');
+
+/**
+ * The act a command carries, as `{ act, direct }`, or null. `act` is `publish` (`npm publish` with
+ * no `--dry-run`, or the `np` tool, bare or through `npx`, with no `--preview`), `release` (`gh
+ * release create`) or `admin-merge` (`gh pr merge` with `--admin`). A plain `gh pr merge` is no act:
+ * the parent session's merge automation runs it (R13). Read segment by segment, past assignments
+ * and wrappers (`env FOO=1`, `sudo`). `direct` says the segment starts with the act as written, the
+ * form OpenCode's static `permission.bash` key sees. NOT read: a command built at run time (`bash
+ * -c`, `$(…)`, an npm script, `make`), and a wrapper flag that takes a value (`env -u X`).
+ */
+export function outboundAct(command) {
+  if (typeof command !== 'string' || !OUTBOUND_RE.test(command)) return null;
+  for (const seg of scanSegments(command)) {
+    let toks = stripStructure(seg.match(SCAN_TOKEN_RE) || []).map(unquote);
+    let direct = true;
+    for (let hop = 0; hop < 16 && toks.length; hop += 1) {
+      if (/^[A-Za-z_]\w*=/.test(toks[0])) { toks = toks.slice(1); direct = false; continue; }
+      if (!OUTBOUND_WRAPPERS.has(outboundProg(toks[0]))) break;
+      toks = toks.slice(1);
+      direct = false;
+      while (toks.length && toks[0].startsWith('-')) toks = toks.slice(1);
+    }
+    if (!toks.length) continue;
+    const prog = outboundProg(toks[0]);
+    const args = toks.slice(1);
+    const pos = args.filter((t) => !t.startsWith('-'));
+    let act = null;
+    if (prog === 'npm') {
+      if (pos.includes('publish') && !NPM_ABOUT.has(pos[0]) && !args.includes('--dry-run')) act = 'publish';
+      direct = direct && toks[0] === 'npm' && args[0] === 'publish';
+    } else if (prog === 'np' || (prog === 'npx' && pos[0] === 'np')) {
+      if (!args.includes('--preview')) act = 'publish';
+      direct = false;
+    } else if (prog === 'gh' && pos[0] === 'release' && pos[1] === 'create') {
+      act = 'release';
+      direct = direct && toks[0] === 'gh' && args[0] === 'release' && args[1] === 'create';
+    } else if (prog === 'gh' && pos[0] === 'pr' && pos[1] === 'merge' && args.includes('--admin')) {
+      act = 'admin-merge';
+      direct = direct && toks[0] === 'gh' && args[0] === 'pr' && args[1] === 'merge';
+    }
+    if (act) return { act, direct };
+  }
+  return null;
+}
+
 // ---- shell-write twin: END
 
 /**
@@ -1259,6 +1313,13 @@ function gitDecideOne(args, payload) {
   const storeFacts = { name: shellStore, shell: true };
   if (shellStore && HOST !== 'bob') return ask(args, 'git-gate', 'process-1', 'store', storeFacts);
   if (shellStore) err(`[geneseed] ${gateSafe('store', 'warned', storeFacts)}\n`);
+  // An outward-facing act (S9): Law IV, under no switch, like the catastrophic class, and before
+  // `--no-consent`, which a command with no `git` in it would otherwise pass. On Bob an admin
+  // merge warns (owner decision, 2026-12): `bobWarn`.
+  const outbound = outboundAct(command);
+  if (outbound) {
+    return ask(args, 'git-gate', 'law-4', 'outbound', { name: outbound.act, says, bobWarn: outbound.act === 'admin-merge' });
+  }
   // `--no-consent`: the process pack (or process 5 alone) is off, so the commit/push ask has
   // no rule behind it — but Law IV above is universal and has already run. Checked before
   // `loopExempt` so a non-git command, or one with consent off, never pays for the whitelist.

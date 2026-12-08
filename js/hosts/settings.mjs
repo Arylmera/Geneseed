@@ -251,6 +251,23 @@ const PUSH_CHAIN = [
   [LOOP_PUSH_ASK_FLAG_EXTRA, 'ask'], [LOOP_PUSH_ASK_TRAILING, 'ask'], [LAW_IV_BASH, 'ask'],
 ];
 
+/**
+ * An outward-facing act asks (review 2026-12, S9): a publish, a release, a merge past branch
+ * protection. Deletion Is Deliberate asks for every outward-facing act, so these keys are under no
+ * switch, `--no-deletion-gate` included, as the hook's `outboundAct` is not. Their own tier, after
+ * `PUSH_CHAIN`: no key there names `npm` or `gh`, so the order between the two is free. Within
+ * it, `findLast` order: the dry-run allow comes after the publish ask. It ends in a literal ` *`,
+ * which upstream's `Wildcard.match` makes optional, so `--dry-run` matches as the last word or
+ * before a space, and `--dry-run=false` still asks. OpenCode judges each parsed command alone, so
+ * `npm publish --dry-run && npm publish` meets the ask on its second command. A plain `gh pr merge`
+ * stays free: the parent session's merge automation runs it (R13). The guard asks on V2 and
+ * refuses on V1 the forms these keys cannot see (`outboundAct`'s `direct`).
+ */
+const OUTBOUND_BASH = [
+  [['npm publish*', 'gh release create*', 'gh pr merge *--admin*'], 'ask'],
+  [['npm publish *--dry-run *'], 'allow'],
+];
+
 // `deletionGate === false` (`--no-deletion-gate`) drops the `LAW_IV_BASH` tier and nothing else;
 // the keys stay OWNED, so an existing file reports them as stranded.
 function defaultPermission(doctrines = null, excluded = [], deletionGate = true) {
@@ -263,6 +280,7 @@ function defaultPermission(doctrines = null, excluded = [], deletionGate = true)
     if (keys === LAW_IV_BASH && deletionGate === false) continue;
     for (const k of keys) bash[k] = verdict;
   }
+  for (const [keys, verdict] of OUTBOUND_BASH) for (const k of keys) bash[k] = verdict;
   return { bash };
 }
 
@@ -274,7 +292,7 @@ function defaultPermission(doctrines = null, excluded = [], deletionGate = true)
  * the pack returns, and to name it when this build no longer wants it but will not remove it.
  */
 const OWNED_BASH = ['git commit*', 'git push*',
-  ...PUSH_CHAIN.flatMap(([keys]) => keys)];
+  ...PUSH_CHAIN.flatMap(([keys]) => keys), ...OUTBOUND_BASH.flatMap(([keys]) => keys)];
 
 /**
  * The verdict Geneseed itself writes for each owned key — what "still reads as ours" means.
@@ -282,7 +300,7 @@ const OWNED_BASH = ['git commit*', 'git push*',
  * same two conditions a pack-off rebuild does: recorded, and still at this verdict.
  */
 export const OWNED_VERDICT = new Map([['git commit*', 'ask'], ['git push*', 'ask']]);
-for (const [keys, verdict] of PUSH_CHAIN) for (const k of /** @type {string[]} */ (keys)) OWNED_VERDICT.set(k, /** @type {string} */ (verdict));
+for (const [keys, verdict] of [...PUSH_CHAIN, ...OUTBOUND_BASH]) for (const k of /** @type {string[]} */ (keys)) OWNED_VERDICT.set(k, /** @type {string} */ (verdict));
 
 /**
  * Bring an ALREADY-WRITTEN `permission` block back into line with the pack selection, and

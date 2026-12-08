@@ -2783,6 +2783,31 @@ test('a force push or delete of main/master asks statically on OpenCode; mainlin
   });
 });
 
+test('an outward-facing act asks statically on OpenCode; a dry run, a pack, a plain merge and a PR do not (S9)', () => {
+  // Deletion Is Deliberate names a release and an outward-facing act as irreversible (review
+  // 2026-12, S9): `npm publish`, `gh release create` and `gh pr merge --admin` ask. OpenCode
+  // judges each parsed command alone, so `cd x && npm publish` meets the same key. The host's
+  // defaults put `"*": "allow"` first, so a command no key names runs: written into the map
+  // here. `npm publish --dry-run` uploads nothing, `npm pack` only builds a tarball, and a plain
+  // `gh pr merge` is the parent session's merge automation (R13): all three stay free, as do
+  // `gh pr create` and a push of a feature branch, which only the consent key judges.
+  for (const [build, packs] of [['all packs', PACK_ORDER], ['process off', PACK_ORDER.filter((p) => p !== 'process')]]) {
+    withDir((d) => {
+      const p = path.join(d, 'opencode.json');
+      mergeOpencodeJson(p, 'AGENT.md', packs);
+      const bash = { '*': 'allow', ...JSON.parse(fs.readFileSync(p, 'utf8')).permission.bash };
+      for (const [cmd, want] of [
+        ['npm publish', 'ask'], ['npm publish --access public', 'ask'], ['npm publish --dry-run=false', 'ask'],
+        ['gh release create v1.2.0', 'ask'], ['gh release create v1 --notes x', 'ask'],
+        ['gh pr merge 12 --admin', 'ask'], ['gh pr merge --admin --squash', 'ask'],
+        ['npm publish --dry-run', 'allow'], ['npm publish --tag next --dry-run', 'allow'],
+        ['npm pack', 'allow'], ['gh pr merge 12 --merge', 'allow'], ['gh pr merge --squash --delete-branch', 'allow'],
+        ['gh pr create --fill', 'allow'], ['gh release view v1', 'allow'],
+      ]) assert.equal(evaluateBash(bash, cmd), want, `${build}: ${cmd}`);
+    });
+  }
+});
+
 // ---------------------------------------------------------------------------------------------
 // THE SECOND DOCTRINE AXIS — `--exclude-rules`, one rule at a time
 //

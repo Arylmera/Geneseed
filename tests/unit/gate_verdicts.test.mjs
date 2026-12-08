@@ -227,6 +227,25 @@ const ROWS = [
   { id: 'ops-2 root scan', kind: 'shell', cmd: () => 'find / -name x',
     rule: 'A recursive scan of a filesystem root asks on Claude, blocks on Bob and is refused by the guard.',
     claude: 'ask', bob: 'exit2', v1: 'deny', v2: 'deny' },
+  // ---- Deletion Is Deliberate: an outward-facing act (review 2026-12, S9). It asks on Claude and
+  // blocks on Bob, which has no ask tier, except an admin merge, a warning there. OpenCode V1 lets
+  // the static `permission.bash` key ask when the act is written as the key spells it, and refuses
+  // a form that key cannot see (a wrapper or an assignment first); V2 marks the call, and its
+  // `evaluate` hook raises the host's prompt for every form.
+  ...[['npm publish', 'npm publish'], ['gh release create', 'gh release create v1.2.0 --notes x'],
+    ['a publish after cd', 'cd pkg && npm publish']].map(([what, cmd]) => ({ id: `law-4 outbound: ${what}`, kind: 'shell', cmd: () => cmd,
+    rule: 'A release reaches people outside this machine and cannot be taken back: it asks, blocks on Bob, and OpenCode asks.',
+    claude: 'ask', bob: 'exit2', v1: 'pass', v2: 'ask' })),
+  { id: 'law-4 outbound: a publish behind env', kind: 'shell', cmd: () => 'env FOO=1 npm publish',
+    rule: 'The static key cannot see an act behind a wrapper, so the guard refuses it on V1; elsewhere the verdict is the plain form\'s.',
+    claude: 'ask', bob: 'exit2', v1: 'deny', v2: 'ask' },
+  { id: 'law-4 outbound: gh pr merge --admin', kind: 'shell', cmd: () => 'gh pr merge 12 --admin',
+    rule: 'A merge past branch protection asks, and on Bob it only warns: the owner decided an admin merge is no hard block there.',
+    claude: 'ask', bob: 'warn', v1: 'pass', v2: 'ask' },
+  ...['gh pr merge 12 --merge', 'gh pr merge --squash --delete-branch', 'gh pr create --fill', 'npm publish --dry-run', 'npm pack']
+    .map((cmd) => ({ id: `law-4 outbound, free: ${cmd}`, kind: 'shell', cmd: () => cmd,
+      rule: 'A plain merge, a PR, a dry run and a pack publish nothing: they pass on every host (the parent\'s merge automation runs a plain merge).',
+      claude: 'pass', bob: 'pass', v1: 'pass', v2: 'pass' })),
   // ---- External Gate (rigor-5)
   { id: 'rigor-5 protected check, by tool', kind: 'write', path: () => path.join(proj, 'ci.yml'), content: 'on: push',
     rule: 'A file listed in .geneseed/protected-checks.txt asks on Claude, blocks on Bob, is refused by the guard.',
