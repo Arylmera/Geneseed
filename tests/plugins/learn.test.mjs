@@ -626,24 +626,40 @@ test("cursor V1: 3 turns -> each distil holds only the new turns, the 2 messages
     const texts = []
     const prompts = []
     let fail = false
-    // Every distil ends in `session.delete` (the plugin's `finally`), a failed one included. The failing turn waits
-    // for that end alone: its `want` (3 prompts) already held, so the old wait returned at once, and on a loaded
-    // machine the run reached `prompt` only after `fail` was reset, so the "failed" distil succeeded without turn 5.
-    let ends = 0
-    const client = { session: {
-      get: async () => ({ data: {} }),
-      messages: async () => asV1(texts),
-      create: async () => ({ id: "tmp" }),
-      delete: async () => { ends += 1 },
-      prompt: async ({ body }) => { if (fail) throw new Error("model down"); prompts.push(body.parts[0].text); return { parts: [{ type: "text", text: "NOTHING" }] } },
-    } }
+    // Each turn waits for the END of its run, not for its `prompt`. After `prompt` the run still deletes its
+    // session and writes the store; until it returns, the plugin's in-flight guard DROPS the next idle (the next
+    // idle re-arms it). A wait on the prompt count plus a fixed 100 ms sleep lost that race on a loaded machine:
+    // turn 3's idle was dropped and the test saw 2 distils, not 3. A run's last observable act is a `say` — `wrote …`
+    // after a success's gate-log write, `skipped: …` in a failure's catch — and only synchronous code follows it up
+    // to the in-flight reset. So each distil writes one distinct memory (NOTHING writes and says nothing) and a turn
+    // waits for its own line. The failing turn needs that too: its `want` already held, and a run that reached
+    // `prompt` only after `fail` was reset would have succeeded without turn 5.
+    const facts = [["tabs-style", "the team indents with tabs in every file"], ["rust-choice", "new services are written in rust"],
+      ["friday-freeze", "nothing deploys on a friday afternoon"], ["postgres-store", "the primary database is postgres sixteen"]]
+    const logs = []
+    const said = (head) => logs.filter((m) => m.startsWith(head)).length
+    const client = {
+      app: { log: async ({ body }) => { logs.push(body.message) } },
+      session: {
+        get: async () => ({ data: {} }),
+        messages: async () => asV1(texts),
+        create: async () => ({ id: "tmp" }),
+        delete: async () => {},
+        prompt: async ({ body }) => {
+          if (fail) throw new Error("model down")
+          prompts.push(body.parts[0].text)
+          const [name, description] = facts[prompts.length - 1]
+          return { parts: [{ type: "text", text: `---\nname: ${name}\ndescription: ${description}\n---\n${description}.` }] }
+        },
+      },
+    }
     const hooks = await mod.server({ client, directory: process.cwd() })
     const turn = async (n, want) => {
-      const before = ends
+      const failed = said("skipped: ")
       texts.push(turnText(n * 2 - 1), turnText(n * 2))
       await hooks.event({ event: { type: "session.idle", properties: { sessionID: "top" } } })
-      await until(() => (fail ? ends > before : prompts.length >= want))
-      await new Promise((r) => setTimeout(r, 100))
+      assert.ok(await until(() => (fail ? said("skipped: ") > failed : said("wrote ") >= want)),
+        `turn ${n}'s distil never finished (logs: ${logs.join(" | ")})`)
     }
     await turn(1, 1)
     await turn(2, 2)
@@ -661,6 +677,7 @@ test("cursor V1: 3 turns -> each distil holds only the new turns, the 2 messages
     // A distil that fails leaves its region for the next one: the cursor moves only after success.
     fail = true
     await turn(4, 3)
+    assert.deepEqual(logs.filter((m) => m.startsWith("skipped: ")), ["skipped: model down"], "turn 4's distil ran and failed")
     fail = false
     await turn(5, 4)
     const [, n5] = windowOf(prompts[3])
