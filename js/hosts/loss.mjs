@@ -41,8 +41,8 @@
  * a timeout, no optional locks (`git status` must never take `index.lock` under the user), no
  * fsmonitor, no terminal prompt. It is reached ONLY after `LOSS_CANDIDATE_RE` matched a
  * destructive-looking form and the parse below found one in program position: an ordinary
- * command never gets here (`js/hosts/hooks.mjs` tests the regex first), so the ~14 ms hook
- * budget is untouched for everything else. Refs, the remote default branch and the stash are
+ * command never gets here (`js/hosts/hooks.mjs` tests the regex first), so the per-call hook
+ * budget (`AGENTS.md`) is untouched for everything else. Refs, the remote default branch and the stash are
  * still read off disk (`./gitref.mjs`), which costs nothing. One ordinary form does pay: a plain
  * `git checkout <x>` while a protected branch is checked out runs `git rev-parse` to tell a
  * branch switch from a path discard (the branch is read off disk first, so a feature branch

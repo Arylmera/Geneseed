@@ -84,7 +84,8 @@ Each one is enforced by a test or a doctor arm, not by convention.
   [ADR 0002](docs/adr/0002-no-spawn-on-the-generator-and-hook-path.md)
 - **The hook path prints nothing but its verdict.** A verdict is JSON on stdout and every arm
   exits 0, so one stray printed byte turns a blocking gate silently permissive. Anything the hook
-  entry imports is paid on every tool call (~14 ms).
+  entry imports is paid on every tool call (`AGENTS.md`, "The hook path is paid on every tool
+  call", has the probe and the current figure).
 - **`render.mjs` writes nothing.** It is the pure text pipeline every emit target serialises; a
   change there is visible in every theme at once.
 - **One filter, one place.** `--exclude-skills` filters only in `renderAll`; every host's emit reads

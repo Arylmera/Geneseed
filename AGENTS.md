@@ -14,7 +14,7 @@ For what an addition *costs*, [`docs/extending.md`](docs/extending.md) is the st
 | | |
 |---|---|
 | `bin/geneseed-cli.mjs` | `geneseed` — the user-facing CLI. 20+ verbs, parsed from `js/cli-table.json`. **May not spawn** (transitive `child_process` ban; doctor's `node --check` is the one allow-listed exception) |
-| `bin/geneseed-hook.mjs` | `geneseed-hook` — what the emitted `settings.json` invokes **on every tool call**. Six verbs wired in settings, plus `learn-worker`, which no settings file wires; refuses everything else by name, ~14 ms to load |
+| `bin/geneseed-hook.mjs` | `geneseed-hook` — what the emitted `settings.json` invokes **on every tool call**. Six verbs wired in settings, plus `learn-worker`, which no settings file wires; refuses everything else by name. Paid on every tool call: see "The hook path is paid on every tool call" for the probe |
 | `bin/build-driver.mjs` | `geneseed-build` — the generator. Render flags (`--emit`/`--theme`/`--footprint`/`--out`/`--sync-themes`) and the emit targets. Also under a hard `child_process` ban |
 
 ## Proving a change
@@ -146,8 +146,26 @@ relative import. `tests/unit/dependency_policy.test.mjs` gates it and `docs/exte
 why — the short version is that fixtures run from the OS temp root and cannot resolve a bare
 specifier, and neither can a fresh `git clone`. devDependencies are fine.
 
-**The hook path costs ~14 ms per tool call.** Anything `bin/geneseed-hook.mjs` imports is paid on
-every tool call of every session. And a stray `console.log` there does not warn you — the hooks
+**The hook path is paid on every tool call.** Anything `bin/geneseed-hook.mjs` imports is paid on
+every tool call of every session. This is the one home of its cost figure; every other page points
+here. Measure it from the repo root, with a throwaway root and home, against a bare `node` start:
+
+```bash
+node -e '
+const { spawnSync } = require("node:child_process"); const fs = require("node:fs"), os = require("node:os"), path = require("node:path");
+const box = fs.mkdtempSync(path.join(os.tmpdir(), "gs-hookcost-"));
+const env = { ...process.env, HOME: box, USERPROFILE: box, GENESEED_HOME: box, XDG_CONFIG_HOME: box };
+const call = JSON.stringify({ hook_event_name: "PreToolUse", session_id: "probe", cwd: box, tool_name: "Bash", tool_input: { command: "ls" } });
+const median = (args, input) => { const t = []; for (let i = 0; i < 31; i++) { const a = process.hrtime.bigint(); spawnSync(process.execPath, args, { input, env, cwd: box }); t.push(Number(process.hrtime.bigint() - a) / 1e6); } return t.sort((x, y) => x - y)[15]; };
+const hook = median([path.resolve("bin/geneseed-hook.mjs"), "git-gate", "--root", box], call), bare = median(["-e", ""], "");
+console.log(`git-gate ${hook.toFixed(0)} ms, bare node ${bare.toFixed(0)} ms, the hook alone ${(hook - bare).toFixed(0)} ms`);
+fs.rmSync(box, { recursive: true, force: true });'
+```
+
+"The hook alone" is the part an import can change; the bare start is the host's. Observed, as
+examples and not a budget: on a calm 4-core Windows machine (2026-12), 58 ms against 29 ms for bare
+`node`, so ~29 ms for the hook alone; on the same machine under load from other agents
+(2026-12-08), 61 to 93 ms for the hook alone. Re-run the probe before quoting a figure. And a stray `console.log` there does not warn you — the hooks
 signal through stdout JSON and return 0 on every path, so a printed byte turns a blocking gate
 silently permissive.
 

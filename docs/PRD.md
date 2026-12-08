@@ -101,7 +101,7 @@ sequenceDiagram
 | ID | Requirement | Threshold | Acceptance criteria | Status | Code |
 |---|---|---|---|---|---|
 | NFR-001 | No runtime dependencies. | 0 installed; vendored only | `tests/unit/dependency_policy.test.mjs` | ✅ | `js/vendor/` |
-| NFR-002 | The hook is cheap: it loads on every tool call. | ~14 ms to load | Stated in `AGENTS.md`; no automated budget found, `⚠ to confirm` | ◐ | `bin/geneseed-hook.mjs` |
+| NFR-002 | The hook is cheap: it loads on every tool call. | Paid on every tool call | Measured by the probe in `AGENTS.md`, which holds the current figure; no automated budget found, `⚠ to confirm` | ◐ | `bin/geneseed-hook.mjs` |
 | NFR-003 | Context hook output stays under the host's cap. | 9 000 characters | `OUTPUT_BUDGET` | ✅ | `js/hosts/hooks-context.mjs` |
 | NFR-004 | The rules file stays within its size ceiling. | 40 312 lean, 66 432 full | `CARRIER_CEILING` | ✅ | `js/inspect/cost.mjs` |
 | NFR-005 | The generator and hook path cannot spawn beyond what is declared. | No `child_process` on the generator; two spawn sites on the hook path (`learn`'s model CLI, `loss.mjs`'s one `git` read) | Closure walks | ✅ | `tests/unit/hook_cli.test.mjs` |
