@@ -36,7 +36,9 @@
 import { existsSync, readdirSync } from 'node:fs';
 import path from 'node:path';
 
-import { DEFAULT_CONTEXT_WINDOW, DEFAULT_LEARN, GATE_SWITCHES, THEMES, ROOT, loadKits, makeCfg } from '../build/source.mjs';
+import {
+  DEFAULT_CONTEXT_WINDOW, DEFAULT_LEARN, GATE_SWITCHES, THEMES, ROOT, loadKits, makeCfg, upgradeCommand,
+} from '../build/source.mjs';
 import { tuiInventory } from './inventory.mjs';
 import { sourceGeneration } from '../build/render.mjs';
 import { readVersion, sourceFingerprint } from '../build/version.mjs';
@@ -67,16 +69,6 @@ import { renamedFilesIn } from '../build/stubs.mjs';
 import { codePointLength, padEndToWidth } from '../lib/text.mjs';
 
 // ---- version ---------------------------------------------------------------------------
-
-/**
- * The command that brings an install up to this source, runnable from any folder: this node and
- * this checkout's CLI entry, both absolute and quoted (a Windows path holds spaces), and the
- * `upgrade` verb. It used to say `./geneseed update`, a relative path to an alias, which ran only
- * from the checkout's own folder.
- */
-export function upgradeCommand(root = ROOT, node = process.execPath) {
-  return `"${node}" "${path.join(root, 'bin', 'geneseed-cli.mjs')}" upgrade`;
-}
 
 export function versionVerdict(installed, current) {
   if (installed === null || installed === undefined) {
@@ -202,6 +194,8 @@ export function accentFor(theme) {
  * every record but the advisory — so a `--json` reader keeps its numbers; the row reads
  * `classes`, because "781 asks" of which 670 asked nobody was the defect. `asked` is the
  * by-rule count of the `asked` class alone. A Bob global's records are classed as Bob's.
+ * `by_class` is every rule's count per class and `class_labels` the words for each class, for
+ * the console's Laws page; the labels come from `GATE_CLASSES`, their one home.
  */
 export function gateSummary(cfgDirs, platform = process.platform) {
   const isGlobal = (host, c) => { try { return isHostGlobalDir(host, c); } catch { return false; } };
@@ -209,6 +203,7 @@ export function gateSummary(cfgDirs, platform = process.platform) {
   const asks = {};
   const asked = {};
   const classes = zeroClasses();
+  const byClass = {};
   let total = 0;
   for (const cfg of cfgDirs) {
     if (sovereignBypass(cfg)) standingDown.push(String(cfg));
@@ -219,6 +214,7 @@ export function gateSummary(cfgDirs, platform = process.platform) {
       const rule = typeof entry.rule === 'string' ? entry.rule : 'unknown';
       asks[rule] = (asks[rule] || 0) + 1;
       if (cls === 'asked') asked[rule] = (asked[rule] || 0) + 1;
+      (byClass[rule] ??= zeroClasses())[cls] += 1;
       classes[cls] += 1;
       total += 1;
     }
@@ -247,6 +243,7 @@ export function gateSummary(cfgDirs, platform = process.platform) {
     && installsReferencingShim(shimPath, styleTargets).length ? [shimPath] : dead;
   return {
     standing_down: standingDown, asks, asked, classes, total, dead: missing,
+    by_class: byClass, class_labels: Object.fromEntries(GATE_CLASSES),
     ...(failOpen.length ? { fail_open: failOpen } : {}),
   };
 }

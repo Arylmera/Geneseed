@@ -392,6 +392,17 @@ export function kitMembers(kits) {
  * `js/inspect/status.mjs`'s header for what that leaves unreachable from any cell.
  */
 export const ROOT = path.resolve(import.meta.dirname, '../..');
+
+/**
+ * The command that brings an install up to this source, runnable from any folder: this node and
+ * this checkout's CLI entry, both absolute and quoted (a Windows path holds spaces), and the
+ * `upgrade` verb. ONE HOME for the text: `status`/`version`, doctor's dead-link tip and the
+ * emit's incomplete-source refusal all print it. They used to say `./geneseed update`, a relative
+ * path to an alias, which ran only from the checkout's own folder.
+ */
+export function upgradeCommand(root = ROOT, node = process.execPath) {
+  return `"${node}" "${path.join(root, 'bin', 'geneseed-cli.mjs')}" upgrade`;
+}
 export const SRC = path.join(ROOT, 'src');
 export const CONFIG = path.join(ROOT, 'harness.config.json');
 export const THEMES = path.join(ROOT, 'themes');

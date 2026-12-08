@@ -28,7 +28,8 @@ import { spawnSync } from 'node:child_process';
 import { sourceFingerprint, readVersion, versionIsNewer } from '../../js/build/version.mjs';
 import { sourceReleaseVersion } from '../../js/hosts/opencode.mjs';
 import { versionVerdict, statusData, statusLines, gateSummary } from '../../js/inspect/status.mjs';
-import { openclaudeDualHarnessNotes } from '../../js/inspect/doctor.mjs';
+import { deadLinkTip, openclaudeDualHarnessNotes } from '../../js/inspect/doctor.mjs';
+import { assertSourceComplete } from '../../js/build/bundle.mjs';
 import { NOTE, isDoctorNote } from '../../js/inspect/scan.mjs';
 import {
   uninstallGlobal, unmergeOpencodeJson, uninstallResolve, cmdUninstall,
@@ -45,7 +46,7 @@ import {
 import { installProfile, rebuildAll, rebuildCommand } from '../../js/build/generate.mjs';
 import { RENAMED_FILES } from '../../js/build/stubs.mjs';
 import { aliasedTemp, ALIAS_SKIP } from '../helpers/alias.mjs';
-import { CONFIG, ROOT, SRC, kitMembers, loadKits, makeCfg } from '../../js/build/source.mjs';
+import { CONFIG, ROOT, SRC, kitMembers, loadKits, makeCfg, upgradeCommand } from '../../js/build/source.mjs';
 import {
   makeSandbox, homeOverrides, sandboxProcessHome, restoreProcessHome,
 } from '../helpers/sandbox.mjs';
@@ -156,6 +157,34 @@ test('the "differs" verdict prints an absolute upgrade command', () => {
   assert.ok(path.isAbsolute(ROOT));
   assert.equal(v, `installed build differs from the current source — run ${cmd} to apply it`);
   assert.doesNotMatch(v, /\.\/geneseed|update/);
+});
+
+// The same command, from its one home (`upgradeCommand`, js/build/source.mjs), in the two other
+// places that told the user to run `./geneseed update`: the emit's incomplete-source refusal and
+// doctor's dead-link tip. Both are written out, so a drift from the shared text fails here.
+test('the incomplete-source refusal and the dead-link tip name the absolute upgrade command', () => {
+  const cmd = `"${process.execPath}" "${path.join(ROOT, 'bin', 'geneseed-cli.mjs')}" upgrade`;
+  assert.equal(upgradeCommand(), cmd);
+  assert.equal(deadLinkTip(), '  tip: dead links to skills mean your source is incomplete — run '
+    + `${cmd} (or re-sync src/), then re-check.\n`);
+  const sb = makeSandbox();
+  try {
+    fs.writeFileSync(path.join(sb.path, 'AGENT.md.tmpl'), 'See {{DIR_SKILLS}}/nowhere.md\n');
+    const lines = [];
+    const write = process.stderr.write;
+    process.stderr.write = (s) => { lines.push(String(s)); return true; };
+    let thrown;
+    try { assertSourceComplete({ src: sb.path }); } catch (e) { thrown = e; } finally {
+      process.stderr.write = write;
+    }
+    assert.equal(thrown?.exitCode, 1, 'the incomplete source did not refuse');
+    const said = lines.join('');
+    assert.ok(said.includes(`[geneseed] ✗ Re-sync the source (run ${cmd}, or re-run the upgrade) `
+      + 'and try again.\n'), said);
+    assert.doesNotMatch(said, /\.\/geneseed/);
+  } finally {
+    sb.cleanup();
+  }
 });
 
 test('version comparison is numeric, right-padded and strict', () => {
@@ -304,6 +333,15 @@ test('status carries the gates: bypass visibility and the ledger counted by rule
       standing_down: [], asks: { 'law-4': 1, 'process-5': 2 },
       asked: { 'law-4': 1, 'process-5': 2 },
       classes: { asked: 3, 'sent-back': 0, blocked: 0, ended: 0, unknown: 0 }, total: 3, dead: [],
+      // Per rule and class, for the console's Laws page, and the words for each class.
+      by_class: {
+        'law-4': { asked: 1, 'sent-back': 0, blocked: 0, ended: 0, unknown: 0 },
+        'process-5': { asked: 2, 'sent-back': 0, blocked: 0, ended: 0, unknown: 0 },
+      },
+      class_labels: {
+        asked: 'asked you', 'sent-back': 'sent the agent back', blocked: 'blocked',
+        ended: 'turn ended unproven', unknown: 'unknown',
+      },
     });
 
     // The bypass: an excludes entry covering cwd names the install as standing down.

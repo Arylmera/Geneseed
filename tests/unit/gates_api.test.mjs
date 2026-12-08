@@ -71,6 +71,7 @@ test('status splits the ledger by class, and a done-gate advisory is no event', 
     assert.deepEqual(g.asks, { 'law-3': 1 });
     assert.deepEqual(g.asked, {});
     assert.deepEqual(g.classes, { asked: 0, 'sent-back': 1, blocked: 0, ended: 0, unknown: 0 });
+    assert.deepEqual(g.by_class, { 'law-3': { asked: 0, 'sent-back': 1, blocked: 0, ended: 0, unknown: 0 } });
     assert.equal(g.total, 1);
   } finally { sb.cleanup(); }
 });

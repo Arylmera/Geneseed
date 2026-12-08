@@ -426,6 +426,16 @@ export const rowSplit = (row, classes) =>
     .map((c) => `${c.label} ${row.by_class[c.class]}`)
     .join(' · ')
 
+// The same split from status' `gates` payload, which keys counts by class (`classes`, or one
+// rule's `by_class[rule]`) and sends the words once (`class_labels`, from the server's
+// GATE_CLASSES). `all` keeps the zero classes (but an empty `unknown`), as a total line does; a
+// rule's line names only the classes it has. Empty without labels: an older daemon's payload.
+export const countSplit = (counts, labels, all = false) =>
+  Object.entries(labels || {})
+    .filter(([k]) => (all ? k !== 'unknown' || counts?.[k] : counts?.[k]))
+    .map(([k, label]) => `${label} ${counts?.[k] || 0}`)
+    .join(' · ')
+
 // Gate rows for the sparklines, named by the rule's principle when the catalog has it.
 export function gateRows(gates, laws) {
   return (gates?.rules || []).map((r) => {

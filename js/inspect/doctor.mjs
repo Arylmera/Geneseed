@@ -33,7 +33,7 @@
 import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { emitGlobalInto, emitProjectInto, main as driverMain } from '../build/driver.mjs';
-import { ROOT } from '../build/source.mjs';
+import { ROOT, upgradeCommand } from '../build/source.mjs';
 import { CLAUDE_STYLE, opencodeShadowedInstall, resolvePath } from '../hosts/hosts.mjs';
 import {
   hookShellProblems, installTargets, installedDefaults, openclaudeDualHarnessRoots, themeFiles,
@@ -360,6 +360,12 @@ function captureBoth(fn) {
  * install is not buried under the same issue repeated across every theme; `--all` is the full
  * maintainer sweep. The cross-theme parity check runs in every mode.
  */
+/** Doctor's tip under a dead link: the absolute `upgrade` command (`upgradeCommand`'s one home). */
+export function deadLinkTip() {
+  return '  tip: dead links to skills mean your source is incomplete — run '
+    + `${upgradeCommand()} (or re-sync src/), then re-check.\n`;
+}
+
 export function cmdDoctor(args) {
   // `--probe` alone is asynchronous: the OpenCode guard is probed by importing the installed
   // plugin (`guardProbe`), and `import()` has no synchronous form. Every other path stays
@@ -405,8 +411,7 @@ function doctorReport(args, guard) {
     printOut(`[doctor] ${problems.length} problem(s) across ${themes.length} theme(s):\n`);
     for (const p of problems) printOut(`  - ${p}\n`);
     if (problems.some((p) => p.includes('dead link'))) {
-      printOut('  tip: dead links to skills mean your source is incomplete — run '
-        + '`./geneseed update` (or re-sync src/), then re-check.\n');
+      printOut(deadLinkTip());
     }
     if (problems.some((p) => p.startsWith('[themes]') && p.includes('missing key'))) {
       // ⚠ THE TIP USED TO NAME `./geneseed build --sync-themes`, AND THAT COMMAND ERRORS.
