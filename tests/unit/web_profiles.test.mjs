@@ -137,6 +137,48 @@ test('an install follows a profile on its build settings alone', () => {
   assert.equal(followsProfile(install, 'global', { ...starter, posture: 'expert' }), false);
 });
 
+// THE LIST IS MEMOISED ON THE FILES IT READS (P10): the profile loads on the stat of every file in
+// both profile folders and on the source stamp, the host tools on the stat of every folder the
+// lookup searches. So a profile edited, added or removed, and a tool installed, each show on the
+// very next request, with no wait.
+test('an edited or added profile shows on the next request', () => {
+  const list = () => apiProfiles(st, '/api/profiles', { src: { personalDir: personal }, tools: ALL });
+  const mine = path.join(personal, 'mine.json');
+  const before = fs.readFileSync(mine, 'utf8');
+  const theme = () => list().profiles.find((p) => p.name === 'mine').profile.theme;
+  try {
+    assert.equal(theme(), 'pirate');
+    fs.writeFileSync(mine, JSON.stringify({ ...JSON.parse(before), theme: 'neutral' }));
+    assert.equal(theme(), 'neutral', 'the edited profile did not show on the next request');
+    fs.writeFileSync(path.join(personal, 'later.json'), before);
+    assert.ok(list().profiles.some((p) => p.name === 'later'), 'the added profile did not show');
+    fs.unlinkSync(path.join(personal, 'later.json'));
+    assert.ok(!list().profiles.some((p) => p.name === 'later'), 'the removed profile still shows');
+  } finally {
+    fs.writeFileSync(mine, before);
+    fs.rmSync(path.join(personal, 'later.json'), { force: true });
+  }
+});
+
+test('a host tool put on PATH shows on the next request', () => {
+  const bin = makeSandbox('gs-path-');
+  const saved = { PATH: process.env.PATH, PATHEXT: process.env.PATHEXT };
+  process.env.PATH = bin.path;
+  process.env.PATHEXT = '.CMD';
+  const present = () => apiProfiles(st, '/api/profiles', { src: { personalDir: personal } })
+    .hosts.find((h) => h.host === 'opencode').present;
+  try {
+    assert.equal(present(), false, 'fixture: opencode found off a PATH holding one empty folder');
+    const exe = path.join(bin.path, process.platform === 'win32' ? 'opencode.cmd' : 'opencode');
+    fs.writeFileSync(exe, '');
+    fs.chmodSync(exe, 0o755);
+    assert.equal(present(), true, 'the tool put on PATH did not show on the next request');
+  } finally {
+    for (const [k, v] of Object.entries(saved)) { if (v === undefined) delete process.env[k]; else process.env[k] = v; }
+    bin.cleanup();
+  }
+});
+
 test('GET /api/profiles is served, machine-wide', async () => {
   const r = await req('GET', '/api/profiles');
   assert.equal(r.status, 200);
