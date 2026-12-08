@@ -474,3 +474,25 @@ test("OpenCode 2: the same reminder through tool.hook and session.hook", async (
   await hooks.tool["execute.before"]({ tool: "write", sessionID: "s1", input: { filePath: 7, content: 7 } })
   await hooks.tool["execute.before"](null)
 })
+
+// Once per turn (review 2026-12, C2): the first request that owes the reminder carries it, as one
+// `&&` command line; no later request of the same turn does, even with the proof still owed; a new
+// prompt re-arms it.
+test("the V1 transform reminds once per turn, with one command line", async () => {
+  const hooks = await GeneseedContext({ client, directory: repo, worktree: repo })
+  const send = async (messages) => {
+    const output = { messages: [...messages] }
+    await hooks["experimental.chat.messages.transform"]({}, output)
+    return output.messages.map((m) => (m.parts ?? []).map((p) => String(p.text ?? "")).join("\n")).filter((t) => t.startsWith(MARK))
+  }
+  const edit = tool("edit", { filePath: path.join(repo, "a.js") })
+  const ls = tool("bash", { command: "ls" }, "completed", { exit: 0 })
+  const first = await send([user("u1"), edit])
+  assert.deepEqual(first, [`${MARK} — files were edited, and these checks from .geneseed/done-checks.txt have not passed since `
+    + "the last edit: npm run lint. Run them in one call, unpiped: `npm run lint`, before reporting the work done, or say "
+    + "plainly that they were not run and why. This is the turn's one reminder."])
+  assert.deepEqual(await send([user("u1"), edit, ls]), [], "a later request of the same turn")
+  assert.deepEqual(await send([user("u1"), edit, ls, ls]), [], "and the next")
+  assert.equal((await send([user("u1"), edit, ls, user("u2")])).length, 1, "a new prompt re-arms it")
+  assert.deepEqual(await send([user("u1"), edit, ls, user("u2"), ls]), [], "once in that turn too")
+})

@@ -1675,12 +1675,17 @@ function takeRisk(sid) {
 }
 
 // ---- The done gate (#289): the OpenCode twin of js/hosts/hooks-done.mjs ----------------
-// OpenCode has no turn-end event a plugin can block on, so its ceiling is a reminder: on
-// EVERY request — mid-turn, between two tool calls, as much as at the next prompt — whose
+// OpenCode has no turn-end event a plugin can block on, so its ceiling is a reminder: on the
+// first request of a turn — mid-turn, between two tool calls, as much as at the next prompt — whose
 // transcript holds an edit with the project's declared checks (`.geneseed/done-checks.txt`)
 // not passed since, one invisible user message says which checks are owed. It is judged over
 // the previous turn and the current one (`doneOwed`), so it starts on the request right after
 // the edit and stops when the checks pass or a second prompt has gone by.
+//
+// ONCE PER TURN (review 2026-12, C2): the request that first owes it carries the reminder, and no
+// later request of the same turn does (`doneSaid`, keyed by the turn's user prompt); a new prompt
+// re-arms it. It names the owed checks as one `&&` line, ready for one shell call, as the Claude
+// hook's bounce does (`runLine`, js/hosts/hooks-done.mjs).
 //
 // It is the LAST message of the request, never the first. It comes and goes from one request
 // to the next, and a message put at the front shifts every message behind it: the provider's
@@ -2187,6 +2192,9 @@ export const GeneseedContext = async (ctx) => {
   const done = new Set()
   const root = repoRoot(ctx)
   const blockCache = { text: null, at: 0 }
+  // The done gate's per-turn latch (review 2026-12, C2): session id -> the id of the user prompt
+  // whose turn already carried the reminder. One reminder per turn; a new prompt re-arms it.
+  const doneSaid = new Map()
   const bypassed = ttlMemo(sovereignBypass)
   const doneChecks = ttlMemo(doneChecksOf)
   const modelPins = new Map()
@@ -2336,13 +2344,17 @@ export const GeneseedContext = async (ctx) => {
         if (!checks.length && !sections.some((s) => s.checks.length)) return
         const owed = await doneOwed(output.messages, { checks, sections }, gitRoot)
         if (!owed.length) return
+        const turn = output.messages.findLast((m) => m?.info?.role === "user" && !String(m.info.id ?? "").startsWith("geneseed-"))?.info?.id ?? null
+        if (doneSaid.get(sid) === turn) return
+        doneSaid.set(sid, turn)
         const stamp = Date.now()
         output.messages.push({
           info: { id: `geneseed-done-${stamp}`, role: "user", sessionID: sid, time: { created: stamp } },
           parts: [{ id: `geneseed-done-part-${stamp}`, type: "text", text:
             `Geneseed (Verify Before Asserting) — files were edited, and these checks ${blocking ? "from" : "(advisory) inferred from"} `
-            + `${source} have not passed since the last edit: ${owed.join("; ")}. Run them unpiped `
-            + "before reporting the work done, or say plainly that they were not run and why." }],
+            + `${source} have not passed since the last edit: ${owed.join("; ")}. Run them in one call, unpiped: `
+            + `\`${owed.join(" && ")}\`, before reporting the work done, or say plainly that they were not run and why. `
+            + "This is the turn's one reminder." }],
         })
         log("transform: done-gate reminder injected")
       })().catch((err) => log(`done-gate error: ${err?.message ?? err}`))
