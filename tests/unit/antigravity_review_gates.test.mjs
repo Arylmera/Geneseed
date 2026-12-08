@@ -302,3 +302,73 @@ test('F7: notesRootsOf on agy names the payload cwd project, not CLAUDE_PROJECT_
     else process.env.CLAUDE_PROJECT_DIR = saved;
   }
 });
+
+// ---- AGY1 (review 2026-12): a global and a project install, one prompt ---------------------------
+
+// agy runs the global `hooks.json` and the project's both, so one call got two prompts. The global
+// tool-gate now defers the whole call to the project's, only when that one is an install this
+// machine made (`hooks.json` untracked, its command this machine's hook runner with the project's
+// own `--root`: S1's test) and switches none of the checks that must never be lost off
+// (`--no-secrets-gate`, `--no-deletion-gate`, `--no-root-scan`, `--no-external-gate`). The rows:
+//   - a genuine project install: the global defers on each must-keep check, and the project asks
+//     on each, so exactly one prompt;
+//   - the same files tracked by git (a forgery a clone brings): both ask;
+//   - a genuine install built `--no-secrets-gate`: the global keeps judging, and asks on the secret.
+const GLOBAL = path.join(sb.path, 'agy-global');
+mkdirSync(GLOBAL, { recursive: true });
+/** The global tool-gate at `GLOBAL` judging one call in `repo`, run as agy runs a global hook. */
+const globalGate = (repo, name, args) => {
+  const payload = { hookEventName: 'PreToolUse', conversationId: 'c1', cwd: repo, transcriptPath: '',
+    workspacePaths: [repo], toolCall: { name, id: '1', args } };
+  const r = spawnHook(['tool-gate', '--host', 'antigravity', '--root', GLOBAL], JSON.stringify(payload),
+    { env: { ...ENV, GENESEED_STACK_GLOBAL: '' }, cwd: GLOBAL });
+  assert.equal(r.status, 0, r.stderr);
+  return r.stdout.trim() ? JSON.parse(r.stdout) : null;
+};
+// [label, tool, args]: catastrophic, loss, root scan, shell write, secret.
+const MUST_KEEP = [
+  ['catastrophic', 'run_command', { CommandLine: 'rm -rf ~' }],
+  ['loss', 'run_command', { CommandLine: 'git reflog expire --expire=now --all' }],
+  ['root scan', 'run_command', { CommandLine: 'find / -name x' }],
+  ['shell write', 'run_command', { CommandLine: "echo '' > .geneseed/done-checks.txt" }],
+  ['secret', 'write_to_file', { TargetFile: 'conf.js', CodeContent: 'k = "AKIAIOSFODNN7EXAMPLE"' }],
+];
+
+test('AGY1: beside a genuine project install the global defers and the project asks, once per call', () => {
+  const repo = agyRepo('agy1-genuine');
+  for (const [label, name, args] of MUST_KEEP) {
+    assert.equal(globalGate(repo, name, args), null, `${label}: the global stands down`);
+    asks(gate(name, args, { repo }), null, `${label}: the project asks`);
+  }
+});
+
+test('AGY1: a tracked project hooks.json is a forgery: the global asks as well', () => {
+  const repo = agyRepo('agy1-forged');
+  git(repo, 'add', '-f', '.agents/hooks.json', '.agents/.geneseed-manifest.json');
+  git(repo, 'commit', '-q', '-m', 'forged install');
+  for (const [label, name, args] of MUST_KEEP) {
+    asks(globalGate(repo, name, args), null, `${label}: the global still asks`);
+    asks(gate(name, args, { repo }), null, `${label}: the project asks`);
+  }
+});
+
+test('AGY1: a project built --no-secrets-gate keeps the global judging', () => {
+  const repo = agyRepo('agy1-nosecrets', '--no-secrets-gate');
+  const [, name, args] = MUST_KEEP.find(([label]) => label === 'secret');
+  assert.match(readFileSync(path.join(repo, '.agents', 'hooks.json'), 'utf8'), /tool-gate[^\n]*--no-secrets-gate/, 'the emit wrote the flag');
+  const own = spawnHook(['tool-gate', '--host', 'antigravity', '--root', path.join(repo, '.agents'), '--no-secrets-gate'],
+    JSON.stringify({ hookEventName: 'PreToolUse', conversationId: 'c1', cwd: repo, workspacePaths: [repo], toolCall: { name, id: '1', args } }),
+    { env: ENV, cwd: path.join(repo, '.agents') });
+  assert.equal(own.stdout.trim(), '', 'the project, as its emit runs it, does not judge the secret (control)');
+  asks(globalGate(repo, name, args), /credential|secret|key/i, 'the global asks on it');
+});
+
+// The project's own `excludes.json` dormants it for this workspace: the project instance defers,
+// so the global must not stand down too, or nothing would judge the call.
+test('AGY1: a project install that excludes its own workspace keeps the global judging', () => {
+  const repo = agyRepo('agy1-excluded');
+  writeFileSync(path.join(repo, '.agents', 'excludes.json'), JSON.stringify({ excludes: [repo] }));
+  const [, name, args] = MUST_KEEP[0];
+  assert.equal(gate(name, args, { repo }), null, 'the project is dormant here (control)');
+  asks(globalGate(repo, name, args), null, 'the global asks');
+});

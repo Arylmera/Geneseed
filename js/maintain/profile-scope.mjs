@@ -10,7 +10,7 @@ import path from 'node:path';
 
 import { GATE_SWITCHES } from '../build/source.mjs';
 import {
-  HOSTS, expanduser, resolvePath,
+  AGY_MUST_KEEP_FLAGS, HOSTS, expanduser, resolvePath,
 } from '../hosts/hosts.mjs';
 import { gatesOfDir, installState } from '../hosts/installs.mjs';
 import { isDir } from '../lib/fs.mjs';
@@ -111,11 +111,20 @@ export const GATE_VERBS = Object.fromEntries(HOSTS.map(({ host, family }) => [ho
 /** The gate switches D39 names: every `GATE_SWITCHES` row but the consent tuning. */
 const LAYER_GATES = GATE_SWITCHES.filter((g) => g.key !== 'ownBranchPass');
 
+/**
+ * The switches whose project `--no-*` flag keeps an Antigravity global's `tool-gate` judging
+ * (`agyProjectJudges`, js/hosts/hosts.mjs, review 2026-12 AGY1): derived from that one list. Beside a
+ * project that keeps them all on, the global `tool-gate` leaves the call to the project's, so every
+ * other switch it carries (the ownership gate, the test note) no longer runs there.
+ */
+const AGY_KEPT = new Set(GATE_SWITCHES.filter((g) => AGY_MUST_KEEP_FLAGS.includes(g.flag)).map((g) => g.key));
+
 /** Whether gate `key` of a global `host` install still runs inside a project with its own install. */
 export function gateRunsInProject(host, key) {
   const table = GATE_VERBS[host];
   if (table === null) return true;
-  return (table?.[key] ?? []).some((verb) => !STAND_DOWN_VERBS.includes(verb));
+  return (table?.[key] ?? []).some((verb) => !STAND_DOWN_VERBS.includes(verb)
+    && !(host === 'antigravity' && verb === 'tool-gate' && !AGY_KEPT.has(key)));
 }
 
 /**

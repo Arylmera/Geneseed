@@ -63,7 +63,7 @@ import { machineDir } from '../lib/machine-dir.mjs';
 import { markerLines } from '../lib/managed-block.mjs';
 import { isDict, isTruthy, parseJson, readJsonc } from '../lib/json.mjs';
 import {
-  AGY_ALIAS_MARKERS, GATE_LEDGER, GATE_LEDGER_ROTATED, HOSTS, carrierBlock, carrierName, globalHookStandingDown, hookProjectDir, isSharedCarrier,
+  AGY_ALIAS_MARKERS, GATE_LEDGER, GATE_LEDGER_ROTATED, HOSTS, agyProjectJudges, carrierBlock, carrierName, globalHookStandingDown, hookProjectDir, isSharedCarrier,
   resolvePath, sovereignBypass, usageStandingDown,
 } from './hosts.mjs';
 import {
@@ -2089,6 +2089,9 @@ function toolGate(args) {
   const projectDir = HOST === 'antigravity' && typeof ws === 'string' && path.isAbsolute(ws) ? ws
     : hookProjectDir(payload && payload.cwd);
   recordUse(args.root, payload, undefined, () => usageStandingDown(args.root, projectDir, args.host, 'tool-gate'));
+  // A global agy install beside a genuine project one: the project's tool-gate judges this call,
+  // with every must-keep check, so the user meets one prompt, not two (`agyProjectJudges`, AGY1).
+  if (HOST === 'antigravity' && agyProjectJudges(args.root, projectDir)) return 0;
   const ti = (payload && payload.tool_input) || {};
   // On Antigravity a tool's vocabulary is not known in advance, and a call that carries both a
   // command line and a file (with a body) is judged by both halves, as a Context Mode call is.
