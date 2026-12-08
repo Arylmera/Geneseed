@@ -146,9 +146,15 @@ test('rule-gate keeps its output contract in an application repo, on session-bea
 
 // The done gate (#289) rides `learn` on Stop, where stdout is a verdict too: whatever the
 // transcript holds — torn lines, wrong types, random tool calls — `learn` exits 0 and prints
-// nothing or exactly one `{"decision":"block"}`. With `$GENESEED_LLM` unset nothing spawns. With
-// it set to a stub that prints `reply` and exits `rc`, the model CLI's words and exit code are
+// nothing, one `{"decision":"block"}`, or the cap's one `{"systemMessage"}` advisory. With
+// `$GENESEED_LLM` unset nothing spawns. With it set to a stub that prints `reply` and exits `rc`, the model CLI's words and exit code are
 // not the hook's either: `learn` still exits 0, and stdout is empty or one JSON document.
+// Fast-check's shrunk counterexample from C2 (seed 1549828493): one edit of a.js, its result, a
+// Stop after a block. Pinned so every run reaches the cap's advisory.
+const CAP_ADVISORY = [
+  JSON.stringify({ type: 'assistant', message: { content: [{ type: 'tool_use', id: 'tundefined', name: 'Edit', input: { file_path: 'a.js' } }] } }),
+  JSON.stringify({ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: 'tundefined' }] } }),
+].join('\n');
 const LLM_STUB = 'process.stdout.write(process.env.FUZZ_LLM_REPLY); process.exit(Number(process.env.FUZZ_LLM_RC));\n';
 const toolLine = fc.record({
   name: fc.constantFrom('Edit', 'Write', 'Bash', 'PowerShell', 'Read', 'NotebookEdit'),
@@ -201,10 +207,18 @@ test('learn keeps its Stop contract with the done gate armed, on any transcript'
         assert.equal(typeof doc.systemMessage, 'string', `stdout is no hook document: ${p.stdout}`);
         return;
       }
+      // Since C2 (one bounce per turn) the cap ends the turn with an advisory that names what is
+      // unproven, so a document is a block that no block preceded, or that advisory and nothing else.
+      if (doc.decision === undefined) {
+        assert.deepEqual(Object.keys(doc), ['systemMessage'], `stdout is neither a block nor the advisory: ${p.stdout}`);
+        assert.ok(typeof doc.systemMessage === 'string' && doc.systemMessage.startsWith('Geneseed done gate (advisory) — '),
+          `the advisory does not read as the done gate's: ${p.stdout}`);
+        return;
+      }
       assert.equal(active, false, 'a block after a block: the cap must let the turn end');
       assert.equal(doc.decision, 'block');
     } finally { fs.rmSync(dir, { recursive: true, force: true }); }
-  }), { numRuns: RUNS });
+  }), { numRuns: RUNS, examples: [[CAP_ADVISORY, true, null]] });
 });
 
 // The `activity` verb runs on UserPromptSubmit, where Claude injects stdout as context and exit 2

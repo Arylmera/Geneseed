@@ -85,6 +85,13 @@
  * stderr line says the total ceiling was reached. The count lives in a per-session file under the install; without one,
  * `stop_hook_active` (true when this Stop follows a block) ends the turn at once.
  *
+ * ONE BOUNCE PER TURN ON CLAUDE CODE (review 2026-12, C2: 670 of 781 ledger lines were these
+ * bounces). A turn the record shows bounced once (`CLAUDE_TURN_BLOCKS`) is not sent back again,
+ * whatever edit, notification or verdict came since: the Stop ends it with a `systemMessage`
+ * naming what is still unproven, a `done-gate-cap` ledger line and the stderr line. The bounce
+ * itself prints the owed checks as one `&&` line (`runLine`), so one shell call, in the foreground
+ * or the background, proves them all. `nextBlock` and its bounds stay as written for Antigravity.
+ *
  * ANTIGRAVITY (`--host antigravity`, agy 1.5.20, measured 2026-11). Its Stop is lifted to Claude's
  * names by `cmdLearn`, and its transcript (`transcript_full.jsonl`, steps, not messages) is read by
  * `antigravityTurn` (./transcript-antigravity.mjs), handed in on that host alone
@@ -571,7 +578,22 @@ const CAP_BLOCKS = 3;
 // it fails (a notification: new count, block), the relaunch turns the verdict back to pending
 // (block), and again — a full suite run per cycle. Reset only by a new human prompt.
 const TURN_BLOCKS = 10;
+// Claude Code's ceiling over a whole human turn, checked before `nextBlock`: one bounce. A later
+// Stop in the turn ends it with an advisory naming what is still unproven.
+const CLAUDE_TURN_BLOCKS = 1;
 const CAP_DIR = DONE_GATE_DIR;
+
+/**
+ * The owed checks as one command line per project, ready for one shell call: each project's
+ * missing checks in the list's order, joined by `&&` (a red check stops the chain, so the line's
+ * exit code is every check's, and `runsUnpiped` counts each one). `rows` are `{ root, missing }`;
+ * a `root` (several projects) prefixes its line with where it runs. The gate judges a background
+ * call by its completion, so the whole line may run in the background.
+ */
+export function runLine(rows) {
+  return rows.filter((r) => r.missing.length)
+    .map((r) => `${r.root ? `in ${r.root}: ` : ''}\`${r.missing.join(' && ')}\``).join('; ');
+}
 const CAP_STALE_MS = 7 * 24 * 60 * 60 * 1000;
 
 /**
@@ -661,11 +683,12 @@ function saveCap(file, state) {
 /**
  * The Stop-side wrapper `cmdLearn` calls first, on Stop and on SubagentStop. Returns 'block' when
  * it printed a block (the turn goes on, so `learn` must not distil yet); 'advisory' when it
- * printed the advisory `systemMessage` (the turn ends and learning runs, but `learn` must print
- * nothing more on stdout, or the JSON stops parsing); null in every other case, with nothing on
- * stdout. `install` is the root `cmdLearn` already derived from `--memory` (null without one), so
+ * handed the advisory text to `say` (the turn ends and learning runs; stdout holds one JSON
+ * document, or it stops parsing); null in every other case, with nothing said. `install` is the root `cmdLearn` already derived from `--memory` (null without one), so
  * the ledger lands in the same root its sovereignty check read. `read` is `cmdLearn`'s per-Stop
- * transcript reader, so the distillation after an allow reuses the windows read here.
+ * transcript reader, so the distillation after an allow reuses the windows read here. `say` takes
+ * the advisory's text in place of printing it: `cmdLearn` joins the change report to it, so Stop's
+ * one stdout document carries both (a block is printed here, always alone).
  *
  * SUBAGENTSTOP. The turn judged is the sub-agent's own, from `agent_transcript_path` (no path: not
  * judged, and a stderr line when the cwd's project lists checks, as on Bob). The payload's `cwd`
@@ -674,8 +697,10 @@ function saveCap(file, state) {
  * with the reason as its next instruction (Claude Code hooks doc, SubagentStop). An advisory is
  * a stderr line and a ledger entry only: nobody sees a sub-agent's `systemMessage`, so it returns
  * null and prints nothing on stdout.
+ *
+ * @param {(text: string) => void} [say]
  */
-export function doneGate(meta, args, install, read = tailReader()) {
+export function doneGate(meta, args, install, read = tailReader(), say = (text) => out(`${JSON.stringify({ systemMessage: text })}\n`)) {
   try {
     const sub = meta.hook_event_name === 'SubagentStop';
     const cwd = typeof meta.cwd === 'string' && meta.cwd ? meta.cwd : process.cwd();
@@ -741,7 +766,7 @@ export function doneGate(meta, args, install, read = tailReader()) {
       if (sub) return null;
       // agy's Stop reads `{decision, reason}` alone: the advisory is the stderr lines already written.
       if (agy) return null;
-      out(`${JSON.stringify({ systemMessage: said.join(' ') })}\n`);
+      say(said.join(' '));
       return 'advisory';
     };
     const inferredSaid = () => {
@@ -793,16 +818,25 @@ export function doneGate(meta, args, install, read = tailReader()) {
     const verdict = bg.map(([l, st]) => `${l}=${st}`).sort().join('\n');
     // Without an install or a session id there is nowhere to count: one block per turn, as before.
     const record = capPath ? readCap(capPath) : null;
-    const next = capPath
+    // ONE BOUNCE PER TURN on Claude Code (review 2026-12, C2): `nextBlock`'s per-continuation
+    // re-blocks were 670 of 781 ledger lines. Its bounds still serve Antigravity, whose loop guard
+    // is the host's own continue count.
+    const bounced = !agy && Boolean(record && record.opening === turn.opening && (record.total ?? 0) >= CLAUDE_TURN_BLOCKS);
+    const next = bounced ? null : capPath
       ? nextBlock(record, { active, opening: turn.opening, notes: turn.notes, verdict,
         lastEdit: lastOwingId(turn, owed) })
       : (active ? null : true);
     if (!next) {
       recordGate(install, 'done-gate-cap', 'law-3');
-      const why = turnCeilingReached(record, turn.opening)
-        ? `total ceiling reached (${TURN_BLOCKS} blocks this turn)` : 'cap reached';
+      const why = bounced ? 'the turn\'s one bounce is spent'
+        : turnCeilingReached(record, turn.opening) ? `total ceiling reached (${TURN_BLOCKS} blocks this turn)` : 'cap reached';
       err(`[done-gate] ${why} — turn ends with unproven checks: ${list(owed)}\n`);
-      return settle();
+      // The turn ends: the user is told what is still unproven (a sub-agent's or agy's advisory is
+      // the stderr line above).
+      const said = inferredSaid();
+      said.unshift(`Geneseed done gate (advisory) — ${who} ends with these checks from ${DONE_LIST} `
+        + `unproven since the last edit: ${list(owed)}.`);
+      return advise(...said);
     }
     if (capPath) saveCap(capPath, next);
     // The turn goes on, so a weakened test is said at the Stop that really ends it.
@@ -810,6 +844,7 @@ export function doneGate(meta, args, install, read = tailReader()) {
     const named = (st) => bg.filter(([, s]) => s === st).map(([l]) => l).join('; ');
     const pending = named('pending');
     const failed = named('failed');
+    const line = runLine(owed.map((r) => ({ root: judged.length > 1 ? r.root : null, missing: r.missing })));
     out(`${JSON.stringify({
       // `continue` is the verdict that re-enters agy's loop; `block` is Claude's.
       decision: agy ? 'continue' : 'block',
@@ -818,11 +853,13 @@ export function doneGate(meta, args, install, read = tailReader()) {
         + (pending ? `Still running in the background, with no completion seen: ${pending}; a launch is no pass. ` : '')
         + (failed ? `Run in the background and reported a failure: ${failed}. ` : '')
         // `runPassed`'s rule (./transcript-antigravity.mjs, `FAILURE_LINES`), in words.
-        + (agy ? 'Run them unpiped and let each finish (a run counts only when its result says '
+        + (agy ? `Run them in one call, unpiped, and let it finish: ${line} (a run counts only when its result says `
           + '`Command exited with code 0.` in its header, with no TAP `not ok`, no `# fail` with a non-zero '
           + 'count and no `npm ERR!` or `npm error` line after it), '
-          : 'Run them unpiped, or wait for the background run to complete with exit 0, ')
-        + 'or say plainly that they were not run and why.',
+          : `Run them in one call, unpiped: ${line} (the whole line may run in the background; it counts `
+            + 'once it completes with exit 0), ')
+        + 'or say plainly that they were not run and why.'
+        + (agy ? '' : ' This is the turn\'s one reminder: a later stop ends it.'),
     })}\n`);
     return 'block';
   } catch (e) {

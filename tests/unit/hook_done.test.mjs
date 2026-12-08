@@ -10,7 +10,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 
-import { doneDecide, groupPasses, nextBlock, projectDir, runsUnpiped, weakenedIn } from '../../js/hosts/hooks-done.mjs';
+import { doneDecide, groupPasses, nextBlock, projectDir, runLine, runsUnpiped, weakenedIn } from '../../js/hosts/hooks-done.mjs';
 import { doneLine, inferDoneChecks, parseDoneList } from '../../js/hosts/done-checks.mjs';
 import { isTestPath, tailReader, weakenedBy } from '../../js/hosts/hooks-prims.mjs';
 import { readTail } from '../../js/lib/fs.mjs';
@@ -301,10 +301,15 @@ test('learn on Stop: a turn that edited without its proof is blocked, once', () 
   assert.match(verdict.reason, /npm run lint/);
   assert.match(r.ledger, /"verb":"done-gate","rule":"law-3"/);
 
-  // The same turn after one block: the cap lets it end, and leaves a trace.
+  // The bounce names the owed checks as one command line, ready for one shell call.
+  assert.match(verdict.reason, /Run them in one call, unpiped: `npm run lint` \(the whole line may run in the background; it counts once it completes with exit 0\), or say plainly that they were not run and why\. This is the turn's one reminder: a later stop ends it\.$/);
+
+  // The same turn after one block: the cap lets it end, tells the user what is unproven, and
+  // leaves a trace. The advisory is the one JSON document on stdout, never a block.
   const again = project({ transcriptRows: [prompt(), editIn], active: true });
   assert.equal(again.rc, 0);
-  assert.equal(again.out, '', 'the cap must allow with nothing on stdout');
+  assert.deepEqual(JSON.parse(again.out), { systemMessage: 'Geneseed done gate (advisory) — this turn ends with these '
+    + 'checks from .geneseed/done-checks.txt unproven since the last edit: npm run lint.' });
   assert.match(again.err, /cap reached/);
   assert.match(again.ledger, /"verb":"done-gate-cap","rule":"law-3"/);
 });
@@ -962,11 +967,13 @@ test('learn on Stop: the weakened-test line shares the one JSON document with wh
   const blocked = JSON.parse(project({ transcriptRows: [prompt(), weakenIn] }).out);
   assert.equal(blocked.decision, 'block');
   assert.equal(blocked.systemMessage, undefined);
-  // The cap: the turn really ends here, so the line is said and nothing blocks.
+  // The cap: the turn really ends here, so the unproven checks and the line are said, in that
+  // order, and nothing blocks.
   const capped = project({ active: true, transcriptRows: [prompt(), weakenIn] });
   const last = JSON.parse(capped.out);
   assert.equal(last.decision, undefined);
-  assert.ok(last.systemMessage.startsWith(LINE), last.systemMessage);
+  assert.ok(last.systemMessage.startsWith('Geneseed done gate (advisory) — this turn ends with these checks'), last.systemMessage);
+  assert.ok(last.systemMessage.includes(` ${LINE}`), last.systemMessage);
   assert.match(capped.err, /cap reached/);
 });
 
@@ -977,9 +984,10 @@ test('learn --no-test-note: the line goes, the done checks stay', () => {
   assert.equal(quiet.out, '', 'the line outlived the switch');
   assert.doesNotMatch(quiet.err, /test weakened/);
   assert.doesNotMatch(quiet.ledger, /cure-the-cause/);
-  // A listed check still blocks, and the cap still ends the turn with nothing to say.
+  // A listed check still blocks, and the cap still ends the turn, naming only the unproven checks.
   assert.equal(JSON.parse(project({ extra, transcriptRows: [prompt(), weakenIn] }).out).decision, 'block');
-  assert.equal(project({ active: true, extra, transcriptRows: [prompt(), weakenIn] }).out, '');
+  const capped = JSON.parse(project({ active: true, extra, transcriptRows: [prompt(), weakenIn] }).out);
+  assert.ok(!capped.systemMessage.includes(LINE), capped.systemMessage);
   // An inferred check still advises, without the line.
   const inferred = JSON.parse(project({ checks: null, extra, files: { 'package.json': '{"scripts":{"test":"x"}}' },
     transcriptRows: [prompt(), weakenIn] }).out);
@@ -1230,14 +1238,15 @@ test('learn on Stop: the cap across real Stops of one session', () => {
   const p1 = { uuid: 'p1', ...prompt('one') };
   const verdicts = (stops) => subagentStops({ event: 'Stop', stops }).map((r) => {
     assert.equal(r.rc, 0, r.err);
-    return r.out ? JSON.parse(r.out).decision : (/"verb":"done-gate-cap"/.test(r.ledger) ? 'cap' : `none: ${r.err}`);
+    // A capped Stop prints the advisory `systemMessage`, which has no decision.
+    return (r.out && JSON.parse(r.out).decision) || (/"verb":"done-gate-cap"/.test(r.ledger) ? 'cap' : `none: ${r.err}`);
   });
   // Second stop with no new edit ends the turn, with the cap's ledger line.
   assert.deepEqual(verdicts([
     { rows: [p1, ed[0]] },
     { rows: [p1, ed[0], bash('ls')], active: true },
   ]), ['block', 'cap']);
-  // A new edit before each stop: blocks three times, then the fourth stop ends the turn.
+  // ONE BOUNCE PER TURN (review 2026-12, C2): a new edit before each later stop blocks no more.
   // A new prompt is a new turn, and blocks again.
   const e = [once(editWorker), once(editWorker), once(editWorker), once(editWorker), once(editWorker)];
   const p2 = { uuid: 'p2', ...prompt('two') };
@@ -1247,13 +1256,13 @@ test('learn on Stop: the cap across real Stops of one session', () => {
     { rows: [p1, e[0], e[1], e[2]], active: true },
     { rows: [p1, e[0], e[1], e[2], e[3]], active: true },
     { rows: [p1, e[0], e[1], e[2], e[3], p2, e[4]] },
-  ]), ['block', 'block', 'block', 'cap', 'block']);
+  ]), ['block', 'cap', 'cap', 'cap', 'block']);
 });
 
 // The host may write a block's feedback back as a user line (unverified: no blocked Stop exists in
 // a transcript here). As a prompt it would change the turn's opening, the record would count as
-// none, and the second Stop would end the turn instead of re-blocking after the new edit.
-test('learn on Stop: a block\'s feedback line opens no turn, so a new edit re-blocks', () => {
+// none, and the second Stop would bounce the turn a second time after the new edit.
+test('learn on Stop: a block\'s feedback line opens no turn, so the turn bounces once', () => {
   const lines = [
     'Stop hook feedback:\nGeneseed (Verify Before Asserting) — this turn edited files, and these checks ...',
     'Geneseed (Verify Before Asserting) — this turn edited files, and these checks ...',
@@ -1264,15 +1273,16 @@ test('learn on Stop: a block\'s feedback line opens no turn, so a new edit re-bl
     const feedback = { type: 'user', message: { role: 'user', content: text } };
     const runs = subagentStops({ event: 'Stop', stops: [
       { rows: [p1, e[0]] },
-      { rows: [p1, e[0], feedback, e[1]], active: true },
+      { rows: [p1, e[0], feedback, e[1]] },
     ] });
-    assert.deepEqual(runs.map((r) => (r.out ? JSON.parse(r.out).decision : r.ledger.includes('done-gate-cap') ? 'cap' : r.err)),
-      ['block', 'block'], text);
+    assert.deepEqual(runs.map((r) => (JSON.parse(r.out).decision ?? (r.ledger.includes('done-gate-cap') ? 'cap' : r.err))),
+      ['block', 'cap'], text);
   }
 });
 
 // The stale sweep cannot cost the save: an old entry it fails to remove (here a FOLDER, which
-// `unlinkSync` refuses) must leave the record written, so the next Stop still re-blocks.
+// `unlinkSync` refuses) must leave the record written, so the next Stop knows the turn bounced.
+// That Stop carries no `stop_hook_active`: without the record it would bounce the turn again.
 test('learn on Stop: a stale entry the sweep cannot remove does not lose the cap record', () => {
   const e = [once(editWorker), once(editWorker)];
   const p1 = { uuid: 'p1', ...prompt('one') };
@@ -1283,18 +1293,19 @@ test('learn on Stop: a stale entry the sweep cannot remove does not lose the cap
       const long = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
       fs.utimesSync(stale, long, long);
     },
-    stops: [{ rows: [p1, e[0]] }, { rows: [p1, e[0], e[1]], active: true }] });
-  assert.deepEqual(runs.map((r) => (r.out ? JSON.parse(r.out).decision : r.ledger.includes('done-gate-cap') ? 'cap' : r.err)),
-    ['block', 'block']);
+    stops: [{ rows: [p1, e[0]] }, { rows: [p1, e[0], e[1]] }] });
+  assert.deepEqual(runs.map((r) => (JSON.parse(r.out).decision ?? (r.ledger.includes('done-gate-cap') ? 'cap' : r.err))),
+    ['block', 'cap']);
 });
 
 /** What each Stop of a sequence did: the block's reason, 'cap', or the stderr when neither. */
 const outcomes = (runs) => runs.map((r) => (r.out && JSON.parse(r.out).reason ? JSON.parse(r.out).reason
   : r.ledger.includes('done-gate-cap') ? 'cap' : r.ledger.includes('done-gate-pending') ? 'pending' : `none: ${r.err}`));
 
-// An unattended session: notifications drive continuations of one human turn. Three early blocks
-// must not spend the cap for the rest of it — a notification since the last block starts a new count.
-test('learn on Stop: a notification starts a new continuation, with its own cap', () => {
+// An unattended session: notifications drive continuations of one human turn. On Claude Code the
+// turn bounces once in all (review 2026-12, C2): a notification since the block starts no new one.
+// (`nextBlock`'s per-continuation count still serves Antigravity; its table above pins it.)
+test('learn on Stop: a notification after the bounce bounces the turn no more', () => {
   const e = [once(editWorker), once(editWorker), once(editWorker)];
   const p1 = { uuid: 'p1', ...prompt('one') };
   const note = noteAttachment('toolu_elsewhere', 'completed', 'Background command "build" completed (exit code 0)');
@@ -1305,7 +1316,7 @@ test('learn on Stop: a notification starts a new continuation, with its own cap'
     { rows: [p1, e[0], e[1], e[2], note], active: true },
     { rows: [p1, e[0], e[1], e[2], note], active: true },
   ] })).map((o) => (o.startsWith('Geneseed') ? 'block' : o));
-  assert.deepEqual(got, ['block', 'block', 'block', 'block', 'cap']);
+  assert.deepEqual(got, ['block', 'cap', 'cap', 'cap', 'cap']);
 });
 
 // A background proof that changes verdict with no new edit: pending at the first stop, failed
@@ -1334,10 +1345,11 @@ test('learn on Stop: a pending background run ends the stop, and its failure blo
   assert.doesNotMatch(green.ledger, /done-gate/);
 });
 
-// The loop the turn ceiling ends: a red suite relaunched in the background with no edit. Each
-// failure is a notification (a new continuation) and blocks; a relaunch's stop is pending and
-// blocks nothing. Ten blocks over the turn, then the eleventh failure's Stop ends it.
-test('learn on Stop: a relaunched red suite stops at the turn ceiling', () => {
+// The loop the turn ceiling ended: a red suite relaunched in the background with no edit. Each
+// failure is a notification; a relaunch's stop is pending and blocks nothing. On Claude Code the
+// first failure bounces the turn and every later one ends it (review 2026-12, C2), where it was
+// ten bounces before.
+test('learn on Stop: a relaunched red suite bounces the turn once', () => {
   const e0 = once(editWorker);
   const p1 = { uuid: 'p1', ...prompt('one') };
   const launches = Array.from({ length: 11 }, () => once(() => bgBash('npm run lint')));
@@ -1352,8 +1364,8 @@ test('learn on Stop: a relaunched red suite stops at the turn ceiling', () => {
   ]).flat().slice(0, 21);
   const runs = subagentStops({ event: 'Stop', stops });
   const got = outcomes(runs).map((o) => (o.startsWith('Geneseed') ? 'block' : o));
-  assert.deepEqual(got, [...Array(10).fill(['block', 'pending']).flat(), 'cap']);
-  assert.match(runs[20].err, /\[done-gate\] total ceiling reached \(10 blocks this turn\) — turn ends with unproven checks: npm run lint/);
+  assert.deepEqual(got, ['block', 'pending', ...Array(9).fill(['cap', 'pending']).flat(), 'cap']);
+  assert.match(runs[20].err, /\[done-gate\] the turn's one bounce is spent — turn ends with unproven checks: npm run lint/);
 });
 
 // The case the replay of 80 real worker blocks found most (2026-11): a worker launches its suite in
@@ -1384,6 +1396,8 @@ test('learn on SubagentStop: pending across two roots, and one never-run check t
   assert.match(verdict.reason, /: make check/);
 });
 
+// A sub-agent's turn bounces once too: a new edit after the bounce ends it, and nobody sees a
+// sub-agent's systemMessage, so stdout stays empty and the stderr line says what is unproven.
 test('learn on SubagentStop: the cap counts per sub-agent', () => {
   const e = [once(editWorker), once(editWorker)];
   const runs = subagentStops({ stops: [
@@ -1392,5 +1406,41 @@ test('learn on SubagentStop: the cap counts per sub-agent', () => {
     { rows: [prompt('brief'), e[0], e[1]], active: true },
   ] });
   assert.deepEqual(runs.map((r) => (r.out ? JSON.parse(r.out).decision : r.ledger.includes('done-gate-cap') ? 'cap' : '?')),
-    ['block', 'cap', 'block']);
+    ['block', 'cap', 'cap']);
+  assert.match(runs[2].err, /\[done-gate\] the turn's one bounce is spent — turn ends with unproven checks: npm run lint/);
+});
+
+// ---- the bounce's one command line (review 2026-12, C2) ---------------------------------------
+// The bounce names every owed check as one line, ready for one shell call: the checks in the list's
+// order, joined by `&&`, so a red check stops the chain and the line exits with every check's code.
+
+test('runLine: one `&&` line per project, in the list\'s order', () => {
+  const rows = [
+    ['one project, three checks', [{ root: null, missing: ['npm run lint', 'npm run typecheck', 'node tests/heavy.mjs suite'] }],
+      '`npm run lint && npm run typecheck && node tests/heavy.mjs suite`'],
+    ['one check', [{ root: null, missing: ['make check'] }], '`make check`'],
+    ['two projects: each line says where it runs', [{ root: '/w', missing: ['npm run lint'] }, { root: '/p', missing: ['make check'] }],
+      'in /w: `npm run lint`; in /p: `make check`'],
+    ['a project that owes nothing is left out', [{ root: '/w', missing: [] }, { root: '/p', missing: ['make check'] }], 'in /p: `make check`'],
+  ];
+  for (const [what, rs, want] of rows) assert.equal(runLine(rs), want, what);
+});
+
+test('learn on Stop: the bounce\'s line, run as printed, clears the gate, in the foreground or the background', () => {
+  const checks = 'npm run lint\nnpm run typecheck\nnode tests/heavy.mjs suite\n';
+  // `editIn`, not `once`: each project is its own sandbox, so each edit must name its own root.
+  const e0 = editIn;
+  const p1 = { uuid: 'p1', ...prompt('one') };
+  const reason = JSON.parse(project({ checks, transcriptRows: [p1, e0] }).out).reason;
+  const cmd = /Run them in one call, unpiped: `([^`]+)`/.exec(reason)?.[1];
+  assert.equal(cmd, 'npm run lint && npm run typecheck && node tests/heavy.mjs suite');
+  const fg = project({ checks, transcriptRows: [p1, e0, bash(cmd)] });
+  assert.equal(fg.out, '', `the line, run once in the foreground, proves every check: ${fg.err}`);
+  const launch = once(() => bgBash(cmd));
+  const done = once((w) => noteAttachment(launch(w)[0].message.content[0].id, 'completed', 'Background command "proof" completed (exit code 0)'));
+  const bg = project({ checks, transcriptRows: [p1, e0, launch, done] });
+  assert.equal(bg.out, '', `the line, run once in the background and completed, proves every check: ${bg.err}`);
+  // Control: the line with one check dropped still owes it.
+  const short = project({ checks, transcriptRows: [p1, e0, bash('npm run lint && npm run typecheck')] });
+  assert.match(JSON.parse(short.out).reason, /: `node tests\/heavy\.mjs suite`/);
 });

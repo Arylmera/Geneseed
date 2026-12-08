@@ -231,6 +231,34 @@ test('Stop with a changed store prints the change report alone, whatever the mod
   } finally { w.sb.cleanup(); }
 });
 
+// A Stop that ends a turn with a done-gate advisory AND a changed store: Stop reads one JSON document,
+// so both share it — the advisory first, then the report, one space apart. The second Stop of a
+// bounced turn (`stop_hook_active`) is the common case since one bounce per turn (review 2026-12,
+// C2). Before this, the advisory took stdout and the report went to stderr, which the user never sees.
+// stderr carries the gate's own lines only, never the report.
+test('a done-gate advisory and the change report share one stdout document', () => {
+  const w = world('sw-done-');
+  try {
+    const proj = path.join(w.sb.path, 'proj');
+    fs.mkdirSync(path.join(proj, '.git'), { recursive: true });
+    fs.mkdirSync(path.join(proj, '.geneseed'));
+    fs.writeFileSync(path.join(proj, '.geneseed', 'done-checks.txt'), 'npm run lint\n');
+    const log = path.join(w.sb.path, 't.jsonl');
+    fs.writeFileSync(log, [JSON.stringify({ type: 'user', message: { role: 'user', content: 'go' } }),
+      tool('t1', 'Edit', path.join(proj, 'a.js')), result('t1', false)].join('\n'));
+    w.start();
+    fs.appendFileSync(path.join(w.root, 'user-rules.md'), ' changed');
+    const r = spawnHook(['learn', '--memory', path.join(w.root, 'memory')],
+      JSON.stringify({ hook_event_name: 'Stop', session_id: 's1', cwd: proj, transcript_path: log, stop_hook_active: true }),
+      { env: w.env, cwd: proj });
+    assert.equal(r.status, 0, r.stderr);
+    assert.equal(r.stdout.replace(/\r\n/g, '\n'), `${JSON.stringify({ systemMessage: 'Geneseed done gate (advisory) — this turn '
+      + 'ends with these checks from .geneseed/done-checks.txt unproven since the last edit: npm run lint. '
+      + LINE(1, 'install/user-rules.md') })}\n`);
+    assert.doesNotMatch(r.stderr, /change report/);
+  } finally { w.sb.cleanup(); }
+});
+
 test('V1 with process 1 excluded: a native edit of a rule file is still reported; memory is still excused', async () => {
   const sb = makeSandbox('sw-v1-norule-');
   const saved = { XDG_CONFIG_HOME: process.env.XDG_CONFIG_HOME };
