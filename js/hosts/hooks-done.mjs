@@ -756,6 +756,8 @@ export function doneGate(meta, args, install, read = tailReader(), say = (text) 
     const owed = judged.filter((r) => r.blocking && r.missing.length);
     const inferred = judged.filter((r) => !r.blocking && r.missing.length);
     const who = sub ? 'this sub-agent' : 'this turn';
+    // The session's record (`capFile`): the bounce count, and whether the inferred advisory was said.
+    const capPath = install ? capFile(install, meta) : null;
     // One JSON document on stdout, whatever the advisories: Stop reads no second one.
     const advise = (...said) => {
       if (weakened.length) {
@@ -771,10 +773,19 @@ export function doneGate(meta, args, install, read = tailReader(), say = (text) 
       say(said.join(' '));
       return 'advisory';
     };
+    // ONCE PER SESSION (review 2026-12, C3b): said at every Stop, the inferred advisory became
+    // noise the user scrolled past. The stderr line stays at every Stop; the words and the ledger
+    // line come once, flagged `advised` in the session's record. No session id: no record, so every
+    // Stop says it, as before. A project's own list blocks instead, and is not reached here.
     const inferredSaid = () => {
       if (!inferred.length) return [];
-      recordGate(install, ADVISORY_VERB, 'law-3', inSession);
       err(`[done-gate] advisory${sub ? ' (sub-agent)' : ''} — unproven since the last edit: ${list(inferred)}\n`);
+      if (capPath) {
+        const rec = readCap(capPath);
+        if (rec && rec.advised === true) return [];
+        saveCap(capPath, { ...rec, advised: true });
+      }
+      recordGate(install, ADVISORY_VERB, 'law-3', inSession);
       const sources = [...new Set(inferred.map((r) => r.source))].join(', ');
       return [`Geneseed done gate (advisory) — ${who} edited files, and these checks `
         + `inferred from ${sources} have not passed since the last edit: ${list(inferred)}. `
@@ -816,7 +827,6 @@ export function doneGate(meta, args, install, read = tailReader(), say = (text) 
       return settle();
     }
     const active = agy ? typeof meta.executionNum === 'number' && meta.executionNum > 0 : meta.stop_hook_active === true;
-    const capPath = install ? capFile(install, meta) : null;
     const verdict = bg.map(([l, st]) => `${l}=${st}`).sort().join('\n');
     // Without an install or a session id there is nowhere to count: one block per turn, as before.
     const record = capPath ? readCap(capPath) : null;
