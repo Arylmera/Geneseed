@@ -71,7 +71,7 @@ import {
 } from './gitref.mjs';
 import { LOSS_CANDIDATE_RE, catastrophic, lossReason, stripStructure } from './loss.mjs';
 import {
-  readStdin, SECRET_RE, DONE_LIST, diffBlocks, isTestPath, weakenedBy, editPairs,
+  readStdin, SECRET_RE, SECRET_FILES, DONE_LIST, diffBlocks, isTestPath, weakenedBy, editPairs,
   gateLoss, gateSafe, askDecision, decisionDoc, asciiJson, agDecision,
 } from './hooks-prims.mjs';
 import { recordUse } from './usage.mjs';
@@ -1159,6 +1159,30 @@ function shellWriteReason(args, command, payload) {
 }
 
 /**
+ * Whether `p` is a `SECRET_FILES` name, as written or as it lands (`landsOn`: `..` folded, links
+ * followed), so a link into `~/.ssh` is the folder it reaches. Never throws.
+ */
+function secretFile(p, base) {
+  if (typeof p !== 'string' || !p) return false;
+  let forms = [p];
+  try { forms = [p, ...landsOn(p, typeof base === 'string' ? base : null)]; } catch { /* as written */ }
+  return forms.some((f) => { const g = String(f).replace(/\\/g, '/'); return SECRET_FILES.some((re) => re.test(g)); });
+}
+
+/** The first parsed shell write target that is a `SECRET_FILES` name, or null. Fails open, as `shellWriteReason` does. */
+function shellSecretFile(command, payload) {
+  try {
+    const base = (payload && typeof payload.cwd === 'string' && payload.cwd) || process.cwd();
+    const own = payload && payload.tool_input && payload.tool_input.cwd;
+    const cwd = typeof own === 'string' && own ? path.resolve(base, own) : base;
+    for (const t of shellWriteTargets(command, cwd, payload?.tool_name === 'PowerShell')) {
+      if (secretFile(t, cwd)) return t;
+    }
+  } catch { /* see above */ }
+  return null;
+}
+
+/**
  * A parsed shell write that lands in a rule store: which one, or null. Asked on Claude
  * and OpenClaude, and only a warning on Bob, whose one verdict is a hard block: shell is no boundary,
  * and command text is no ground to refuse on. Fails open, like `shellWriteReason`.
@@ -1308,6 +1332,9 @@ function gitDecideOne(args, payload) {
   // target cannot be replayed from a command (`bobSettingsChange`), so it blocks.
   const shellWrite = shellWriteReason(args, command, payload);
   if (shellWrite) return ask(args, 'git-gate', 'rigor-5', shellWrite.id, shellWrite);
+  // A parsed shell write to a key, credential or git hook file (S11), under Law I's switch.
+  const keyFile = args.noSecretsGate ? null : shellSecretFile(command, payload);
+  if (keyFile) return ask(args, 'git-gate', 'law-1', 'secret-file', { name: keyFile, shell: true });
   // `--no-rule-store`: process 1 is excluded (or its pack off), so neither the ask nor Bob's warning runs.
   const shellStore = args.noRuleStore ? null : shellStoreReason(args, command, payload);
   const storeFacts = { name: shellStore, shell: true };
@@ -1857,6 +1884,12 @@ export function ruleDecide(args, payload) {
   // not, is judged as a write, never read off its name as Bob's are.
   const bobRead = HOST === 'antigravity' ? Boolean(payload && payload.agy_read === true && !body)
     : HOST === 'bob' && !bobUnknown && !body && !WRITE_NAME_RE.test(String((payload && payload.tool_name) || ''));
+  // A key, credential or git hook file the call NAMES (S11), under Law I's switch as the guard's is.
+  // Not a candidate an unknown tool only carries as text: an `ssh_connect` naming its key reads it.
+  const keyFile = bobRead || args.noSecretsGate ? undefined : paths.find((q) => secretFile(q, payload && payload.cwd));
+  if (keyFile !== undefined) {
+    return ask(args, 'rule-gate', 'law-1', 'secret-file', { name: repoRel(keyFile, payload), tool: String(payload && payload.tool_name) });
+  }
   const gated = bobRead ? null : gateTargets(args, payload, targets);
   if (gated !== null) return gated;
   // A read on Bob names the store too, and that is no write to refuse. `--no-rule-store`: process 1

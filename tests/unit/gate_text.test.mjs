@@ -188,6 +188,19 @@ const ASKS = [
     'It asks because an act that reaches other people is your decision.',
     'If you allow it, it happens at once, and nothing here can undo it.',
     'The agent says (not checked): "Ship 1.2"')],
+  // S11: the hooks ask on a key, credential or git hook file too, by tool and by a parsed shell write.
+  ['a key or git hook file', 'secret-file', { name: '.git/hooks/pre-commit' }, lines(
+    'This edit writes to .git/hooks/pre-commit, a key, credential or git hook file.',
+    'Safe choice: Deny, then change this file yourself. (Sealed Secrets)',
+    'It asks because a file that grants access or runs code is never for the agent to write.',
+    'If you allow it, the agent can grant itself access, or run code at the next git command.',
+    'Agent: if refused, leave this file alone.')],
+  ['a key file through a shell command', 'secret-file', { name: '/home/me/.ssh/authorized_keys', shell: true }, lines(
+    'This command writes to /home/me/.ssh/authorized_keys, a key, credential or git hook file.',
+    'Safe choice: Deny, then change this file yourself. (Sealed Secrets)',
+    'It asks because a file that grants access or runs code is never for the agent to write.',
+    'If you allow it, the agent can grant itself access, or run code at the next git command.',
+    'Agent: if refused, leave this file alone.')],
   ['a crashed gate reports a crash, not a change', 'gate-error', { name: 'stdin is not JSON' }, lines(
     'Geneseed gate error: the check failed with "stdin is not JSON", so nothing judged this call.',
     'Safe choice: Deny, then run geneseed doctor.',
@@ -236,10 +249,10 @@ const REFUSED = [
     'Tell the user this, word for word: This command publishes a package to a registry, which cannot be taken back.',
     'It was refused because an act that reaches other people is your decision. (Deletion Is Deliberate)',
     'You can run this command yourself, outside the agent.')],
-  // The guard's own four. It only refuses them, so `refused` is the text a person can meet.
+  // The guard refuses these four; the hooks ask on `secret-file` too since S11 (above).
   ['secret-file', { name: '.ssh/id_rsa' }, lines(
-    'Tell the user this, word for word: This edit writes to .ssh/id_rsa, a file that holds a secret or key.',
-    'It was refused because a secret or key file is never for the agent to write. (Sealed Secrets)',
+    'Tell the user this, word for word: This edit writes to .ssh/id_rsa, a key, credential or git hook file.',
+    'It was refused because a file that grants access or runs code is never for the agent to write. (Sealed Secrets)',
     'You can make this change yourself, outside the agent.',
     'Agent: leave this file alone.')],
   ['stream', { name: 'src/a.js:stream' }, lines(

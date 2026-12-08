@@ -876,7 +876,7 @@ test("a refusal is the builder's text, whole", async () => {
     + "You can make this change yourself, outside the agent.\n"
     + "Agent: do not write this file another way.")
   const key = await denial("write", { filePath: path.join(repo, ".ssh", "id_rsa"), content: "k" })
-  assert.match(key, /This edit writes to \.ssh\/id_rsa, a file that holds a secret or key\.\n[\s\S]*\(Sealed Secrets\)/)
+  assert.match(key, /This edit writes to \.ssh\/id_rsa, a key, credential or git hook file\.\n[\s\S]*\(Sealed Secrets\)/)
 })
 
 // C2 on OpenCode. The reader is a byte twin of the hook's, and hook_gates.test.mjs holds its table;

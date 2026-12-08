@@ -171,6 +171,14 @@ test('S2: an MCP move onto .agents/hooks.json forces an ask on agy; a harmless M
   assert.equal(gate('call_mcp_tool', { ServerName: 'fs', ToolName: 'write_file', Arguments: { path: 'notes/a.md', content: 'x' } }), null);
 });
 
+// ---- S11 (review 2026-12): a key, credential or git hook file forces an ask on agy ---------------
+
+test('S11: a write to a git hook or an ssh file forces an ask on agy; a read of one does not', () => {
+  asks(gate('write_file', { Path: '.git/hooks/pre-commit', Content: 'x' }), /git hook/, 'a git hook');
+  asks(gate('run_command', { CommandLine: `echo k >> ${path.join(sb.path, '.ssh', 'authorized_keys')}` }), /git hook/, 'a shell append');
+  assert.equal(gate('view_file', { AbsolutePath: path.join(sb.path, '.ssh', 'id_rsa') }), null, 'a read');
+});
+
 // ---- F8: the carrier's gate markers, read across its chunks ----------------------------------------
 
 // Every build puts `Done gate: off` and `Shared tier: on` past chunk 1, in `rules/geneseed-<n>.md`.

@@ -328,15 +328,8 @@ async function ledger(rule) {
   } catch { /* the ledger never decides */ }
 }
 
-// Files the agent must not write (secrets / private keys) → BLOCK.
-const SECRET_RE = [
-  /(^|\/)id_(rsa|ed25519|ecdsa|dsa)(\.pub)?$/i,
-  /\.(pem|key|p12|pfx|kdbx|keystore|jks)$/i,
-  /(^|\/)\.aws\/credentials$/i,
-  /(^|\/)\.ssh\//i,
-  /(^|\/)\.npmrc$/i,
-  /(^|\/)\.pypirc$/i,
-]
+// The files the agent must not write (keys, credentials, git hooks) → BLOCK: `SECRET_FILES`, in the
+// gate text twin block below, which js/hosts/hooks-prims.mjs holds and the hooks read too (S11).
 // The env files a secret may live in, untracked → WARN, don't hard-block: `.env`, `.env.local`
 // and `.env.<mode>.local`, the same names as js/hosts/hooks.mjs's DOTENV_RE, case-folded for
 // Windows. `.env.example` and `.env.production` are often committed, so their content is scanned
@@ -344,7 +337,7 @@ const SECRET_RE = [
 const SECRET_WARN_RE = [/(^|[\\/])\.env(\.local|\.[^\\/]+\.local)?$/i]
 
 // Law I's boundary half, scanning WRITE CONTENT for a credential-shaped string, not the target path
-// (SECRET_RE above is the path pattern, file names only). Copied from js/hosts/hooks-prims.mjs by
+// (SECRET_FILES is the path pattern, file names only). Copied from js/hosts/hooks-prims.mjs by
 // tests/twins.mjs. The env files SECRET_WARN_RE names are exempt, through the same path check the
 // WARN tier uses.
 // ---- secret pattern twin: BEGIN — the OpenCode guard, learn and activity plugins carry this
@@ -1305,6 +1298,32 @@ const GATE_LISTS = [
   ['.geneseed/done-checks.txt', 'which lists the checks that must pass before work counts as done',
     'work could count as done without passing a check'],
 ];
+/**
+ * The files no agent writes, by name (review 2026-12, S11): a key or a credential that grants
+ * access, or a git hook, which runs code at the next git command. One home: the hooks' rule and git
+ * gates and the OpenCode guard read this list (the guard as this block's twin). Each pattern is
+ * tested against a path with `/` separators, in any case. A WRITE asks (a block on Bob; the guard
+ * refuses); a read is the secret gates' business and is not judged here. `.git/config` is left out,
+ * though its `core.hooksPath` can point git at other hooks: git writes it itself, through `git
+ * config`, which no write gate reads, so a rule on the write tool alone would only look shut.
+ * @type {RegExp[]}
+ */
+const SECRET_FILES = [
+  /(^|\/)id_(rsa|ed25519|ecdsa|dsa)(\.pub)?$/i,
+  /\.(pem|key|p12|pfx|kdbx|keystore|jks)$/i,
+  /(^|\/)\.ssh\//i,
+  /(^|\/)\.aws\/credentials$/i,
+  /(^|\/)\.npmrc$/i,
+  /(^|\/)\.pypirc$/i,
+  /(^|\/)[._]netrc$/i,
+  /(^|\/)\.git-credentials$/i,
+  /(^|\/)\.git\/hooks\//i,
+  /(^|\/)\.kube\/config$/i,
+  /(^|\/)\.docker\/config\.json$/i,
+  /(^|\/)\.gnupg\//i,
+  /(^|\/)\.config\/gh\/hosts\.yml$/i,
+];
+
 // Matches at any depth: a user may list `packages/a/tsconfig.json`, and it is still a tsconfig.
 const gateIs = (rel, file) => {
   if (typeof file !== 'string') return file.test(rel.slice(rel.lastIndexOf('/') + 1));
@@ -1458,11 +1477,12 @@ const GATE_ASKS = {
     line: f.strict ? 'This command commits or pushes with git, which needs your approval each time.'
       : 'This command commits or pushes onto the main branch, forces a push, or takes a form the gate cannot read, so it needs your approval.',
     why: f.strict ? 'every commit and push is your decision' : 'the main branch changes only through a pull request', can: GATE_RUN_IT }),
-  // The next four are the OpenCode guard's alone: no hook reads a key path, a stream, a wiki manifest
-  // or an unknown tool's arguments, and the guard only refuses them. `wiki` has no rule to name.
-  'secret-file': (f) => ({ rule: 'Sealed Secrets', line: `This edit writes to ${gateName(gatePath(f.name))}, a file that holds a secret or key.`,
-    safe: 'Deny, then change this file yourself.', why: 'a secret or key file is never for the agent to write',
-    impact: 'the agent can replace a key that grants access', tail: 'leave this file alone', can: GATE_DO_IT }),
+  // A `SECRET_FILES` name: the hooks ask on it, and the guard refuses it (S11).
+  'secret-file': (f) => ({ rule: 'Sealed Secrets', line: `${f.shell ? 'This command writes to' : 'This edit writes to'} ${gateName(gatePath(f.name))}, a key, credential or git hook file.`,
+    safe: 'Deny, then change this file yourself.', why: 'a file that grants access or runs code is never for the agent to write',
+    impact: 'the agent can grant itself access, or run code at the next git command', tail: 'leave this file alone', can: GATE_DO_IT }),
+  // The next three are the OpenCode guard's alone: no hook reads a stream, a wiki manifest or an
+  // unknown tool's nesting, and the guard only refuses them. `wiki` has no rule to name.
   stream: (f) => ({ ...GATE_EXTERNAL, line: `This edit names ${gateName(gatePath(f.name))}, an NTFS stream that writes through to the file it hangs on.`,
     safe: 'Deny, then have the agent name the file itself.', why: 'a stream hides which file really changes',
     impact: 'a file can change with no gate seeing its name', tail: 'name the file itself' }),
@@ -3139,7 +3159,7 @@ export const GeneseedGuard = async (ctx) => {
               // Once, here: under `opencode serve` this process's cwd is not the session's directory, and
               // every gate below resolves a relative path against it.
               const p = landsOn(raw, cwd)[0].replace(/\\/g, "/")
-              if (!SECRETS_GATE_OFF && SECRET_RE.some((re) => re.test(p))) { await deny(refused("secret-file", { name: repoRel(p) }), "law-1"); return }
+              if (!SECRETS_GATE_OFF && SECRET_FILES.some((re) => re.test(p))) { await deny(refused("secret-file", { name: repoRel(p) }), "law-1"); return }
               if (SECRET_WARN_RE.some((re) => re.test(p))) log(`WARN: writing ${p} — keep secrets out of tracked files (Sealed Secrets)`)
               const sensor = protectedCheck(p)
               if (sensor) { await deny(refused("check", { name: sensor }), "rigor-5"); return }
@@ -3192,7 +3212,7 @@ export const GeneseedGuard = async (ctx) => {
               let p = v
               try { p = landsOn(v, cwd)[0] } catch { /* judged as written */ }
               p = p.replace(/\\/g, "/")
-              if (!SECRETS_GATE_OFF && SECRET_RE.some((re) => re.test(p))) { await deny(refused("secret-file", { name: repoRel(p) }), "law-1"); return }
+              if (!SECRETS_GATE_OFF && SECRET_FILES.some((re) => re.test(p))) { await deny(refused("secret-file", { name: repoRel(p) }), "law-1"); return }
               const sensor = protectedCheck(p)
               if (sensor) { await deny(refused("check", { name: sensor }), "rigor-5"); return }
             }
@@ -3252,6 +3272,9 @@ export const GeneseedGuard = async (ctx) => {
             // External Gate over a shell write: the same paths as a write tool, no content scan. A
             // throw here is this gate's error (`runGate`), where the twin's `shellWriteReason` fails open.
             for (const p of c ? shellWriteTargets(c, wd, dialect === "powershell") : []) {
+              // A key, credential or git hook file (S11), as a write tool's path meets it in `paths`.
+              const key = landsOn(p, wd)[0].replace(/\\/g, "/")
+              if (!SECRETS_GATE_OFF && SECRET_FILES.some((re) => re.test(key))) { await deny(refused("secret-file", { name: repoRel(key), shell: true }), "law-1"); return }
               const sensor = protectedCheck(p)
               if (sensor) { await deny(refused("check", { name: sensor, shell: true }), "rigor-5"); return }
               if (gateConfig(p) || nativeAskFile(p)) { await deny(refused("config", { name: repoRel(p), shell: true }), "rigor-5"); return }
