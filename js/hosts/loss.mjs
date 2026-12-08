@@ -108,12 +108,21 @@ const INDIRECT = new Set(['bash', 'sh', 'zsh', 'dash', 'ksh', 'fish', 'pwsh', 'p
 
 const OPAQUE = '\u0000';
 const GIT_TIMEOUT_MS = 5000;
+// How many times a verdict read the repository (a `git` run, the checked-out branch). `lossReason`
+// compares it around a segment: after a segment that changes that state, a verdict that read it
+// was read too early (review 2026-12, S5).
+let STATE_READS = 0;
+/** `currentBranch`, counted as a state read. */
+const headOf = (dir) => { STATE_READS += 1; return currentBranch(dir); };
+// The git verbs that change the state a later segment is judged on: the checked-out branch and tree.
+const STATE_MOVERS = new Set(['checkout', 'switch', 'worktree']);
 
 /**
  * `git -C <dir> …` — THE spawn. Returns `{ status, stdout, stderr }`; throws `Unverified` when
  * git could not run to completion (missing, timed out, output too large), so the caller asks.
  */
 function git(dir, args) {
+  STATE_READS += 1;
   /** @type {Record<string, string | undefined>} */
   const env = { ...process.env, GIT_OPTIONAL_LOCKS: '0', GIT_TERMINAL_PROMPT: '0' };
   delete env.GIT_DIR; delete env.GIT_WORK_TREE; delete env.GIT_INDEX_FILE;
@@ -226,7 +235,7 @@ function pushAct(rest, dir) {
     targets = defaultPushTargets(dir);
   }
   for (let t of targets) {
-    if (t === 'HEAD' || t === '@') t = currentBranch(dir) || unverified('HEAD is detached, so the pushed branch is unknown');
+    if (t === 'HEAD' || t === '@') t = headOf(dir) || unverified('HEAD is detached, so the pushed branch is unknown');
     t = t.replace(/^refs\/heads\//, '');
     if (t.startsWith('refs/')) continue;   // a tag or another namespace, not a branch
     if (/[*?]/.test(t)) unverified(`the refspec target \`${t}\` is a pattern`);
@@ -241,7 +250,7 @@ function pushAct(rest, dir) {
  * target — neither is something this read can bound, so both ask.
  */
 function defaultPushTargets(dir) {
-  const cur = currentBranch(dir) || unverified('HEAD is detached, so the pushed branch is unknown');
+  const cur = headOf(dir) || unverified('HEAD is detached, so the pushed branch is unknown');
   const esc = cur.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   const r = git(dir, ['config', '--get-regexp', `^(push\\.default|remote\\..*\\.push|branch\\.${esc}\\.merge)$`]);
   if (r.status !== 0 && r.status !== 1) unverified(`git config failed: ${firstLine(r.stderr)}`);
@@ -261,7 +270,7 @@ function defaultPushTargets(dir) {
  * protected-branch-only forms below without running git (user ruling, 2026-10-17).
  */
 function protectedHead(dir) {
-  const cur = currentBranch(dir);
+  const cur = headOf(dir);
   return cur && !protectedBranches(repoRoot(dir)).has(cur) ? undefined : cur;
 }
 
@@ -325,7 +334,7 @@ function checkoutAct(rest, dir) {
  */
 function renameAct(dir, names, move, forced) {
   if (!names.length) return null;   // git refuses the command on its own
-  const [src, dst] = names.length === 1 ? [currentBranch(dir), names[0]] : names;
+  const [src, dst] = names.length === 1 ? [headOf(dir), names[0]] : names;
   const protectedSet = protectedBranches(repoRoot(dir));
   for (const n of [src, dst]) {
     if (n && n.includes(OPAQUE)) unverified(`the branch name \`${n.replace(OPAQUE, '')}\` expands in the shell`);
@@ -354,12 +363,34 @@ function updateRefAct(rest, dir) {
   const ref = pos[0];
   if (ref === undefined) return null;
   if (ref.includes(OPAQUE)) unverified(`the ref \`${ref.replace(OPAQUE, '')}\` expands in the shell`);
-  const name = ref === 'HEAD' ? currentBranch(dir) : ref.startsWith('refs/heads/') ? ref.slice('refs/heads/'.length) : null;
+  const name = ref === 'HEAD' ? headOf(dir) : ref.startsWith('refs/heads/') ? ref.slice('refs/heads/'.length) : null;
   if (ref === 'HEAD' && !name) return null;   // a detached HEAD moves no branch
-  if (!name || !protectedBranches(repoRoot(dir)).has(name)) return null;
-  if (del) return `\`git update-ref -d ${ref}\` deletes the protected branch ${name}`;
-  if (pos[1] === undefined) return null;   // git refuses the command on its own
+  if (!name) return null;
+  const guarded = protectedBranches(repoRoot(dir)).has(name);
+  if (del && guarded) return `\`git update-ref -d ${ref}\` deletes the protected branch ${name}`;
+  // Any other branch is read as `branch -D` reads it; `-d HEAD` deletes the branch HEAD is on.
+  if (del) return strands(dir, name, [], `\`git update-ref -d ${ref}\` deletes`, ref !== 'HEAD');
+  if (!guarded || pos[1] === undefined) return null;   // git refuses a missing value on its own
   return forceMove(dir, name, pos[1], '`git update-ref`');
+}
+
+/**
+ * `branch -D`'s test for one more act (review 2026-12, S5: `update-ref -d`, `branch -f`): does
+ * `name`'s tip hold a commit that no remote ref, no `keep` start point and (when `head`) no HEAD
+ * reaches? A branch that does not exist loses nothing.
+ */
+function strands(dir, name, keep, act, head = true) {
+  if (name === undefined) return null;   // git refuses the command on its own
+  for (const n of [name, ...keep]) {
+    if (n.includes(OPAQUE)) unverified(`\`${n.replace(OPAQUE, '')}\` expands in the shell`);
+  }
+  repoRoot(dir);
+  const tip = git(dir, ['rev-parse', '-q', '--verify', `refs/heads/${name}`]);
+  if (tip.status === 1) return null;
+  if (tip.status !== 0) unverified(`cannot read the branch ${name}: ${firstLine(tip.stderr)}`);
+  const r = git(dir, ['rev-list', '-n1', `refs/heads/${name}`, '--not', ...keep, '--remotes', ...(head ? ['HEAD'] : [])]);
+  if (r.status !== 0) unverified(`cannot read the branch ${name}: ${firstLine(r.stderr)}`);
+  return r.stdout.trim() ? `${act} commits of ${name} that no remote${head ? ' and no HEAD' : ''} holds` : null;
 }
 
 /** `git branch` — a forced delete asks for a protected branch or one whose commits live nowhere else. */
@@ -373,7 +404,10 @@ function branchAct(rest, dir) {
   if (!del && (move || copy)) return renameAct(dir, names, move,
     force || opts.some((a) => hasShort(a, 'M') || hasShort(a, 'C')));
   if (!force) return null;   // an un-forced delete refuses an unmerged branch on its own
-  if (!del) return forceMove(dir, names[0], names[1], '`git branch -f`');
+  if (!del) {
+    return forceMove(dir, names[0], names[1], '`git branch -f`')
+      || strands(dir, names[0], [names[1] ?? 'HEAD'], `\`git branch -f ${names[0]}\` strands`);
+  }
   if (opts.some((a) => a === '-r' || a === '--remotes')) return null;   // a remote-tracking ref; `fetch` restores it
   const root = repoRoot(dir);
   const protectedSet = protectedBranches(root);
@@ -427,6 +461,16 @@ function cleanAct(rest, dir) {
   if (r.status !== 0) unverified(`git clean -n failed: ${firstLine(r.stderr)}`);
   const first = firstLine(r.stdout);
   return r.stdout.trim() ? `\`git clean\` would delete untracked files (${first.replace(/^Would remove /, '')})` : null;
+}
+
+/** The verb of a `git …` segment, past its global options (`gitAct` reads them the same way). */
+function gitVerbOf(args) {
+  for (let i = 0; i < args.length; i++) {
+    const a = args[i];
+    if (a === '-C' || a === '-c' || a === '--git-dir' || a === '--work-tree') { i += 1; continue; }
+    if (!a.startsWith('-')) return a;
+  }
+  return undefined;
 }
 
 /** One `git …` segment: the verdict for its verb, or null. */
@@ -654,8 +698,14 @@ function pastWrapper(name, w) {
  */
 export function lossReason(segments, cwd, { always = true, split } = {}) {
   /** The first loss among `segs`, run from `start`; a substitution body is judged as a command. */
-  const judge = (segs, start, depth = 0) => {
+  const judge = (segs, start, depth = 0, movedBy = null) => {
     let dir = start;
+    // The git verb of an earlier segment that changed the checked-out branch or tree, or null.
+    // After one, a verdict that reads the repository read it before that change ran: `git checkout
+    // feat && git reset --hard main` was judged on the branch it left. Such a verdict cannot be
+    // verified; one that reads nothing (a plain push, `git stash list`) is unchanged. A `cd` is not
+    // one: the reader follows it into the folder it names.
+    let moved = movedBy;
     // A `cd` inside `( … )` ends with the subshell, and `popd` goes back somewhere this reader
     // never recorded. Both used to leave `dir` where the `cd` put it, so a removal after them
     // was looked for in the wrong folder, found absent, and passed. Now the directory is
@@ -672,7 +722,7 @@ export function lossReason(segments, cwd, { always = true, split } = {}) {
         if (!LOSS_CANDIDATE_RE.test(body)) continue;
         // Bounded: `$($($(…` nested past any real command would rescan the text once per level.
         if (!split || depth >= 4) unverified('a command substitution names a removal');
-        const v = judge(split(body), dir, depth + 1);
+        const v = judge(split(body), dir, depth + 1, moved);
         if (v) return v;
       }
       let w = words(raw);
@@ -697,6 +747,7 @@ export function lossReason(segments, cwd, { always = true, split } = {}) {
         continue;
       }
       let verdict = null;
+      const reads = STATE_READS;
       if (prog === 'git') verdict = gitAct(args, dir, always);
       else if (RM_PROGS.has(prog)) verdict = rmAct(prog, args, dir);
       else if (INDIRECT.has(prog) && LOSS_CANDIDATE_RE.test(args.join(' '))) {
@@ -707,7 +758,12 @@ export function lossReason(segments, cwd, { always = true, split } = {}) {
         // removal word: it may run it, so it is not proven safe. A quoted word is data.
         unverified(`\`${w[0].replace(OPAQUE, '')}\` is not a program the gate reads, and a removal follows it`);
       }
+      if (moved && STATE_READS !== reads) {
+        unverified(`an earlier \`git ${moved}\` changes the repository state this command is judged on`);
+      }
       if (verdict) return verdict;
+      const gitVerb = prog === 'git' ? gitVerbOf(args) : undefined;
+      if (STATE_MOVERS.has(gitVerb)) moved = gitVerb;
       leave();
     }
     return null;
