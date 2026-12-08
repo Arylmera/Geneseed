@@ -2310,7 +2310,7 @@
         "repo/.bob/rules/geneseed.md",
         "home/.bob/excludes.json"
       ],
-      "id": "exclude/add-writes-the-bob-shadow-stub",
+      "id": "exclude/add-writes-the-bob-rules-stub",
       "steps": [
         {
           "argv": [
@@ -2472,10 +2472,10 @@
     {
       "bin": "cli",
       "expect": [
-        "shadow stub already gone",
+        "rules stub already gone",
         "re-included."
       ],
-      "id": "exclude/remove-when-the-shadow-stub-is-already-gone",
+      "id": "exclude/remove-when-the-rules-stub-is-already-gone",
       "steps": [
         {
           "argv": [

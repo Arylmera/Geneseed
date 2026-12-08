@@ -21,7 +21,7 @@ Every [host](hosts.md) gets the same content. This table is what each one lets G
 | Consent before every commit and push | 🔒 permission ask | 🪝 ask | 🪝 warning¹ | 🪝 ask² | 🪝 ask (`force_ask`); every push asks, your own branch included⁶ |
 | Standing-rule write needs your call | 🔒 ask³ | 🪝 ask | 🪝 block¹ | 🪝 ask² | 🪝 ask (`force_ask`)⁶ |
 | User-only skills hidden from the model | 🔒 `permission.skill` deny | ✅ `disable-model-invocation` | ✅ `/`-command, no skill | ✅ `disable-model-invocation` | ➖ none installed: the host has no hidden-skill flag |
-| Sovereign-repo exclusions⁵ | ⚙️ plugins stand down | ✅ `claudeMdExcludes` | ✅ rules shadow stub | ✅ `claudeMdExcludes` | 🪝 the gates, `context` and learn stand down in an excluded repo (`excludes.json`); ➖ the preamble has no exclusion, because the host still loads `AGENTS.md` and the rules files⁸ |
+| Sovereign-repo exclusions⁵ | ⚙️ plugins stand down | ✅ `claudeMdExcludes` | ➖ rules stub says to ignore the global file, which still loads⁸ | ✅ `claudeMdExcludes` | 🪝 the gates, `context` and learn stand down in an excluded repo (`excludes.json`); ➖ the preamble has no exclusion, because the host still loads `AGENTS.md` and the rules files⁸ |
 | Subagent depth capped at two ([Foreman mode](foreman-mode.md)) | ✅ `subagent_depth` | ✅ `env` setting | ✅ one level, set by Bob itself: a subagent cannot spawn another | ➖ no cap in the host | ➖ not verified |
 | MCP servers (Geneseed reads and lists them, never writes them) | ✅ `mcp` | ✅ `mcpServers` | ✅ `mcp.json` | ✅ `mcpServers` | ✅ `mcpServers` |
 | Colour themes · LSP · workflow runner · primary agent · `/`-commands | ✅ | ➖ | ➖ | ➖ | ➖ |
