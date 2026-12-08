@@ -822,7 +822,7 @@ test("a lone & or a subshell does not hide a root scan", async () => {
 
 test("a root-scan block names Commands Must Return and a directory to search instead", async () => {
   await assert.rejects(hook({ tool: "bash", args: { command: "find / -name x" } }, {}),
-    /\(Commands Must Return\)[\s\S]*search one named directory/)
+    /\(Commands Must Return\)[\s\S]*search a named directory, e\.g\. find \.\/src -name x/)
 })
 
 test("the root-scan constants stay in parity with js/hosts/hooks.mjs's rootScan", async () => {

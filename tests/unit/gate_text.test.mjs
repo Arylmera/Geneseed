@@ -176,11 +176,11 @@ const ASKS = [
     'The agent says (not checked): "Clean the build"')],
   ['Commands Must Return', 'root-scan', { name: 'find / -name x', says: 'Find the config' }, lines(
     'This command, "find / -name x", scans a whole filesystem root.',
-    'Safe choice: Deny, then search a specific directory. (Commands Must Return)',
+    'Safe choice: Deny; search one directory. (Commands Must Return)',
     'It asks because a whole root spans every drive.',
     'If you allow it, the scan can run for hours.',
     'The agent says (not checked): "Find the config"',
-    'Agent: if refused, search one named directory.')],
+    'Agent: if refused, search a named directory, e.g. find ./src -name x.')],
   // S9: an outward-facing act. The agent's own words are no conflict of interest here (`quote`).
   ['an outward-facing act', 'outbound', { name: 'release', says: 'Ship 1.2' }, lines(
     'This command creates a release, which cannot be taken back.',
@@ -242,8 +242,8 @@ const REFUSED = [
   ['root-scan', { name: 'find / -name x' }, lines(
     'Tell the user this, word for word: This command, "find / -name x", scans a whole filesystem root.',
     'It was refused because a whole root spans every drive. (Commands Must Return)',
-    'You can name the directory to search.',
-    'Agent: search one named directory.')],
+    'You can name the directory to search, e.g. Get-ChildItem ./src -Recurse.',
+    'Agent: search a named directory, e.g. find ./src -name x.')],
   // Bob's verdict on a publish, and the OpenCode guard's on one its static key cannot see (S9).
   ['outbound', { name: 'publish' }, lines(
     'Tell the user this, word for word: This command publishes a package to a registry, which cannot be taken back.',
