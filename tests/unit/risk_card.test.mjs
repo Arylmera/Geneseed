@@ -283,3 +283,25 @@ test('rule-gate: a risk card write gives .geneseed/ its personal .gitignore firs
       .filter((l) => l.includes('risk-card')).length, 0, 'the card never shows as untracked');
   } finally { r.sb.cleanup(); }
 });
+
+// ---- git hardening (review 2026-12, S10) ----------------------------------------------------------
+// A repo's own config can name `core.fsmonitor` as a program, which `git diff` and `git ls-files`
+// then run. The gate reads a repo it does not trust, so every git call it makes switches fsmonitor
+// off, as js/hosts/loss.mjs does. The control proves the fixture fires: plain git runs the script.
+test('learn on Stop: a repo-configured fsmonitor program never runs', () => {
+  const r = repo();
+  try {
+    const marker = path.join(r.sb.path, 'fsmonitor-ran');
+    const script = path.join(r.sb.path, 'fsmonitor.sh');
+    fs.writeFileSync(script, `#!/bin/sh\necho ran >> "${marker.replaceAll('\\', '/')}"\n`, { mode: 0o755 });
+    git(r.proj, 'config', 'core.fsmonitor', script.replaceAll('\\', '/'));
+    r.writeCard({ actions: ['logic'], writeSet: ['src/a.js'] });
+    r.touch('src/new.js', 'x\n');
+    execFileSync('git', ['-C', r.proj, 'diff', '--numstat', 'HEAD', '--'], { stdio: 'ignore' });
+    assert.equal(fs.existsSync(marker), true, 'control: plain git runs the repo\'s fsmonitor');
+    fs.rmSync(marker);
+    const v = r.stop();
+    assert.match(JSON.parse(v.out).reason, outsideBlock, 'the gate reached its diff');
+    assert.equal(fs.existsSync(marker), false, 'the gate ran the repo\'s fsmonitor program');
+  } finally { r.sb.cleanup(); }
+});

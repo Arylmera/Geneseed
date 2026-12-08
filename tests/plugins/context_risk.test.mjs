@@ -129,3 +129,22 @@ test("OpenCode V1: an apply_patch write is this session's too", async () => {
   await r.idle()
   assert.match((await r.request()).at(-1).parts[0].text, /outside the write set: src\/new\.js/)
 })
+
+// A repo's own `core.fsmonitor` names a program that `git diff` and `git ls-files` run; the re-score
+// reads a repo it does not trust, so it switches fsmonitor off, as js/hosts/loss.mjs does (review
+// 2026-12, S10). The control proves the fixture fires: plain git runs the script.
+test("OpenCode V1: a repo-configured fsmonitor program never runs", async () => {
+  const r = await setup()
+  const marker = path.join(tmp, `fsmonitor-ran-${n}`)
+  const script = path.join(tmp, `fsmonitor-${n}.sh`)
+  await fs.writeFile(script, `#!/bin/sh\necho ran >> "${marker.replaceAll("\\", "/")}"\n`, { mode: 0o755 })
+  execFileSync("git", ["-C", r.repo, "config", "core.fsmonitor", script.replaceAll("\\", "/")])
+  await r.writeCard({ actions: ["logic"], writeSet: ["src/a.js"] })
+  await r.touch("src/new.js", "x\n")
+  execFileSync("git", ["-C", r.repo, "diff", "--numstat", "HEAD", "--"], { stdio: "ignore" })
+  assert.equal(await fs.stat(marker).then(() => true, () => false), true, "control: plain git runs the repo's fsmonitor")
+  await fs.rm(marker)
+  await r.idle()
+  assert.match((await r.request()).at(-1).parts[0].text, /outside the write set: src\/new\.js/, "the re-score reached its diff")
+  assert.equal(await fs.stat(marker).then(() => true, () => false), false, "the plugin ran the repo's fsmonitor program")
+})

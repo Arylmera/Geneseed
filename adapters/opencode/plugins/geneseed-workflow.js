@@ -81,10 +81,15 @@ function nowStamp() {
 }
 
 // The runtime's git executor, for `isolation: "worktree"`. argv only, never a shell string:
-// branch and directory names derive from agent labels a script author wrote.
+// branch and directory names derive from agent labels a script author wrote. Hardened as
+// js/hosts/loss.mjs's git is: the repo's own config can name a program (`core.fsmonitor`)
+// that `worktree add`, `diff` and `ls-files` would run, and an inherited GIT_DIR would aim
+// every call at another repository.
 function git(argv, cwd) {
+  const env = { ...process.env, GIT_OPTIONAL_LOCKS: "0", GIT_TERMINAL_PROMPT: "0" }
+  delete env.GIT_DIR; delete env.GIT_WORK_TREE; delete env.GIT_INDEX_FILE
   return new Promise((resolve, reject) => {
-    execFile("git", argv, { cwd, windowsHide: true, maxBuffer: 16 * 1024 * 1024 }, (err, stdout, stderr) => {
+    execFile("git", ["-c", "core.fsmonitor=false", ...argv], { cwd, env, windowsHide: true, maxBuffer: 16 * 1024 * 1024 }, (err, stdout, stderr) => {
       if (err) reject(new Error(`git ${argv[0]}: ${String(stderr || err.message).trim()}`))
       else resolve(String(stdout))
     })
