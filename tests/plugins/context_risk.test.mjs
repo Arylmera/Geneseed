@@ -199,3 +199,48 @@ test("OpenCode V1, no card: a Foreman install is not judged", async () => {
     assert.match((await q.request()).at(-1).parts[0].text, /40 lines deleted/)
   } finally { delete process.env.GENESEED_HARNESS }
 })
+
+// `riskModeAndPreset` is a hand copy of js/hosts/installs.mjs's `modeOfDir` and `trustOfDir`, as
+// they read an OpenCode install. Each row is a harness layout. The original, read at test time,
+// decides what the turn's end must say about a 40-line deletion (0.8): nothing under Foreman or
+// under aggressive (blocking only above 0.8), otherwise a block under the preset read, else balanced.
+test("OpenCode, no card: the mode and preset are read as modeOfDir and trustOfDir read them", async () => {
+  const { modeOfDir, trustOfDir } = await import("../../js/hosts/installs.mjs")
+  const lead = (l) => `## Mode\n\n**${l}** — the mode.\n`
+  const trust = (l) => `# loop\n\nDefault trust preset: **${l}**\n`
+  const LAYOUTS = [
+    {},
+    { "AGENT.md": lead("Foreman") },
+    { "AGENT.md": `${lead("Foreman")}${lead("Direct")}` },
+    { "AGENT.md": "# no mode here\n", "CLAUDE.md": lead("Foreman") },
+    { "AGENT.md": lead("Direct"), "skills/loop/SKILL.md": trust("Aggressive") },
+    { "AGENT.md": lead("Direct"), "skills/loop/SKILL.md": "# loop\n", "skills/loop.md": trust("Prudent") },
+    { "AGENT.md": lead("Direct"), ".opencode/skills/loop.md": trust("Prudent") },
+    { "AGENT.md": lead("Direct"), ".claude/skills/loop.md": trust("Prudent") },
+  ]
+  const seen = new Set()
+  try {
+    for (const [i, files] of LAYOUTS.entries()) {
+      const harness = path.join(tmp, `parity-${n}-${i}`)
+      await fs.mkdir(harness, { recursive: true })
+      for (const [rel, text] of Object.entries(files)) {
+        await fs.mkdir(path.dirname(path.join(harness, rel)), { recursive: true })
+        await fs.writeFile(path.join(harness, rel), text)
+      }
+      process.env.GENESEED_HARNESS = harness
+      const mode = modeOfDir(harness, "opencode")
+      const preset = trustOfDir(harness, "opencode") ?? "balanced"
+      const want = mode === "foreman" || preset === "aggressive" ? null : `blocking under the ${preset} preset: 40 lines deleted`
+      seen.add(want === null ? `${mode}/${preset}` : preset)
+      const r = await bigRepo()
+      await r.touch("src/big.js", "")
+      await r.idle()
+      const last = (await r.request()).at(-1).parts[0].text
+      const what = JSON.stringify(Object.keys(files))
+      if (want === null) assert.ok(!last.startsWith(MARK), `${what}: nothing said, got ${last}`)
+      else assert.ok(last.startsWith(MARK) && last.includes(want), `${what}: ${want}, got ${last}`)
+    }
+  } finally { delete process.env.GENESEED_HARNESS }
+  // The table reaches every outcome, so no row agrees vacuously.
+  assert.deepEqual([...seen].sort(), ["balanced", "direct/aggressive", "foreman/balanced", "prudent"])
+})

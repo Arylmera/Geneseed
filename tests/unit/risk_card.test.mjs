@@ -427,3 +427,59 @@ test('learn on Stop, no card: a file another agent changed first is asked about,
     } finally { q.sb.cleanup(); }
   } finally { r.sb.cleanup(); }
 });
+
+// `installMode` and `installPreset` are hand copies of ./installs.mjs's `modeOfDir` and `trustOfDir`
+// (importing that module costs every Stop some 50 ms). Each row is an install layout; for every host
+// the no-card gate runs on, and for no host, the copy must read what the original reads. The
+// original is the reference, read at test time, never a stored answer. The copies name the two modes
+// and the three presets by hand, so a new mode or preset fails the first two assertions: give
+// `installMode` and the context plugin's `riskModeAndPreset` a branch for it, then extend them.
+test('installMode and installPreset read what modeOfDir and trustOfDir read', async () => {
+  const { modeOfDir, trustOfDir } = await import('../../js/hosts/installs.mjs');
+  const { discoverNames } = await import('../../js/build/source.mjs');
+  const { PRESETS } = await import('../../js/loop/score.mjs');
+  const { installMode, installPreset } = await import('../../js/hosts/risk-card.mjs');
+  assert.deepEqual(discoverNames('modes', 'direct'), ['direct', 'foreman'], 'a new mode: teach the hand copies to read it');
+  assert.deepEqual(Object.keys(PRESETS).sort(), ['aggressive', 'balanced', 'prudent'], 'a new preset: teach the hand copies to read it');
+  const lead = (l) => `## Mode\n\n**${l}** — the mode.\n`;
+  const trust = (l) => `# loop\n\nDefault trust preset: **${l}**\n`;
+  const LAYOUTS = [
+    {},
+    { 'AGENT.md': lead('Direct') },
+    { 'AGENT.md': lead('Foreman') },
+    { 'AGENT.md': `${lead('Foreman')}${lead('Direct')}` },
+    { 'AGENT.md': '# no mode here\n', 'CLAUDE.md': lead('Foreman') },
+    { '.openclaude/CLAUDE.md': lead('Direct'), 'CLAUDE.md': lead('Foreman') },
+    { 'CLAUDE.md': '# no mode here\n', 'rules/geneseed.md': lead('Foreman') },
+    { 'AGENTS.md': lead('Foreman') },
+    { 'skills/loop/SKILL.md': trust('Aggressive') },
+    { 'skills/loop.md': trust('Prudent') },
+    { 'skills/loop/SKILL.md': '# loop\n', 'skills/loop.md': trust('Balanced') },
+    { '.claude/skills/loop/SKILL.md': trust('Aggressive') },
+    { '.opencode/skills/loop.md': trust('Prudent') },
+    { '.openclaude/skills/loop/SKILL.md': trust('Prudent'), '.claude/skills/loop.md': trust('Aggressive') },
+  ];
+  const HOSTS_JUDGED = [null, 'claude', 'openclaude', 'opencode'];
+  const sb = makeSandbox('rc-parity-');
+  const seen = { mode: new Set(), preset: new Set() };
+  try {
+    LAYOUTS.forEach((files, i) => {
+      const d = path.join(sb.path, `i${i}`);
+      fs.mkdirSync(d, { recursive: true });
+      for (const [rel, text] of Object.entries(files)) {
+        fs.mkdirSync(path.dirname(path.join(d, rel)), { recursive: true });
+        fs.writeFileSync(path.join(d, rel), text);
+      }
+      for (const host of HOSTS_JUDGED) {
+        const what = `${JSON.stringify(Object.keys(files))} host=${host}`;
+        assert.equal(installMode(d, host), modeOfDir(d, host), `mode: ${what}`);
+        assert.equal(installPreset(d, host), trustOfDir(d, host), `preset: ${what}`);
+        seen.mode.add(modeOfDir(d, host));
+        seen.preset.add(trustOfDir(d, host));
+      }
+    });
+  } finally { sb.cleanup(); }
+  // The table reaches every answer, so no row agrees vacuously.
+  assert.deepEqual([...seen.mode].sort(), [null, 'direct', 'foreman'].sort());
+  assert.deepEqual([...seen.preset].sort(), [null, 'aggressive', 'balanced', 'prudent'].sort());
+});

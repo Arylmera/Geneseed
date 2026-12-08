@@ -53,7 +53,7 @@ import { NO_WINDOW } from '../lib/proc.mjs';
 import { actualRisk, declaredRisk, decide, DEFAULT_PRESET, parseNumstat, PRESETS } from '../loop/score.mjs';
 import { gitDirOf, gitRootOf, headCommit } from './gitref.mjs';
 import { recordGate } from './hooks.mjs';
-import { carriersFor, CARRIERS, DONE_GATE_DIR } from './hosts.mjs';
+import { carriersFor, CARRIERS, DONE_GATE_DIR, HOSTS } from './hosts.mjs';
 import { contentKey, readTouches, samePath, sidKey, writtenSinceByOther } from './risk-touch.mjs';
 
 // ---- risk card twin: BEGIN
@@ -286,9 +286,12 @@ export function riskGate(meta, args, install) {
 /**
  * The install's mode and trust preset, read as `modeOfDir` and `trustOfDir` (./installs.mjs) read
  * them: hand twins, because importing that module costs every Stop some 50 ms (measured
- * 2026-12-08), and this path reads two short files. The mode is the first carrier that exists
- * holding a mode's bold lead (`**Direct**` first, as `discoverNames` orders them); the preset is
- * the loop skill's `Default trust preset` line, native layout first.
+ * 2026-12-08), and this path reads two short files. The mode is a mode's bold lead in a carrier
+ * (`**Direct**` first, as `discoverNames` orders them): with a host, the first of its carriers that
+ * exists decides; with none, the first carrier holding a lead. Antigravity's chunk files are not
+ * read: `riskGate` never runs there. The preset is the loop skill's `Default trust preset` line,
+ * at the install root, then under each host's project marker (the host's own, with a host).
+ * tests/unit/risk_card.test.mjs holds both against the originals, row by row.
  */
 function installMode(install, host) {
   for (const c of host ? carriersFor(host) : CARRIERS) {
@@ -296,17 +299,20 @@ function installMode(install, host) {
     try { text = readFileSync(path.join(install, c), 'utf8'); } catch { continue; }
     if (text.includes('**Direct**')) return 'direct';
     if (text.includes('**Foreman**')) return 'foreman';
-    return null;
+    if (host) return null;
   }
   return null;
 }
 const TRUST_RE = /^Default trust preset: \*\*(Prudent|Balanced|Aggressive)\*\*/m;
-function installPreset(install) {
-  for (const rel of [['skills', 'loop', 'SKILL.md'], ['skills', 'loop.md']]) {
-    try {
-      const m = TRUST_RE.exec(readFileSync(path.join(install, ...rel), 'utf8'));
-      if (m) return m[1].toLowerCase();
-    } catch { /* not deployed here */ }
+function installPreset(install, host) {
+  const rows = host ? HOSTS.filter((h) => h.host === host) : HOSTS;
+  for (const base of ['', ...rows.map((h) => h.projectMarker)]) {
+    for (const rel of [['skills', 'loop', 'SKILL.md'], ['skills', 'loop.md']]) {
+      try {
+        const m = TRUST_RE.exec(readFileSync(path.join(install, base, ...rel), 'utf8'));
+        if (m) return m[1].toLowerCase();
+      } catch { /* not deployed here */ }
+    }
   }
   return null;
 }
@@ -352,7 +358,7 @@ function diffGate(meta, args, install, root) {
     err(`[risk-gate] git diff against ${base} failed — not judged.\n`);
     return null;
   }
-  const preset = (install && installPreset(install)) || DEFAULT_PRESET;
+  const preset = (install && installPreset(install, host)) || DEFAULT_PRESET;
   const v = diffVerdict(parseNumstat(diff.stdout), own, preset);
   if (!v) return null;
   const latch = diffLatch(base, v);
@@ -372,4 +378,4 @@ function diffGate(meta, args, install, root) {
   return 'block';
 }
 
-export { cardVerdict, diffLatch, diffVerdict, reflogMovedAt, riskReason, RISK_CARD };
+export { cardVerdict, diffLatch, diffVerdict, installMode, installPreset, reflogMovedAt, riskReason, RISK_CARD };

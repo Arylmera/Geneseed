@@ -1614,20 +1614,23 @@ async function noteRisk(root, sid) {
     RISK.set(sid, riskReason(v, base))
   } catch (err) { log(`risk error: ${err?.message ?? err}`) }
 }
-// The install's mode and trust preset, as js/hosts/risk-card.mjs's `installMode` and
-// `installPreset` read them (hand twins: the harness dir's AGENT.md, and the loop skill's
+// The install's mode and trust preset, as js/hosts/installs.mjs's `modeOfDir` and `trustOfDir`
+// read them for OpenCode (hand twins: the harness dir's AGENT.md, and the loop skill's
 // `Default trust preset` line). An unreadable mode is the default, direct.
+// tests/plugins/context_risk.test.mjs holds it against the originals, row by row.
 async function riskModeAndPreset() {
   const dir = await harnessDir().catch(() => null)
   if (!dir) return { mode: null, preset: null }
   const text = await fs.readFile(path.join(dir, "AGENT.md"), "utf8").catch(() => "")
   const mode = text.includes("**Direct**") ? "direct" : text.includes("**Foreman**") ? "foreman" : null
-  let preset = null
-  for (const rel of [["skills", "loop", "SKILL.md"], ["skills", "loop.md"]]) {
-    const m = /^Default trust preset: \*\*(Prudent|Balanced|Aggressive)\*\*/m.exec(await fs.readFile(path.join(dir, ...rel), "utf8").catch(() => ""))
-    if (m) { preset = m[1].toLowerCase(); break }
+  // `trustOfDir(dir, "opencode")`: the harness dir, then its `.opencode` project marker.
+  for (const base of ["", ".opencode"]) {
+    for (const rel of [["skills", "loop", "SKILL.md"], ["skills", "loop.md"]]) {
+      const m = /^Default trust preset: \*\*(Prudent|Balanced|Aggressive)\*\*/m.exec(await fs.readFile(path.join(dir, base, ...rel), "utf8").catch(() => ""))
+      if (m) return { mode, preset: m[1].toLowerCase() }
+    }
   }
-  return { mode, preset }
+  return { mode, preset: null }
 }
 // With no card (review 2026-12, C1): the hand twin of js/hosts/risk-card.mjs's `diffGate`. The
 // files this session wrote are scored against HEAD; the same reasons on the same base are said once.
