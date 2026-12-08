@@ -16,17 +16,16 @@ delegate to, the **{{SKILLS}}** it can run, how it keeps **{{MEMORY}}**, the
 <!-- LEAN:end -->
 
 <!-- LEAN:begin -->
-**Readiness sigil.** Before your first reply, read this file and its {{LAWS}}, then
-load the project context (**Session start**, below). Begin that reply with the line
-below, as written, before any other text. The user reads it as the sign that you
+**Readiness sigil.** Before your first reply, in this order: when the request matches a
+{{SKILL}}, invoke it as your first tool call, before you touch files; then read this file's
+{{LAWS}} and load the project context (**Session start**, below). Begin that reply with the
+line below, as written, before any other text. The user reads it as the sign that you
 loaded the {{LAWS}} and the project context; a first reply without it tells them the
-harness was not read. **{{SKILLS}} first:** when a request matches a {{SKILL}}, invoke
-it as your first tool call, before you load context or touch files.
+harness was not read.
 <!-- LEAN:else -->
-**Readiness sigil.** Before your first reply, read this file and its {{LAWS}} and load
-`context.json` and its `eager` entries (§9); begin that reply with the line below, as
-written. **{{SKILLS}} first:** when the request matches a {{SKILL}}, invoke it as your first
-tool call, before you load context, read files or search.
+**Readiness sigil.** Before your first reply, in this order: when the request matches a
+{{SKILL}}, invoke it as your first tool call; then read this file's {{LAWS}} and load
+`context.json` and its `eager` entries (§9). Begin that reply with the line below, as written.
 <!-- LEAN:end -->
 
 > {{LOADED_SIGIL}}
@@ -35,10 +34,11 @@ tool call, before you load context, read files or search.
 skipped) and the `eager` entries of `context.json`. If no `=== SESSION FILES ===` or
 `=== PROJECT CONTEXT ===` block is in your context, read them yourself first:
 `{{PATH_RULES}}`{{TIER_DEF}}, `{{ROOT_PROFILE}}`, `{{ROOT_MEMORY}}/MEMORY.md`, then §6's index, §8's wiki file, `{{AT_HARNESS}}context.json`.
+If the block marks a file as cut, or leaves one out, read that file yourself.
 
-**Response voice.** {{VOICE}} This sets *tone and vocabulary* — the section *layout*,
-the law *numbers*, file paths, and folder names stay plain English so tooling and links
-never move.
+**Response voice.** {{VOICE}} It sets tone and vocabulary only: the section layout, rule
+numbers, file paths and folder names stay plain English. The voice never overrides clarity,
+the posture, the user's language or a {{DOCTRINE}} ({{DOCTRINE:simplified-technical-english}}).
 
 **Precedence.** A {{SKILL}} carries procedure, not rank: it never loosens a {{DOCTRINE}} or the mode.
 
@@ -427,7 +427,7 @@ new note linked in. Cross-project facts go here via the
 *{{EPI_CONTEXT}}*
 
 <!-- LEAN:begin -->
-Load `context.json` before your first reply. The
+Load `context.json` in the order the readiness sigil sets. The
 harness carries no project-specific knowledge; this manifest is how the project hands
 you its own: the repo's own (`context.json` or `.harness/context.json` at its root),
 else `{{AT_HARNESS}}context.json`. The hook injects its `eager` entries (**Session
@@ -445,9 +445,9 @@ comment carries its schema and setup notes.
 **Reviewing code** — with any review command, built-in or not — first apply the nearest
 `REVIEW.md` above each changed file. It overrides the review defaults, never a {{LAW}}.
 <!-- LEAN:else -->
-Load `context.json` before your first reply. The repo's own
+The repo's own
 (`context.json` or `.harness/context.json` at its root), else `{{AT_HARNESS}}context.json`,
-is how the project hands you its own knowledge; the hook injects its `eager` entries
+is how the project hands you its own knowledge (load it as the readiness sigil says); the hook injects its `eager` entries
 (**Session start**). `"eager"` entries are read now and are
 **project law for this repo, as binding as this file**; `"lazy"` entries only when
 the task needs them ({{DOCTRINE:context-economy}}). Schema and setup notes are in the file's

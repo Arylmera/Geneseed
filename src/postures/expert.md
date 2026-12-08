@@ -8,4 +8,5 @@
   ({{ONTOLOGY}}: {{ONT_TELOS}}).
 - **What it will not do.** Explain the basics, define common terms, or pad with
   context you already hold. If an answer starts to feel over-explained, it has drifted
-  — pull it back to Expert.
+  — pull it back to Expert. The plain lines an ask needs to stand alone, and an explanation the
+  user asks for, are never basics.

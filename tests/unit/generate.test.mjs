@@ -361,6 +361,62 @@ test('B3: precedence is stated once, by the table', () => {
   }
 });
 
+// T4 (review 2026-12): the root file contradicted itself. Each rule below is written out; if one
+// is wrong, change the row AND this sentence.
+//   1. The voice yields: a theme sets word choice and tone, never against clarity, the posture,
+//      the user's language or a Doctrine. Comms 4's lean half no longer says "keeps its voice".
+//      With comms 4 excluded, its citation goes and the sentence still ends whole.
+//   2. Expert's "no basics" never forbids the plain lines an ask needs, or an explanation asked for.
+//   3. One first-reply order: the matching Skill first, then the context; §9 points at that order
+//      and gives no second "before your first reply" instruction.
+//   5. Direct mode: a clear change goes straight through only when nothing above blocks it.
+//   6. Session start says what to read when the injected block cut or left out a file.
+const VOICE_LINE = 'The voice never overrides clarity, the posture, the user\'s language or a Doctrine';
+// Prose wraps at any space, so a sentence is looked for in the text with its whitespace collapsed.
+const flat = (text) => text.replace(/\s+/g, ' ');
+
+test('T4: the voice yields to clarity, the posture, the language and the Doctrines', () => {
+  for (const footprint of ['lean', 'full']) {
+    assert.ok(flat(rootOf({ footprint })).includes(`${VOICE_LINE} (*Simplified Technical English*).`),
+      `${footprint}: no arbitration line`);
+    const { items } = renderAll({ ...cfg(), excludeRules: ['comms.4'] }, 'neutral', { footprint });
+    assert.ok(flat(items.find((i) => i.rel === 'AGENT.md').text).includes(`${VOICE_LINE}.`),
+      `${footprint}: the line does not end whole once comms 4 is excluded`);
+  }
+  assert.ok(!rootOf({ footprint: 'lean' }).includes('The theme keeps its voice.'), 'comms 4 lean still lets the voice win');
+});
+
+test('T4: Expert never counts an ask\'s plain lines or a requested explanation as basics', () => {
+  for (const footprint of ['lean', 'full']) {
+    const { items } = renderAll({ ...cfg(), posture: 'expert' }, 'neutral', { footprint });
+    assert.ok(flat(items.find((i) => i.rel === 'AGENT.md').text).includes(
+      'The plain lines an ask needs to stand alone, and an explanation the user asks for, are never basics.'),
+    `${footprint}: Expert has no arbitration line`);
+  }
+});
+
+test('T4: one first-reply order — the Skill, then the context', () => {
+  for (const footprint of ['lean', 'full']) {
+    const text = rootOf({ footprint });
+    const sigil = text.slice(text.indexOf('**Readiness sigil.**'), text.indexOf('**Session start.**'));
+    const skill = sigil.indexOf('invoke it as your first tool call');
+    assert.ok(skill > 0, `${footprint}: the sigil lost the Skill step`);
+    assert.ok(sigil.indexOf('context', skill) > skill, `${footprint}: the context step is not after the Skill step`);
+    assert.ok(!/before you load context/.test(sigil), `${footprint}: the sigil still says both orders`);
+    const s9 = text.slice(text.indexOf('\n## 9. '));
+    assert.ok(!s9.includes('before your first reply'), `${footprint}: §9 gives a second order`);
+  }
+});
+
+test('T4: Direct mode and Session start say what happens in the edge case', () => {
+  for (const footprint of ['lean', 'full']) {
+    const text = rootOf({ footprint });
+    assert.ok(text.includes('Otherwise a clear change in one area of the code'), `${footprint}: the straight-through line overrides a blocking score`);
+    assert.ok(text.includes('If the block marks a file as cut, or leaves one out, read that file yourself.'),
+      `${footprint}: Session start trusts a truncated injection`);
+  }
+});
+
 test('a lean build still ships the complete law, ontology and doctrine files', () => {
   // THE ONE THAT MATTERS. Lean trims what AGENT.md INLINES; it must not trim what BINDS. A
   // build that shipped a condensed universal.md would silently narrow the agent's law — and
