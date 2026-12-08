@@ -16,10 +16,11 @@ import { readVersion, sourceFingerprint } from '../build/version.mjs';
 import { sourceReleaseVersion } from '../hosts/opencode.mjs';
 import { alwaysOnCost } from '../inspect/cost.mjs';
 import { installProfile } from '../build/generate.mjs';
+import { PRIMARY_AGENT_SRC } from '../build/driver.mjs';
 import { diffCollect, renderMemo } from '../inspect/diff.mjs';
 import { excludesSnapshot } from '../inspect/excludes.mjs';
 import { sessionStartSize } from '../hosts/hooks-context.mjs';
-import { CLAUDE_STYLE, VERSION_MARKER } from '../hosts/hosts.mjs';
+import { CARRIERS, CLAUDE_STYLE, GLOBAL_MANIFEST, VERSION_MARKER } from '../hosts/hosts.mjs';
 import { factCount } from '../hosts/memory-files.mjs';
 import { autostartState } from '../hosts/shim.mjs';
 import {
@@ -42,6 +43,7 @@ import {
   configItems, deployed, dget, fleetCounts, installCounts, memoryDir, memoryItems, notebookItems, orSkip, tierOf, wikiItems,
 } from './catalog.mjs';
 import { defaultView, samePath, stampMinute, viewCfg, warmDoctor } from './state.mjs';
+import { statLine } from './stat-key.mjs';
 import { MANUAL_UPDATE, gitBehind, installKind, updateStatus } from './update-check.mjs';
 
 /**
@@ -310,13 +312,7 @@ export function apiFleet(state, { now = Date.now() } = {}) {
     if (st !== 'active' && st !== 'disabled') continue;
     const dir = viewCfg(host, scope, root);
     const fp = readVersion(dir);
-    let drift = null;
-    if (st === 'active') {
-      try {
-        const { files } = diffCollect({ target: dir, memo: memoOf(state), sourceFp });
-        if (files !== null) drift = driftCounts(files);
-      } catch { /* an install that cannot be re-rendered reports no drift figure, not zero */ }
-    }
+    const drift = st === 'active' ? fleetDrift(state, dir, sourceFp, now) : null;
     const builtMs = builtAt(dir);
     const built = builtMs === null ? null : Math.floor(builtMs / 1000);
     const { cost, sessionStart } = reads(host, scope, st, root, dir);
@@ -346,6 +342,69 @@ export function apiFleet(state, { now = Date.now() } = {}) {
   // `version` is the source's release label, the "Behind 4.19.0" a behind row names; the same
   // reader `/api/overview` uses, so the two never name different releases.
   return { installs, source_fp: sourceFp, doctor: state.doctor, version: releaseLabel() };
+}
+
+// How long a fleet drift figure may stand on its stat signature alone: the backstop for a read
+// the signature does not name.
+const FLEET_DRIFT_MS = 300_000;
+
+/**
+ * The stat lines `fleetDrift` keys on: the source fingerprint, the two render inputs outside
+ * `src/` (`memoExpected` hashes their text), the deployed manifest, the markers and carriers the
+ * install readers open, and each of `rels`, one `statLine` each.
+ */
+function driftStamp(dir, sourceFp, rels) {
+  const lines = [sourceFp];
+  const stamp = (p) => lines.push(statLine(p));
+  for (const p of [CONFIG, PRIMARY_AGENT_SRC]) stamp(p);
+  let top = [];
+  try { top = readdirSync(dir); } catch { /* no dir: every stamp below reads absent */ }
+  // The markers (`.geneseed-emit`, `-theme`, `-footprint`, `-version`, the manifest) and the
+  // user's `agent-overrides.json`. Only those: a host writes its own files beside them all day.
+  for (const n of top.filter((x) => x.startsWith('.geneseed') || x === 'agent-overrides.json').sort()) {
+    stamp(path.join(dir, n));
+  }
+  for (const c of CARRIERS) stamp(path.join(dir, c));
+  for (const rel of rels) stamp(path.join(dir, rel));
+  return lines;
+}
+
+/**
+ * One install's drift counts for the fleet, or null when it cannot be measured.
+ *
+ * MEMOISED ON THE STAT OF WHAT THE COMPARE READS. `diffCollect` re-reads every owned file of the
+ * install on each call, and that read was ~90% of a warm `/api/fleet` (2026-12 profile, three
+ * installs). The memo holds the counts with the stat lines of every file the compare reads
+ * (`driftStamp`): the owned files the manifest lists, plus each file the compare named that the
+ * manifest does not (a file new in source, say). A poll serves the counts only while every one of
+ * those lines is unchanged, and at most `FLEET_DRIFT_MS` after the compare: a hand edit changes
+ * the edited file's line, so it shows on the very next poll. The lines are taken BEFORE the
+ * compare reads, so an edit landing during it compares again next time, never stays unseen.
+ */
+function fleetDrift(state, dir, sourceFp, now) {
+  const memo = (state._fleetDrift ??= new Map());
+  const key = String(dir);
+  const hit = memo.get(key);
+  if (hit && now - hit.at < FLEET_DRIFT_MS
+    && driftStamp(dir, sourceFp, hit.rels).join('\n') === hit.stamp) return hit.drift;
+  const manifest = readJsonMaybe(path.join(dir, GLOBAL_MANIFEST));
+  const owned = Array.isArray(manifest?.owned) ? manifest.owned.filter((r) => typeof r === 'string') : [];
+  const lines = driftStamp(dir, sourceFp, owned);
+  let drift = null;
+  let named = [];
+  try {
+    const { files } = diffCollect({ target: dir, memo: memoOf(state), sourceFp });
+    if (files !== null) {
+      drift = driftCounts(files);
+      const own = new Set(owned);
+      named = [...new Set(files.map((f) => f.rel))].filter((r) => !own.has(r));
+    }
+  } catch { /* an install that cannot be re-rendered reports no drift figure, not zero */ }
+  // The named files' lines go after the owned ones, the order a hit stamps them in.
+  const rels = [...owned, ...named];
+  const stamp = [...lines, ...named.map((r) => statLine(path.join(dir, r)))].join('\n');
+  memo.set(key, { at: now, rels, stamp, drift });
+  return drift;
 }
 
 /**

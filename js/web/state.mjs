@@ -132,6 +132,9 @@ export function webState(theme = null, target = null) {
     renderMemo: null,
     // `apiFleet`'s per-install reads, made on first use; dropped with `_inv`, or aged out there.
     _fleetReads: null,
+    // `apiFleet`'s drift counts per install, keyed on the stat of every file the compare reads
+    // (`fleetDrift`); dropped with `_fleetReads`.
+    _fleetDrift: null,
     // `memoCounts`' last answer, on the daemon's state; every refresh and re-point drops it.
     _counts: null,
     // The emit `selectView` was told, which outranks any marker; null reads the markers.
@@ -249,6 +252,7 @@ export function webState(theme = null, target = null) {
     readMarkers(host);
     st._inv = null;
     st._fleetReads = null;
+    st._fleetDrift = null;
     st._counts = null;
     st._doctor = null;
     st._doctorJob = null;
@@ -263,6 +267,7 @@ export function webState(theme = null, target = null) {
     if (def && !samePath(def[0], st.target)) { st.selectView(...def); return; }
     st._inv = null;
     st._fleetReads = null;
+    st._fleetDrift = null;
     st._counts = null;
     // The job goes too: what it read may be what this mutation changed, so its answer is dropped.
     if (doctor) { st._doctor = null; st._doctorJob = null; }

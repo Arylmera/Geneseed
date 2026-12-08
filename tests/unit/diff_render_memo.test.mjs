@@ -84,6 +84,55 @@ test('two overview + fleet refreshes on an unchanged source render the install o
   assert.deepEqual(fl1.installs.map((i) => i.drift), [{ edited: 0, added: 0, missing: 0, linked: 0, stale: 0, kept: 0 }]);
 });
 
+// THE FLEET MEMOISES ITS DRIFT FIGURE, keyed on the stat of every file the compare reads: the
+// deployed manifest, the markers and carriers, each owned file, each file the last compare named,
+// the two render inputs outside `src/`, and the source fingerprint. A poll with none of those
+// changed answers from the memo and re-runs no compare, so it needs no render either: clearing the
+// render memo shows it. Any change to one of them, a hand edit above all, compares again on the
+// very next poll, and five minutes without a change compares again anyway.
+test('a fleet poll compares again only when a file it reads changed', () => {
+  const st = webState();
+  st.stampDoctor([]);
+  const now = Date.now();
+  const row = (at) => apiFleet(st, { now: at }).installs.find((i) => i.path === gcfg);
+  const clean = { edited: 0, added: 0, missing: 0, linked: 0, stale: 0, kept: 0 };
+  // An owned file that is no carrier: the carriers are stamped on their own, so an edit to one
+  // would show without the owned-file stamps this test is about.
+  const rel = JSON.parse(fs.readFileSync(path.join(gcfg, '.geneseed-manifest.json'), 'utf8')).owned
+    .find((r) => /^skills[\\/].+\.md$/.test(r));
+  assert.ok(rel, 'fixture: the install owns no skill file');
+  const agentMd = path.join(gcfg, rel);
+  const before = fs.readFileSync(agentMd, 'utf8');
+  try {
+    assert.deepEqual(row(now).drift, clean);
+    assert.equal(st.renderMemo.renders, 1);
+    st.renderMemo.entries.clear();
+    assert.deepEqual(row(now + 1000).drift, clean);
+    assert.equal(st.renderMemo.renders, 1, 'a poll with nothing changed compared again');
+    fs.appendFileSync(agentMd, '\nA hand edit.\n');
+    assert.deepEqual(row(now + 2000).drift, { ...clean, edited: 1 }, 'the hand edit did not show on the next poll');
+    fs.writeFileSync(agentMd, before);
+    assert.deepEqual(row(now + 3000).drift, clean, 'the undone edit did not show on the next poll');
+    // A marker is no owned file, and the compare reads it: a lean install marked `full` is
+    // compared against a full render, so its carriers read as edited.
+    const marker = path.join(gcfg, '.geneseed-footprint');
+    const had = fs.readFileSync(marker, 'utf8');
+    try {
+      fs.writeFileSync(marker, had.trim() === 'full' ? 'lean\n' : 'full\n');
+      assert.notDeepEqual(row(now + 3000).drift, clean, 'the marker change did not show on the next poll');
+    } finally {
+      fs.writeFileSync(marker, had);
+    }
+    assert.deepEqual(row(now + 3000).drift, clean);
+    const renders = st.renderMemo.renders;
+    st.renderMemo.entries.clear();
+    row(now + 3000 + 5 * 60_000 + 1);
+    assert.equal(st.renderMemo.renders, renders + 1, 'five minutes on, the poll did not compare again');
+  } finally {
+    fs.writeFileSync(agentMd, before);
+  }
+});
+
 test('a per-install view reads the render its daemon already holds', () => {
   // The view asks first: a view with its own memo, or a diff with none, leaves the daemon's unmade.
   const base = webState();

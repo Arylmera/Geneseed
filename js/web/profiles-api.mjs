@@ -10,9 +10,12 @@
  * `src` (the profile sources) and `tools` (the host detection) are the tests' seams: no test may
  * read the real machine tier's `profiles/`.
  */
+import { readdirSync } from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 
-import { ROOT } from '../build/source.mjs';
+import { ROOT, makeCfg } from '../build/source.mjs';
+import { sourceGeneration } from '../build/render.mjs';
 import { installProfile } from '../build/profile.mjs';
 import { HOSTS, expanduser } from '../hosts/hosts.mjs';
 import { installState, installTargets, learnOfDir, tiersOfDir } from '../hosts/installs.mjs';
@@ -22,6 +25,7 @@ import {
 } from '../maintain/profiles.mjs';
 import { checkProjectFolder, globalLayering, markerCollision } from '../maintain/profile-scope.mjs';
 import { hostTools, profileChanges } from '../maintain/profile-apply.mjs';
+import { statLine } from './stat-key.mjs';
 
 /**
  * The console's folder check: absolute (after `~` expansion) first, then `checkProjectFolder`.
@@ -59,10 +63,69 @@ export function followsProfile(installP, scope, p, root = null) {
   return profileDiff(installP, resolved).every((d) => skip.has(d.key));
 }
 
+// How long a memo below may stand on its stat key alone: the backstop for a read the key does
+// not name.
+const MEMO_MS = 300_000;
+
+/**
+ * PROFILE LOADS, MEMOISED ON WHAT THEY READ. Validating a profile (`profileProblems`) walks the
+ * whole source tree for the skills the harness links to, once per profile file, and that walk was
+ * ~half of a warm `/api/profiles` (2026-12 profile). A load reads the profile file and the source
+ * checkout only, so the memo keys on the source stamp (`sourceGeneration`, the stat walk the
+ * render's own cache keys on) and on the stat of every file in both profile folders: an edited,
+ * added or removed profile, or a source edit, loads again on the very next request.
+ */
+const LOADS = new Map();   // JSON of the two folders -> { at, stamp, list, loads }
+function profileLoads(dirs, now = Date.now()) {
+  const files = (d) => {
+    let names = [];
+    try { names = readdirSync(d); } catch { /* a missing folder lists nothing */ }
+    return names.sort().map((n) => statLine(path.join(d, n)));
+  };
+  const stamp = [sourceGeneration(makeCfg()).stamp, ...files(dirs.shippedDir), ...files(dirs.personalDir)].join('\n');
+  const key = JSON.stringify([dirs.shippedDir, dirs.personalDir]);
+  let m = LOADS.get(key);
+  if (!m || m.stamp !== stamp || now - m.at >= MEMO_MS) {
+    m = { at: now, stamp, list: listProfiles(dirs), loads: new Map() };
+    LOADS.delete(key);
+    LOADS.set(key, m);
+    // A test makes a folder per case: keep the newest few.
+    while (LOADS.size > 8) LOADS.delete(LOADS.keys().next().value);
+  }
+  const load = (name) => {
+    if (!m.loads.has(name)) m.loads.set(name, loadProfile(name, dirs));
+    return m.loads.get(name);
+  };
+  return { list: m.list, load };
+}
+
+/**
+ * The machine's host tools (`hostTools`), memoised on the folders its lookup searches: every PATH
+ * entry and the per-user places `userInstall` reads (its list, kept in step with it). Installing
+ * or removing a tool adds or removes a file in one of them, which changes that folder's stat, so
+ * the next request looks again. The PATH walk stats every folder for every tool and extension,
+ * and was ~30% of a warm `/api/profiles`.
+ */
+let TOOLS = null;
+function cachedHostTools(now = Date.now()) {
+  const env = process.env;
+  const home = os.homedir();
+  const dirs = [
+    ...(env.PATH ?? '').split(path.delimiter).filter(Boolean),
+    ...['.local/bin', 'bin', '.opencode/bin', '.claude/local', 'Applications'].map((d) => path.join(home, d)),
+    ...(env.APPDATA ? [path.join(env.APPDATA, 'npm')] : []),
+    ...(env.LOCALAPPDATA ? [path.join(env.LOCALAPPDATA, 'Programs')] : []),
+    '/Applications',
+  ];
+  const stamp = [env.PATHEXT ?? '', home, ...dirs.map(statLine)].join('\n');
+  if (!TOOLS || TOOLS.stamp !== stamp || now - TOOLS.at >= MEMO_MS) TOOLS = { at: now, stamp, rows: hostTools() };
+  return TOOLS.rows;
+}
+
 /** The hosts row of the tab: `{ host, label, present }` in HOSTS order. */
 function hostRows(tools) {
   const labels = { opencode: 'OpenCode', claude: 'Claude Code', bob: 'IBM Bob', openclaude: 'OpenClaude', antigravity: 'Antigravity' };
-  const rows = tools();
+  const rows = tools === hostTools ? cachedHostTools() : tools();
   return profileHosts().map((host, i) => ({ host, label: labels[host] ?? host, present: Boolean(rows[i]?.[1]) }));
 }
 
@@ -103,15 +166,16 @@ function previewRows(p, project, hosts) {
 export function apiProfiles(state, url, { src = {}, tools = hostTools } = {}) {
   const q = new URL(url || '', 'http://x').searchParams;
   const dirs = profileDirs(src);
-  const base = loadProfile(BASE_PROFILE, dirs);
+  const loads = profileLoads(dirs);
+  const base = loads.load(BASE_PROFILE);
   const readBacks = activeTargets().map(([host, scope, root]) => ({
     host, scope, path: String(root), profile: profileFromInstall(installProfile(host, scope, root)),
   }));
   /** @type {any[]} one row per file: a loaded profile carries `profile`, a refused one `error` */
-  const profiles = listProfiles(dirs).map((e) => {
+  const profiles = loads.list.map((e) => {
     const head = { name: e.name, source: e.source, file: e.file, shadowed: e.shadowed };
     if (e.shadowed) return { ...head, error: 'a shipped profile has this name, so this file is never loaded — rename it' };
-    const r = loadProfile(e.name, dirs);
+    const r = loads.load(e.name);
     if (!r.ok) return { ...head, error: r.error };
     const p = r.profile;
     return {
@@ -135,7 +199,7 @@ export function apiProfiles(state, url, { src = {}, tools = hostTools } = {}) {
   };
   const name = q.get('profile');
   if (name) {
-    const r = loadProfile(name, dirs);
+    const r = loads.load(name);
     if (!r.ok) return { ...out, preview: { error: r.error } };
     let project = null;
     const raw = q.get('project');
