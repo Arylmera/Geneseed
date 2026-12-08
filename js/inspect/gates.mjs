@@ -36,12 +36,12 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 
 import { ruleCanon } from '../build/source.mjs';
-import { ADVISORY_VERB, CLAUDE_STYLE, GATE_LEDGER, HOSTS } from '../hosts/hosts.mjs';
+import { ADVISORY_VERB, CLAUDE_STYLE, GATE_LEDGER, GATE_LEDGER_ROTATED, HOSTS } from '../hosts/hosts.mjs';
 import { installState, installTargets } from '../hosts/installs.mjs';
 import { printErr, printOut } from '../lib/fs.mjs';
 
-/** The rotated ledger beside `GATE_LEDGER`: `notebook/gates.1.jsonl`. */
-export const GATE_LEDGER_ROTATED = GATE_LEDGER.replace(/\.jsonl$/, '.1.jsonl');
+/** The rotated ledger beside `GATE_LEDGER`, named in its one home (`js/hosts/hosts.mjs`). */
+export { GATE_LEDGER_ROTATED };
 
 /**
  * The classes, in the order every reader prints them, with the words a person reads.

@@ -35,6 +35,8 @@ export const EXCLUDES_FILE = 'excludes.json';
 
 /** The gate ledger inside an install: the hooks append to it, `status` counts it. */
 export const GATE_LEDGER = path.join('notebook', 'gates.jsonl');
+/** The rotated ledger beside it (`notebook/gates.1.jsonl`): the hooks rename `GATE_LEDGER` to it past its size cap. */
+export const GATE_LEDGER_ROTATED = path.join('notebook', 'gates.1.jsonl');
 
 /** The done gate's per-session state, under an install. Here, spawn-free, so the backup can name it. */
 export const DONE_GATE_DIR = path.join('notebook', 'done-gate');

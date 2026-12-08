@@ -34,7 +34,7 @@ import { installProfile } from '../build/profile.mjs';
 import { RETIRED_RULES_FILE } from '../build/rule-decide.mjs';
 import { knownSkillIds, ROOT, skillAliases } from '../build/source.mjs';
 import { SESSION_SEEDS } from '../build/stubs.mjs';
-import { DONE_GATE_DIR, EXCLUDES_FILE, GATE_LEDGER, GLOBAL_MANIFEST, HOSTS, isHostGlobalDir, resolvePath } from '../hosts/hosts.mjs';
+import { DONE_GATE_DIR, EXCLUDES_FILE, GATE_LEDGER, GATE_LEDGER_ROTATED, GLOBAL_MANIFEST, HOSTS, isHostGlobalDir, resolvePath } from '../hosts/hosts.mjs';
 import { consolidateMemory, indexNotes, readFoldState } from '../hosts/memory-files.mjs';
 import { hashesOf, ownedState } from '../hosts/owned.mjs';
 import { EMIT_HOST_SCOPE, installState, installTargets } from '../hosts/installs.mjs';
@@ -69,7 +69,7 @@ export const TIER_IN = (() => {
 })();
 
 /** What an install's hooks append for themselves: this machine's records, never the user's notes. */
-const MACHINE_RECORDS = [GATE_LEDGER, USAGE_LEDGER, RUNS_LEDGER, DONE_GATE_DIR, STATE_DIR]
+const MACHINE_RECORDS = [GATE_LEDGER, GATE_LEDGER_ROTATED, USAGE_LEDGER, RUNS_LEDGER, DONE_GATE_DIR, STATE_DIR]
   .map((p) => p.split(path.sep).join('/'));
 
 /** A host's own whole files that travel. Its `excludes.json` does not: it records this machine's wiring. */

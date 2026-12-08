@@ -56,6 +56,7 @@ before(() => {
   put(path.join(api, 'notebook', 'shared.md'), 'tracked\n');
   put(path.join(api, 'notebook', 'archive', 'old.md'), 'old\n');
   put(path.join(api, 'notebook', 'gates.jsonl'), '{}\n');
+  put(path.join(api, 'notebook', 'gates.1.jsonl'), '{}\n');
   put(path.join(api, 'user-rules.md'), '## R1 — project rule\nBody.\n');
   put(path.join(api, '.claude', 'agent-memory', 'x', 'm.md'), 'agent memory\n');
   put(path.join(api, 'src', 'a.js'), 'code\n');
@@ -129,7 +130,7 @@ test('only what Geneseed keeps and git does not carry travels', () => {
     API: ['notebook/agent-notes/x.md'],
   });
   assert.deepEqual(b.manifest.hostSkipped.sort(), [`${path.join(git, 'team', 'api')} notebook/archive`,
-    `${path.join(git, 'team', 'api')} notebook/gates.jsonl`].sort());
+    `${path.join(git, 'team', 'api')} notebook/gates.1.jsonl`, `${path.join(git, 'team', 'api')} notebook/gates.jsonl`].sort());
 });
 
 test('two projects with one folder name never share an archive path', () => {
