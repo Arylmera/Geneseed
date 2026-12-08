@@ -43,6 +43,11 @@ const ROWS = [
   { name: "a layer over the 1 KB per-file cap keeps its head instead of being demoted whole",
     caps: { file: 1, total: 48 }, shared: body("SHARED", 5), host: body("HOST", 40), project: body("PROJECT", 5),
     whole: ["shared", "project"], cutAt: "host", left: [] },
+  // No cap variable set (`caps: null`): the plugin's own defaults, 16 KB a file and 48 KB in all.
+  // A 300-line host layer is 19.5 KB, over the 16 KB a file, and was demoted whole before #738.
+  { name: "at the default caps, a 19.5 KB layer keeps its head instead of being demoted whole",
+    caps: null, shared: body("SHARED", 5), host: body("HOST", 300), project: body("PROJECT", 5),
+    whole: ["shared", "project"], cutAt: "host", left: [] },
 ]
 
 async function block(name, row) {
@@ -62,7 +67,8 @@ async function block(name, row) {
   await put(path.join(repo, "docs", "guide.md"), "# Guide\n")
   const env = {
     GENESEED_HARNESS: h, XDG_CONFIG_HOME: xdg, GENESEED_WIKI: undefined,
-    GENESEED_EAGER_FILE_KB: String(row.caps.file), GENESEED_EAGER_TOTAL_KB: String(row.caps.total),
+    GENESEED_EAGER_FILE_KB: row.caps ? String(row.caps.file) : undefined,
+    GENESEED_EAGER_TOTAL_KB: row.caps ? String(row.caps.total) : undefined,
   }
   const saved = Object.fromEntries(Object.keys(env).map((k) => [k, process.env[k]]))
   for (const [k, v] of Object.entries(env)) { if (v === undefined) delete process.env[k]; else process.env[k] = v }
