@@ -35,9 +35,11 @@
 ## Allowed tools
 - Read-only vs write. List the operations this {{AGENT}} may perform.
 - Say "**Read-only.**" here for a non-mutating agent: the OpenCode emit then denies
-  edit, webfetch, and bash. If it must run read-only commands (tests, linters,
-  scanners), add the marker `<!-- bash: allow -->` in this section to gate bash to
-  "ask" instead of denying it outright.
+  edit, webfetch, and bash, and the Claude emit grants only `Read, Grep, Glob` (a
+  `tools:` allowlist: no MCP server, no skill, no sub-agent). If it must run read-only
+  commands (tests, linters, scanners), add the marker `<!-- bash: allow -->` in this
+  section to gate bash to "ask" instead of denying it outright (Claude: `Bash`,
+  `PowerShell`).
 - Model tier: an unmarked agent is `standard`. For `light` (read-only, read-and-summarise
   seats) or `strong` (judgement seats that must run on the session model), put the marker
   `<!-- tier: light -->` on a line of its own directly above `## When to dispatch`; the build

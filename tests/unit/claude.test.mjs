@@ -122,12 +122,46 @@ test('the global emit writes the Claude layout, and its hooks name the shim not 
     for (const foreign of ['mode: subagent', 'color:', 'permission:']) {
       assert.ok(!reviewer.includes(foreign), `the Claude agent carries OpenCode's ${foreign}`);
     }
-    // A read-only agent maps the deny-tree onto Claude's own key, one line, written out for
-    // each kind of spec. Always denied: the three write tools, and `Agent`/`Task` (one tool,
-    // two names), because a read-only agent that can dispatch can spawn a writer. `WebFetch`,
-    // unless the spec carries the webfetch marker. The three shells (`Bash`, `PowerShell`, and
-    // `Monitor`, which runs a command in the background), unless it carries the bash marker.
-    // After those safety denies comes the COST list, the same on every agent, writers included:
+    // A read-only agent gets Claude's ALLOWLIST (`tools:`), one line, written out for each kind
+    // of spec. With `tools:` alone Claude Code grants the listed tools and nothing else: no MCP
+    // server (a server is granted only by naming it), no `Agent`/`Task` (a read-only agent that
+    // can dispatch can spawn a writer), no `Skill` (a forked skill runs in an agent of its own),
+    // no write tool, no session tool. Always granted: `Read, Grep, Glob`. The bash marker adds the
+    // two shells, `Bash` and `PowerShell` (the Windows one); the webfetch marker adds `WebFetch`
+    // and `WebSearch`. `disallowedTools` is not written beside it: both set, the denylist applies
+    // first, so it would only cost bytes.
+    const line = (name, key) => read(cfg, 'agents', `${name}.md`).match(new RegExp(`^${key}: .*$`, 'm'))?.[0];
+    // skeptic: no marker.
+    assert.equal(line('skeptic', 'tools'), 'tools: Read, Grep, Glob');
+    // researcher: the webfetch marker adds the two web tools; no shell.
+    assert.equal(line('researcher', 'tools'), 'tools: Read, Grep, Glob, WebFetch, WebSearch');
+    // explorer: the bash marker adds the two shells, and never the dispatch.
+    assert.equal(line('explorer', 'tools'), 'tools: Read, Grep, Glob, Bash, PowerShell');
+    // Every agent this emit ships. A read-only seat (its spec says "Read-only"; the kit seats are
+    // listed too, though this emit carries only the default ones): its allowlist holds only the
+    // seven tools above, never a dispatch, write, session or MCP tool, and it carries neither
+    // `disallowedTools` nor `memory:` (memory makes Claude Code add Read, Write and Edit to an
+    // allowlist). Any other agent is a writer and keeps the denylist.
+    const ALLOWED = new Set(['Read', 'Grep', 'Glob', 'Bash', 'PowerShell', 'WebFetch', 'WebSearch']);
+    const READONLY = new Set(['advocate', 'architect', 'empiricist', 'explorer', 'framer', 'historian',
+      'operator', 'performance', 'pragmatist', 'react-reviewer', 'researcher', 'reviewer', 'security',
+      'skeptic', 'spring-reviewer', 'spring-security', 'steward', 'user-advocate', 'visionary']);
+    const shipped = fs.readdirSync(path.join(cfg, 'agents')).map((f) => f.replace(/\.md$/, ''));
+    assert.equal(shipped.filter((s) => READONLY.has(s)).length, 9, shipped.join(' '));
+    for (const seat of shipped) {
+      const head = read(cfg, 'agents', `${seat}.md`).split(/^---\s*$/m)[1].replace(/^description: .*$/m, '');
+      if (!READONLY.has(seat)) {
+        assert.match(head, /^disallowedTools: /m, seat);
+        assert.doesNotMatch(head, /^tools: /m, seat);
+        continue;
+      }
+      const tools = line(seat, 'tools')?.slice('tools: '.length).split(', ') ?? [];
+      assert.ok(tools.length >= 3, `${seat} has no allowlist`);
+      for (const t of tools) assert.ok(ALLOWED.has(t), `${seat} is granted ${t}`);
+      assert.doesNotMatch(head, /mcp__|Agent|Task|Write|Edit|Artifact|Workflow|SendToProject|Skill/, seat);
+      assert.doesNotMatch(head, /^(disallowedTools|memory):/m, seat);
+    }
+    // tester and developer write: no allowlist, and the COST denylist, the same on every writer:
     // session-only tools whose schemas an agent would carry on every turn (artifacts, workflows,
     // user cards, scheduling, cross-session messaging, the desktop app's own MCP servers).
     // `SendMessage`, `Agent`, `Skill`, `ToolSearch` and every other MCP server stay.
@@ -136,18 +170,10 @@ test('the global emit writes the Claude layout, and its hooks name the shim not 
       + 'SendToProjectContext, ScheduleWakeup, CronCreate, CronDelete, CronList, RemoteTrigger, '
       + 'PushNotification, mcp__claude_ai_Claude_Docs, mcp__visualize, mcp__ccd_session, '
       + 'mcp__ccd_session_mgmt, mcp__ccd_turn, mcp__ccd_pr, mcp__terminal';
-    const denied = (name) => read(cfg, 'agents', `${name}.md`).match(/^disallowedTools: .*$/m)?.[0];
-    // skeptic: no marker.
-    assert.equal(denied('skeptic'),
-      `disallowedTools: Write, Edit, NotebookEdit, Agent, Task, WebFetch, Bash, PowerShell, Monitor, ${cost}`);
-    // researcher: the webfetch marker lifts exactly WebFetch; the shells stay denied.
-    assert.equal(denied('researcher'),
-      `disallowedTools: Write, Edit, NotebookEdit, Agent, Task, Bash, PowerShell, Monitor, ${cost}`);
-    // explorer: the bash marker lifts the three shells together, and never the dispatch.
-    assert.equal(denied('explorer'), `disallowedTools: Write, Edit, NotebookEdit, Agent, Task, WebFetch, ${cost}`);
-    // tester and developer write: no safety denies, the cost list alone.
-    assert.equal(denied('tester'), `disallowedTools: ${cost}`);
-    assert.equal(denied('developer'), `disallowedTools: ${cost}`);
+    for (const writer of ['tester', 'developer']) {
+      assert.equal(line(writer, 'disallowedTools'), `disallowedTools: ${cost}`);
+      assert.equal(line(writer, 'tools'), undefined, writer);
+    }
 
     // THE HOOK PATH IS THE POINT OF THE CLASS. A hook's cwd is the user's project, so nothing
     // relative resolves — it must be absolute, and it must be the STABLE SHIM rather than this
