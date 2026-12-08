@@ -125,8 +125,9 @@ test('the old root block stays while a Bob install still claims the root AGENTS.
 // Claude's and undocumented there. So each agent's allowlist is DERIVED from its Claude restrictions,
 // each Claude tool to ONE canonical agy name per tool (agy's `init` list; two names for one tool stop
 // the agent from starting, measured 2026-11-30): a writer gets the file tools,
-// the shell, the web and sub-agents; a `Read-only` agent the reads and web search (Claude denies it
-// WebFetch, never WebSearch), plus the shell or a page fetch only where its spec opts in
+// the shell, the web and sub-agents; a `Read-only` agent the reads and web search (`claudeDenied`
+// denies it WebFetch, never WebSearch; Claude's own allowlist for it is `claudeAllowed`, which agy
+// does not read), plus the shell or a page fetch only where its spec opts in
 // (`<!-- bash: allow -->`, `<!-- webfetch: allow -->`).
 const READS = ['view_file', 'list_dir', 'find_by_name', 'grep_search'];
 const WRITES = ['write_to_file', 'replace_file_content', 'multi_replace_file_content'];
@@ -143,6 +144,10 @@ test('agy agents carry a tools allowlist derived from their Claude restrictions,
     ['developer', [...READS, ...WRITES, ...SHELL, ...FETCH, ...SEARCH, ...SUB]],
     ['reviewer', [...READS, ...SHELL, ...SEARCH]],
     ['researcher', [...READS, ...FETCH, ...SEARCH]],
+    // A seat with no marker. Claude now gives read-only seats a `tools:` allowlist of its own
+    // (`claudeAllowed`); agy's list still derives from `claudeDenied`, so this row pins that the
+    // switch left agy alone: reads and web search, and never `call_mcp_tool`.
+    ['skeptic', [...READS, ...SEARCH]],
   ]) {
     const head = fm(stem);
     assert.ok(head.split('\n').includes(`tools: [${tools.join(', ')}]`), `${stem}: ${head}`);
