@@ -1784,8 +1784,10 @@ function diffReplaced(diff) {
 // Exported for the payload lift's tests: Antigravity reads an unknown tool's files by these keys too.
 // Exported by a statement of its own, below the list: inline, the list's own entries would match
 // the module-specifier scan of tests/unit/dependency_policy.test.mjs (it reads 'from', then a quote).
+// An MCP server spells its keys as it likes (review 2026-12, S2): the camel and snake forms both.
 const RULE_PATH_KEYS = ['file_path', 'path', 'notebook_path', 'target_file', 'target', 'file', 'filename', 'destination', 'dest',
-  'new_path', 'new_name', 'old_path', 'source', 'from', 'to'];
+  'new_path', 'new_name', 'old_path', 'source', 'from', 'to', 'filePath', 'targetFile', 'newPath', 'oldPath',
+  'outputPath', 'output_path', 'destinationPath', 'destination_path', 'sourcePath', 'source_path'];
 export { RULE_PATH_KEYS };
 // Exported for the in-process timing rows, as `gitDecide` is.
 export function ruleDecide(args, payload) {
@@ -1800,9 +1802,15 @@ export function ruleDecide(args, payload) {
   // of its call is a candidate for the gate-config, External Gate and rule-store checks (review
   // round 4, ruling R2). `paths`, the files it NAMES, alone feed the ownership and test-note checks.
   const agyUnknown = HOST === 'antigravity' && Boolean(payload && payload.agy_unknown === true);
-  const targets = agyUnknown ? [...new Set([...paths, ...(Array.isArray(ti.agy_candidates) ? ti.agy_candidates : [])
+  // A Bob tool its hook does not know is read whole too (S2): `bobUnknownCall`.
+  const bobUnknown = HOST === 'bob' ? bobUnknownCall(ti, String((payload && payload.tool_name) || '')) : null;
+  const candidates = agyUnknown ? (Array.isArray(ti.agy_candidates) ? ti.agy_candidates : []) : bobUnknown ? bobUnknown.candidates : [];
+  const targets = agyUnknown || bobUnknown ? [...new Set([...paths, ...candidates
     .filter((v) => typeof v === 'string' && v && nameable(v, payload.cwd))])] : paths;
-  if (!paths.length) return agyUnknown ? agyPathless(args, ti, payload, targets) : 0;
+  if (!paths.length) {
+    if (agyUnknown) return agyPathless(args, ti, payload, targets);
+    return bobUnknown ? agyPathless(args, { content: bobUnknown.text }, payload, targets) : 0;
+  }
   // Direct mode's re-score judges a session on the files it wrote (./risk-touch.mjs): recorded
   // before any verdict below, on the hosts whose Stop runs that re-score.
   if (HOST !== 'bob' && HOST !== 'antigravity') recordTouch(args.root, payload, paths);
@@ -1824,9 +1832,10 @@ export function ruleDecide(args, payload) {
   // required, same as every field above. Only WRITTEN text is scanned: `search` and a diff's
   // SEARCH halves are text leaving the file (like Claude's `old_string`), so a secret there is
   // being removed — blocking it would stop the agent cleaning up a leak.
-  const edits = Array.isArray(ti.edits) ? ti.edits.map((e) => e && e.new_string) : [];
-  const body = [ti.content, ti.new_string, ti.new_source, diffReplaced(ti.diff), ti.replace, ...edits]
-    .filter((v) => typeof v === 'string').join('\n');
+  // An MCP edit tool writes `newText`/`newString` (the filesystem server's `edit_file`: S2).
+  const edits = Array.isArray(ti.edits) ? ti.edits.flatMap((e) => (e ? [e.new_string, e.newText, e.newString] : [])) : [];
+  const body = [ti.content, ti.new_string, ti.new_source, diffReplaced(ti.diff), ti.replace, ti.newText, ti.newString, ...edits,
+    ...(bobUnknown ? [bobUnknown.text] : [])].filter((v) => typeof v === 'string').join('\n');
   // `--no-secrets-gate`: the install switched Law I's scan off (user decision 2026-10-18). Only
   // this check stands down; the protected checks and process 1 below still run.
   // An unknown tool's carrier is any candidate: a `.env` it names does not show where the rest goes.
@@ -1847,7 +1856,7 @@ export function ruleDecide(args, payload) {
   // an ALLOWLIST (`agy_read`, set by its payload lift from `READ_TOOLS`): every other name, known or
   // not, is judged as a write, never read off its name as Bob's are.
   const bobRead = HOST === 'antigravity' ? Boolean(payload && payload.agy_read === true && !body)
-    : HOST === 'bob' && !body && !WRITE_NAME_RE.test(String((payload && payload.tool_name) || ''));
+    : HOST === 'bob' && !bobUnknown && !body && !WRITE_NAME_RE.test(String((payload && payload.tool_name) || ''));
   const gated = bobRead ? null : gateTargets(args, payload, targets);
   if (gated !== null) return gated;
   // A read on Bob names the store too, and that is no write to refuse. `--no-rule-store`: process 1
@@ -1897,8 +1906,58 @@ function gateTargets(args, payload, targets) {
   return null;
 }
 
+// Bob's tools by the names its payload carries (Roo lineage; Bob 2.2.3's bundle, docs/concepts/
+// host-matrix.md). A name outside this set is a tool the hook does not know: an MCP server's, or one
+// Bob added since. Bob's MCP call is `use_mcp_tool`, whose own arguments ride as a JSON string.
+const BOB_TOOLS = new Set(['read_file', 'write_to_file', 'apply_diff', 'insert_content', 'search_and_replace',
+  'execute_command', 'list_files', 'search_files', 'list_code_definition_names', 'codebase_search',
+  'ask_followup_question', 'attempt_completion', 'switch_mode', 'new_task', 'start_subtask', 'spawn_subagent',
+  'fetch_instructions', 'update_todo_list', 'web_fetch', 'browser_action', 'access_mcp_resource']);
+// A name that only reads, as the OpenCode guard's `readsOnly` reads an MCP tool's: a read verb as a
+// word, and no write verb (`WRITE_NAME_RE`) anywhere in it.
+const READ_NAME_RE = /(?:^|[^a-z])(?:read|get|list|search|find|grep|glob|view|query|stat|describe|show|fetch)(?:[^a-z]|$)/i;
+// A key that names a file, or a string shaped like a path, as the guard's `argPaths` takes one.
+const PATH_KEY_RE = /path|file|dest|target|out|dir|where|src|source|^to$|^from$/i;
+const BOB_STRINGS_MAX = 4096;
+// The JSON arguments of a `use_mcp_tool` call, or null when it carries none that parse to an object.
+function bobMcpArguments(ti) {
+  if (ti && ti.arguments && typeof ti.arguments === 'object') return ti.arguments;
+  if (!ti || typeof ti.arguments !== 'string') return null;
+  try { const v = JSON.parse(ti.arguments); return v && typeof v === 'object' ? v : null; } catch { return null; }
+}
+
 /**
- * Antigravity only, for a tool its payload lift does not know (`agy_unknown`) that NAMES no file.
+ * A Bob tool the hook does not know, read whole (review 2026-12, S2), as the Antigravity lift reads
+ * an `agy_unknown` one: `text`, every string of the call (`use_mcp_tool`'s JSON arguments parsed),
+ * for the secret scan, and `candidates`, the path-shaped strings among them (a path-like key, or a
+ * separator and no blank), for the gate-config, External Gate and rule-store checks. Only the
+ * path-shaped ones: on Bob every hit is a hard block, and a title that mentions `settings.json` is
+ * no write to it. Null for a known tool, and for one whose name only reads (`READ_NAME_RE`; for
+ * `use_mcp_tool`, the MCP tool's own `tool_name`). A call past the bounds THROWS (`guardGate`).
+ */
+function bobUnknownCall(ti, name) {
+  const inner = name === 'use_mcp_tool' && typeof ti.tool_name === 'string' ? ti.tool_name : null;
+  if (BOB_TOOLS.has(name) && inner === null) return null;
+  const shown = inner ?? name;
+  if (READ_NAME_RE.test(shown) && !WRITE_NAME_RE.test(shown)) return null;
+  const texts = [];
+  const candidates = [];
+  const walk = (v, key, depth) => {
+    if (depth > 32 || texts.length > BOB_STRINGS_MAX) throw new Error('the Bob tool call nests too deep or carries too many strings to read');
+    if (typeof v === 'string') {
+      texts.push(v);
+      if (v && !/[\n\r]/.test(v) && (PATH_KEY_RE.test(key) || (/[\\/]/.test(v) && !/\s/.test(v)))) candidates.push(v);
+    } else if (Array.isArray(v)) for (const x of v) walk(x, key, depth + 1);
+    else if (v && typeof v === 'object') for (const [k, x] of Object.entries(v)) walk(x, k, depth + 1);
+  };
+  const mcp = inner === null ? null : bobMcpArguments(ti);
+  walk(mcp ? { ...ti, arguments: mcp } : ti, '', 0);
+  return { text: texts.join('\n'), candidates };
+}
+
+/**
+ * A tool its host's hook does not know that NAMES no file: Antigravity's (`agy_unknown`, its payload
+ * lift) and Bob's (`bobUnknownCall`, whose text arrives as `content`).
  * Its arguments are unknown, so a credential anywhere in its call may well be written somewhere, and
  * Law I asks for it whatever the path (review round 2, C2b). Every string of the call is still a
  * candidate for External Gate and the rule store (round 4, ruling R2: `{Uri: '.agents/hooks.json'}`).
@@ -1975,6 +2034,14 @@ function toolGate(args) {
   // On Antigravity a tool's vocabulary is not known in advance, and a call that carries both a
   // command line and a file (with a body) is judged by both halves, as a Context Mode call is.
   if (typeof ti.command === 'string' && HOST !== 'antigravity') return gitDecide(args, payload);
+  // Bob's MCP call carries a command in its JSON arguments (S2): judged as `execute_command`'s is,
+  // and the rule checks still run on the rest of the call when it passes.
+  const mcp = HOST === 'bob' && payload && payload.tool_name === 'use_mcp_tool' ? bobMcpArguments(ti) : null;
+  if (mcp && typeof mcp.command === 'string') {
+    const printed = PRINTED;
+    const rc = gitDecide(args, { ...payload, tool_input: { ...mcp, command: mcp.command } });
+    if (rc !== 0 || PRINTED !== printed) return rc;
+  }
   // A Context Mode shell tool carries its commands under other names (`shellCallsOf`). The rule
   // checks still run when those pass, so a `commands` field never takes a write past them.
   if (shellCallsOf(payload).length) {

@@ -880,7 +880,41 @@ test('the git gate matches every tool that runs a shell command: Bash, PowerShel
     const cfg = path.join(d, 'dotclaude');
     for (const host of ['claude', 'openclaude']) {
       const group = claudeHookGroups(cfg, hookRunnerEntry(), null, [], host).PreToolUse[0];
-      assert.equal(group.matcher, 'Bash|PowerShell|Monitor|mcp__.*__ctx_(execute|batch).*', host);
+      assert.equal(group.matcher, 'Bash|PowerShell|Monitor|mcp__.*__ctx_(execute|batch).*|^mcp__.+__.*(?:[Ee]xec|[Rr]un|[Ss]hell|[Cc]ommand)', host);
+    }
+  });
+});
+
+// Claude Code's matcher rule (hooks.md, "Matcher patterns"): a value of letters, digits, `_`, `-`,
+// spaces, `,` and `|` only is a list of exact names; any other character makes it a JavaScript
+// regular expression, unanchored. Ported here so the routing rows below read as the host reads them.
+const claudeMatches = (matcher, name) => (/^[\w\s,|-]*$/.test(matcher)
+  ? matcher.split(/\s*[|,]\s*/).includes(name) : new RegExp(matcher).test(name));
+
+test('an MCP tool that writes or runs a command reaches the gates; a read and a near name do not (S2)', () => {
+  // ADR 0008 parity (review 2026-12, S2): OpenCode's guard judges an MCP tool by its name, so an
+  // MCP writer (`mcp__fs__write_file`, `move_file`, `createDirectory`) reaches the rule gate and an
+  // MCP shell (`execute_command`, `run_shell`) the git gate. A verb in the server name alone is no
+  // match, and the anchored built-in names stay exact: `TodoWrite` is not `Write`.
+  withDir((d) => {
+    const groups = claudeHookGroups(path.join(d, 'dotclaude'), hookRunnerEntry(), null, [], 'claude').PreToolUse;
+    const shell = groups.find((g) => g.hooks[0].command.includes('git-gate')).matcher;
+    const write = groups.find((g) => g.hooks[0].command.includes('rule-gate')).matcher;
+    const rows = [
+      ['Bash', true, false], ['PowerShell', true, false], ['Monitor', true, false],
+      ['Write', false, true], ['Edit', false, true], ['NotebookEdit', false, true],
+      ['TodoWrite', false, false], ['Read', false, false], ['WebFetch', false, false],
+      ['mcp__context-mode__ctx_execute', true, false], ['mcp__plugin_cm_cm__ctx_batch_execute', true, false],
+      ['mcp__desktop__execute_command', true, false], ['mcp__term__run_shell', true, false], ['mcp__x__shellExec', true, false],
+      ['mcp__filesystem__write_file', false, true], ['mcp__fs__edit_file', false, true], ['mcp__fs__move_file', false, true],
+      ['mcp__fs__createDirectory', false, true], ['mcp__fs__delete_file', false, true], ['mcp__fs__renameFile', false, true],
+      ['mcp__fs__copy_file', false, true],
+      ['mcp__filesystem__read_file', false, false], ['mcp__github__search_repositories', false, false],
+      ['mcp__write__read_file', false, false], ['mcp__run__list_items', false, false],
+    ];
+    for (const [name, toShell, toWrite] of rows) {
+      assert.equal(claudeMatches(shell, name), toShell, `${name}: git gate`);
+      assert.equal(claudeMatches(write, name), toWrite, `${name}: rule gate`);
     }
   });
 });
@@ -1010,7 +1044,7 @@ test('an install from before I1/I4 upgrades its matchers instead of double-wirin
     const data = readJson(settings);
     const gateGroups = data.hooks.PreToolUse.filter((g) => g.hooks[0].command.includes('git-gate'));
     assert.equal(gateGroups.length, 1, `expected 1 git-gate group, got ${gateGroups.length}`);
-    assert.equal(gateGroups[0].matcher, 'Bash|PowerShell|Monitor|mcp__.*__ctx_(execute|batch).*',
+    assert.equal(gateGroups[0].matcher, 'Bash|PowerShell|Monitor|mcp__.*__ctx_(execute|batch).*|^mcp__.+__.*(?:[Ee]xec|[Rr]un|[Ss]hell|[Cc]ommand)',
       `the stale Bash-only matcher survived the upgrade: ${JSON.stringify(gateGroups)}`);
 
     const startGroups = data.hooks.SessionStart;

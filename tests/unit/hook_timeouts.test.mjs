@@ -32,12 +32,12 @@ import { restoreProcessHome, sandboxProcessHome, withGeneseedHome } from '../hel
 sandboxProcessHome();
 after(restoreProcessHome);
 
-const SHELL = 'Bash|PowerShell|Monitor|mcp__.*__ctx_(execute|batch).*';
+const SHELL = 'Bash|PowerShell|Monitor|mcp__.*__ctx_(execute|batch).*|^mcp__.+__.*(?:[Ee]xec|[Rr]un|[Ss]hell|[Cc]ommand)';
 
 /** `[event, matcher, verb, timeout, onFailure]`, one per emitted handler, in emit order. */
 const CLAUDE = [
   ['PreToolUse', SHELL, 'git-gate', 15, 'block'],
-  ['PreToolUse', 'Write|Edit|NotebookEdit', 'rule-gate', 15, 'block'],
+  ['PreToolUse', '^(?:Write|Edit|NotebookEdit)$|^mcp__.+__.*(?:[Ww]rite|[Ee]dit|[Cc]reate|[Dd]elete|[Mm]ove|[Rr]ename|[Cc]opy)', 'rule-gate', 15, 'block'],
   ['PreToolUse', 'Skill|Agent|Task', 'tool-gate', 15, undefined],
   ['SessionStart', undefined, 'context', 5, undefined],
   ['Stop', undefined, 'learn', 60, undefined],

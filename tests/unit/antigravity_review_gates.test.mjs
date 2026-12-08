@@ -161,6 +161,16 @@ test('S9: a publish, a release and an admin merge force an ask on agy; a plain m
   }
 });
 
+// ---- S2 (review 2026-12): an MCP writer on agy, already covered: a regression row ------------------
+
+// agy's lift reads a `call_mcp_tool` whole (`agy_unknown`), so a move onto the hook wiring, named
+// only inside its `Arguments`, meets the gate-config check, as the write tool's path would.
+test('S2: an MCP move onto .agents/hooks.json forces an ask on agy; a harmless MCP write does not', () => {
+  asks(gate('call_mcp_tool', { ServerName: 'fs', ToolName: 'move_file', Arguments: { source: 'a.txt', destination: '.agents/hooks.json' } }),
+    /hooks\.json/, 'a move onto the wiring');
+  assert.equal(gate('call_mcp_tool', { ServerName: 'fs', ToolName: 'write_file', Arguments: { path: 'notes/a.md', content: 'x' } }), null);
+});
+
 // ---- F8: the carrier's gate markers, read across its chunks ----------------------------------------
 
 // Every build puts `Done gate: off` and `Shared tier: on` past chunk 1, in `rules/geneseed-<n>.md`.
