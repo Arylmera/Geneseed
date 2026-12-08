@@ -40,7 +40,7 @@ import { isFile, printOut, readText } from '../lib/fs.mjs';
  * console draws it on the cost chart, so it lives here, once, where both read it. Raise it by
  * exactly the measured overrun and say why in that test's docblock, which keeps its history.
  */
-export const CARRIER_CEILING = { full: 66_432, lean: 40_312 };
+export const CARRIER_CEILING = { full: 66_432, lean: 38_589 };
 
 /**
  * THE CEILING ON THE SKILL LISTING: the most the names and descriptions of the skills the model
