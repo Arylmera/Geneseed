@@ -24,10 +24,13 @@
  */
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 
-import { OUTPUT_BUDGET, cmdContext } from '../../js/hosts/hooks-context.mjs';
+import { OUTPUT_BUDGET, claudeImports, cmdContext } from '../../js/hosts/hooks-context.mjs';
+import { ruleImports } from '../../js/build/emit-claude.mjs';
+import { normcase } from '../../js/lib/paths.mjs';
 import { sharedPaths } from '../../js/lib/machine-dir.mjs';
 import { makeSandbox, restoreProcessHome, sandboxProcessHome } from '../helpers/sandbox.mjs';
 
@@ -132,3 +135,149 @@ for (const row of ROWS) {
     });
   });
 }
+
+/**
+ * Claude Code loads each user-rules layer the CLAUDE.md block imports (review B1(b)), so the hook
+ * leaves that layer out, and only that one. Read off the CLAUDE.md the install's hook loads, at
+ * session start: a layer no `@` line names (a code span, a fenced block or an HTML comment imports
+ * nothing, as in Claude Code) stays on the hook path. In words, per row:
+ *   - `skipped` names the layers absent from the SessionStart payload, `kept` those printed whole;
+ *   - PROFILE.md is never imported and stays in the payload;
+ *   - SubagentStart still prints every layer: Explore, Plan and web-fetch agents load no CLAUDE.md
+ *     (Claude Code docs, /en/sub-agents).
+ * `scope: 'project'` is a project install: the hook root is `<repo>/.claude`, CLAUDE.md is at the
+ * repo root, and its imports are relative to it.
+ */
+const IMPORT_ROWS = [
+  { name: 'a global CLAUDE.md importing the tier and host layers: the hook skips both, keeps the repo layer',
+    scope: 'global', imports: (t) => [`@${t.tierRules.split(path.sep).join('/')}`, '@user-rules.md'],
+    skipped: ['shared', 'host'], kept: ['project'] },
+  { name: 'a global CLAUDE.md naming the layers only in a code span, a fence and a comment: every layer stays',
+    scope: 'global', imports: () => ['`see @user-rules.md here`', '```', '@user-rules.md', '```', '<!-- @user-rules.md -->'],
+    skipped: [], kept: ['shared', 'host', 'project'] },
+  { name: 'a global CLAUDE.md importing the host layer by `~/`: only the host layer is skipped',
+    scope: 'global', imports: (t) => [`@~/${path.relative(t.home, path.join(t.cfg, 'user-rules.md')).split(path.sep).join('/')}`],
+    skipped: ['host'], kept: ['shared', 'project'] },
+  { name: 'a project CLAUDE.md importing `.claude/user-rules.md` and `user-rules.md`: both skipped',
+    scope: 'project', imports: () => ['@.claude/user-rules.md', '@user-rules.md'],
+    skipped: ['host', 'project'], kept: [] },
+];
+
+for (const row of IMPORT_ROWS) {
+  test(`Claude imports: ${row.name}`, () => {
+    withInstall(row.scope === 'global' ? 'claude-global' : 'claude', ({ cfg: globalCfg, repo, tierRules }) => {
+      const cfg = row.scope === 'global' ? globalCfg : path.join(repo, '.claude');
+      fs.mkdirSync(cfg, { recursive: true });
+      if (row.scope === 'project') fs.writeFileSync(path.join(cfg, '.geneseed-emit'), 'claude\n');
+      const home = process.env.USERPROFILE || process.env.HOME;
+      const put = (file, text) => { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, `${text}\n`); };
+      const layers = {
+        shared: { head: '----- user-rules.md (shared) -----', text: body('SHARED', 3) },
+        host: { head: `----- user-rules.md${row.scope === 'global' ? ' (host: claude)' : ''} -----`, text: body('HOST', 3) },
+        project: { head: '----- user-rules.md -----', text: body('PROJECT', 3) },
+      };
+      if (row.scope === 'global') put(tierRules, layers.shared.text);
+      put(path.join(cfg, 'user-rules.md'), layers.host.text);
+      put(path.join(repo, 'user-rules.md'), layers.project.text);
+      put(path.join(cfg, 'PROFILE.md'), 'I am the profile.');
+      const claudeMd = path.join(row.scope === 'global' ? cfg : repo, 'CLAUDE.md');
+      put(claudeMd, ['<!-- BEGIN GENESEED -->', '# harness', '', ...row.imports({ tierRules, cfg, home }), '<!-- END GENESEED -->'].join('\n'));
+
+      const [, text] = run({ root: cfg, event: 'SessionStart' });
+      for (const name of row.skipped) assert.ok(!text.includes(layers[name].text.split('\n')[0]), `${name} was printed:\n${text}`);
+      for (const name of row.kept) assert.ok(text.includes(`\n${layers[name].text}\n`), `${name} is not whole:\n${text}`);
+      assert.ok(text.includes('----- PROFILE.md -----\nI am the profile.\n'), `the profile left the payload:\n${text}`);
+      assert.ok(!text.includes('  - user-rules.md'), `the repo rules are listed lazy:\n${text}`);
+
+      const [, sub] = run({ root: cfg, event: 'SubagentStart' });
+      const ctx = JSON.parse(sub).hookSpecificOutput.additionalContext;
+      for (const name of [...row.skipped, ...row.kept]) {
+        assert.ok(ctx.includes(layers[name].text), `SubagentStart lost the ${name} layer:\n${ctx}`);
+      }
+    });
+  });
+}
+
+/**
+ * The emit's import lines, `ruleImports`, spelled per scope, and read back by the hook's parser
+ * (`claudeImports`) as exactly the files they name: the two halves of B1(b) must agree, or a
+ * layer is imported and printed again, or skipped and never loaded.
+ *   - global: the tier (when the install reads it) by `~/` under the home dir, else absolute and
+ *     `/`-separated; the host layer relative to CLAUDE.md;
+ *   - project: `.claude/user-rules.md`, then the repo's `user-rules.md` only when it exists; never
+ *     the tier, which would be this machine's path in a committed file;
+ *   - a path with whitespace gets no line.
+ */
+test('Claude imports: the emitted lines name each layer, and the hook reads back the same files', () => {
+  const sb = makeSandbox('gs-rule-imports-');
+  sandboxProcessHome();
+  try {
+    const home = os.homedir();
+    const cfg = path.join(home, '.claude');
+    const repo = path.join(sb.path, 'repo');
+    fs.mkdirSync(repo, { recursive: true });
+    const posix = (p) => p.split(path.sep).join('/');
+    const tierHome = posix(path.join(home, '.config', 'geneseed'));
+    const tierAway = posix(path.join(sb.path, 'xdg', 'geneseed'));
+    const rows = [
+      { at: path.join(cfg, 'CLAUDE.md'), cfg, scope: 'global', shared: tierHome,
+        lines: ['@~/.config/geneseed/user-rules.md', '@user-rules.md'],
+        files: [path.join(home, '.config', 'geneseed', 'user-rules.md'), path.join(cfg, 'user-rules.md')] },
+      { at: path.join(cfg, 'CLAUDE.md'), cfg, scope: 'global', shared: tierAway,
+        lines: [`@${tierAway}/user-rules.md`, '@user-rules.md'],
+        files: [path.join(sb.path, 'xdg', 'geneseed', 'user-rules.md'), path.join(cfg, 'user-rules.md')] },
+      { at: path.join(cfg, 'CLAUDE.md'), cfg, scope: 'global', shared: null,
+        lines: ['@user-rules.md'], files: [path.join(cfg, 'user-rules.md')] },
+      { at: path.join(cfg, 'CLAUDE.md'), cfg, scope: 'global', shared: posix(path.join(sb.path, 'my tier')),
+        lines: ['@user-rules.md'], files: [path.join(cfg, 'user-rules.md')] },
+      { at: path.join(repo, 'CLAUDE.md'), cfg: path.join(repo, '.claude'), scope: 'project', shared: null,
+        lines: ['@.claude/user-rules.md'], files: [path.join(repo, '.claude', 'user-rules.md')] },
+      { at: path.join(repo, 'CLAUDE.md'), cfg: path.join(repo, '.claude'), scope: 'project', shared: null, repoRules: true,
+        lines: ['@.claude/user-rules.md', '@user-rules.md'],
+        files: [path.join(repo, '.claude', 'user-rules.md'), path.join(repo, 'user-rules.md')] },
+    ];
+    for (const row of rows) {
+      if (row.repoRules) fs.writeFileSync(path.join(repo, 'user-rules.md'), 'rules\n');
+      const block = ruleImports(row.at, row.cfg, row.scope, row.shared);
+      const lines = block.split('\n').filter((l) => l.startsWith('@'));
+      assert.deepEqual(lines, row.lines, `${row.scope} ${row.shared}`);
+      assert.deepEqual([...claudeImports(row.at, block)].sort(),
+        row.files.map((f) => normcase(path.resolve(f))).sort(), `${row.scope} ${row.shared}: read back`);
+    }
+  } finally {
+    restoreProcessHome();
+    sb.cleanup();
+  }
+});
+
+/**
+ * The rules spend before PROFILE.md and MEMORY.md (review B1, the rules' share): at the budget
+ * edge the profile and the memory map are the files left out, never a rules line. Here the three
+ * rules layers fill the budget with the shared tail cut, so both are named on `not injected`
+ * lines, the memory map first. When the rules travel by import instead (Claude), the same two
+ * files and the repo's docs get the room back: the profile and the map print whole, and the
+ * eager README with them.
+ */
+test('at the budget edge, PROFILE and MEMORY are left out before any rules line', () => {
+  withInstall('claude-global', ({ cfg, repo, tierRules }) => {
+    const put = (file, text) => { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, `${text}\n`); };
+    put(tierRules, body('SHARED', 200));
+    put(path.join(cfg, 'user-rules.md'), body('HOST', 20));
+    put(path.join(repo, 'user-rules.md'), body('PROJECT', 40));
+    put(path.join(cfg, 'PROFILE.md'), body('PROFILE', 10));
+    put(path.join(cfg, 'memory', 'MEMORY.md'), body('MEMORY', 10));
+    put(path.join(repo, 'README.md'), '# Readme');
+    const [, edge] = run({ root: cfg, event: 'SessionStart' });
+    assert.ok(edge.includes(`\n${body('PROJECT', 40)}\n`) && edge.includes(`\n${body('HOST', 20)}\n`), edge);
+    assert.ok(!edge.includes('PROFILE rule') && !edge.includes('MEMORY rule'), `PROFILE or MEMORY took rules room:\n${edge}`);
+    const map = edge.indexOf('[context] memory/MEMORY.md not injected (session budget)');
+    const profile = edge.indexOf('[context] PROFILE.md not injected (session budget)');
+    assert.ok(map >= 0 && profile > map, `the left-out lines are missing or out of order:\n${edge}`);
+
+    put(path.join(cfg, 'CLAUDE.md'), `@${tierRules.split(path.sep).join('/')}\n@user-rules.md\n@${path.join(repo, 'user-rules.md').split(path.sep).join('/')}\n`);
+    const [, freed] = run({ root: cfg, event: 'SessionStart' });
+    for (const tag of ['SHARED', 'HOST', 'PROJECT']) assert.ok(!freed.includes(`${tag} rule`), `${tag} was printed:\n${freed}`);
+    assert.ok(freed.includes(`\n${body('PROFILE', 10)}\n`) && freed.includes(`\n${body('MEMORY', 10)}\n`), freed);
+    assert.ok(freed.includes('----- README.md -----\n# Readme\n'), `the README did not get the room back:\n${freed}`);
+  });
+});

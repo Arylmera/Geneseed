@@ -257,14 +257,20 @@ test('hook: a project with the option on injects the tier, labelled, before its 
   } finally { w.restore(); }
 });
 
-test('hook: a project own rules file keeps its place beside the tier, host layer after shared', () => {
+// The project's own rules file reaches Claude Code by the `@.claude/user-rules.md` import its
+// CLAUDE.md ends with (review B1(b)), so the hook leaves it out. The tier is never imported at
+// project scope (a committed CLAUDE.md must not hold this machine's path), so it stays here.
+test('hook: a project own rules file travels by its CLAUDE.md import, the tier by the hook', () => {
   const w = world(true);
   try {
     fs.mkdirSync(w.pcfg, { recursive: true });
     fs.writeFileSync(path.join(w.pcfg, 'user-rules.md'), 'PROJECT-RULE narrower\n');
     const own = w.ctx(w.pcfg);
-    assert.ok(own.indexOf(TIER_HEAD) >= 0 && own.indexOf('PROJECT-RULE') > own.indexOf(TIER_HEAD), own);
-    assert.match(own, /----- user-rules\.md \(host: claude\) -----\nPROJECT-RULE narrower/);
+    assert.ok(own.includes(`${TIER_HEAD}\nTIER-RULE`), own);
+    assert.ok(!own.includes('PROJECT-RULE'), `the imported project rules were printed again:\n${own}`);
+    const claudeMd = fs.readFileSync(path.join(w.repo, 'CLAUDE.md'), 'utf8').replace(/\r\n/g, '\n');
+    assert.match(claudeMd, /\n@\.claude\/user-rules\.md\n/);
+    assert.ok(!claudeMd.includes('geneseed/user-rules.md'), 'a project CLAUDE.md imports the tier');
   } finally { w.restore(); }
 });
 
