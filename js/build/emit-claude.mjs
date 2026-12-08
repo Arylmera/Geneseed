@@ -168,7 +168,8 @@ export function emitClaudeRender(cfg, job) {
   // Bob's always-injected channel is the rules folder. At GLOBAL scope rules/geneseed.md
   // IS the preamble (a global ~/.bob/AGENTS.md is not auto-loaded), and its pointers need
   // a `../` prefix because it sits one level below the stores; at PROJECT scope it is the
-  // slim shadow stub whose only job is to have the same filename.
+  // slim precedence stub. Bob loads the global rules beside the workspace ones (no filename
+  // dedup, bob-code 2.2.3), so the stub cannot hide the global preamble: it says which applies.
   if (isBob && agentText !== null) {
     const rulesMd = path.join(cfgDir, 'rules', 'geneseed.md');
     claimAndWrite(cfgDir, rulesMd, 'rules/geneseed.md', scope === 'project' ? BOB_RULES_STUB

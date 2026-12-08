@@ -128,18 +128,27 @@ export const EXCLUDES_STUB = `\
 `;
 
 /**
- * `_build_global._BOB_RULES_STUB` — the workspace shadow stub a PROJECT Bob emit ships.
+ * `_build_global._BOB_RULES_STUB` — the workspace precedence stub a PROJECT Bob emit ships.
+ *
+ * NOT A SHADOW (review 2026-12, BOB1). Bob's rule loader, read (not run) in bob-code 2.2.3
+ * `dist/extension.js`, reads `~/.bob/rules/` and `<workspace>/.bob/rules/` as two separate lists
+ * and renders both — `workspace_rules`, then the root AGENTS.md, then `global_rules` — with no
+ * filename dedup. So the global preamble loads beside the project one whatever this file is
+ * called, and no project file can stop it: the global file serves every workspace, and the
+ * committed AGENTS.md serves teammates with no global install. What the stub can do is say which
+ * copy applies; Bob shows it first. The token cost of the second copy is a host limit.
  *
  * Exported since P5c: `harness exclude add` writes the SAME stub into an excluded repo, and
  * decides ownership on the next `remove` by comparing the file's content to it byte for byte
- * — so a second spelling here would orphan every stub the other writer created.
+ * — so a second spelling here would orphan every stub the other writer created. The text
+ * therefore also holds in an excluded repo, which has no Geneseed block in its AGENTS.md.
  */
 export const BOB_RULES_STUB = `\
-<!-- geneseed: workspace shadow stub -->
-This project's Geneseed instructions are the repo-root \`AGENTS.md\`, which Bob
-auto-loads. This file exists only to shadow the same-named global Geneseed rules
-file (\`~/.bob/rules/geneseed.md\`) so the global preamble does not stack on top of
-the project's own. Follow the root \`AGENTS.md\`.
+<!-- geneseed: workspace precedence stub -->
+In this workspace, ignore the global Geneseed rules file \`~/.bob/rules/geneseed.md\`
+(listed as \`geneseed.md\` under the global rules). Bob loads it in every workspace,
+and a same-named workspace file does not replace it. Geneseed's instructions here
+are the Geneseed block of the repo-root \`AGENTS.md\` only, when the repo has one.
 `;
 
 /**
