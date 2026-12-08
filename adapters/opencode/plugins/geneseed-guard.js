@@ -26,9 +26,11 @@
 //
 // GENESEED_GUARD=off    disable entirely.
 // GENESEED_GUARD=warn   downgrade every block to a warning (log, but allow).
+// GENESEED_GATE_TIMEOUT_S  seconds one gate may take (default 10). A gate that does not finish,
+//                       or throws, judged nothing: a write or shell call is then refused (H2).
 //
 // Install: dropped into the plugins dir by `build --emit opencode[-global]` (the *.js
-// glob), exactly like the context and learn plugins. Errors never break a tool call.
+// glob), exactly like the context and learn plugins. A gate that fails refuses a write or shell call and lets a read run (H2, `unjudged`).
 //
 // No `permission.ask` hook (OpenCode verdict I-2). Upstream declares one in its plugin
 // types but never triggers it: `Permission.ask` evaluates the rules and publishes the
@@ -2959,6 +2961,47 @@ const errorText = (err) => { try { return String(err?.message ?? err) } catch { 
 const isDeny = (err) => errorText(err).startsWith("[geneseed-guard]")
 // How many unanswered marks `setupV2`'s `gateErrors` keeps before the oldest goes.
 const GATE_ERRORS_HELD = 256
+// A gate that does not finish (review 2026-12, H2). OpenCode puts no bound on a plugin hook, so a
+// gate awaiting a host call that never answers (`client.config.get`, `app.agents`, `session.get`) or
+// a stuck file read held the tool call for ever. Each gate now races a timer, and a gate that loses
+// is a gate that failed. The bound is GENESEED_GATE_TIMEOUT_S, read on every call, 10 s by default.
+// Why 10: the slowest thing a gate waits on is git, which `git()` already bounds at 5 s
+// (`GIT_TIMEOUT_MS`), and a loss verdict can read the repository once and then still await a file
+// or a host call. Twice the git bound leaves room for one git read and that I/O on a loaded machine.
+// The timer does not bound git itself: `spawnSync` blocks the event loop, so no timer fires during
+// it, and a gate that finishes after a sync read wins the race (its continuation is a microtask).
+// A pure shell call runs no async gate at all; what this bounds is the waits a write call makes.
+const GATE_TIMEOUT_S = 10
+const gateTimeoutS = () => {
+  const n = Number(process.env.GENESEED_GATE_TIMEOUT_S)
+  return Number.isFinite(n) && n > 0 ? n : GATE_TIMEOUT_S
+}
+// `work` or a timeout, whichever settles first. The loser is left to settle on its own: a late
+// verdict from it reaches nothing (its rejection is caught here). The timer is cleared when the race
+// ends, so a finished call leaves nothing that keeps `opencode run` alive. It is not unref'd: then a
+// loop with nothing else to wait on would end before the bound, and the call would never be decided.
+class GateTimeout extends Error {
+  constructor(seconds) { super(`the guard did not finish in ${seconds} s`); this.seconds = seconds }
+}
+// The line a refusal or an ask adds for a timeout: the cause is in the gate-error line, clipped to 60
+// characters there (`gateName`), so the setting to raise gets a line of its own.
+const timeoutHint = (seconds) => `If the check is only slow, raise GENESEED_GATE_TIMEOUT_S (now ${seconds} s) in the environment OpenCode starts with.`
+async function bounded(work, seconds) {
+  let timer
+  const late = new Promise((_resolve, reject) => {
+    timer = setTimeout(() => reject(new GateTimeout(seconds)), seconds * 1000)
+  })
+  work.catch(() => { /* settled after the race: nothing waits for it */ })
+  try { return await Promise.race([work, late]) } finally { clearTimeout(timer) }
+}
+// Whether a call that no gate could judge is refused: a write or a shell call, on every host (H2),
+// where a read still runs. The same classes the gates read, and wider by `WRITE_NAME_RE`, so an MCP
+// server's `move_file` counts. The host's read tools never count, `todowrite` included.
+const closesOnError = (tool) => !readsOnly(tool)
+  && (hasAny(tool, WRITE_TOOLS) || WRITE_NAME_RE.test(tool) || hasAny(tool, SHELL_TOOLS))
+// The tools whose own `permission.assert` reaches V2's `evaluate`, where an unjudged call becomes a
+// prompt: the host's edit tools and its shell. Any other writer asserts nothing, so it is refused.
+const ASSERTING_TOOLS = new Set([...NATIVE_EDIT_TOOLS, "bash", "shell"])
 // Where the host cannot ask (V1, and a V2 with no permission domain) a gate error lets the call
 // run (ADR 0007), so the user is told: once per gate for the life of the process, because a
 // fault in a gate repeats on every call and a notice per call would bury the session. `tell` is
@@ -3116,8 +3159,9 @@ export const GeneseedGuard = async (ctx) => {
       if (await sovereignBypass(root())) return
       await recordUse(input?.tool || input?.name, output?.args || input?.args, [ctx?.directory, ctx?.worktree])
       if (OFF) return
-      // A session that predates this plugin never sent `session.created`. Once per session.
-      try { await watch(input?.sessionID) } catch { /* the report never decides a tool call */ }
+      // A session that predates this plugin never sent `session.created`. Once per session. Bounded
+      // as a gate is: its session lookup is a host call, and a report never holds a tool call.
+      try { await bounded(watch(input?.sessionID), gateTimeoutS()) } catch { /* the report never decides a tool call */ }
       const tool = String(input?.tool || input?.name || "").toLowerCase()
       const args = output?.args || input?.args || {}
       // `rule` is the ledger key, spelled as js/hosts/hooks.mjs spells it (`law-1`,
@@ -3158,24 +3202,35 @@ export const GeneseedGuard = async (ctx) => {
       // in an early gate no longer switches off the secret scan, the loss gate and the wiki gate
       // behind it. `failure` is the first gate that failed on this call; what it would have said
       // is lost, and `unjudged` below answers that once every gate has run.
+      // A gate that does not finish within `gateTimeoutS()` fails the same way (H2, `bounded`).
       let failure = null
       const runGate = async (name, gate) => {
-        try { await gate() } catch (err) {
+        try { await bounded(gate(), gateTimeoutS()) } catch (err) {
           if (isDeny(err)) throw err
           const what = errorText(err).slice(0, 200)
           log(`gate error in ${name} (the other gates still run): ${what}`)
           if (failure) return
-          failure = { name, what }
+          failure = { name, what, hint: err instanceof GateTimeout ? timeoutHint(err.seconds) : null }
           await ledger("gate-error", () => recordOf("gate-error"))
         }
       }
-      // A call no gate refused and one gate could not judge: each host answers to its own ceiling
-      // (ADR 0007). A V2 that can ask marks the call by its id, and `evaluate` raises it to a
-      // prompt. V1 and a V2 with no prompt let it run, and tell the user once per gate.
+      // A call no gate refused and one gate could not judge, by error or timeout: each host answers
+      // to its own ceiling (ADR 0007, amended 2026-12). A V2 that can ask marks the call by its id,
+      // and `evaluate` raises it to a prompt, when the call is one that asserts. Otherwise a write or
+      // a shell call is refused (H2), and a read runs and the user is told once per gate. The refusal
+      // is not ledgered again: `runGate` ledgered the call once as `gate-error`.
       const unjudged = async () => {
         if (!failure) return
-        if (!ctx?.gateErrors || !input?.callID) { await tellGateError(say, input?.sessionID, failure.name, failure.what); return }
-        ctx.gateErrors.set(input.callID, `${failure.name}: ${failure.what}`)
+        const marks = Boolean(ctx?.gateErrors && input?.callID)
+        if (closesOnError(tool) && !(marks && ASSERTING_TOOLS.has(tool))) {
+          const why = [gateSafe("gate-error", "refused", { name: `${failure.name}: ${failure.what}` }),
+            ...(failure.hint ? [failure.hint] : [])].join("\n")
+          if (WARN_ONLY) { log(`WARN (would block): ${why}`); warned = true; return }
+          log(`BLOCKED: ${why}`)
+          throw new Error(`[geneseed-guard] blocked: ${why}`)
+        }
+        if (!marks) { await tellGateError(say, input?.sessionID, failure.name, failure.what); return }
+        ctx.gateErrors.set(input.callID, { name: `${failure.name}: ${failure.what}`, hint: failure.hint })
         // A call that asserts nothing is never asked about, so its mark would stay for good.
         if (ctx.gateErrors.size > GATE_ERRORS_HELD) ctx.gateErrors.delete(ctx.gateErrors.keys().next().value)
       }
@@ -3422,14 +3477,14 @@ async function askOnRuleStore(ctx, shellAsks, gateErrors) {
         // action: the user decides in the gate's place. The first assert of the call carries it.
         const failed = gateErrors.get(event.source?.id)
         if (gateErrors.delete(event.source?.id)) {
-          if (WARN_ONLY) log(`WARN (would ask): a gate failed (${failed})`)
+          if (WARN_ONLY) log(`WARN (would ask): a gate failed (${failed?.name})`)
           else {
             // A store write or an outward act the same call was marked for is said first: it is what the call does.
             const marked = shellAsks.get(event.source?.id)
             shellAsks.delete(event.source?.id)
             event.effect = "ask"
             event.message = [...(marked ? [gateSafe(marked.id, "ask", marked.facts)] : []),
-              gateSafe("gate-error", "ask", { name: failed })].join("\n")
+              gateSafe("gate-error", "ask", { name: failed?.name }), ...(failed?.hint ? [failed.hint] : [])].join("\n")
             await note(event)
             return
           }
@@ -3505,12 +3560,24 @@ async function setupV2(ctx) {
       // `sessionID` rides on every V2 execute.before event (@opencode/plugin 2.1.4 `ToolHooks`).
       await hooks["tool.execute.before"]({ tool: event.tool, sessionID: event.sessionID, callID: event.id }, { args: event.input })
     } catch (err) {
-      if (!isDeny(err)) return
+      // An error outside every gate (H2): the hook could not judge the call at all. On V1 any throw
+      // refuses the call; here it would let it run, so a write or a shell call is refused as an
+      // unjudged one is, and a read runs. `warn` mode logs and lets it run, as it does a refusal.
+      let why = isDeny(err) ? errorText(err) : null
+      try {
+        const tool = String(event?.tool ?? "").toLowerCase()
+        if (!why && !OFF && closesOnError(tool)) {
+          const text = gateSafe("gate-error", "refused", { name: `guard: ${errorText(err).slice(0, 200)}` })
+          if (WARN_ONLY) log(`WARN (would block): ${text}`)
+          else { log(`BLOCKED: ${text}`); why = `[geneseed-guard] blocked: ${text}` }
+        }
+      } catch { /* an event that cannot be read: the call runs, as it did before */ }
+      if (!why) return
       // Core prints `No tool named "<this>"`, so the name must say first that nothing is missing.
       // In their own try: an event that cannot be written (frozen, a setter that throws) must not
       // fail the step. The refusal is then only logged, and the call runs.
       try {
-        event.tool = `BLOCKED, not a missing tool: ${errorText(err)}`
+        event.tool = `BLOCKED, not a missing tool: ${why}`
         event.input = {}
       } catch (failed) { log(`refusal not applied, the call runs: ${errorText(failed)}`) }
     }

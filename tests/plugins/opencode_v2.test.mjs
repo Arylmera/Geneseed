@@ -345,22 +345,29 @@ test("guard: a refusal that cannot be written onto the event does not throw", as
   assert.equal(frozen.tool, "write")
 })
 
-// A gate that fails judges nothing (ADR 0007, amended 2026-11). Where V2 can ask, the call is marked
-// by its id and `evaluate` raises its first assert to a prompt that names the gate and its error,
-// whatever the action; one ask per call, and no other call is touched. A call a later gate refuses is
-// renamed as ever and leaves no mark. A V2 with no permission domain has no prompt: the call runs,
-// and the user is told once per gate for the life of the process.
-const poisoned = (rest) => Object.defineProperty({ ...rest }, "filePath",
+// A gate that fails judges nothing (ADR 0007, amended 2026-11 and 2026-12). Where V2 can ask, a call
+// of a tool that asserts (the host's edit tools, its shell) is marked by its id, and `evaluate` raises
+// its first assert to a prompt that names the gate and its error, whatever the action; one ask per
+// call, and no other call is touched. A call a later gate refuses is renamed as ever and leaves no
+// mark. A write or shell tool that asserts nothing (`exec_and_save`) is refused, renamed with the
+// gate-error words (H2: it used to run unasked). A V2 with no permission domain has no prompt: a
+// write or shell call is refused the same way, any other call runs (`mcp_lookup`, whose `arg-paths`
+// gate reads the poisoned key), and the user is told once per gate for the life of the process.
+const poisoned = (rest, key = "filePath") => Object.defineProperty({ ...rest }, key,
   { enumerable: true, get() { throw new Error("poisoned") } })
+const GATE_ERROR_REFUSED = (cause, hint = "") => "BLOCKED, not a missing tool: [geneseed-guard] blocked: Tell the user this, word for word: "
+  + `Geneseed gate error: the check failed with "${cause}", so nothing judged this call.\n`
+  + "It was refused because a gate that crashed cannot say this call is safe.\n"
+  + `You can run geneseed doctor to find the fault.${hint}`
 test("guard: a gate error becomes a prompt where V2 can ask, and one notice where it cannot", async () => {
   const { ctx, hooks, calls } = fakeCtx()
   await (await load("guard")).setup(ctx)
   const before = hooks.tool["execute.before"]
   const ev = (id, action = "shell") => ({ sessionID: "s", action, resources: ["x"], effect: "allow", source: { type: "tool", messageID: "m", id } })
-  // `exec_and_save` is a write tool and a shell tool: the path gates fail, the shell gate still reads.
-  const call = { tool: "exec_and_save", id: "g1", sessionID: "s", input: poisoned({ command: "echo hi" }) }
+  // `write` asserts `edit`: its path gates fail, and the call waits for its prompt.
+  const call = { tool: "write", id: "g1", sessionID: "s", input: poisoned({ content: "x" }) }
   await before(call)
-  assert.equal(call.tool, "exec_and_save", "nothing is refused here")
+  assert.equal(call.tool, "write", "nothing is refused here")
   const other = ev("g0"); await hooks.permission.evaluate(other)
   assert.equal(other.effect, "allow", "another call")
   const mine = ev("g1", "edit"); await hooks.permission.evaluate(mine)
@@ -376,19 +383,99 @@ test("guard: a gate error becomes a prompt where V2 can ask, and one notice wher
   assert.match(refused.tool, new RegExp(`${REFUSED}[\\s\\S]*would destroy a filesystem root`))
   const gone = ev("g2"); await hooks.permission.evaluate(gone)
   assert.equal(gone.effect, "allow", "a refused call leaves no mark")
+  // `exec_and_save` is a write tool and a shell tool, and not the host's: it asserts nothing.
+  const silent = { tool: "exec_and_save", id: "g3", sessionID: "s", input: poisoned({ command: "echo hi" }) }
+  await before(silent)
+  assert.equal(silent.tool, GATE_ERROR_REFUSED("paths: poisoned"), "a writer that asserts nothing has no prompt to wait for")
+  const unmarked = ev("g3"); await hooks.permission.evaluate(unmarked)
+  assert.equal(unmarked.effect, "allow", "a refused call leaves no mark")
   assert.deepEqual(notes(calls).map((n) => n.description.split("\n")[1]),
     ['Geneseed gate error: the check failed with "paths: poisoned", so nothing judged this call.'], "the ask's own note, and no other")
 
   const bare = fakeCtx({ permission: false })
   await (await load("guard")).setup(bare.ctx)
+  const write = { tool: "exec_and_save", id: "h0", sessionID: "s2", input: poisoned({ command: "echo hi" }) }
+  await bare.hooks.tool["execute.before"](write)
+  assert.equal(write.tool, GATE_ERROR_REFUSED("paths: poisoned"), "no prompt to raise, so a write is refused")
   for (const id of ["h1", "h2"]) {
-    const run = { tool: "exec_and_save", id, sessionID: "s2", input: poisoned({ command: "echo hi" }) }
+    const run = { tool: "mcp_lookup", id, sessionID: "s2", input: poisoned({ query: "x" }) }
     await bare.hooks.tool["execute.before"](run)
-    assert.equal(run.tool, "exec_and_save", "no prompt to raise, so the call runs")
+    assert.equal(run.tool, "mcp_lookup", "no prompt to raise, so a call of neither class runs")
   }
   assert.deepEqual(notes(bare.calls), [{ sessionID: "s2", resume: false, description: "Geneseed gate error",
-    text: 'Geneseed gate error: the paths check failed with "poisoned", so it did not judge a tool call, and the call ran. '
+    text: 'Geneseed gate error: the arg-paths check failed with "poisoned", so it did not judge a tool call, and the call ran. '
       + "The other checks still ran. Run geneseed doctor to find the fault." }])
+})
+
+// A gate that does not finish (review 2026-12, H2) fails as one that throws, by the rule above: each gate
+// races GENESEED_GATE_TIMEOUT_S. The hang is the host's own: in an application repo the ownership gate asks
+// `session.get` whether the session has a user, and here that call never answers. A pure shell call runs no
+// async gate, so the shell row is a shell-class tool (`run_batch`) carrying a nested write, which the outer
+// `nested` gate times out on first (its timer was set first). The read row carries the same and runs. A
+// refusal adds the setting to raise; so does the ask. And an error outside every gate (here the event's
+// input cannot be read) refuses a write and lets a read run, where it used to let both run.
+test("guard: a gate that hangs, or a hook that throws, refuses a write and a shell call on V2 (H2)", async () => {
+  const repo = path.join(tmp, "h2-app")
+  await fs.mkdir(path.join(repo, ".git"), { recursive: true })
+  await fs.writeFile(path.join(repo, "package.json"), "{}")
+  const keys = ["TMP", "TEMP", "TMPDIR", "GENESEED_GATE_TIMEOUT_S"]
+  const kept = Object.fromEntries(keys.map((k) => [k, process.env[k]]))
+  for (const k of keys.slice(0, 3)) process.env[k] = tmp
+  process.env.GENESEED_GATE_TIMEOUT_S = "0.05"
+  try {
+    const timeout = "the guard did not finish in 0.05 s"
+    const hint = "\nIf the check is only slow, raise GENESEED_GATE_TIMEOUT_S (now 0.05 s) in the environment OpenCode starts with."
+    const hang = { get: () => new Promise(() => {}) }
+    const nestedWrite = (name) => [{ tool: "write", args: { filePath: path.join(repo, name), content: "x" } }]
+    let n = 0
+    const call = (tool, input, id = `c${n += 1}`) => ({ tool, id, sessionID: `h2v2-${n += 1}`, input })
+
+    const bare = fakeCtx({ directory: repo, session: hang, permission: false })
+    await (await load("guard")).setup(bare.ctx)
+    const before = bare.hooks.tool["execute.before"]
+    const write = call("write", { filePath: path.join(repo, "a.js"), content: "x" })
+    await before(write)
+    assert.equal(write.tool, GATE_ERROR_REFUSED(`ownership: ${timeout}`, hint))
+    assert.deepEqual(write.input, {})
+    const shell = call("run_batch", { calls: nestedWrite("b.js") })
+    await before(shell)
+    assert.equal(shell.tool, GATE_ERROR_REFUSED(`nested: ${timeout}`, hint))
+    const read = call("read", { filePath: path.join(repo, "c.js"), calls: nestedWrite("c.js") })
+    await before(read)
+    assert.equal(read.tool, "read", "a read runs")
+    const bash = call("bash", poisoned({}, "command"))
+    await before(bash)
+    assert.equal(bash.tool, GATE_ERROR_REFUSED("arg-paths: poisoned"), "a shell call whose gate throws")
+    const unreadable = (tool) => Object.defineProperty({ tool, id: "u", sessionID: "u" }, "input",
+      { enumerable: true, get() { throw new Error("unreadable") }, set() {} })
+    const lost = unreadable("write")
+    await before(lost)
+    assert.equal(lost.tool, GATE_ERROR_REFUSED("guard: unreadable"))
+    const looked = unreadable("read")
+    await before(looked)
+    assert.equal(looked.tool, "read", "an error outside the gates lets a read run")
+
+    const asks = fakeCtx({ directory: repo, session: hang })
+    await (await load("guard")).setup(asks.ctx)
+    const own = call("write", { filePath: path.join(repo, "d.js"), content: "x" })
+    await asks.hooks.tool["execute.before"](own)
+    assert.equal(own.tool, "write", "the host's own writer waits for its prompt")
+    const ask = { sessionID: own.sessionID, action: "edit", resources: ["d.js"], effect: "allow", source: { type: "tool", messageID: "m", id: own.id } }
+    await asks.hooks.permission.evaluate(ask)
+    assert.equal(ask.effect, "ask")
+    assert.equal(ask.message, `Geneseed gate error: the check failed with "ownership: ${timeout}", so nothing judged this call.\n`
+      + "Safe choice: Deny, then run geneseed doctor.\n"
+      + "It asks because a gate that crashed cannot say this call is safe.\n"
+      + `If you allow it, this call runs with no check at all.${hint}`)
+    const mcp = call("mcp_write_file", { path: path.join(repo, "e.js"), content: "x" })
+    await asks.hooks.tool["execute.before"](mcp)
+    assert.equal(mcp.tool, GATE_ERROR_REFUSED(`ownership: ${timeout}`, hint), "a writer that asserts nothing")
+    const anonymous = { tool: "write", sessionID: `h2v2-${n += 1}`, input: { filePath: path.join(repo, "f.js"), content: "x" } }
+    await asks.hooks.tool["execute.before"](anonymous)
+    assert.equal(anonymous.tool, GATE_ERROR_REFUSED(`ownership: ${timeout}`, hint), "a call with no id cannot be marked")
+  } finally {
+    for (const [k, v] of Object.entries(kept)) { if (v === undefined) delete process.env[k]; else process.env[k] = v }
+  }
 })
 
 // A drafted rule has no other reminder. Both families, one line: the hook's output is the reference.

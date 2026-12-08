@@ -61,3 +61,23 @@ blocks what it can evaluate. On its own internal errors, since 2026-11:
   [0008](0008-host-parity-ceiling-of-the-weakest-host.md) for why a feature the weakest host
   cannot hold does not ship piecemeal, and
   [`docs/concepts/enforcement-table.md`](../concepts/enforcement-table.md) for the full matrix.
+
+## Amendment 2026-12 (review 2026-12, H2)
+
+The fail-open half of the OpenCode decision above is withdrawn for writes and shell calls. Two
+faults made it worse than a lockout. OpenCode bounds no plugin hook, so a gate that waited on a host
+call that never answered held the tool call for ever. And an error raised outside every gate went
+through on OpenCode 2, because its hook wrapper let any error but a refusal pass.
+
+- Each gate races a timer, `GENESEED_GATE_TIMEOUT_S`, 10 s by default, read on every call. A gate
+  that does not finish has failed, as one that throws has. Ten seconds is twice the bound `git()`
+  already sets on each git read (5 s). The timer cannot bound git itself, because `spawnSync` blocks
+  the event loop, so it bounds the waits on host calls and files.
+- A call that no gate could judge, and that is a write or a shell call, is refused on OpenCode 1 and
+  on an OpenCode 2 with no permission domain. The refusal names the failed gate and, for a timeout,
+  the setting to raise. It is not ledgered a second time.
+- OpenCode 2 with the permission domain still asks, for the host's own edit tools and its shell,
+  whose `permission.assert` reaches `evaluate`. A write or shell tool that asserts nothing (an MCP
+  writer), and a call with no id, are refused instead, because no prompt would come.
+- A read, and a call of neither class, still runs, and the user is told once per gate per process.
+  So the lockout this ADR feared reaches only writes and shell calls, and only while a gate fails.
