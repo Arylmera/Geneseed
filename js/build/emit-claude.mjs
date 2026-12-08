@@ -18,6 +18,7 @@ import { managedBlockRemove, managedBlockWrite } from '../lib/managed-block-file
 import { blockDelimiters, blockSpan } from '../lib/managed-block.mjs';
 import { readText } from '../lib/fs.mjs';
 import { carrierClaimedElsewhere } from '../hosts/installs.mjs';
+import { BOB_RULES_FILE, bobRulesText, sessionFiles } from '../hosts/hooks-context.mjs';
 import { splitCarrier } from './carrier-split.mjs';
 import { CONTEXT_WINDOWS } from './source.mjs';
 import { get, isDict, isTruthy } from '../lib/json.mjs';
@@ -240,6 +241,16 @@ export function emitClaudeRender(cfg, job) {
   ensureExcludesStub(cfgDir);
   // After the seeds, so what the fold sets aside is all it re-seeds. A project emit has no root.
   if (sharedRoot !== null) foldOnEmit(host, cfgDir);
+  // Bob GLOBAL: the user-rules layers as a rules file of their own, which Bob loads whole into
+  // every task, where the hook's 9 000-character payload cut them (review B1). After the seeds and
+  // the fold, so it copies what the session will read. The hook carries the layers itself again
+  // whenever this copy no longer matches them (`withoutBobCopy`). Not at project scope: `.bob/`
+  // is committed there, and a copy would be a second committed writer of the same rules, and
+  // the tier's rules in a teammate's checkout.
+  if (isBob && scope === 'global') {
+    const rules = bobRulesText(sessionFiles(cfgDir, 'bob', '', ['user-rules.md'], sharedRoot !== null));
+    if (rules !== null) claimAndWrite(cfgDir, path.join(cfgDir, BOB_RULES_FILE), BOB_RULES_FILE, `${rules}\n`, owned);
+  }
 
   // Project hygiene, claim-on-create: an existing (possibly user-authored) .gitignore is
   // never rewritten, but one we created stays owned across re-emits. The hook file is
