@@ -138,3 +138,33 @@ test('rule 1, project scope: an OpenCode and a Claude project install that own m
     }
   });
 });
+
+// THE TABLE (`MOVED_INTO_KITS`). Each row names a kit whose members once shipped in every install:
+//   6. `action: 'on'` is rule 1 above; `action: 'notice'` leaves the kit off and prints one line
+//      naming the kit and the `--kits` flag that keeps it, because turning it on would add members
+//      the install never had.
+//   7. `moved` narrows what counts to the skills that were core before: owning any other member
+//      says nothing. Absent, every member counts (rule 2).
+test('rule 6: a notice row leaves the kit off and names it in one line', async () => {
+  await withSandbox('gs-moved-notice-', (d) => {
+    const cfg = install(d, ['council'], true);
+    const notes = [];
+    const table = [{ kit: 'council', action: 'notice' }];
+    assert.deepEqual(migrateCouncilKit({ host: 'claude', scope: 'global', root: cfg, kits: [], knownKits: ['council'], table, notify: (n) => notes.push(n) }), []);
+    assert.equal(notes.length, 1);
+    assert.match(notes[0], /^council kit: off — this install holds (skills|agents)\/\S+ from before it moved into the kit; a rebuild removes it — pass --kits council to keep it$/);
+  });
+});
+
+test('rule 7: moved narrows the members that count', async () => {
+  await withSandbox('gs-moved-narrow-', (d) => {
+    const cfg = install(d, ['council'], true);
+    const run = (moved) => migrateCouncilKit({ host: 'claude', scope: 'global', root: cfg, kits: [], knownKits: ['council'],
+      table: [{ kit: 'council', action: 'on', moved, keeps: 'it' }] });
+    assert.deepEqual(run(['council']), ['council'], 'the council skill is owned, so it counts');
+    // Only the seats are owned now: a row whose moved list is the skill alone sees nothing.
+    ownOnly(cfg, (r) => !r.startsWith('skills/council'));
+    assert.deepEqual(run(['council']), []);
+    assert.deepEqual(run(undefined), ['council'], 'absent, a seat counts');
+  });
+});

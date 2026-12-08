@@ -552,6 +552,12 @@ it with `--kits` ([Kits](concepts/kits.md)). Nothing in the mechanism is specifi
 `skills/<x>.md` and `agents/<x>.md` and would drop a nested file silently, and every check that
 enumerates skills would miss it. `src/kits/<kit>/` holds only `rules.md`.
 
+A skill member may also be a **folder skill**, `src/skills/<m>/SKILL.md` with no flat spec (a
+vendored one, such as `diagram-design`). The render drops it by its stem with the kit off, as it
+drops a flat one. Its catalogue row links the folder, `| [<m>]({{DIR_SKILLS}}/<m>/SKILL.md) | … |`,
+and a flat member's row links `<m>.md`; `kitProblems` refuses the other spelling. A folder skill
+listed in the template's folder-skills list is core, as a table row is.
+
 **Per-kit cost:**
 
 1. **Each member is a skill or an agent first.** §3 applies to it, with these differences:
@@ -601,6 +607,14 @@ enumerates skills would miss it. `src/kits/<kit>/` holds only `rules.md`.
 beside it. An install whose `Active kits:` line names it drops it wherever that line is read back
 (`rebuild-all`, `update`, `migrate`, `diff`, the web console), without failing; `rebuild-all`, `update` and `migrate` print a notice. `doctor` refuses a retired id on a new kit. `none` is
 already there: `--kits none` means no kits.
+
+**Moving a core member into a kit** takes a row in `MOVED_INTO_KITS`
+(`js/maintain/kit-migration.mjs`), or every install that has it loses it on its next rebuild without
+a word. `action: 'on'` turns the kit on while the install's manifest still owns a member (the
+members were core, so the install never chose to drop them); `action: 'notice'` leaves it off and
+prints one line that names `--kits <kit>`, for a kit whose other members the install never had.
+`moved` narrows what counts to the skills that moved. The read is off `owned`, never a release
+number: a build with the kit off prunes the members, so the next read owns none and says nothing.
 
 **Kits are not packs.** Never add a kit to `PACK_ORDER`. A missing `Active packs:` line reads as
 every pack, so a kit there would switch itself on in every install built before it existed.

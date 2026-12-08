@@ -138,6 +138,8 @@ export function proseMirrorProblems(readme, web, counts, skillStems, shipped = '
 
 /** `_build_render._TMPL_SPEC_RE`, as the count gate spells it. */
 const TMPL_SPEC_RE = /\{\{DIR_(AGENTS|SKILLS)\}\}\/([A-Za-z0-9_-]+)\.md/g;
+/** A folder skill's link, `{{DIR_SKILLS}}/<name>/SKILL.md`: the template's folder bullets, a kit's folder row. */
+const FOLDER_SPEC_RE = /\{\{DIR_SKILLS\}\}\/([A-Za-z0-9_-]+)\/SKILL\.md/g;
 
 /**
  * The hand-authored AGENT.md tables and the README
@@ -291,7 +293,7 @@ const mdIn = (d) => { try { return readdirSync(d).filter((f) => f.endsWith('.md'
  * manifest that does not parse or lacks `description`/`rules`/`skills`/`agents`; a reserved kit
  * id (`RETIRED_KIT_IDS`); `rules` naming a missing file, or rendering (neutral theme) to more
  * words than its `rulesWordBudget` (default 300); a member in two kits, or a core one (a row in
- * AGENT.md.tmpl) — R3; a member with no spec (or a vendored folder skill) or no `registry.json` row; a catalogue row not of the shape `| [<m>]({{DIR_*}}/<m>.md) | <text> |`, or a member without exactly one; any `banned` string (manifest) in a member file or the rules, unless the line carries `<!-- banned: ok -->`; and a core file linking a
+ * AGENT.md.tmpl) — R3; a member with no spec (a flat `<m>.md`, or a folder `<m>/SKILL.md` for a skill) or no `registry.json` row; a catalogue row not of the shape `| [<m>]({{DIR_*}}/<m>.md) | <text> |`, or a member without exactly one; any `banned` string (manifest) in a member file or the rules, unless the line carries `<!-- banned: ok -->`; and a core file linking a
  * kit member, which dangles with the kit off — R4. `registry.json` sits beside `src`, as at ROOT.
  */
 export function kitProblems(src = SRC) {
@@ -303,6 +305,8 @@ export function kitProblems(src = SRC) {
   let tmpl = '';
   try { tmpl = readText(path.join(src, 'AGENT.md.tmpl')); } catch { /* countTableProblems names it */ }
   for (const m of tmpl.matchAll(TMPL_SPEC_RE)) core[m[1] === 'AGENTS' ? 'agents' : 'skills'].add(m[2]);
+  // A folder skill's bullet (`{{DIR_SKILLS}}/<name>/SKILL.md`) makes it core as a table row does.
+  for (const m of tmpl.matchAll(FOLDER_SPEC_RE)) core.skills.add(m[1]);
   // null = no usable registry: `registryProblems` already names that (and every member it lacks a
   // row for), so a member's missing row is only reported here when there IS an entities object.
   let registry = null;
@@ -327,9 +331,11 @@ export function kitProblems(src = SRC) {
         if (owner.has(key)) problems.push(`[authoring] ${key} is in two kits: '${owner.get(key)}' and '${kit}'`);
         else owner.set(key, kit);
         if (core[kind].has(name)) problems.push(`[authoring] ${key} is core (AGENT.md.tmpl lists it), but kit '${kit}' claims it`);
-        if (!isFile(path.join(src, kind, `${name}.md`))) {
-          problems.push(kind === 'skills' && isFile(path.join(src, kind, name, 'SKILL.md'))
-            ? `[authoring] kit '${kit}' lists ${name}, a vendored folder skill; kit members must be flat specs`
+        // A member is a flat spec or, for a skill, a folder with its own SKILL.md: the render drops
+        // either by its stem while the kit is off.
+        if (!isFile(path.join(src, kind, `${name}.md`)) && !(kind === 'skills' && isFile(path.join(src, kind, name, 'SKILL.md')))) {
+          problems.push(kind === 'skills'
+            ? `[authoring] kit '${kit}' lists ${key}, but neither src/${key}.md nor src/${key}/SKILL.md exists`
             : `[authoring] kit '${kit}' lists ${key}, but src/${key}.md does not exist`);
         }
         if (registry !== null && !Object.hasOwn(registry, key)) problems.push(`[authoring] ${key} (kit '${kit}') has no row in registry.json`);
@@ -352,17 +358,21 @@ export function kitProblems(src = SRC) {
       }
     }
     // A6: a kit's catalogue rows are its own members' — a core row here would show twice with the
-    // kit on, or vanish with it off. Each row is `| [<m>]({{DIR_*}}/<m>.md) | <text> |`, one per member.
+    // kit on, or vanish with it off. Each row is `| [<m>]({{DIR_*}}/<m>.md) | <text> |`, one per member;
+    // a folder skill's row links its `<m>/SKILL.md`, as the template's folder bullets do.
     for (const kind of ['skills', 'agents']) {
       const dir = kind === 'skills' ? 'SKILLS' : 'AGENTS';
       const seen = new Map();
       for (const row of m.catalogue?.[kind] ?? []) {
-        const hit = new RegExp(`^\\| \\[([a-z0-9-]+)\\]\\(\\{\\{DIR_${dir}\\}\\}/\\1\\.md\\) \\| \\S.* \\|$`).exec(row);
-        const named = hit?.[1] ?? row.match(/\{\{DIR_(?:AGENTS|SKILLS)\}\}\/([A-Za-z0-9_-]+)\.md/)?.[1];
+        const hit = new RegExp(`^\\| \\[([a-z0-9-]+)\\]\\(\\{\\{DIR_${dir}\\}\\}/\\1(\\.md|/SKILL\\.md)\\) \\| \\S.* \\|$`).exec(row);
+        const named = hit?.[1] ?? row.match(/\{\{DIR_(?:AGENTS|SKILLS)\}\}\/([A-Za-z0-9_-]+)(?:\.md|\/SKILL\.md)/)?.[1];
+        const folder = kind === 'skills' && Boolean(named) && !isFile(path.join(src, kind, `${named}.md`));
         if (named && !m[kind].includes(named)) {
           problems.push(`[authoring] ${at} catalogue lists ${kind}/${named}, which is not a member of kit '${kit}'`);
         } else if (!hit) {
           problems.push(`[authoring] ${at} catalogue.${kind} row is not \`| [<member>]({{DIR_${dir}}}/<member>.md) | <text> |\`: ${row}`);
+        } else if ((hit[2] === '/SKILL.md') !== folder) {
+          problems.push(`[authoring] ${at} catalogue row for ${kind}/${named} must link ${folder ? `${named}/SKILL.md, a folder skill` : `${named}.md, a flat spec`}: ${row}`);
         } else seen.set(named, (seen.get(named) ?? 0) + 1);
       }
       for (const name of m[kind]) {
