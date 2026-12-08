@@ -9,8 +9,13 @@ import assert from "node:assert/strict"
 import fs from "node:fs"
 import path from "node:path"
 import { pathToFileURL } from "node:url"
+import { spawnSync } from "node:child_process"
 
 import { GeneseedActivity } from "../../adapters/opencode/plugins/geneseed-activity.js"
+
+// The plugin writes a card at once only when it is new or its status changes; any other event
+// trails by CARD_BATCH_MS (250 ms). A reader here flushes the waiting writes, then parses.
+const flushRead = (...args) => { GeneseedActivity.flushAll(); return fs.readFileSync(...args) }
 import { makeSandbox } from "../helpers/sandbox.mjs";
 const { sidOf, nextStatus, applyEvent, safeName, enabledFromFlag, acctTotals, errStr } = GeneseedActivity
 
@@ -137,7 +142,7 @@ test("event hook: full session lifecycle, filtering, and toggle (on disk)", asyn
   const saved = process.env.OPENCODE_CONFIG_DIR
   process.env.OPENCODE_CONFIG_DIR = tmp
   const dir = path.join(tmp, "activity")
-  const read = (sid) => JSON.parse(fs.readFileSync(path.join(dir, `${sid}.json`), "utf8"))
+  const read = (sid) => JSON.parse(flushRead(path.join(dir, `${sid}.json`), "utf8"))
   const exists = (sid) => fs.existsSync(path.join(dir, `${sid}.json`))
   try {
     const hooks = await GeneseedActivity()
@@ -198,7 +203,7 @@ test("event hook: v1.1 enrichment on disk (phase, tokens/cost, files, todos, blo
   const tmp = makeSandbox("gs-act-v11-").path
   const saved = process.env.OPENCODE_CONFIG_DIR
   process.env.OPENCODE_CONFIG_DIR = tmp
-  const read = () => JSON.parse(fs.readFileSync(path.join(tmp, "activity", "s.json"), "utf8"))
+  const read = () => JSON.parse(flushRead(path.join(tmp, "activity", "s.json"), "utf8"))
   try {
     const hooks = await GeneseedActivity()
     const fire = (type, properties) => hooks.event({ event: { type, properties } })
@@ -273,8 +278,8 @@ test("event hook: files from user-message summary.diffs (OpenCode 1.19 shape)", 
   const tmp = makeSandbox("gs-act-diffs-").path
   const saved = process.env.OPENCODE_CONFIG_DIR
   process.env.OPENCODE_CONFIG_DIR = tmp
-  const read = () => JSON.parse(fs.readFileSync(path.join(tmp, "activity", "s.json"), "utf8"))
-  const detail = () => JSON.parse(fs.readFileSync(path.join(tmp, "activity", "s.detail.json"), "utf8"))
+  const read = () => JSON.parse(flushRead(path.join(tmp, "activity", "s.json"), "utf8"))
+  const detail = () => JSON.parse(flushRead(path.join(tmp, "activity", "s.detail.json"), "utf8"))
   try {
     fs.mkdirSync(path.join(tmp, ".git"))   // the session's directory is a checkout: paths stay relative
     const hooks = await GeneseedActivity()
@@ -329,7 +334,7 @@ test("event hook: removing the last turn with no session.diff ever seen", async 
   const tmp = makeSandbox("gs-act-rm-").path
   const saved = process.env.OPENCODE_CONFIG_DIR
   process.env.OPENCODE_CONFIG_DIR = tmp
-  const read = () => JSON.parse(fs.readFileSync(path.join(tmp, "activity", "s.json"), "utf8"))
+  const read = () => JSON.parse(flushRead(path.join(tmp, "activity", "s.json"), "utf8"))
   try {
     const hooks = await GeneseedActivity()
     const fire = (type, properties) => hooks.event({ event: { type, properties } })
@@ -351,7 +356,7 @@ test("event hook: session.diff is the fallback files source (OpenCode 1.3 shape)
   const tmp = makeSandbox("gs-act-sdiff-").path
   const saved = process.env.OPENCODE_CONFIG_DIR
   process.env.OPENCODE_CONFIG_DIR = tmp
-  const read = () => JSON.parse(fs.readFileSync(path.join(tmp, "activity", "s.json"), "utf8"))
+  const read = () => JSON.parse(flushRead(path.join(tmp, "activity", "s.json"), "utf8"))
   try {
     fs.mkdirSync(path.join(tmp, ".git"))   // the session's directory is a checkout: paths stay relative
     const hooks = await GeneseedActivity()
@@ -384,7 +389,7 @@ test("event hook: v1.2 detail timeline on disk", async () => {
   const tmp = makeSandbox("gs-act-v12-").path
   const saved = process.env.OPENCODE_CONFIG_DIR
   process.env.OPENCODE_CONFIG_DIR = tmp
-  const detail = () => JSON.parse(fs.readFileSync(path.join(tmp, "activity", "s.detail.json"), "utf8"))
+  const detail = () => JSON.parse(flushRead(path.join(tmp, "activity", "s.detail.json"), "utf8"))
   const detailExists = () => fs.existsSync(path.join(tmp, "activity", "s.detail.json"))
   try {
     const hooks = await GeneseedActivity()
@@ -435,7 +440,7 @@ test("chat.message + text → full conversation transcript in the detail file", 
   const tmp = makeSandbox("gs-act-conv-").path
   const saved = process.env.OPENCODE_CONFIG_DIR
   process.env.OPENCODE_CONFIG_DIR = tmp
-  const conv = () => JSON.parse(fs.readFileSync(path.join(tmp, "activity", "s.detail.json"), "utf8")).conversation
+  const conv = () => JSON.parse(flushRead(path.join(tmp, "activity", "s.detail.json"), "utf8")).conversation
   try {
     const hooks = await GeneseedActivity()
     const fire = (type, properties) => hooks.event({ event: { type, properties } })
@@ -480,8 +485,8 @@ async function withPlugin(prefix, fn) {
     await fn({
       hooks, repo,
       fire: (type, properties) => hooks.event({ event: { type, properties } }),
-      read: (sid = "s") => JSON.parse(fs.readFileSync(file(sid), "utf8")),
-      detail: (sid = "s") => JSON.parse(fs.readFileSync(file(sid, "detail.json"), "utf8")),
+      read: (sid = "s") => JSON.parse(flushRead(file(sid), "utf8")),
+      detail: (sid = "s") => JSON.parse(flushRead(file(sid, "detail.json"), "utf8")),
       exists: (sid) => fs.existsSync(file(sid)),
     })
   } finally {
@@ -690,7 +695,7 @@ test("root/repo: each session's own checkout, whichever instance of a shared ser
   const box = makeSandbox("gs-act-svc-").path
   const saved = process.env.OPENCODE_CONFIG_DIR
   process.env.OPENCODE_CONFIG_DIR = path.join(box, "config")
-  const card = (sid) => JSON.parse(fs.readFileSync(path.join(box, "config", "activity", `${sid}.json`), "utf8"))
+  const card = (sid) => JSON.parse(flushRead(path.join(box, "config", "activity", `${sid}.json`), "utf8"))
   try {
     const a = path.join(box, "zmal-ap50"), b = path.join(box, "dbal-ap75"), home = path.join(box, "dev-home")
     for (const r of [a, b]) fs.mkdirSync(path.join(r, ".git"), { recursive: true })
@@ -782,3 +787,69 @@ test("event hook: a path outside the root, or with no root, is null", async () =
 
 // The plugin's fs-only readers are js/hosts/gitref.mjs's, copied verbatim: twin rows in
 // tests/twins.mjs, held byte for byte by tests/plugins/helper_parity.test.mjs.
+
+// THE WRITE BATCH (P2). A streaming turn fires an event per text delta, and each one rewrote the
+// card on OpenCode's own thread. Now a card is written at once only when it is new or its status
+// changes; any other change trails by CARD_BATCH_MS (250 ms), and a throttled detail update trails
+// its 700 ms window instead of being dropped. A write still waiting is never lost: the trailing
+// timer lands it with no further event, the process exit flushes it, and a forgotten session's
+// timer is cancelled so its removed files stay removed.
+test("event hook: card writes are batched, and none is lost", async () => {
+  const tmp = makeSandbox("gs-act-batch-").path
+  const saved = process.env.OPENCODE_CONFIG_DIR
+  process.env.OPENCODE_CONFIG_DIR = tmp
+  const card = (sid = "s") => JSON.parse(fs.readFileSync(path.join(tmp, "activity", `${sid}.json`), "utf8"))
+  const detail = () => JSON.parse(fs.readFileSync(path.join(tmp, "activity", "s.detail.json"), "utf8"))
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms))
+  try {
+    const hooks = await GeneseedActivity()
+    const fire = (type, properties) => hooks.event({ event: { type, properties } })
+    await fire("session.created", { info: { id: "s", title: "t", directory: tmp } })
+    assert.equal(card().status, "idle", "a new card is written at once")
+    await fire("session.status", { sessionID: "s", status: { type: "busy" } })
+    assert.equal(card().status, "busy", "a status change is written at once")
+    // A reasoning part keeps the status: it waits, then lands with no further event.
+    await fire("message.part.updated", { part: { sessionID: "s", type: "reasoning", id: "r1", text: "hmm" } })
+    assert.notEqual(card().phase, "Thinking", "a status-holding event rewrote the card at once")
+    await wait(400)
+    assert.equal(card().phase, "Thinking", "the trailing card write never landed")
+    // Two text deltas inside the detail's 700 ms window: the second still reaches the file.
+    await fire("message.part.updated", { part: { sessionID: "s", type: "text", id: "x1", messageID: "m1", text: "first" } })
+    await fire("message.part.updated", { part: { sessionID: "s", type: "text", id: "x1", messageID: "m1", text: "first second" } })
+    await wait(900)
+    assert.deepEqual(detail().conversation.map((c) => c.text), ["first second"], "the last throttled delta was dropped")
+    // A forgotten session's waiting write is cancelled: its card stays removed.
+    // Two parts, so a card write and a throttled detail write both wait.
+    await fire("message.part.updated", { part: { sessionID: "s", type: "reasoning", id: "r2", text: "more" } })
+    await fire("message.part.updated", { part: { sessionID: "s", type: "reasoning", id: "r3", text: "again" } })
+    await fire("session.deleted", { sessionID: "s" })
+    await wait(900)
+    assert.deepEqual(fs.readdirSync(path.join(tmp, "activity")), [], "a trailing write brought a deleted session's file back")
+  } finally {
+    if (saved === undefined) delete process.env.OPENCODE_CONFIG_DIR
+    else process.env.OPENCODE_CONFIG_DIR = saved
+    fs.rmSync(tmp, { recursive: true, force: true })
+  }
+})
+
+test("event hook: a write still waiting at process exit is flushed", async () => {
+  const tmp = makeSandbox("gs-act-exit-").path
+  try {
+    const plugin = new URL("../../adapters/opencode/plugins/geneseed-activity.js", import.meta.url).href
+    // The child fires a status-holding event and exits at once, inside the 250 ms window.
+    const script = `const { GeneseedActivity } = await import(${JSON.stringify(plugin)})
+      const h = await GeneseedActivity()
+      const fire = (type, properties) => h.event({ event: { type, properties } })
+      await fire("session.created", { info: { id: "s", title: "t", directory: process.cwd() } })
+      await fire("session.status", { sessionID: "s", status: { type: "busy" } })
+      await fire("message.part.updated", { part: { sessionID: "s", type: "reasoning", id: "r1", text: "x" } })
+      process.exit(0)`
+    const r = spawnSync(process.execPath, ["--input-type=module", "-e", script],
+      { cwd: tmp, env: { ...process.env, OPENCODE_CONFIG_DIR: tmp }, encoding: "utf8", timeout: 30000 })
+    assert.equal(r.status, 0, r.stderr)
+    const card = JSON.parse(fs.readFileSync(path.join(tmp, "activity", "s.json"), "utf8"))
+    assert.equal(card.phase, "Thinking", "the waiting write was lost at exit")
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true })
+  }
+})
