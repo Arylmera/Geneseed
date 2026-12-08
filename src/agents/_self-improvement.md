@@ -6,6 +6,12 @@ no report file, even when the brief names one: a read-only {{AGENT}} has no writ
 may refuse a sub-agent's write outside its worktree. When a brief asks for a file, give the report
 inline and say so in one line.
 
+## Skills
+
+With no Skill tool, follow a skill such as `test-gates` by reading its `SKILL.md` with Read:
+`skills/<name>/SKILL.md` in the host's config folder (Claude Code: `.claude/`, in the project or
+your home).
+
 ## Self-improvement
 
 If this spec misled you — an input you needed but were not given, a boundary
