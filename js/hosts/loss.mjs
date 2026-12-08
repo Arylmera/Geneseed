@@ -356,10 +356,32 @@ function updateRefAct(rest, dir) {
   if (ref.includes(OPAQUE)) unverified(`the ref \`${ref.replace(OPAQUE, '')}\` expands in the shell`);
   const name = ref === 'HEAD' ? currentBranch(dir) : ref.startsWith('refs/heads/') ? ref.slice('refs/heads/'.length) : null;
   if (ref === 'HEAD' && !name) return null;   // a detached HEAD moves no branch
-  if (!name || !protectedBranches(repoRoot(dir)).has(name)) return null;
-  if (del) return `\`git update-ref -d ${ref}\` deletes the protected branch ${name}`;
-  if (pos[1] === undefined) return null;   // git refuses the command on its own
+  if (!name) return null;
+  const guarded = protectedBranches(repoRoot(dir)).has(name);
+  if (del && guarded) return `\`git update-ref -d ${ref}\` deletes the protected branch ${name}`;
+  // Any other branch is read as `branch -D` reads it; `-d HEAD` deletes the branch HEAD is on.
+  if (del) return strands(dir, name, [], `\`git update-ref -d ${ref}\` deletes`, ref !== 'HEAD');
+  if (!guarded || pos[1] === undefined) return null;   // git refuses a missing value on its own
   return forceMove(dir, name, pos[1], '`git update-ref`');
+}
+
+/**
+ * `branch -D`'s test for one more act (review 2026-12, S5: `update-ref -d`, `branch -f`): does
+ * `name`'s tip hold a commit that no remote ref, no `keep` start point and (when `head`) no HEAD
+ * reaches? A branch that does not exist loses nothing.
+ */
+function strands(dir, name, keep, act, head = true) {
+  if (name === undefined) return null;   // git refuses the command on its own
+  for (const n of [name, ...keep]) {
+    if (n.includes(OPAQUE)) unverified(`\`${n.replace(OPAQUE, '')}\` expands in the shell`);
+  }
+  repoRoot(dir);
+  const tip = git(dir, ['rev-parse', '-q', '--verify', `refs/heads/${name}`]);
+  if (tip.status === 1) return null;
+  if (tip.status !== 0) unverified(`cannot read the branch ${name}: ${firstLine(tip.stderr)}`);
+  const r = git(dir, ['rev-list', '-n1', `refs/heads/${name}`, '--not', ...keep, '--remotes', ...(head ? ['HEAD'] : [])]);
+  if (r.status !== 0) unverified(`cannot read the branch ${name}: ${firstLine(r.stderr)}`);
+  return r.stdout.trim() ? `${act} commits of ${name} that no remote${head ? ' and no HEAD' : ''} holds` : null;
 }
 
 /** `git branch` — a forced delete asks for a protected branch or one whose commits live nowhere else. */
@@ -373,7 +395,10 @@ function branchAct(rest, dir) {
   if (!del && (move || copy)) return renameAct(dir, names, move,
     force || opts.some((a) => hasShort(a, 'M') || hasShort(a, 'C')));
   if (!force) return null;   // an un-forced delete refuses an unmerged branch on its own
-  if (!del) return forceMove(dir, names[0], names[1], '`git branch -f`');
+  if (!del) {
+    return forceMove(dir, names[0], names[1], '`git branch -f`')
+      || strands(dir, names[0], [names[1] ?? 'HEAD'], `\`git branch -f ${names[0]}\` strands`);
+  }
   if (opts.some((a) => a === '-r' || a === '--remotes')) return null;   // a remote-tracking ref; `fetch` restores it
   const root = repoRoot(dir);
   const protectedSet = protectedBranches(root);

@@ -206,7 +206,14 @@ export const LOSS_ROWS = [
   { cmd: 'git branch -f master unpushed', state: 'clean', stop: false },   // the tip stays reachable
   { cmd: 'git checkout -B main', state: 'clean', stop: false },   // main is on origin
   { cmd: 'git branch -f develop main', state: 'clean', stop: false },   // develop is on origin
-  { cmd: 'git branch -f unpushed main', state: 'clean', stop: false },   // not protected
+  // Any other branch force-moved is read as `branch -D` reads it (review 2026-12, S5): it asks when
+  // the old tip holds a commit no remote, no HEAD and not the new start point reach.
+  { cmd: 'git branch -f unpushed main', state: 'clean', stop: true },   // strands its one commit
+  { cmd: 'git branch -f unpushed', state: 'clean', stop: true },   // the start point is HEAD (main)
+  { cmd: 'git branch -f pushed main', state: 'clean', stop: false },   // pushed's tip is on origin
+  { cmd: 'git branch -f merged main', state: 'clean', stop: false },   // merged's tip is in HEAD
+  { cmd: 'git branch -f newname main', state: 'clean', stop: false },   // creates a branch
+  { cmd: 'git branch -f merged "$START"', state: 'clean', stop: true },   // cannot verify
   // A forced rename or copy ONTO a protected branch is the same force-move, read the same way;
   // the unforced forms refuse an existing target on their own.
   { cmd: 'git branch -M pushed master', state: 'clean', stop: true },
@@ -226,6 +233,14 @@ export const LOSS_ROWS = [
   { cmd: 'git update-ref refs/heads/master unpushed', state: 'clean', stop: false },   // the tip stays reachable
   { cmd: 'git update-ref refs/heads/unpushed main', state: 'clean', stop: false },   // not protected
   { cmd: 'git update-ref -d refs/tags/v1', state: 'clean', stop: false },   // not a branch
+  // `update-ref -d` of any other branch is `branch -D` (review 2026-12, S5); `-d HEAD` deletes
+  // the checked-out branch, so HEAD does not count as holding its commits.
+  { cmd: 'git update-ref -d refs/heads/unpushed', state: 'clean', stop: true },
+  { cmd: 'git update-ref -d refs/heads/pushed', state: 'clean', stop: false },   // on origin
+  { cmd: 'git update-ref -d refs/heads/merged', state: 'clean', stop: false },   // in HEAD
+  { cmd: 'git update-ref -d refs/heads/nosuch', state: 'clean', stop: false },   // deletes nothing
+  { cmd: 'git update-ref -d HEAD', state: 'clean', branch: 'unpushed', stop: true },
+  { cmd: 'git update-ref -d HEAD', state: 'clean', branch: 'pushed', stop: false },   // on origin
   // Additive forms pass on any branch.
   { cmd: 'git checkout -b feature', state: 'dirty', stop: false },
   { cmd: 'git switch -c feature', state: 'dirty', stop: false },
