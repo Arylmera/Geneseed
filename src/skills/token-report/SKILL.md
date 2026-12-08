@@ -5,6 +5,8 @@ description: "Session token usage report — markdown tables of the context wind
 
 # Token usage report
 
+<!-- context: fork -->
+
 > Generate the session's token usage breakdown — exact recorded totals, context
 > window occupancy, and an estimated attribution of what filled it — as markdown
 > tables, on any supported host.

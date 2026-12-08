@@ -9,7 +9,10 @@
      a tool gated on an environment the model cannot see), put an `invocation: user`
      HTML comment on the line after the purpose blockquote: it renders to
      `disable-model-invocation: true`, so `/name` still works but the model never
-     self-triggers it and its description leaves the always-on catalogue.
+     self-triggers it and its description leaves the always-on catalogue. A skill
+     whose long output should stay out of the main context, and whose input rides in
+     its arguments or a file it reads, may carry a `context: fork` HTML comment there:
+     Claude Code then runs it in a forked subagent, which never sees the conversation.
   3. Add a row for it to the skills table in AGENT.md (the table is hand-authored;
      the skill files themselves auto-render). doctor fails if the table and the skill
      files disagree, so neither can silently drift.

@@ -16,7 +16,7 @@ import path from 'node:path';
 import { EFFORT_MARKER_RE, PLUGIN_SRC, SRC, TIER_MARKER_RE } from '../build/source.mjs';
 import { HOST_BLOCK_RE } from '../build/render.mjs';
 import { HOSTS } from '../hosts/hosts.mjs';
-import { descBlockProblem, firstBlockquote } from '../hosts/native.mjs';
+import { FORK_MARKER_RE, descBlockProblem, firstBlockquote } from '../hosts/native.mjs';
 import { readText } from '../lib/fs.mjs';
 import { blankCodeSpans } from '../lib/text.mjs';
 import { which } from '../lib/paths.mjs';
@@ -54,6 +54,7 @@ const ALLOWED_COMMENT_RES = [
   new RegExp(`^HOST:(?:begin (?:${HARNESS_IDS})|end)$`),
   /^INCLUDE:\s*\S+$/,                        // js/build/render.mjs INCLUDE_RE
   /^invocation:\s*user$/,                    // js/hosts/native.mjs: disable-model-invocation
+  FORK_MARKER_RE,                            // js/hosts/native.mjs: context: fork (runsForked)
   /^aliases:\s*\S.*$/,                       // js/build/source.mjs ALIASES_RE
   /^webfetch:\s*allow$/,                     // js/hosts/* webfetch gate
   // js/web/docs.mjs HARNESS_OPEN_RE: `harness:` then one or more of its four ids, comma-separated.

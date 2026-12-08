@@ -100,3 +100,52 @@ test('Bob and OpenCode write no effort line', () => {
     for (const a of KIT_MEDIUM) assert.equal(effortOf(kit, a), null, `${JSON.stringify(opts)} kit ${a}`);
   }
 });
+
+// Two more Claude Code agent keys (`maxTurns`, `skills`), read in the same emit:
+//   4. `maxTurns` is a runaway guard, not a budget: 200 for a read-only seat (its spec says
+//      `Read-only`), 800 for a seat that writes. Measured 2026-12 over 5 063 local subagent
+//      transcripts: developer peaked at 419 turns (99th percentile 323), reviewer at 91,
+//      researcher at 90, explorer at 52, so each cap sits about twice over the observed peak.
+//   5. `skills: [develop]` preloads the develop skill into the developer seat, and only while the
+//      develop skill ships: with it excluded, the key would name a skill that does not exist.
+//   6. Bob, Antigravity and OpenCode write neither key (their own dialects; Bob throws on a key it
+//      does not know, and OpenCode's nearest key, `steps`, stays the user's override).
+const READ_ONLY = ['explorer', 'researcher', 'reviewer', 'security', 'performance', 'skeptic', 'steward', 'user-advocate', 'architect'];
+const WRITERS = ['developer', 'tester', 'docs', 'memory-curator', 'crew-lead'];
+const fmLine = (dir, agent, key) => new RegExp(`^${key}: (.+)$`, 'm').exec(
+  fs.readFileSync(path.join(dir, `${agent}.md`), 'utf8').split(/^---\r?\n/m)[1])?.[1]?.trim() ?? null;
+
+test('Claude Code caps a read-only seat at 200 turns and a writer at 800', () => {
+  for (const host of [{ host: 'claude' }]) {
+    const dir = emitAgents(host);
+    for (const a of READ_ONLY) assert.equal(fmLine(dir, a, 'maxTurns'), '200', a);
+    for (const a of WRITERS) assert.equal(fmLine(dir, a, 'maxTurns'), '800', a);
+    const kit = emitAgents(host, ['council']);
+    for (const a of KIT_MEDIUM) assert.equal(fmLine(kit, a, 'maxTurns'), '200', `kit ${a}`);
+  }
+});
+
+test('Claude Code preloads develop into the developer seat, and only while develop ships', () => {
+  const dir = emitAgents({ host: 'claude' });
+  assert.equal(fmLine(dir, 'developer', 'skills'), '[develop]');
+  for (const a of [...READ_ONLY, 'tester']) assert.equal(fmLine(dir, a, 'skills'), null, a);
+  const sb = makeSandbox('gst-eff-');
+  sandboxes.push(sb);
+  const items = renderAll(makeCfg(), 'neutral').items
+    .filter((it) => it.rel !== 'skills/develop.md');
+  assert.equal(items.length, renderAll(makeCfg(), 'neutral').items.length - 1, 'the filter dropped no develop item');
+  writeNativeLayer(items, path.join(sb.path, 'agents'), path.join(sb.path, 'skills'), {},
+    { src: makeCfg().src, host: 'claude' });
+  assert.equal(fmLine(path.join(sb.path, 'agents'), 'developer', 'skills'), null);
+  assert.equal(fmLine(path.join(sb.path, 'agents'), 'developer', 'maxTurns'), '800');
+});
+
+test('Bob, Antigravity and OpenCode write no maxTurns and no skills line', () => {
+  for (const opts of [{ host: 'claude', bobDialect: true }, { host: 'claude', agyDialect: true }, { host: 'opencode' }]) {
+    const dir = emitAgents(opts);
+    for (const a of [...READ_ONLY, ...WRITERS]) {
+      assert.equal(fmLine(dir, a, 'maxTurns'), null, `${JSON.stringify(opts)} ${a}`);
+      assert.equal(fmLine(dir, a, 'skills'), null, `${JSON.stringify(opts)} ${a}`);
+    }
+  }
+});
