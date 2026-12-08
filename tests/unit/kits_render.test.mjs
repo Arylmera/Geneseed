@@ -175,9 +175,10 @@ test('kit on, Claude project scope: the block links through .claude/', async () 
   });
 });
 
-// Bob GLOBAL's carrier is `rules/geneseed.md`, one level below the config dir, so the Kits
-// block's links reach the skill through `../` — or they dangle.
-test('kit on, Bob global scope: rules/geneseed.md links ../skills/fx-skill.md', async () => {
+// Bob GLOBAL's carrier is `rules/geneseed.md`, one level below the config dir. Bob hands the
+// model a rule file's name only, so a `../` there resolves from the workspace and dangles
+// (review 2026-12, BOB2): the Kits block names the skill by the config dir's absolute path.
+test('kit on, Bob global scope: rules/geneseed.md names the skill by absolute path', async () => {
   await withSandbox('gskitr-', (d) => {
     const src = kitSrc(d);
     const cfgDir = path.join(d, 'bob');
@@ -187,8 +188,9 @@ test('kit on, Bob global scope: rules/geneseed.md links ../skills/fx-skill.md', 
       oldOwned: [], hookOpts: hookRunnerEntry(),
     }));
     const written = fs.readFileSync(path.join(cfgDir, 'rules', 'geneseed.md'), 'utf8');
-    assert.ok(written.includes('Kit rule: read ../skills/fx-skill.md first.'),
-      'the Bob global Kits block does not link ../skills/fx-skill.md');
+    const at = cfgDir.split(path.sep).join('/');
+    assert.ok(written.includes(`Kit rule: read ${at}/skills/fx-skill.md first.`),
+      'the Bob global Kits block does not name the skill by absolute path');
     assert.equal(MARKER.exec(written)?.[1], 'fx');
   });
 });

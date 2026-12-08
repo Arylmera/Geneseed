@@ -166,14 +166,21 @@ export function emitClaudeRender(cfg, job) {
   const isAgy = host === 'antigravity';
 
   // Bob's always-injected channel is the rules folder. At GLOBAL scope rules/geneseed.md
-  // IS the preamble (a global ~/.bob/AGENTS.md is not auto-loaded), and its pointers need
-  // a `../` prefix because it sits one level below the stores; at PROJECT scope it is the
-  // slim precedence stub. Bob loads the global rules beside the workspace ones (no filename
-  // dedup, bob-code 2.2.3), so the stub cannot hide the global preamble: it says which applies.
+  // IS the preamble (a global ~/.bob/AGENTS.md is not auto-loaded), and its pointers are
+  // ABSOLUTE (review 2026-12, BOB2): Bob hands the model a rule file's name and content only
+  // (bob-code 2.2.3 `dist/extension.js`, read not run), so a `../` pointer resolved from the
+  // workspace and reached nothing. `/`-separated, like `skillDirOf` below, and a code span
+  // rather than a link, since `linkProblems` refuses an absolute link target. At PROJECT
+  // scope it is the slim precedence stub. Bob loads the global rules beside the workspace
+  // ones (no filename dedup), so the stub cannot hide the global preamble: it says which applies.
   if (isBob && agentText !== null) {
     const rulesMd = path.join(cfgDir, 'rules', 'geneseed.md');
+    const at = cfgDir.split(path.sep).join('/') + '/';
+    const delinked = (text) => text.replace(/\[([^\]\n]*)\]\(([^)\n]*)\)/g, (m, label, target) =>
+      (!target.startsWith(at) ? m : label.replace(/`/g, '') === target ? `\`${target}\``
+        : `${label} (\`${target}\`)`));
     claimAndWrite(cfgDir, rulesMd, 'rules/geneseed.md', scope === 'project' ? BOB_RULES_STUB
-      : bobFirstReply(theme.LOADED_SIGIL) + stripCapabilityLinks(prefixedAgentText('../') || agentText), owned);
+      : bobFirstReply(theme.LOADED_SIGIL) + delinked(stripCapabilityLinks(prefixedAgentText(at) || agentText)), owned);
   }
 
   ensureAgentOverridesStub(cfg, cfgDir);

@@ -48,8 +48,10 @@ re-emit.
 Only a **project-root `AGENTS.md`** is auto-loaded; a global one is not. So:
 
 - at **global** scope the *full* preamble is written to
-  `~/.bob/rules/geneseed.md` (with `../`-prefixed pointers, since the rules file
-  sits one level down from the `laws/`/`memory/` stores);
+  `~/.bob/rules/geneseed.md`, with **absolute** pointers to the `laws/`/`memory/`
+  stores (forward slashes, as code spans). Bob gives the model a rule file's name and
+  content, not its folder, so a `../` pointer was resolved from the workspace and
+  reached nothing (bob-code 2.2.3 `dist/extension.js`, read, not run);
 - at **project** scope the root `AGENTS.md` already carries the preamble, so
   `.bob/rules/geneseed.md` is a **slim stub** that tells the model to ignore the
   global rules file and follow the root `AGENTS.md`.

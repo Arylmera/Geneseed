@@ -1747,16 +1747,33 @@ test('a re-emit migrates hooks out of the team-shared settings.json', () => {
   }));
 });
 
-test("the Bob global rules pointers climb out of rules/ to reach the stores", () => {
-  // `~/.bob`'s carrier is `rules/geneseed.md`, one level BELOW the stores it points at, so its
-  // pointers must climb. A bare `memory/` resolves under `rules/`, where nothing exists — and
-  // nothing errors either; the model simply finds an empty store.
+test('the Bob global rules pointers are absolute, the project ones stay relative (BOB2)', () => {
+  // `~/.bob`'s carrier is `rules/geneseed.md`, one level BELOW the stores it points at. A `../`
+  // pointer does not climb from there: Bob keeps only a rule file's NAME (bob-code 2.2.3
+  // `dist/extension.js`, read not run: the loader stores `{filename, content}` and renders
+  // `#### geneseed.md`), so the model resolves `../memory` from the WORKSPACE, where nothing
+  // is. A global pointer is therefore the store's absolute path, `/`-separated so a Windows
+  // path never mixes separators. It is a code span, not a link: an absolute link target is
+  // what `linkProblems` refuses as non-hermetic.
   withoutStackGlobal(() => withDir((d) => {
     const cfg = path.join(d, 'dotbob3');
+    const cfgPosix = cfg.split(path.sep).join('/');
     globalEmit('bob', path.join(d, 'bundle'), cfg);
     const rules = read(cfg, 'rules', 'geneseed.md');
-    assert.ok(rules.includes('../memory'), 'the memory pointer does not climb');
-    assert.ok(!rules.includes('(memory/'), 'a bare memory/ pointer survived');
+    assert.ok(!rules.includes('../'), 'a workspace-relative ../ pointer survived');
+    assert.ok(rules.includes(`\`${cfgPosix}/memory/README.md\``), 'the memory pointer is not absolute');
+    assert.ok(rules.includes(`\`${cfgPosix}/notebook/\``), 'the notebook pointer is not absolute');
+    assert.ok(!rules.includes('\\'), 'a backslash separator reached the rules file');
+    assert.deepEqual(rules.match(/\]\((?:[A-Za-z]:)?\/[^)]*\)/g), null, 'an absolute link target');
+
+    // A project install is resolved from the workspace root, which is where its AGENTS.md is:
+    // its pointers stay relative (`.bob/…`), so a committed AGENTS.md works in any checkout.
+    const repo = path.join(d, 'bobrepo');
+    fs.mkdirSync(repo);
+    projectEmit('bob', repo, undefined);
+    const agentsMd = read(repo, 'AGENTS.md');
+    assert.ok(agentsMd.includes('](.bob/memory/README.md)'), 'the project memory link is not relative');
+    assert.ok(!agentsMd.includes(cfgPosix) && !agentsMd.includes('../'));
   }));
 });
 
