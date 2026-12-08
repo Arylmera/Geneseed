@@ -344,9 +344,20 @@ function safeName(sid) {
   return String(sid).replace(/[^A-Za-z0-9_.-]/g, "_")
 }
 
+// Law I's credential pattern, kept by tests/twins.mjs from js/hosts/hooks-prims.mjs.
+// ---- secret pattern twin: BEGIN — the OpenCode guard, learn and activity plugins carry this
+// block verbatim (tests/twins.mjs). Its name there is the guard's: its own `SECRET_RE` is a path pattern.
+const SECRET_CONTENT_RE =
+  /\b(?:AKIA[0-9A-Z]{16}|gh[pous]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{30,}|hf_[A-Za-z0-9]{30,}|sk-ant-[A-Za-z0-9_-]{20,}|xox[abprs]-[0-9A-Za-z-]{10,})\b|-----BEGIN [A-Z ]*PRIVATE KEY-----|\b(?:sk-(?:proj|svcacct|admin)-[A-Za-z0-9_-]{20,}|sk-[A-Za-z0-9]{40,}|sk-(?=[A-Za-z_-]*\d)[A-Za-z0-9_-]{20,}|AIza[0-9A-Za-z_-]{35}|npm_[A-Za-z0-9]{36,}|[sr]k_(?:live|test)_[A-Za-z0-9]{24,}|glpat-[A-Za-z0-9_-]{20,}|eyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]*)|\bBearer [A-Za-z0-9._~+/-]{20,}=*|\bAccountKey=[A-Za-z0-9+/]{20,}=*|https:\/\/hooks\.slack\.com\/(?:services|workflows|triggers)\/[A-Za-z0-9_/-]{20,}|\b[a-z][a-z0-9+.-]*:\/\/[^\s:/@]+:(?!(?:pass(?:word)?|secret|changeme|x+)@)[^\s:/@$<>{}*]{3,}@/;
+// ---- secret pattern twin: END
+// Every snippet passes it before it reaches disk; a match becomes `[redacted]` (js/hosts/activity.mjs).
+const SECRET_ALL = new RegExp(SECRET_CONTENT_RE.source, "g")
+
 // One-line snippet for a transcript/timeline text record (no full prose persisted).
-// Conversation prompts/replies pass a longer cap so the question stays readable.
-const snip = (s, n = SNIPPET_LEN) => String(s ?? "").replace(/\s+/g, " ").trim().slice(0, n)
+// Conversation prompts/replies pass a longer cap so the question stays readable. Redacted on the
+// WHOLE text, before the cut, so a secret the cut lands in is still whole.
+const snip = (s, n = SNIPPET_LEN) => String(s ?? "").replace(SECRET_ALL, "[redacted]")
+  .replace(/\s+/g, " ").trim().slice(0, n)
 const CONV_LEN = 240
 
 // --- IO ----------------------------------------------------------------------

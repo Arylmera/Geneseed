@@ -136,10 +136,21 @@ export const DONE_LIST = '.geneseed/done-checks.txt';
 // entropy" scan would fire on every hash and lockfile, and a gate that cries wolf gets
 // allow-listed. `sk-ant-` takes `_`: Anthropic keys are base64url, and a key whose first `_`
 // fell inside the first 20 characters slipped through. GitHub's classic `ghp_` tokens really are
-// alphanumeric only. The second group (OpenAI `sk-proj-`/`sk-`, Google `AIza`, npm, Stripe live) has no
-// trailing `\b`: these keys may end in `-` or `_`, and each is bounded by its length instead.
-export const SECRET_RE =
-  /\b(?:AKIA[0-9A-Z]{16}|ghp_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{30,}|sk-ant-[A-Za-z0-9_-]{20,}|xox[abprs]-[0-9A-Za-z-]{10,})\b|-----BEGIN [A-Z ]*PRIVATE KEY-----|\b(?:sk-(?:proj|svcacct|admin)-[A-Za-z0-9_-]{20,}|sk-[A-Za-z0-9]{40,}|AIza[0-9A-Za-z_-]{35}|npm_[A-Za-z0-9]{36,}|[sr]k_live_[A-Za-z0-9]{24,})/;
+// alphanumeric only, and so are its `gho_`/`ghs_`/`ghu_` siblings and Hugging Face's `hf_`. The
+// second group (OpenAI `sk-proj-`/`sk-`, Google `AIza`, npm, Stripe live and test, GitLab `glpat-`,
+// a JWT) has no trailing `\b`: these keys may end in `-` or `_`, and each is bounded by its length
+// instead. A short `sk-` key (LiteLLM's virtual keys, 22 url-safe characters) must hold a digit,
+// so an all-letter `sk-` word is not one. The rest carry their own context: `Bearer` and Azure's
+// `AccountKey=` take only a token-shaped run (never `<token>` or `${TOKEN}`), a Slack webhook only
+// its own host, and a URL only a password past its `user:`, never a placeholder one (`user:pass@`).
+// The rows of tests/unit/secret_pattern.test.mjs are the rule, written out.
+// ---- secret pattern twin: BEGIN — the OpenCode guard, learn and activity plugins carry this
+// block verbatim (tests/twins.mjs). Its name there is the guard's: its own `SECRET_RE` is a path pattern.
+export const SECRET_CONTENT_RE =
+  /\b(?:AKIA[0-9A-Z]{16}|gh[pous]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{30,}|hf_[A-Za-z0-9]{30,}|sk-ant-[A-Za-z0-9_-]{20,}|xox[abprs]-[0-9A-Za-z-]{10,})\b|-----BEGIN [A-Z ]*PRIVATE KEY-----|\b(?:sk-(?:proj|svcacct|admin)-[A-Za-z0-9_-]{20,}|sk-[A-Za-z0-9]{40,}|sk-(?=[A-Za-z_-]*\d)[A-Za-z0-9_-]{20,}|AIza[0-9A-Za-z_-]{35}|npm_[A-Za-z0-9]{36,}|[sr]k_(?:live|test)_[A-Za-z0-9]{24,}|glpat-[A-Za-z0-9_-]{20,}|eyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]*)|\bBearer [A-Za-z0-9._~+/-]{20,}=*|\bAccountKey=[A-Za-z0-9+/]{20,}=*|https:\/\/hooks\.slack\.com\/(?:services|workflows|triggers)\/[A-Za-z0-9_/-]{20,}|\b[a-z][a-z0-9+.-]*:\/\/[^\s:/@]+:(?!(?:pass(?:word)?|secret|changeme|x+)@)[^\s:/@$<>{}*]{3,}@/;
+// ---- secret pattern twin: END
+/** Law I's credential pattern, under the name every js/ reader imports. */
+export const SECRET_RE = SECRET_CONTENT_RE;
 
 // ---- test-weakening twin: BEGIN — adapters/opencode/plugins/geneseed-context.js carries everything
 // down to the END marker verbatim, with `export ` dropped (tests/plugins/context_done.test.mjs diffs the two).
