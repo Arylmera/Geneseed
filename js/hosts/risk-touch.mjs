@@ -14,10 +14,13 @@
  * recorded too: that only makes the gate stricter, never blinder. A file the session changes
  * through a shell (Bash, PowerShell) is NOT recorded, and the gate does not see it.
  *
- * WHAT A LINE HOLDS. `{"t": <ms>, "f": <absolute path>, "h": <content key | null | "?">}`: when,
- * which file, and the file's content just before this write (`contentKey`), `null` when it did
- * not exist, `"?"` when it was too large or unreadable. The Stop side compares the first `h` with
- * the file at the card's base: a difference means another agent had already changed that file.
+ * WHAT A LINE HOLDS. `{"t": <ms>, "f": <absolute path>, "h": <content key | null | "?">, "m": <ms>}`:
+ * when, which file, the file's content just before this write (`contentKey`), `null` when it did
+ * not exist, `"?"` when it was too large or unreadable, and its mtime just before this write (`m`,
+ * absent when the file could not be stat'ed). `m` comes from the stat the key needs anyway: no
+ * new syscall on the hot path. The Stop side compares the first `h` with the file at the card's
+ * base, and the first `m` with the session's start: a different content last changed before the
+ * session started means another agent had already changed that file (./risk-card.mjs, `touchedSince`).
  * A whole-file write to the risk card adds `"w"`, the key of the card it leaves, so a card on disk
  * with other content is known to be another writer's.
  *
@@ -65,12 +68,16 @@ export function samePath(a, b) {
   return n(a) === n(b);
 }
 
+/** `{ h }` as a line holds it, plus `m`, the file's mtime (ms), whenever the stat succeeded. */
 function keyOf(file) {
+  let m;
   try {
-    if (statSync(file).size > MAX_KEYED_BYTES) return '?';
-    return contentKey(readFileSync(file, 'utf8'));
+    const st = statSync(file);
+    m = st.mtimeMs;
+    if (st.size > MAX_KEYED_BYTES) return { h: '?', m };
+    return { h: contentKey(readFileSync(file, 'utf8')), m };
   } catch (e) {
-    return e && (e.code === 'ENOENT' || e.code === 'ENOTDIR') ? null : '?';
+    return { h: e && (e.code === 'ENOENT' || e.code === 'ENOTDIR') ? null : '?', ...(m === undefined ? {} : { m }) };
   }
 }
 
@@ -88,7 +95,8 @@ export function recordTouch(install, payload, files) {
     const ti = (payload.tool_input && typeof payload.tool_input === 'object') ? payload.tool_input : {};
     const lines = files.map((p) => {
       const f = path.resolve(cwd, p);
-      const row = { t, f, h: keyOf(f) };
+      /** @type {{ t: number, f: string, h: string | null, m?: number, w?: string }} */
+      const row = { t, f, ...keyOf(f) };
       if (path.basename(f) === 'risk-card.json' && path.basename(path.dirname(f)) === '.geneseed') {
         try {
           mkdirSync(path.dirname(f), { recursive: true });

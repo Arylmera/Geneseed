@@ -48,6 +48,9 @@ work in one checkout, so the gate reads only the files the session wrote with a 
 (`rule-gate` records them; OpenCode keeps them in memory), and only a card that session wrote last.
 Another session's card, dirty files, commits and new files are not its change. A file another agent
 had already changed before the session wrote it is a reason of its own: the session asks the user.
+Such a file counts only when it was last changed before the session started (Claude Code reads the
+start from its transcript, OpenCode from `session.created`): a file the session first changed
+through its own shell, then edited, is its own. With no start known, the content alone decides.
 Without a card, only a file the session first wrote since HEAD last moved (read off the reflog) is
-checked so, because an earlier one may be its own committed work. A file changed through a shell is
-not recorded, so the gate does not see it.
+checked so, because an earlier one may be its own committed work. A file changed only through a
+shell is not recorded, so the gate does not see it.

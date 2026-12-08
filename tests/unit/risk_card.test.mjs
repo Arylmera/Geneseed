@@ -428,6 +428,89 @@ test('learn on Stop, no card: a file another agent changed first is asked about,
   } finally { r.sb.cleanup(); }
 });
 
+// The session's start (review 2026-12, C1/Q20) is the first timestamp of its transcript that
+// carries its own session id. A file whose content before the session's first recorded write was
+// not HEAD's is shared only when that content dates from BEFORE the start (its mtime then): one
+// changed at or after the start is the session's own shell work (`sed -i`, a codegen, a build).
+// Each case pins the mtime by hand (`fs.utimesSync`), so no clock decides the answer.
+const START = Date.parse('2026-12-08T10:00:00.000Z');
+function transcript(r, { sid = 's', at = START } = {}) {
+  const file = path.join(r.sb.path, `transcript-${sid}.jsonl`);
+  // The lines a Claude Code transcript opens with: an owner line with no time, then the session's.
+  fs.writeFileSync(file, [
+    JSON.stringify({ type: 'session-owner', sessionId: sid }),
+    JSON.stringify({ type: 'queue-operation', operation: 'enqueue', timestamp: new Date(at).toISOString(), sessionId: sid }),
+    JSON.stringify({ type: 'user', timestamp: new Date(at + 5000).toISOString(), sessionId: sid, message: { content: 'go' } }),
+  ].map((l) => `${l}\n`).join(''));
+  return file;
+}
+const mtime = (r, rel, ms) => fs.utimesSync(path.join(r.proj, rel), ms / 1000, ms / 1000);
+/** `repo()` whose HEAD moved a minute ago: with no card, the session's writes all come after it. */
+function startedRepo() {
+  const r = repo();
+  const log = path.join(r.proj, '.git', 'logs', 'HEAD');
+  fs.writeFileSync(log, fs.readFileSync(log, 'utf8').replace(/> (\d+) /g, (_, s) => `> ${Number(s) - 60} `));
+  return r;
+}
+
+test('learn on Stop: a file the session changed through the shell, then edited, is not shared', () => {
+  for (const withCard of [false, true]) {
+    const r = startedRepo();
+    try {
+      if (withCard) r.writeCard({ actions: ['logic'], writeSet: ['src/a.js'] });
+      r.write('src/a.js', 'sed -i made this\n');
+      mtime(r, 'src/a.js', START + 1000);
+      r.touch('src/a.js', 'mine\n');
+      assert.equal(r.stop({ transcript_path: transcript(r) }).out, '',
+        `${withCard ? 'card' : 'no card'}: changed after the session started, so by the session itself`);
+    } finally { r.sb.cleanup(); }
+  }
+});
+
+test('learn on Stop: a file changed before the session started, then edited by it, is still shared', () => {
+  for (const withCard of [false, true]) {
+    const r = startedRepo();
+    try {
+      if (withCard) r.writeCard({ actions: ['logic'], writeSet: ['src/a.js'] });
+      r.write('src/a.js', 'other agent\n');
+      mtime(r, 'src/a.js', START - 1000);
+      r.touch('src/a.js', 'mine\n');
+      const out = r.stop({ transcript_path: transcript(r) }).out;
+      assert.notEqual(out, '', `${withCard ? 'card' : 'no card'}: the other agent's change is asked about`);
+      assert.match(JSON.parse(out).reason, /another agent had changed before this session wrote it: src\/a\.js/);
+    } finally { r.sb.cleanup(); }
+  }
+});
+
+test('learn on Stop: no start in the transcript\'s head keeps the content-only rule', () => {
+  // Each row: what it shows, then the transcript (a path; null: none in the payload).
+  const rows = [
+    ['no transcript_path', () => null],
+    ['a transcript that does not exist', (r) => path.join(r.sb.path, 'gone.jsonl')],
+    ['another session\'s lines only', (r) => transcript(r, { sid: 'other' })],
+    // A head is all that is read: a start past it is no start.
+    ['a start past the bounded head', (r) => {
+      const f = path.join(r.sb.path, 'long.jsonl');
+      fs.writeFileSync(f, `${JSON.stringify({ type: 'x', sessionId: 's', pad: 'p'.repeat(256 * 1024) })}\n`
+        + `${JSON.stringify({ type: 'user', timestamp: new Date(START).toISOString(), sessionId: 's' })}\n`);
+      return f;
+    }],
+  ];
+  for (const [what, make] of rows) {
+    const r = repo();
+    try {
+      r.writeCard({ actions: ['logic'], writeSet: ['src/a.js'] });
+      r.write('src/a.js', 'sed -i made this\n');
+      mtime(r, 'src/a.js', START + 1000);
+      r.touch('src/a.js', 'mine\n');
+      const tp = make(r);
+      const out = r.stop(tp ? { transcript_path: tp } : {}).out;
+      assert.notEqual(out, '', `${what}: the start is unknown, so a changed file is shared as before`);
+      assert.match(JSON.parse(out).reason, /another agent had changed before this session wrote it: src\/a\.js/, what);
+    } finally { r.sb.cleanup(); }
+  }
+});
+
 // `installMode` and `installPreset` are hand copies of ./installs.mjs's `modeOfDir` and `trustOfDir`
 // (importing that module costs every Stop some 50 ms). Each row is an install layout; for every host
 // the no-card gate runs on, and for no host, the copy must read what the original reads. The
