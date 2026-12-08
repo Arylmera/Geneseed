@@ -294,20 +294,26 @@ const log = (msg) => say(msg)
 // ---- the gate ledger ------------------------------------------------------------
 // The twin of `ledger()` in js/hosts/hooks.mjs: one JSON line per BLOCK into the install's
 // `notebook/gates.jsonl` (`notebookHome`: `<cfg>/notebook` for a global install,
-// `<repo>/notebook` for a project one), the rule and never the content, so `geneseed status`
-// and the console can count what the boundary actually caught on an OpenCode install too. A
-// warning is not recorded (nothing was refused) and neither is `GENESEED_GUARD=warn`.
+// `<repo>/notebook` for a project one), so `geneseed status`, `geneseed gates` and the console
+// can count and list what the boundary actually caught on an OpenCode install too. The record is
+// `gateRecord`'s (a twin of js/hosts/hooks-prims.mjs): the rule, the gate text id, a target that
+// says only WHERE (a file path, or a command's head) masked and capped, the session — never the
+// content. A warning is not recorded (nothing was refused) and neither is `GENESEED_GUARD=warn`.
 // `notebook/` is never created here — an install without one (or a test importing this file)
 // records nothing. Each loaded copy records its OWN refusals, with no stand-down: a global and a
 // project copy judge a call each from its own carrier AGENT.md (gates, packs, excluded rules), so
-// the copy that can record is not always the copy that refused. Capped at the newest
-// MAX_LEDGER_LINES like the hook's; never throws, never decides.
-const MAX_LEDGER_LINES = 1000
-async function ledger(rule) {
+// the copy that can record is not always the copy that refused. Rotated, never trimmed, past
+// LEDGER_ROTATE_BYTES like the hook's: the file becomes `gates.1.jsonl`. Never throws, never decides.
+const LEDGER_ROTATE_BYTES = 256 * 1024
+// `detail` may be a function: the caller's record of the call is built here, inside the try, so a
+// call shape it cannot read costs the record its fields, never the refusal.
+async function ledger(rule, detail = {}) {
   // `geneseed doctor --probe` blocks on purpose; its blocks are not the user's (the twin of
   // the same line in js/hosts/hooks.mjs). The record only — never the decision.
   if (process.env.GENESEED_GATE_PROBE) return
   try {
+    let extra = {}
+    try { extra = typeof detail === "function" ? detail() : detail } catch { /* the bare record */ }
     const bases = []
     if (process.env.GENESEED_HARNESS) bases.push(process.env.GENESEED_HARNESS)
     const own = notebookHome()
@@ -316,13 +322,13 @@ async function ledger(rule) {
       const dir = path.join(base, "notebook")
       if (!(await isDir(dir))) continue
       const file = path.join(dir, "gates.jsonl")
-      await fs.appendFile(file, `${JSON.stringify({
-        ts: new Date().toISOString(), verb: "guard", rule, cwd: process.cwd(),
-      })}\n`)
-      const lines = (await fs.readFile(file, "utf8")).split("\n").filter(Boolean)
-      if (lines.length > MAX_LEDGER_LINES) {
-        await fs.writeFile(file, `${lines.slice(-MAX_LEDGER_LINES).join("\n")}\n`)
-      }
+      try {
+        if ((await fs.stat(file)).size >= LEDGER_ROTATE_BYTES) await fs.rename(file, path.join(dir, "gates.1.jsonl"))
+      } catch { /* no ledger yet, or another block rotated it first */ }
+      await fs.appendFile(file, `${JSON.stringify(gateRecord({
+        ts: new Date().toISOString(), verb: "guard", rule, cwd: process.cwd(), ...extra,
+      }))}
+`)
       return
     }
   } catch { /* the ledger never decides */ }
@@ -345,6 +351,41 @@ const SECRET_WARN_RE = [/(^|[\\/])\.env(\.local|\.[^\\/]+\.local)?$/i]
 const SECRET_CONTENT_RE =
   /\b(?:AKIA[0-9A-Z]{16}|gh[pous]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{30,}|hf_[A-Za-z0-9]{30,}|sk-ant-[A-Za-z0-9_-]{20,}|xox[abprs]-[0-9A-Za-z-]{10,})\b|-----BEGIN [A-Z ]*PRIVATE KEY-----|\b(?:sk-(?:proj|svcacct|admin)-[A-Za-z0-9_-]{20,}|sk-[A-Za-z0-9]{40,}|sk-(?=[A-Za-z_-]*\d)[A-Za-z0-9_-]{20,}|AIza[0-9A-Za-z_-]{35}|npm_[A-Za-z0-9]{36,}|[sr]k_(?:live|test)_[A-Za-z0-9]{24,}|glpat-[A-Za-z0-9_-]{20,}|eyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]*)|\bBearer [A-Za-z0-9._~+/-]{20,}=*|\bAccountKey=[A-Za-z0-9+/]{20,}=*|https:\/\/hooks\.slack\.com\/(?:services|workflows|triggers)\/[A-Za-z0-9_/-]{20,}|\b[a-z][a-z0-9+.-]*:\/\/[^\s:/@]+:(?!(?:pass(?:word)?|secret|changeme|x+)@)[^\s:/@$<>{}*]{3,}@/;
 // ---- secret pattern twin: END
+
+// One gate ledger record (`ledger` above): copied from js/hosts/hooks-prims.mjs by tests/twins.mjs,
+// so this guard and the Claude-family hook write one record shape. Its docblock is there.
+function gateRecord(e) {
+  const rec = { ts: e.ts, verb: e.verb, rule: e.rule, cwd: e.cwd };
+  if (typeof e.textId === 'string' && e.textId) rec.textId = e.textId;
+  let target = '';
+  if (e.kind === 'shell' && typeof e.value === 'string') {
+    const toks = e.value.split(/\r?\n/)[0].trim().split(/\s+/);
+    let i = 0;
+    while (i < toks.length && /^[A-Za-z_][A-Za-z0-9_]*=/.test(toks[i])) i += 1;
+    // A quoted program (`"C:/Program Files/…/git.exe"`) splits at its space: no head beats a wrong one.
+    const prog = /^["']/.test(toks[i] || '') ? '' : String(toks[i] || '').split(/[\\/]/).pop();
+    if (/^[A-Za-z0-9][A-Za-z0-9._+-]*$/.test(prog)) {
+      const words = [prog];
+      for (const t of toks.slice(i + 1)) {
+        if (!/^[a-z][a-z0-9._-]*$/.test(t) && !/^--?[A-Za-z][A-Za-z0-9-]*$/.test(t)) break;
+        words.push(t);
+      }
+      target = words.join(' ');
+    }
+  } else if (e.kind === 'file' && typeof e.value === 'string' && e.value) {
+    const base = typeof e.base === 'string' && e.base ? e.base : String(e.cwd || '');
+    const abs = path.resolve(base, e.value);
+    const rel = path.relative(base, abs);
+    target = (rel && !rel.startsWith('..') && !path.isAbsolute(rel) ? rel : abs).replace(/\\/g, '/');
+  }
+  if (target) {
+    target = target.replace(new RegExp(SECRET_CONTENT_RE.source, 'g'), '***');
+    target = SECRET_CONTENT_RE.test(target) ? '' : target.slice(0, 120);
+  }
+  if (target) rec.target = target;
+  if (typeof e.session === 'string' && e.session) rec.session = e.session.slice(0, 120);
+  return rec;
+}
 
 // Catastrophic, effectively irreversible shell → BLOCK. Both Unix and Windows shells,
 // since OpenCode runs natively on Windows and the agent may emit cmd / PowerShell.
@@ -3086,7 +3127,19 @@ export const GeneseedGuard = async (ctx) => {
       // A refusal's words, through `gateSafe` (the ownership reason is the agent's, so it keeps its
       // own): `runGate` below lets a call past any error but a deny, so the words must not throw.
       // No count: no `editPairs` here, and the line reads whole without one.
-      const refused = (id, facts) => gateSafe(id, "refused", facts)
+      // `said` keeps the text id of the words a `deny` below is handed, for its record; `at` is
+      // the call the running gate judges (`judge`), for the record's target.
+      let said = null
+      let at = null
+      const refused = (id, facts) => { said = id; return gateSafe(id, "refused", facts) }
+      const recordOf = (textId) => {
+        const a = at && at.args
+        const command = at && hasAny(at.tool, SHELL_TOOLS) ? pickCommand(a) : ""
+        let file = typeof command === "string" && command ? undefined : plainPaths(a)[0]
+        if (!command && file === undefined) { try { file = pickPath(a, cwd)[0] } catch { /* no target */ } }
+        return { ...(textId ? { textId } : {}), ...(typeof command === "string" && command ? { kind: "shell", value: command } : { kind: "file", value: file }),
+          ...(typeof input?.sessionID === "string" ? { session: input.sessionID } : {}), base: cwd }
+      }
       // V1's explanations, held to the end of this hook: a later gate may still refuse the call, and a
       // note about a dialog that never comes is a false one. V2 posts from `evaluate` instead.
       const notes = []
@@ -3095,7 +3148,9 @@ export const GeneseedGuard = async (ctx) => {
       const deny = async (why, rule) => {
         if (WARN_ONLY) { log(`WARN (would block): ${why}`); warned = true; return false }
         log(`BLOCKED: ${why}`)
-        await ledger(rule)
+        const textId = said
+        said = null
+        await ledger(rule, () => recordOf(textId))
         throw new Error(`[geneseed-guard] blocked: ${why}`)
       }
       // Each gate runs alone. Our own deny propagates. Any other error is that gate's alone: it is
@@ -3111,7 +3166,7 @@ export const GeneseedGuard = async (ctx) => {
           log(`gate error in ${name} (the other gates still run): ${what}`)
           if (failure) return
           failure = { name, what }
-          await ledger("gate-error")
+          await ledger("gate-error", () => recordOf("gate-error"))
         }
       }
       // A call no gate refused and one gate could not judge: each host answers to its own ceiling
@@ -3299,10 +3354,13 @@ export const GeneseedGuard = async (ctx) => {
         ]
       }
       const judge = async (tool, args, depth) => {
+        const outer = at
         for (const [name, gate] of gatesFor(tool, args, depth)) {
+          at = { tool, args }
           await runGate(name, gate)
-          if (warned) return
+          if (warned) break
         }
+        at = outer
       }
       await judge(tool, args, 0)
       await unjudged()

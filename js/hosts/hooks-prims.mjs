@@ -152,6 +152,61 @@ export const SECRET_CONTENT_RE =
 /** Law I's credential pattern, under the name every js/ reader imports. */
 export const SECRET_RE = SECRET_CONTENT_RE;
 
+/**
+ * ONE GATE LEDGER RECORD, the one home of its shape: `ledger()` in `./hooks.mjs` and the OpenCode
+ * guard's `ledger()` both build every line through this (the guard's copy is a `decl` twin,
+ * tests/twins.mjs), so the two hosts write the same record for the same verdict.
+ *
+ * `{ts, verb, rule, cwd}` always; then `textId` (the gate text id, `discard-work`, `outbound`),
+ * `target` and `session` (the host's session id), each only when it is there to record.
+ *
+ * `target` is the one field that reads the call, and a ledger that stored the call would be a
+ * place a secret lands (the record is kept for months, and `geneseed gates` prints it). So it
+ * holds only what says WHERE, never what was written:
+ *   - `kind: 'file'`: the file path, relative to `base` (else `cwd`) when it lies under it, with
+ *     forward slashes on every OS;
+ *   - `kind: 'shell'`: the command HEAD only. Leading `NAME=value` assignments are skipped; then
+ *     the program (its basename; a quoted one gives no head), then each word that reads as a subcommand (lowercase
+ *     `[a-z][a-z0-9._-]*`) or a bare flag (`-x`, `--name`, never `--name=value`), up to the first
+ *     argument that is neither. So `git reset --hard HEAD~1` records `git reset --hard`, and a
+ *     quoted string, a URL, a path or an `=value` ends the head before it can carry a value;
+ *   - anything else: no target.
+ * Masked anyway with Law I's pattern, BEFORE the 120-character cap (a cap that cut a credential
+ * first could leave a prefix the pattern no longer matches); a target that still matches is dropped.
+ */
+export function gateRecord(e) {
+  const rec = { ts: e.ts, verb: e.verb, rule: e.rule, cwd: e.cwd };
+  if (typeof e.textId === 'string' && e.textId) rec.textId = e.textId;
+  let target = '';
+  if (e.kind === 'shell' && typeof e.value === 'string') {
+    const toks = e.value.split(/\r?\n/)[0].trim().split(/\s+/);
+    let i = 0;
+    while (i < toks.length && /^[A-Za-z_][A-Za-z0-9_]*=/.test(toks[i])) i += 1;
+    // A quoted program (`"C:/Program Files/…/git.exe"`) splits at its space: no head beats a wrong one.
+    const prog = /^["']/.test(toks[i] || '') ? '' : String(toks[i] || '').split(/[\\/]/).pop();
+    if (/^[A-Za-z0-9][A-Za-z0-9._+-]*$/.test(prog)) {
+      const words = [prog];
+      for (const t of toks.slice(i + 1)) {
+        if (!/^[a-z][a-z0-9._-]*$/.test(t) && !/^--?[A-Za-z][A-Za-z0-9-]*$/.test(t)) break;
+        words.push(t);
+      }
+      target = words.join(' ');
+    }
+  } else if (e.kind === 'file' && typeof e.value === 'string' && e.value) {
+    const base = typeof e.base === 'string' && e.base ? e.base : String(e.cwd || '');
+    const abs = path.resolve(base, e.value);
+    const rel = path.relative(base, abs);
+    target = (rel && !rel.startsWith('..') && !path.isAbsolute(rel) ? rel : abs).replace(/\\/g, '/');
+  }
+  if (target) {
+    target = target.replace(new RegExp(SECRET_CONTENT_RE.source, 'g'), '***');
+    target = SECRET_CONTENT_RE.test(target) ? '' : target.slice(0, 120);
+  }
+  if (target) rec.target = target;
+  if (typeof e.session === 'string' && e.session) rec.session = e.session.slice(0, 120);
+  return rec;
+}
+
 // ---- test-weakening twin: BEGIN — adapters/opencode/plugins/geneseed-context.js carries everything
 // down to the END marker verbatim, with `export ` dropped (tests/plugins/context_done.test.mjs diffs the two).
 

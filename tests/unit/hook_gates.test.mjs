@@ -164,6 +164,78 @@ test('an ask writes one ledger line naming the rule; a defer writes nothing', ()
   });
 });
 
+// WHAT A RECORD SAYS, per gate kind (`gateRecord`, ./hooks-prims.mjs). Beside the rule: the gate
+// text id, the target, and the session the payload names. A file gate's target is the path,
+// relative to the payload's cwd; a shell gate's is the command HEAD only — the program and its
+// subcommand and flag words, up to the first other argument — so a token later in the command is
+// never read, and one in the head itself is masked. A crashed gate has its text id and no target.
+// `ts` and `cwd` are the writer's own and are checked for shape only.
+test('a ledger record names the gate text, the target head and the session, never a token', () => {
+  withLedgerRoot((root, ledger) => {
+    const TOKEN = 'sk-abcdefghij1234567890ab';
+    const work = path.join(root, 'work');
+    const bash = (command) => JSON.stringify({ tool_name: 'Bash', session_id: 's-1', cwd: work, tool_input: { command } });
+    askDecision(hookRun('git-gate', { root, stdin: bash(LAW4_ALWAYS) }), 'law4');
+    askDecision(hookRun('git-gate', { root, stdin: bash(`npm publish ${TOKEN}`), cwd: PLAIN }), 'publish');
+    // The same row as the OpenCode guard's record test (tests/plugins/guard.test.mjs): one record on both hosts.
+    askDecision(hookRun('git-gate', { root, stdin: bash(`rm -rf ${TOKEN} /`) }), 'catastrophic');
+    askDecision(hookRun('git-gate', { root, stdin: bash(`TOKEN=${TOKEN} git commit -m "use ${TOKEN}"`), cwd: PLAIN }), 'commit');
+    askDecision(hookRun('rule-gate', { root, stdin: JSON.stringify({ tool_name: 'Write', session_id: 's-2', cwd: work,
+      tool_input: { file_path: path.join(work, 'src', 'conf.js'), content: `key = "${TOKEN}"` } }) }), 'secret');
+    askDecision(hookRun('rule-gate', { root, stdin: JSON.stringify({ tool_name: 'Write', cwd: work,
+      tool_input: { file_path: path.join(root, 'elsewhere', 'id_rsa') } }) }), 'key file');
+    askDecision(hookRun('rule-gate', { root, stdin: 'not json' }), 'not-json');
+    const text = fs.readFileSync(ledger, 'utf8');
+    assert.ok(!text.includes(TOKEN), `the token reached the ledger: ${text}`);
+    const lines = text.trim().split('\n').map((l) => JSON.parse(l));
+    for (const l of lines) { assert.match(l.ts, /^\d{4}-/); assert.equal(typeof l.cwd, 'string'); }
+    const keyFile = path.join(root, 'elsewhere', 'id_rsa').replace(/\\/g, '/');
+    assert.deepEqual(lines.map(({ ts, cwd, ...rest }) => rest), [
+      { verb: 'git-gate', rule: 'law-4', textId: 'drop-recovery', target: 'git reflog expire', session: 's-1' },
+      { verb: 'git-gate', rule: 'law-4', textId: 'outbound', target: 'npm publish ***', session: 's-1' },
+      { verb: 'git-gate', rule: 'law-4', textId: 'catastrophic', target: 'rm -rf ***', session: 's-1' },
+      { verb: 'git-gate', rule: 'process-5', textId: 'commit', target: 'git commit -m', session: 's-1' },
+      { verb: 'rule-gate', rule: 'law-1', textId: 'secret', target: 'src/conf.js', session: 's-2' },
+      { verb: 'rule-gate', rule: 'law-1', textId: 'secret-file', target: keyFile },
+      { verb: 'rule-gate', rule: 'gate-error', textId: 'gate-error' },
+    ]);
+  });
+});
+
+// `gateRecord` alone, one row per rule of its docblock. Pure: no clock, no cwd but the one given.
+test('gateRecord: the head, the path, the mask and the cap, row by row', async () => {
+  const { gateRecord } = await import('../../js/hosts/hooks-prims.mjs');
+  const base = path.resolve('/w/repo');
+  const at = { ts: 'T', verb: 'v', rule: 'r', cwd: base };
+  const target = (kind, value, extra = {}) => gateRecord({ ...at, kind, value, ...extra }).target;
+  const rows = [
+    // [kind, value, target]
+    ['shell', 'git reset --hard HEAD~1', 'git reset --hard'],
+    ['shell', 'gh pr merge --admin 42', 'gh pr merge --admin'],
+    ['shell', 'npm publish', 'npm publish'],
+    ['shell', '/usr/bin/git push --force-with-lease=main origin', 'git push'],
+    ['shell', 'GH_TOKEN=ghp_abcdefghijklmnopqrstuvwxyz0123456789 gh release create', 'gh release create'],
+    // A token that reads as a word stays in the head, and the mask takes it.
+    ['shell', 'gh auth login --with-token ghp_abcdefghijklmnopqrstuvwxyz0123456789', 'gh auth login --with-token ***'],
+    ['shell', 'curl --token=sk-abcdefghij1234567890ab https://x', 'curl'],
+    ['shell', 'tool sk-abcdefghij1234567890ab', 'tool ***'],
+    ['shell', 'Remove-Item -Recurse -Force C:\\x', 'Remove-Item -Recurse -Force'],
+    ['shell', 'git status\ngit push', 'git status'],
+    ['shell', '"C:/Program Files/Git/bin/git.exe" push', undefined],
+    ['shell', '', undefined],
+    ['file', path.join(base, 'src', 'a.js'), 'src/a.js'],
+    ['file', 'docs/b.md', 'docs/b.md'],
+    ['file', path.resolve('/w/other/c.txt'), path.resolve('/w/other/c.txt').replace(/\\/g, '/')],
+    ['other', 'git push', undefined],
+  ];
+  for (const [kind, value, want] of rows) assert.equal(target(kind, value), want, `${kind}: ${value}`);
+  assert.equal(target('shell', `run ${'a'.repeat(200)}`).length, 120, 'capped at 120');
+  assert.deepEqual(gateRecord({ ...at, textId: 'outbound', session: 'abc' }),
+    { ts: 'T', verb: 'v', rule: 'r', cwd: base, textId: 'outbound', session: 'abc' });
+  assert.deepEqual(gateRecord({ ...at, textId: '', session: '' }), at, 'an empty field is left out');
+  assert.equal(target('file', 'x.js', { base: path.resolve('/w/repo/sub') }), 'x.js', 'base wins over cwd');
+});
+
 // `GENESEED_GATE_PROBE` is how `doctor --probe` keeps its own asks out of `status`'s counts.
 // It must silence the RECORD and nothing else: the same payload gives the same bytes and exit
 // code with and without it, on Claude's ask tier and on Bob's exit-2 tier alike.
@@ -183,17 +255,29 @@ test('GENESEED_GATE_PROBE skips the ledger line and never changes the verdict', 
   });
 });
 
-// The cap. 1000 lines is the ceiling; the 1001st ask drops the OLDEST line, never the newest,
-// so `status` keeps counting the asks that still describe how this install is being used.
-test('the ledger keeps the newest 1000 lines and drops the oldest on the next ask', () => {
+// ROTATION, not eviction. Past 256 KiB the live file is renamed to `gates.1.jsonl` (an older one
+// is replaced) and the next record starts a new file, so no record is lost before it has spent a
+// whole rotation in `gates.1.jsonl`: at ~200-250 bytes a record, that is ~1000-1300 records per
+// file, and at least that many kept. Below the threshold nothing moves.
+test('the ledger rotates to gates.1.jsonl past 256 KiB and never drops a line below it', () => {
   withLedgerRoot((root, ledger) => {
-    const seed = Array.from({ length: 1000 }, (_, i) => JSON.stringify({ ts: 't', verb: 'seed', rule: `r${i}`, cwd: '.' }));
-    fs.writeFileSync(ledger, `${seed.join('\n')}\n`);
-    askDecision(hookRun('git-gate', { root, stdin: bashPayload('git push') }), 'push');
-    const lines = fs.readFileSync(ledger, 'utf8').trim().split('\n').map((l) => JSON.parse(l));
-    assert.equal(lines.length, 1000);
-    assert.equal(lines[0].rule, 'r1', 'the oldest line is the one that goes');
-    assert.equal(lines.at(-1).rule, 'process-5', 'the newest ask survives the trim');
+    const rotated = path.join(root, 'notebook', 'gates.1.jsonl');
+    const line = (i) => JSON.stringify({ ts: 't', verb: 'seed', rule: `r${i}`, cwd: '.' });
+    // 1 byte under: no rotation, the ask appends.
+    const under = `${line(0)}\n`.padEnd(256 * 1024 - 1, ' ');
+    fs.writeFileSync(ledger, under);
+    askDecision(hookRun('git-gate', { root, stdin: bashPayload(LAW4_ALWAYS) }), 'under');
+    assert.ok(!fs.existsSync(rotated), 'below the threshold nothing rotates');
+    assert.ok(fs.readFileSync(ledger, 'utf8').startsWith(under), 'and nothing is trimmed');
+    // At the threshold: the full file becomes gates.1.jsonl, whole, replacing an older one.
+    fs.writeFileSync(rotated, 'old\n');
+    const seed = Array.from({ length: 2000 }, (_, i) => line(i)).join('\n');
+    const full = `${seed}\n`.padEnd(256 * 1024, ' ');
+    fs.writeFileSync(ledger, full);
+    askDecision(hookRun('git-gate', { root, stdin: bashPayload(LAW4_ALWAYS) }), 'at');
+    assert.equal(fs.readFileSync(rotated, 'utf8'), full, 'the rotated file is the old live file, whole');
+    const fresh = fs.readFileSync(ledger, 'utf8').trim().split('\n').map((l) => JSON.parse(l));
+    assert.deepEqual(fresh.map((l) => [l.verb, l.rule]), [['git-gate', 'law-4']], 'the new file holds the new record alone');
   });
 });
 

@@ -401,7 +401,9 @@ behaviour** — nothing changes the machine's current agent/model unless you opt
   `.env` writes. `GENESEED_GUARD=off` disables it, `=warn` downgrades
   blocks to warnings. Every **block** appends one line to the install's
   `notebook/gates.jsonl` (rule `law-1` / `law-4` / `process-1` / `wiki` / `ownership`, a timestamp,
-  never the path or command; `<repo>/notebook` for a project install) — the same ledger the
+  the gate text id, the session, and a target that is only the file path or the command's head,
+  masked and capped, never the content; `<repo>/notebook` for a project install; rotated to
+  `gates.1.jsonl` past 256 KiB) — the same ledger the
   Claude-family hooks write, so
   `geneseed status` counts what the boundary caught on every host. Warnings are not
   recorded.

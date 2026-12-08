@@ -56,7 +56,7 @@ Nothing on the new machine is overwritten. A fact, a profile, a wiki manifest or
 
 ### What does not travel
 
-- Machine state: the cache, old backups, the install registry and the default install, and what the hooks log in a notebook (`gates.jsonl`, `usage.jsonl`, `agent-runs.jsonl`, `done-gate/`, `store-baseline/`).
+- Machine state: the cache, old backups, the install registry and the default install, and what the hooks log in a notebook (`gates.jsonl` and `gates.1.jsonl`, `usage.jsonl`, `agent-runs.jsonl`, `done-gate/`, `store-baseline/`).
 - A folder under `skills/` that is not a skill: no `SKILL.md` at its root, or a name that starts with a dot. The backup names it.
 - A skill that is a link (for example to a vault): the report names it and its old target.
 - Project installs: the report names each folder; run the install there again.

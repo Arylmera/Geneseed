@@ -182,6 +182,67 @@ test("a block is ledgered under the rule it tripped; an allow writes nothing", a
   }
 })
 
+// WHAT A BLOCK RECORDS: the record `gateRecord` builds, the same function the hook's ledger
+// uses (a `decl` twin, tests/twins.mjs), so a block here and an ask there read alike. The gate
+// text id, a target that says only where (a file path; a command's head, the token in it masked),
+// and the session OpenCode names. `ts` and `cwd` are checked for shape only. The `rm` row is the
+// hook's own row in tests/unit/hook_gates.test.mjs ("the same record on both hosts").
+test("a block's record names the gate text, the target and the session, never a token", async () => {
+  const harness = path.join(tmp, "harness-record")
+  await fs.mkdir(path.join(harness, "notebook"), { recursive: true })
+  const saved = process.env.GENESEED_HARNESS
+  process.env.GENESEED_HARNESS = harness
+  const TOKEN = "sk-abcdefghij1234567890ab"
+  const run = async (tool, args) => {
+    try { await hook({ tool, args, sessionID: "ses_1" }, {}); return false } catch { return true }
+  }
+  try {
+    const ledger = path.join(harness, "notebook", "gates.jsonl")
+    assert.equal(await run("write", { filePath: "/home/me/.ssh/id_rsa" }), true)
+    assert.equal(await run("bash", { command: `rm -rf ${TOKEN} /` }), true)
+    assert.equal(await run("write", { filePath: path.join(process.cwd(), "notes", "x.md"), content: `k = "${TOKEN}"` }), true)
+    const text = await fs.readFile(ledger, "utf8")
+    assert.ok(!text.includes(TOKEN), text)
+    const lines = text.trim().split("\n").map((l) => JSON.parse(l))
+    for (const l of lines) { assert.match(l.ts, /^\d{4}-/); assert.equal(typeof l.cwd, "string") }
+    assert.deepEqual(lines.map(({ ts, cwd, ...rest }) => rest), [
+      { verb: "guard", rule: "law-1", textId: "secret-file", target: path.resolve("/home/me/.ssh/id_rsa").replace(/\\/g, "/"), session: "ses_1" },
+      { verb: "guard", rule: "law-4", textId: "catastrophic", target: "rm -rf ***", session: "ses_1" },
+      { verb: "guard", rule: "law-1", textId: "secret", target: "notes/x.md", session: "ses_1" },
+    ])
+  } finally {
+    if (saved === undefined) delete process.env.GENESEED_HARNESS
+    else process.env.GENESEED_HARNESS = saved
+  }
+})
+
+// Rotation, as the hook's: past 256 KiB the live file becomes gates.1.jsonl, whole, and the block
+// starts a new file; below it nothing moves.
+test("the guard's ledger rotates to gates.1.jsonl past 256 KiB", async () => {
+  const harness = path.join(tmp, "harness-rotate")
+  await fs.mkdir(path.join(harness, "notebook"), { recursive: true })
+  const saved = process.env.GENESEED_HARNESS
+  process.env.GENESEED_HARNESS = harness
+  try {
+    const ledger = path.join(harness, "notebook", "gates.jsonl")
+    const rotated = path.join(harness, "notebook", "gates.1.jsonl")
+    const under = "{}\n".padEnd(256 * 1024 - 1, " ")
+    await fs.writeFile(ledger, under)
+    assert.equal(await blocked("bash", { command: "rm -rf /" }), true)
+    assert.equal(await isFileAt(rotated), false, "below the threshold nothing rotates")
+    const full = "{}\n".padEnd(256 * 1024, " ")
+    await fs.writeFile(ledger, full)
+    await fs.writeFile(rotated, "old\n")
+    assert.equal(await blocked("bash", { command: "rm -rf /" }), true)
+    assert.equal(await fs.readFile(rotated, "utf8"), full, "the rotated file is the old live file, whole")
+    const fresh = (await fs.readFile(ledger, "utf8")).trim().split("\n").map((l) => JSON.parse(l))
+    assert.deepEqual(fresh.map((l) => [l.verb, l.rule]), [["guard", "law-4"]])
+  } finally {
+    if (saved === undefined) delete process.env.GENESEED_HARNESS
+    else process.env.GENESEED_HARNESS = saved
+  }
+})
+
 test("no notebook/ dir means no ledger and no mkdir", async () => {
   const harness = path.join(tmp, "bare")
   await fs.mkdir(harness, { recursive: true })
@@ -1152,6 +1213,29 @@ test("a gate that throws does not stop the next one; the error is ledgered, and 
     assert.deepEqual(rules, ["gate-error", "law-4", "gate-error", "gate-error"])
     assert.deepEqual(toasts, ['Geneseed gate error: the paths check failed with "poisoned", so it did not judge a tool call, '
       + "and the call ran. The other checks still ran. Run geneseed doctor to find the fault."])
+  } finally {
+    if (saved === undefined) delete process.env.GENESEED_HARNESS
+    else process.env.GENESEED_HARNESS = saved
+  }
+})
+
+// The record of a call is built inside the ledger's own try: arguments the record cannot read
+// cost it its fields, never the hook. Here every gate fails reading `file` (each a `gate-error`,
+// the first one ledgered), and the record of the call fails the same way. The call is let past
+// as any unjudged call is, the line is the bare record, and no error leaves the hook. LAST in the
+// file: a gate error is told once per gate name per process (`tellGateError`), and the gate-error
+// test above must be the first to tell the `paths` one.
+test("a call the record cannot read is ledgered bare and never breaks the hook", async () => {
+  const harness = path.join(tmp, "harness-bare")
+  await fs.mkdir(path.join(harness, "notebook"), { recursive: true })
+  const saved = process.env.GENESEED_HARNESS
+  process.env.GENESEED_HARNESS = harness
+  try {
+    const args = { content: "x" }
+    Object.defineProperty(args, "file", { enumerable: true, get() { throw new Error("unreadable") } })
+    await hook({ tool: "write", args, sessionID: "ses_1" }, {})
+    const lines = (await fs.readFile(path.join(harness, "notebook", "gates.jsonl"), "utf8")).trim().split("\n").map((l) => JSON.parse(l))
+    assert.deepEqual(lines.map(({ ts, cwd, ...rest }) => rest), [{ verb: "guard", rule: "gate-error" }])
   } finally {
     if (saved === undefined) delete process.env.GENESEED_HARNESS
     else process.env.GENESEED_HARNESS = saved

@@ -70,6 +70,7 @@ before(() => {
     put(path.join(d, 'notebook', 'ledger.md'), `${h} ledger\n`);
     put(path.join(d, 'notebook', 'deep', 'n.txt'), 'nested note\n');
     put(path.join(d, 'notebook', 'gates.jsonl'), '{}\n');
+    put(path.join(d, 'notebook', 'gates.1.jsonl'), '{}\n');
     put(path.join(d, 'notebook', 'usage.jsonl'), '{}\n');
     put(path.join(d, 'notebook', 'agent-runs.jsonl'), '{}\n');
     put(path.join(d, 'notebook', 'done-gate', 's.json'), '{}');
@@ -113,7 +114,7 @@ for (const h of NAMES) {
     ].sort());
     // What stays behind is named, never dropped in silence.
     const left = back.manifest.hostSkipped.filter((s) => s.startsWith(`${h} `)).sort();
-    assert.deepEqual(left, [`${h} notebook/agent-runs.jsonl`, `${h} notebook/done-gate`, `${h} notebook/gates.jsonl`,
+    assert.deepEqual(left, [`${h} notebook/agent-runs.jsonl`, `${h} notebook/done-gate`, `${h} notebook/gates.1.jsonl`, `${h} notebook/gates.jsonl`,
       `${h} notebook/store-baseline`, `${h} notebook/usage.jsonl`, `${h} skills/.trash`, `${h} skills/loose.md`,
       `${h} skills/synced`].sort());
   });

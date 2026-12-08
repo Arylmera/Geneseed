@@ -703,6 +703,8 @@ function saveCap(file, state) {
 export function doneGate(meta, args, install, read = tailReader(), say = (text) => out(`${JSON.stringify({ systemMessage: text })}\n`)) {
   try {
     const sub = meta.hook_event_name === 'SubagentStop';
+    // Every ledger line of this Stop names the session it ended (`gateRecord`).
+    const inSession = typeof meta.session_id === 'string' ? { session: meta.session_id } : {};
     const cwd = typeof meta.cwd === 'string' && meta.cwd ? meta.cwd : process.cwd();
     const cwdRoot = gitRootOf(cwd);
     if (!sub && !cwdRoot) return null;
@@ -758,7 +760,7 @@ export function doneGate(meta, args, install, read = tailReader(), say = (text) 
     const advise = (...said) => {
       if (weakened.length) {
         // A stable id, not a law number: an advisory is no hook-pinned rule (`HOOK_PINNED`).
-        recordGate(install, ADVISORY_VERB, 'cure-the-cause');
+        recordGate(install, ADVISORY_VERB, 'cure-the-cause', inSession);
         const line = `[done-gate] advisory — test weakened ${sub ? 'by a sub-agent' : 'this turn'}: ${weakened.join('; ')}`;
         err(`${line}\n`);
         said.push(`${line}. Cure the Cause: fix the code, not the test.`);
@@ -771,7 +773,7 @@ export function doneGate(meta, args, install, read = tailReader(), say = (text) 
     };
     const inferredSaid = () => {
       if (!inferred.length) return [];
-      recordGate(install, ADVISORY_VERB, 'law-3');
+      recordGate(install, ADVISORY_VERB, 'law-3', inSession);
       err(`[done-gate] advisory${sub ? ' (sub-agent)' : ''} — unproven since the last edit: ${list(inferred)}\n`);
       const sources = [...new Set(inferred.map((r) => r.source))].join(', ');
       return [`Geneseed done gate (advisory) — ${who} edited files, and these checks `
@@ -796,7 +798,7 @@ export function doneGate(meta, args, install, read = tailReader(), say = (text) 
     // A main Stop tells the user.
     const pendingLabels = new Set(bg.filter(([, st]) => st === 'pending').map(([l]) => l));
     if (owed.every((r) => r.missing.every((m) => pendingLabels.has(`${tag(r)}${m}`)))) {
-      recordGate(install, 'done-gate-pending', 'law-3');
+      recordGate(install, 'done-gate-pending', 'law-3', inSession);
       err(`[done-gate] pending — the turn ends while its proof still runs in the background: ${list(owed)}; `
         + 'it is judged when the run completes.\n');
       const said = inferredSaid();
@@ -827,7 +829,7 @@ export function doneGate(meta, args, install, read = tailReader(), say = (text) 
         lastEdit: lastOwingId(turn, owed) })
       : (active ? null : true);
     if (!next) {
-      recordGate(install, 'done-gate-cap', 'law-3');
+      recordGate(install, 'done-gate-cap', 'law-3', inSession);
       const why = bounced ? 'the turn\'s one bounce is spent'
         : turnCeilingReached(record, turn.opening) ? `total ceiling reached (${TURN_BLOCKS} blocks this turn)` : 'cap reached';
       err(`[done-gate] ${why} — turn ends with unproven checks: ${list(owed)}\n`);
@@ -840,7 +842,7 @@ export function doneGate(meta, args, install, read = tailReader(), say = (text) 
     }
     if (capPath) saveCap(capPath, next);
     // The turn goes on, so a weakened test is said at the Stop that really ends it.
-    recordGate(install, 'done-gate', 'law-3');
+    recordGate(install, 'done-gate', 'law-3', inSession);
     const named = (st) => bg.filter(([, s]) => s === st).map(([l]) => l).join('; ');
     const pending = named('pending');
     const failed = named('failed');

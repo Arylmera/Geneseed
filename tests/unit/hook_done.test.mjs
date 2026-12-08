@@ -300,6 +300,8 @@ test('learn on Stop: a turn that edited without its proof is blocked, once', () 
   assert.match(verdict.reason, /Verify Before Asserting/);
   assert.match(verdict.reason, /npm run lint/);
   assert.match(r.ledger, /"verb":"done-gate","rule":"law-3"/);
+  // The line names the session the Stop ended (the payload's `session_id`, here `s`).
+  assert.equal(JSON.parse(r.ledger.trim().split('\n').at(-1)).session, 's', r.ledger);
 
   // The bounce names the owed checks as one command line, ready for one shell call.
   assert.match(verdict.reason, /Run them in one call, unpiped: `npm run lint` \(the whole line may run in the background; it counts once it completes with exit 0\), or say plainly that they were not run and why\. This is the turn's one reminder: a later stop ends it\.$/);

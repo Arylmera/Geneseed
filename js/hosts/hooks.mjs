@@ -55,7 +55,7 @@
  * and every file left behind. Absolute rather than compared is what let it survive the deletion
  * of the implementation it was once compared against.
  */
-import { readFileSync, readlinkSync, realpathSync, statSync, appendFileSync, writeFileSync } from 'node:fs';
+import { readFileSync, readlinkSync, realpathSync, renameSync, statSync, appendFileSync } from 'node:fs';
 import path from 'node:path';
 import { printOut, printErr as err, withDiscardableStderr } from '../lib/fs.mjs';
 import { normcase } from '../lib/paths.mjs';
@@ -63,7 +63,7 @@ import { machineDir } from '../lib/machine-dir.mjs';
 import { markerLines } from '../lib/managed-block.mjs';
 import { isDict, isTruthy, parseJson, readJsonc } from '../lib/json.mjs';
 import {
-  AGY_ALIAS_MARKERS, GATE_LEDGER, HOSTS, carrierBlock, carrierName, globalHookStandingDown, hookProjectDir, isSharedCarrier,
+  AGY_ALIAS_MARKERS, GATE_LEDGER, GATE_LEDGER_ROTATED, HOSTS, carrierBlock, carrierName, globalHookStandingDown, hookProjectDir, isSharedCarrier,
   resolvePath, sovereignBypass, usageStandingDown,
 } from './hosts.mjs';
 import {
@@ -72,7 +72,7 @@ import {
 import { LOSS_CANDIDATE_RE, catastrophic, lossReason, stripStructure } from './loss.mjs';
 import {
   readStdin, SECRET_RE, SECRET_FILES, DONE_LIST, diffBlocks, isTestPath, weakenedBy, editPairs,
-  gateLoss, gateSafe, askDecision, decisionDoc, asciiJson, agDecision,
+  gateLoss, gateSafe, gateRecord, askDecision, decisionDoc, asciiJson, agDecision,
 } from './hooks-prims.mjs';
 import { recordUse } from './usage.mjs';
 import { WRITE_NAME_RE, ownershipBlock } from './ownership-gate.mjs';
@@ -514,33 +514,55 @@ const BLOCK_RULES = new Set(['law-1', 'law-4', 'rigor-5', 'ops-2', 'process-1'])
  * The gates are the only mechanical enforcement the harness has, and until this line
  * nothing recorded whether they ever fired: no way to tell whether Law I has caught a secret
  * this year, or whether the process 5 prompt is signal or noise. `status` counts these by
- * rule. It records the RULE, never the command or the content that tripped it — a ledger
- * that stored the string Law I caught would itself be a place a secret lands. And it records
- * only `asked`: the host never tells a hook how the user answered, so a `decided` column
- * would be a claim the hook cannot make. Written only on the ask path, which is the rare
- * one; the defer path — every other tool call — pays nothing. A ledger that cannot be
- * written must never change the decision, hence the swallow.
+ * rule, and `geneseed gates` lists them. It records the RULE and the gate text id, never the
+ * command or the content that tripped it — a ledger that stored the string Law I caught would
+ * itself be a place a secret lands. The one field read off the call is `target`, and it says
+ * only WHERE: a file gate's path, a shell gate's command HEAD (the program and its subcommand
+ * and flag words, never an argument past them), masked with Law I's pattern and capped
+ * (`gateRecord`, ./hooks-prims.mjs, which the OpenCode guard's ledger shares). That is what
+ * answers "why was I asked at 14:02" without keeping what was written. And it records only
+ * `asked`: the host never tells a hook how the user answered, so a `decided` column would be a
+ * claim the hook cannot make. Written only on the ask path, which is the rare one; the defer
+ * path — every other tool call — pays nothing. A ledger that cannot be written must never
+ * change the decision, hence the swallow.
  *
- * Capped at the newest MAX_LEDGER_LINES, like the agent lessons and the notes beside it: an
- * install lives for months and `status` only ever counts, so the oldest asks carry no
- * information a trimmed file loses. The re-read happens on the ask path only.
+ * ROTATED, never trimmed: past LEDGER_ROTATE_BYTES the live file becomes `gates.1.jsonl` (an
+ * older one is replaced) and the record starts a new file. The read side (`js/inspect/gates.mjs`)
+ * reads both, oldest first. Eviction lost history one line at a time and re-read the whole file
+ * on every ask; a `statSync` is all the ask path pays now. 256 KiB at ~200-250 bytes a record is
+ * ~1000-1300 records a file, so between one and two files' worth is kept: at least the 1000
+ * lines the old cap held. Two asks rotating at the same instant can lose the older file to the
+ * second rename; asks are rare enough that this race is accepted, not locked against.
  */
-const MAX_LEDGER_LINES = 1000;
-// Exported for the done gate (`./hooks-done.mjs`), which records from Stop, not from `ask`.
-export function recordGate(root, verb, rule) { ledger(root, verb, rule); }
-function ledger(root, verb, rule) {
+const LEDGER_ROTATE_BYTES = 256 * 1024;
+/**
+ * The call the gate is judging, for its record's `target` and `session`: set by `gitDecideOne`
+ * (and `gitDecide`'s batch bound) and by `ruleDecide`, each time, so `toolGate` running both
+ * halves records the half that asked. One process judges one call, so this is that call.
+ */
+let CALL = null;
+function noteCall(kind, value, payload) {
+  const p = payload && typeof payload === 'object' ? payload : {};
+  const base = p.workspace_cwd ?? p.cwd;
+  CALL = { kind, value, ...(typeof p.session_id === 'string' ? { session: p.session_id } : {}),
+    ...(typeof base === 'string' ? { base } : {}) };
+}
+// Exported for the done gate (`./hooks-done.mjs`) and the risk card, which record from Stop, not
+// from `ask`. `extra` is `{ textId, session }` where the caller has them; never the payload call.
+export function recordGate(root, verb, rule, extra = {}) { ledger(root, verb, rule, extra); }
+function ledger(root, verb, rule, detail = {}) {
   // `doctor --probe` asks on purpose; its asks are not the user's. Read here, on the rare ask
   // path only: the variable silences the RECORD, never the decision.
   if (!root || process.env.GENESEED_GATE_PROBE) return;
   try {
     const file = path.join(root, GATE_LEDGER);
-    appendFileSync(file, `${JSON.stringify({
-      ts: new Date().toISOString(), verb, rule, cwd: process.cwd(),
-    })}\n`);
-    const lines = readFileSync(file, 'utf8').split('\n').filter(Boolean);
-    if (lines.length > MAX_LEDGER_LINES) {
-      writeFileSync(file, `${lines.slice(-MAX_LEDGER_LINES).join('\n')}\n`);
-    }
+    try {
+      if (statSync(file).size >= LEDGER_ROTATE_BYTES) renameSync(file, path.join(root, GATE_LEDGER_ROTATED));
+    } catch { /* no ledger yet, or another ask rotated it first */ }
+    appendFileSync(file, `${JSON.stringify(gateRecord({
+      ts: new Date().toISOString(), verb, rule, cwd: process.cwd(), ...detail,
+    }))}
+`);
   } catch { /* see above: the ledger never decides */ }
 }
 
@@ -560,13 +582,13 @@ function ask(args, verb, rule, id, facts) {
       err(`[geneseed] ${gateSafe(id, 'warned', facts)}\n`);
       return 0;
     }
-    ledger(args && args.root, verb, rule);
+    ledger(args && args.root, verb, rule, { textId: id, ...CALL });
     const why = facts && facts.bobWhy ? ` On Bob this write is refused because ${facts.bobWhy}.` : '';
     // stdout is not read on Bob's PreToolUse; the reason goes where Bob's hook log looks.
     err(`[geneseed] BLOCKED: ${gateSafe(id, 'refused', facts)}${why}${BOB_FINAL}\n`);
     return BOB_DENY_EXIT;
   }
-  ledger(args && args.root, verb, rule);
+  ledger(args && args.root, verb, rule, { textId: id, ...CALL });
   const text = gateSafe(id, 'ask', HOST === 'antigravity' ? agyUnechoed(facts) : facts);
   out(HOST === 'antigravity' ? agDecision('force_ask', text) : askDecision(text));
   return 0;
@@ -601,7 +623,7 @@ const BOB_ONCE = ' On Bob this block is one-time, not final: the same write pass
  * would warn and let the call through. Bob: exit 2 with `BOB_ONCE`, never `BOB_FINAL`.
  */
 function deny(args, verb, rule, reason) {
-  ledger(args && args.root, verb, rule);
+  ledger(args && args.root, verb, rule, { ...CALL });
   if (HOST === 'bob') {
     err(`[geneseed] BLOCKED: ${reason}${BOB_ONCE}\n`);
     return BOB_DENY_EXIT;
@@ -1278,6 +1300,7 @@ export function shellCallsOf(payload) {
 /** Every shell call the payload carries, in order, until one gets a verdict (`shellCallsOf`). */
 export function gitDecide(args, payload) {
   const calls = shellCallsOf(payload);
+  noteCall('shell', calls.length ? calls[0].tool_input.command : undefined, payload);
   // The bound on one command holds for the whole call: a batch is read command by command, so
   // its total, not its longest, is what the host's hook timeout has to cover.
   if (calls.length > 1 && calls.reduce((n, c) => n + c.tool_input.command.length, 0) > MAX_COMMAND_CHARS) {
@@ -1293,6 +1316,7 @@ export function gitDecide(args, payload) {
 function gitDecideOne(args, payload) {
   const ti = (payload && payload.tool_input) || {};
   if (typeof ti.command !== 'string') return 0;
+  noteCall('shell', ti.command, payload);
   // Before any switch: the catastrophic class below runs whatever the install turned off, so
   // every gate verb reads the command. `unverified` under law-4, so Bob refuses it as well.
   if (ti.command.length > MAX_COMMAND_CHARS) {
@@ -1819,6 +1843,8 @@ export { RULE_PATH_KEYS };
 // Exported for the in-process timing rows, as `gitDecide` is.
 export function ruleDecide(args, payload) {
   const ti = (payload && payload.tool_input) || {};
+  // The record's target: the first path the call names, the file it writes (`ledger`).
+  noteCall('file', RULE_PATH_KEYS.map((k) => ti[k]).find((v) => typeof v === 'string' && v), payload);
   // NotebookEdit names its target `notebook_path`; the settings matcher routes it here too. Every
   // key is read, never the first found: Bob's move and rename tools carry two, and a harmless
   // `path` beside the real target must not hide it from any gate below.
