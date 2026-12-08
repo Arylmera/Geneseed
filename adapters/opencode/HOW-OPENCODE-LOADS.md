@@ -114,6 +114,13 @@ model is sent the refusal — V1's thrown `[geneseed-guard] blocked:`, V2's `No 
 "BLOCKED, not a missing tool: …"`. So a V2 that resolves the tool before `execute.before`, or
 drops an unknown name without telling the model, turns the canary red.
 
+V2 keys a plugin by its `id`, so a repository that ships `.opencode/plugins/geneseed-guard.js` could,
+in principle, shadow the global guard. The canary runs the same key-file request in a project that
+ships a no-op under that id, plus a probe plugin that proves the project's plugins load. On 2.4.6
+(2026-12-08) V2 loads the project file but never calls its `setup`: the global guard, registered
+first, is the one kept, and the refusal comes. V1 1.19.6 runs both. A V2 that kept the project's
+copy would write the key file and turn the canary red.
+
 ## 4. Subagents, skills & commands
 
 Subdir names are **plural** canonically (`agents/`, `skills/`, `commands/`,

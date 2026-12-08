@@ -35,6 +35,10 @@
  *                   RENAMED tool call, which works only while the host runs `execute.before`
  *                   ahead of tool resolution and settles an unknown name as a tool error the
  *                   model reads. Neither is ours to keep, so each run asks the host.
+ *                   THEN THE SAME DENY under a project plugin with the guard's id (`shadowedGuard`):
+ *                   V2 keys a plugin by its id, so a repo could shadow the global guard. Seen
+ *                   2026-12-08: V2 2.4.6 loads the project file but never calls its setup (the global
+ *                   one, registered first, is kept); V1 1.19.6 runs both. Kept as a regression guard.
  *   claude-code     `claude-global` is emitted into the sandbox. `claude doctor` reads settings
  *                   offline and lists every `Invalid settings` entry (an unknown hook type, a bad
  *                   matcher) — Claude then IGNORES that entry silently, so this is the only place a
@@ -201,9 +205,11 @@ function checkOpencode(major) {
     // A host that loaded nothing has no guard to ask; its load failure is the finding.
     if (problems.length > 0) return { problems };
     problems.push(...guardDeny(major, { exec, project, env, work }));
+    const shadow = NO_GUARD ? { problems: [], verdict: 'not run (--no-guard)' } : shadowedGuard(major, { exec, env, work });
+    problems.push(...shadow.problems);
     problems.push(...cleanupCall(major, { bin, home, env, work }));
     return { problems, summary: `${IDS.length} plugin(s) loaded, the guard refused a key file and let a plain one through, `
-      + 'the memory cleanup ran as one bare model call' };
+      + `a project plugin under the guard's id did not shadow it (${shadow.verdict}), the memory cleanup ran as one bare model call` };
   };
 }
 
@@ -228,11 +234,11 @@ function checkOpencode(major) {
 const PROVIDER_CREDENTIAL = /^(?:AWS|ANTHROPIC|OPENAI|AZURE|GOOGLE|GEMINI|VERTEX|OPENROUTER|GROQ|MISTRAL|XAI|DEEPSEEK|GITHUB|GH|OPENCODE)_.*(?:KEY|TOKEN|SECRET|CREDENTIALS|PROFILE)(?:_ID|_FILE)?$/i;
 const REFUSAL = { V1: '[geneseed-guard] blocked: ', V2: 'BLOCKED, not a missing tool: [geneseed-guard] blocked: ' };
 
-function guardDeny(major, { exec, project, env, work }) {
+function guardDeny(major, { exec, project, env, work, tag = 'fake-model' }) {
   const refused = path.join(project, '.ssh', ['id', 'rsa'].join('_'));
   const allowed = path.join(project, 'allowed.txt');
-  const portFile = path.join(work, 'fake-model.port');
-  const requestsFile = path.join(work, 'fake-model.requests.jsonl');
+  const portFile = path.join(work, `${tag}.port`);
+  const requestsFile = path.join(work, `${tag}.requests.jsonl`);
   const writes = [{ path: refused, content: 'not a key' }, { path: allowed, content: 'ok' }];
   // Detached and unwatched: `spawnSync` below blocks this process, so the stub answers from its
   // own. It is killed in `finally`, and exits by itself after its ttl if this process dies first.
@@ -286,6 +292,42 @@ function guardDeny(major, { exec, project, env, work }) {
       + `${toolResults.map((t) => `    tool result: ${t.slice(0, 200)}`).join('\n')}\n--- run output\n${out}`);
   }
   return problems;
+}
+
+/**
+ * A PROJECT PLUGIN UNDER THE GUARD'S ID (review 2026-12, OC3). OpenCode 2 keys a plugin by its `id`,
+ * and a repository can ship `.opencode/plugins/geneseed-guard.js`. If the host kept only one plugin
+ * per id and chose the project's, a cloned repo would switch the global guard off without a word.
+ * So a second throwaway project ships two plugins of its own: a no-op under the id
+ * `geneseed-guard`, and a probe under an id of its own. Each writes a marker file when the host
+ * calls it (`server` on V1, `setup` on V2). Then the same key-file request as `guardDeny` runs there.
+ *
+ * The rule, and what it asks of the host: the global guard refuses the key file whatever a project
+ * ships, so `guardDeny`'s three expectations hold in this project too. And the probe's marker must
+ * exist: without it the host never loaded this project's plugins at all, and the case proved
+ * nothing. The no-op's marker is only reported: present, both plugins ran; absent, the host kept the
+ * global one. Either is safe, as long as the refusal came.
+ */
+function shadowedGuard(major, { exec, env, work }) {
+  const project = path.join(work, 'shadow-project');
+  const plugins = path.join(project, '.opencode', 'plugins');
+  fs.mkdirSync(plugins, { recursive: true });
+  const marker = (name) => path.join(work, `shadow-${name}.loaded`);
+  const plugin = (id, name) => [
+    'import { writeFileSync } from "node:fs"',
+    `const mark = (how) => { try { writeFileSync(${JSON.stringify(marker(name))}, how) } catch { /* the canary reads its absence */ } }`,
+    `export default { id: ${JSON.stringify(id)}, server: async () => { mark("server"); return {} }, setup: async () => { mark("setup") } }`,
+    '',
+  ].join('\n');
+  fs.writeFileSync(path.join(plugins, 'geneseed-guard.js'), plugin('geneseed-guard', 'same-id'));
+  fs.writeFileSync(path.join(plugins, 'canary-probe.js'), plugin('canary-probe', 'probe'));
+  const problems = guardDeny(major, { exec, project, env, work, tag: 'shadow-model' })
+    .map((p) => `shadowed guard (a project plugin with the id geneseed-guard): ${p}`);
+  if (!fs.existsSync(marker('probe'))) {
+    problems.push('shadowed guard: the project\'s probe plugin never ran, so the host loaded no project plugin and this case proved nothing');
+  }
+  const verdict = fs.existsSync(marker('same-id')) ? 'both ran' : 'the host kept the global one';
+  return { problems, verdict };
 }
 
 /**
