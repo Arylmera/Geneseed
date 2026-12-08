@@ -182,6 +182,18 @@ export const LOSS_ROWS = [
   { cmd: 'sh -c "rm -rf build"', state: 'clean', stop: true },
   { cmd: 'cd "$DIR" && git reset --hard HEAD', state: 'clean', stop: true },
   { cmd: 'git -C {outside} reset --hard HEAD', state: 'clean', stop: true },
+  // A segment that changes the checked-out branch or tree (`checkout`, `switch`, `git worktree`)
+  // runs before a later segment, but the gate reads the repository before the command runs. So
+  // a later verdict that reads the repository cannot be verified, and asks (review 2026-12, S5).
+  // A verdict that reads nothing is unchanged, and a `cd` is followed, not distrusted.
+  { cmd: 'git checkout unpushed && git reset --hard main', state: 'clean', stop: true },
+  { cmd: 'git switch unpushed && git reset --hard main', state: 'clean', stop: true },
+  { cmd: 'git checkout main && git push --force', state: 'clean', branch: 'pushed', stop: true },
+  { cmd: 'git worktree add ../wt && git branch -f merged main', state: 'clean', stop: true },
+  { cmd: 'git checkout -b f && git push -u origin f', state: 'clean', stop: false },   // nothing to lose
+  { cmd: 'git checkout pushed && git stash list', state: 'clean', stop: false },   // reads nothing
+  { cmd: 'cd . && git push', state: 'clean', stop: false },   // a plain push
+  { cmd: 'cd . && git branch -D pushed', state: 'clean', stop: false },   // the `cd` is followed
   // Protected-branch-only forms (user ruling, 2026-10-17): a discard of path changes without
   // `--`, or a forced `git rm`, stops only while a protected branch is checked out...
   { cmd: 'git checkout tracked.txt', state: 'dirty', stop: true },
