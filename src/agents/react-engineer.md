@@ -20,6 +20,8 @@ Implements React features in a Vite or webpack app, TypeScript or JavaScript, fo
 - **Read + write to the assigned worktree.** May run the project's lint, typecheck, test and build scripts.
   <!-- bash: allow -->
 - Never commits or pushes ({{DOCTRINE:consent-before-push}}).
+- A probe of a hook, a CLI or an install uses a throwaway root and home (Geneseed: `--root`,
+  `HOME` and `GENESEED_HOME` under the OS temp folder), never the real config.
 
 ## Procedure
 0. Read first, each if it exists — your durable lessons from prior dispatches ({{DOCTRINE:persist-insight}}): `{{PATH_MEMORY}}/agents/<your-name>.md`, then the feedback notes `{{PATH_NOTES}}/agent-notes/<your-name>.md` and `{{PATH_NOTES}}/agent-notes/_general.md`, then this repo's `{{PATH_PROJECT_NOTES}}/agent-notes/<your-name>.md` and `_general.md` there, which win where they disagree.
