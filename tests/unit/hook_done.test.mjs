@@ -252,7 +252,7 @@ test('runsUnpiped: the segment rule, written out', () => {
 /** A git project with a done list, an install root, and a Stop payload runner. */
 function project({
   checks = 'npm run lint\n', transcriptRows = [], host = null, active = false, extra = [],
-  files = {}, llm = null, llmExit = 0,
+  files = {}, llm = null, llmExit = 0, sessions = ['s'],
 } = {}) {
   const sb = makeSandbox();
   const proj = path.join(sb.path, 'proj');
@@ -266,9 +266,12 @@ function project({
   fs.mkdirSync(path.join(install, 'notebook'), { recursive: true });
   const transcript = path.join(sb.path, 't.jsonl');
   fs.writeFileSync(transcript, jsonl(...transcriptRows.map((r) => (typeof r === 'function' ? r(proj) : r))));
-  const payload = host === 'bob' ? { event: 'Stop', session_id: 's' }
-    : { hook_event_name: 'Stop', session_id: 's', cwd: proj, transcript_path: transcript,
-      stop_hook_active: active };
+  // One Stop per entry of `sessions`, in order, in the same install; `null` sends no session id.
+  const payloadOf = (sid) => {
+    const id = sid === null ? {} : { session_id: sid };
+    return host === 'bob' ? { event: 'Stop', ...id }
+      : { hook_event_name: 'Stop', ...id, cwd: proj, transcript_path: transcript, stop_hook_active: active };
+  };
   const env = { ...process.env, ...homeOverrides(path.join(sb.path, 'home')) };
   delete env.GENESEED_LLM;
   delete env.GENESEED_LEARN_CHILD;
@@ -282,10 +285,11 @@ function project({
   try {
     const argv = ['learn', '--memory', path.join(install, 'memory'), ...(host ? ['--host', host] : []),
       ...extra];
-    const p = spawnHook(argv, JSON.stringify(payload), { cwd: proj, env });
+    const runs = sessions.map((sid) => spawnHook(argv, JSON.stringify(payloadOf(sid)), { cwd: proj, env }))
+      .map((p) => ({ rc: p.status, out: p.stdout, err: p.stderr }));
     let ledger = '';
     try { ledger = fs.readFileSync(path.join(install, 'notebook', 'gates.jsonl'), 'utf8'); } catch { /* none */ }
-    return { rc: p.status, out: p.stdout, err: p.stderr, ledger };
+    return { ...runs[0], ledger, runs };
   } finally {
     sb.cleanup();
   }
@@ -800,6 +804,24 @@ test('learn on Stop: inferred checks are advisory — a systemMessage, never a b
   // The stop hook re-entry flag changes nothing for an advisory: it never blocked.
   const again = project({ checks: null, files, transcriptRows: [prompt(), editIn], active: true });
   assert.equal(JSON.parse(again.out).decision, undefined);
+});
+
+// ONCE PER SESSION (review 2026-12, C3b): the inferred-checks advisory was said at every Stop. Its
+// `systemMessage` and its ledger line now come at the session's first Stop that owes inferred
+// checks; the per-session record of the done gate (`notebook/done-gate/<session>.json`) keeps the
+// flag. The stderr line stays at every Stop. A new session hears it again; a payload with no
+// session id has nowhere to keep the flag, so it hears it every time, as before. A project
+// `done-checks.txt` is a blocking list, untouched by this: its bounce test is above.
+test('learn on Stop: the inferred-checks advisory is said once per session', () => {
+  const files = { 'package.json': pkg({ test: 'node --test' }) };
+  const said = (run) => (run.out.trim() ? JSON.parse(run.out).systemMessage ?? '' : '');
+  const r = project({ checks: null, files, transcriptRows: [prompt(), editIn], sessions: ['s', 's', 't'] });
+  assert.deepEqual(r.runs.map((x) => x.rc), [0, 0, 0]);
+  assert.deepEqual(r.runs.map((x) => /inferred from package\.json/.test(said(x))), [true, false, true]);
+  for (const x of r.runs) assert.match(x.err, /\[done-gate\] advisory — unproven since the last edit: npm test/);
+  assert.equal(r.ledger.match(/"verb":"done-gate-advisory"/g).length, 2, r.ledger);
+  const bare = project({ checks: null, files, transcriptRows: [prompt(), editIn], sessions: [null, null] });
+  assert.deepEqual(bare.runs.map((x) => /inferred from package\.json/.test(said(x))), [true, true]);
 });
 
 test('learn on Stop: inferred checks print nothing when proven, opted out, or not judged', () => {
