@@ -32,6 +32,7 @@ import {
   excludeAdd, excludeRemove, excludesSnapshot, cmdExclude,
 } from '../../js/inspect/excludes.mjs';
 import { resolvePath, sovereignBypass } from '../../js/hosts/hosts.mjs';
+import { BOB_RULES_STUB } from '../../js/build/stubs.mjs';
 import { makeSandbox, sandboxProcessHome, restoreProcessHome } from '../helpers/sandbox.mjs';
 import { withGlobalInstalls } from '../helpers/installs_fixture.mjs';
 import { spawnHook } from '../helpers/hook_run.mjs';
@@ -407,6 +408,33 @@ test('exclude never clobbers a user-written bob stub', () => {
     assert.equal(fs.readFileSync(own, 'utf8'), 'USER CONTENT', 'the user file was clobbered');
     excludeRemove(repo);
     assert.ok(fs.existsSync(own), 'a file this tool never wrote was deleted');
+  });
+});
+
+// The stub an `exclude add` wrote before review 2026-12 (BOB1), byte for byte. Its text claimed
+// to shadow the global rules file, which Bob does not do (bob-code 2.2.3 `dist/extension.js`,
+// read not run), so the stub's text changed. An install upgraded past that change still holds
+// this file: a re-add must count it as ours and refresh it, or the next remove orphans it.
+const BOB_RULES_STUB_SHADOW = '<!-- geneseed: workspace shadow stub -->\n'
+  + "This project's Geneseed instructions are the repo-root `AGENTS.md`, which Bob\n"
+  + 'auto-loads. This file exists only to shadow the same-named global Geneseed rules\n'
+  + 'file (`~/.bob/rules/geneseed.md`) so the global preamble does not stack on top of\n'
+  + "the project's own. Follow the root `AGENTS.md`.\n";
+
+test('an older exclude stub still counts as ours: refreshed on add, removed on remove', () => {
+  withExcludes(['claude', 'bob'], ({ tmp, cfgs }) => {
+    const repo = path.join(tmp, 'vault');
+    fs.mkdirSync(path.join(repo, '.bob', 'rules'), { recursive: true });
+    const stub = path.join(repo, '.bob', 'rules', 'geneseed.md');
+    // CRLF, as the older writer left it on Windows (`writeText` writes the platform's newline).
+    fs.writeFileSync(stub, BOB_RULES_STUB_SHADOW.replace(/\n/g, '\r\n'));
+
+    assert.equal(excludeAdd(repo).ok, true);
+    assert.equal(entryFor(cfgs.bob, repo).wired.bob_rules_stub, true, 'the older stub read as user content');
+    assert.equal(fs.readFileSync(stub, 'utf8').replace(/\r\n/g, '\n'), BOB_RULES_STUB,
+      'the older stub was not refreshed to the current text');
+    assert.equal(excludeRemove(repo).ok, true);
+    assert.ok(!fs.existsSync(stub), 'the older stub was orphaned');
   });
 });
 

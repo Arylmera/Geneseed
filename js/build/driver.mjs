@@ -157,17 +157,18 @@ function userListingKeys(host, scope) {
 /**
  * `_build_global._warn_bob_global_over_project` — informational, never auto-removes.
  *
- * The text hedges on purpose: Bob's workspace rules may or may not shadow the global copy,
- * depending on a precedence nothing can verify at emit time.
+ * No hedge any more (review 2026-12, BOB1): Bob loads the global rules beside the workspace ones
+ * with no filename dedup (bob-code 2.2.3 `dist/extension.js`, read not run), so in those repos
+ * both preambles DO load. The project stub only tells the model which copy applies.
  */
 function warnBobGlobalOverProject() {
   const survivors = projectSurvivors('bob');
   if (!survivors.length) return;
   process.stderr.write(
     `[geneseed] WARN: ${survivors.length} project Bob install(s) already exist — `
-    + 'emitting GLOBAL now means BOTH may auto-load together in those repos '
-    + "(doubled context) unless Bob's workspace rules truly shadow the global "
-    + "one there. Review and remove what you don't want:\n");
+    + 'emitting GLOBAL now means Bob loads BOTH preambles in those repos '
+    + '(doubled context): a project rules stub cannot stop the global one loading, '
+    + "it only says the project's copy applies. Review and remove what you don't want:\n");
   for (const root of survivors) {
     process.stderr.write(`  - ${root}  ->  geneseed uninstall --target "${root}"\n`);
   }
@@ -628,7 +629,7 @@ const CLAUDE_SHAPED = {
   bob: {
     host: 'bob', layer: '.bob', carrier: 'AGENTS.md',
     summary: (at, r) => `[geneseed] bob (folder) -> ${at}: AGENTS.md + .bob/ `
-      + `(${r.nAgents} subagents, ${r.nSkills} skills, rules/geneseed.md shadow stub, `
+      + `(${r.nAgents} subagents, ${r.nSkills} skills, rules/geneseed.md precedence stub,`
       + `${r.nHooks} hook group(s), settings.json), ${r.memStatus}, ${r.nbStatus}.\n`,
   },
   // Antigravity (`agy`), `~/.gemini/config`. The host reads `AGENTS.md` and every `rules/*.md` but

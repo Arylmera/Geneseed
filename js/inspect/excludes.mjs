@@ -20,7 +20,7 @@
 import { existsSync, mkdirSync, readdirSync, renameSync, rmdirSync, unlinkSync }
   from 'node:fs';
 import path from 'node:path';
-import { EXCLUDES_FILE, EXCLUDES_STUB, BOB_RULES_STUB } from '../build/stubs.mjs';
+import { EXCLUDES_FILE, EXCLUDES_STUB, BOB_RULES_STUB, BOB_RULES_STUBS_RETIRED } from '../build/stubs.mjs';
 import { archiveStore } from '../hosts/memory-files.mjs';
 import { loadJsonObject, wireClaudeExcludes, unwireClaudeExcludes } from '../hosts/settings.mjs';
 import { GLOBAL_MANIFEST, HOSTS, resolvePath } from '../hosts/hosts.mjs';
@@ -212,14 +212,16 @@ function addToHost(host, cfg, repo, messages, strict = false) {
     if (existsSync(stub)) {
       // Ownership is decided by CONTENT, not mere existence — a re-add finds a stub that
       // already exists because WE wrote it last time; an existence-only check would misread
-      // that as user content and orphan it on the next remove. Exact match means ours.
-      let ours;
+      // that as user content and orphan it on the next remove. Exact match means ours, and
+      // so does an earlier text of the stub (`BOB_RULES_STUBS_RETIRED`), which is refreshed.
+      let text = null;
       try {
-        ours = readText(stub) === BOB_RULES_STUB;
+        text = readText(stub);
       } catch (e) {
         if (!isOsError(e)) throw e;
-        ours = false;
       }
+      const ours = text === BOB_RULES_STUB || BOB_RULES_STUBS_RETIRED.includes(text);
+      if (ours && text !== BOB_RULES_STUB) writeText(stub, BOB_RULES_STUB);
       wired.bob_rules_stub = ours;
       if (!ours) messages.push(`${host}: rules/geneseed.md already exists (kept, not ours)`);
     } else {
@@ -335,7 +337,7 @@ export function excludeRemove(target) {
           unlinkSync(stub);
           if (!readdirSync(path.dirname(stub)).length) rmdirSync(path.dirname(stub));
         } else {
-          messages.push(`${host}: shadow stub already gone`);
+          messages.push(`${host}: rules stub already gone`);
         }
       } catch (e) {
         if (!isOsError(e)) throw e;

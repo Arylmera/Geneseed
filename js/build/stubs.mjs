@@ -152,6 +152,22 @@ are the Geneseed block of the repo-root \`AGENTS.md\` only, when the repo has on
 `;
 
 /**
+ * Every earlier text of `BOB_RULES_STUB`, newest first. `exclude add` decides ownership by exact
+ * content, so a stub an older version wrote must still read as ours, or the upgrade turns it into
+ * "user content" that no remove ever deletes. Append on each change of the stub; never edit a row.
+ */
+export const BOB_RULES_STUBS_RETIRED = [
+  // Until review 2026-12 (BOB1): claimed a shadowing Bob does not do.
+  `\
+<!-- geneseed: workspace shadow stub -->
+This project's Geneseed instructions are the repo-root \`AGENTS.md\`, which Bob
+auto-loads. This file exists only to shadow the same-named global Geneseed rules
+file (\`~/.bob/rules/geneseed.md\`) so the global preamble does not stack on top of
+the project's own. Follow the root \`AGENTS.md\`.
+`,
+];
+
+/**
  * The paragraph a Bob emit puts FIRST in what Bob auto-loads (global `rules/geneseed.md`,
  * the project's `AGENTS.md` block). Tried live in the Bob IDE (2026-10-23): with only the
  * template's sigil paragraph — below the banner — the first reply to a real request carried
