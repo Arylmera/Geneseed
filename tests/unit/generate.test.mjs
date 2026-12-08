@@ -38,7 +38,7 @@ import {
 import { mergeOpencodeJson, opencodeEditAsks, opencodeTarget, readJsonc } from '../../js/hosts/settings.mjs';
 import { unmergeOpencodeJson } from '../../js/maintain/uninstall.mjs';
 import {
-  doctrinesOfDir, excludedRulesOfDir, themeFiles,
+  doctrinesOfDir, excludedRulesOfDir, renderedTier, themeFiles,
 } from '../../js/hosts/installs.mjs';
 import {
   ROOT, makeCfg, discoverNames, knownRuleIds, PACK_ORDER, resolveRuleIds, reusedRuleAddresses, ruleCanon,
@@ -303,6 +303,62 @@ test('lean closes the doctrine section with one pointer to both complete texts; 
   const { items } = renderAll({ ...cfg(), doctrines: [] }, 'neutral', { footprint: 'lean' });
   assert.ok(items.find((i) => i.rel === 'AGENT.md').text.includes(BRIEF_POINTER_NO_PACK),
     'a lean build with no doctrine pack lost the pointer to the laws, or names a Doctrine above');
+});
+
+// B3 (review 2026-12): the root file loads into every session, so a fact it states twice is paid
+// twice. Each rule below is written out; if one is wrong, change the row AND this sentence.
+//   1. The persona paragraph serves only the plain `files` bundle (no host): every host Geneseed
+//      emits for has sub-agents. Both halves carry the word *persona*; a host emit carries none.
+//   2. On a global emit the machine tier is named once, in Session start: the rules file's absolute
+//      path, then "`<tier>` below is its folder". Every later tier path in the root file uses the
+//      alias. The absolute rules path is what `renderedTier` reads the tier back from, so a diff
+//      of a global install re-renders with the same tier. A project emit has no alias.
+//   3. Precedence is stated once, by the table: no "Stated once" meta-line, and the Credo's Pact
+//      no longer points back at what §1 ranks over it.
+const rootOf = (opts) => {
+  const { items } = renderAll(cfg(), 'neutral', opts);
+  return items.find((i) => i.rel === 'AGENT.md').text;
+};
+
+test('B3: the persona paragraph renders in the plain bundle only', () => {
+  for (const footprint of ['lean', 'full']) {
+    assert.match(rootOf({ footprint }), /\*persona\* the single agent adopts/,
+      `${footprint}: the plain bundle lost the persona paragraph`);
+    for (const host of ['claude', 'opencode', 'openclaude', 'bob', 'antigravity']) {
+      assert.ok(!rootOf({ footprint, host }).includes('*persona*'),
+        `${footprint}/${host}: a host with sub-agents still carries the persona paragraph`);
+    }
+  }
+});
+
+// The tier `renderedTier` reads back from a root file, through the real reader on a real file.
+const renderedTierOf = (text) => withDir((d) => {
+  fs.writeFileSync(path.join(d, 'AGENT.md'), text);
+  return renderedTier(d, 'claude').root;
+});
+
+test('B3: a global emit names the machine tier once and aliases it after', () => {
+  const tier = 'C:/T/geneseed';
+  for (const footprint of ['lean', 'full']) {
+    const text = rootOf({ footprint, host: 'claude', sharedRoot: tier });
+    assert.equal(text.split(tier).length - 1, 1, `${footprint}: the tier path is not stated exactly once`);
+    assert.ok(text.includes(`\`${tier}/user-rules.md\` (\`<tier>\` below is its folder)`), `${footprint}: no alias definition`);
+    assert.equal(renderedTierOf(text), tier, `${footprint}: renderedTier no longer reads the tier back`);
+    for (const p of ['<tier>/user-rules.md', '<tier>/PROFILE.md', '<tier>/memory/', '<tier>/geneseed-wiki.jsonc']) {
+      assert.ok(text.includes(p), `${footprint}: ${p} is not aliased`);
+    }
+    assert.ok(!rootOf({ footprint, host: 'claude' }).includes('<tier>'), `${footprint}: a project emit carries the alias`);
+  }
+});
+
+test('B3: precedence is stated once, by the table', () => {
+  for (const footprint of ['lean', 'full']) {
+    const text = rootOf({ footprint });
+    assert.ok(!text.includes('Stated once'), `${footprint}: the meta-line is back`);
+    assert.ok(!/ranks over this Ethos/.test(text), `${footprint}: the Pact restates the table`);
+    assert.equal(text.split('| 2 | `user-rules.md` (§1) | may tighten a Rule, never repeal one |').length - 1, 1,
+      `${footprint}: the table row is not there exactly once`);
+  }
 });
 
 test('a lean build still ships the complete law, ontology and doctrine files', () => {

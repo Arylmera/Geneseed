@@ -6,21 +6,13 @@
 
 > {{TAGLINE}}
 
+<!-- LEAN:begin -->
 {{INTRO_DOC}} It defines the **{{LAWS}}** the agent obeys, the **{{AGENTS}}** it can
 delegate to, the **{{SKILLS}}** it can run, how it keeps **{{MEMORY}}**, the
 **{{NOTEBOOK}}** it keeps as a space of its own, and how it draws on the surrounding
-**{{VAULT}}**.
-
-<!-- LEAN:begin -->
-It is tool-agnostic: it works with any assistant that reads a root instructions
-file. This entrypoint is named `AGENT.md`; a tool that only auto-loads `AGENTS.md`
-or `CLAUDE.md` just needs to be pointed here — rename or symlink this file to that
-name, or reference it from the tool's config. Where a tool supports sub-agents,
-the {{AGENTS}} below are dispatched as real sub-agents; where it does not, treat
-each as a *persona* the single agent adopts for that slice of work.
+**{{VAULT}}**.{{TOOL_AGNOSTIC}}
 <!-- LEAN:else -->
-Tool-agnostic: where the host has no sub-agents, each {{AGENT}} below is a
-*persona* the single agent adopts for that slice of work.
+{{INTRO_DOC}}{{TOOL_AGNOSTIC}}
 <!-- LEAN:end -->
 
 <!-- LEAN:begin -->
@@ -42,13 +34,13 @@ tool call, before you load context, read files or search.
 **Session start.** The harness hook injects your session files (any still at its seed is
 skipped) and the `eager` entries of `context.json`. If no `=== SESSION FILES ===` or
 `=== PROJECT CONTEXT ===` block is in your context, read them yourself first:
-`{{PATH_RULES}}`, `{{PATH_PROFILE}}`, `{{PATH_MEMORY}}/MEMORY.md`, then §6's index, §8's wiki file, `{{AT_HARNESS}}context.json`.
+`{{PATH_RULES}}`{{TIER_DEF}}, `{{ROOT_PROFILE}}`, `{{ROOT_MEMORY}}/MEMORY.md`, then §6's index, §8's wiki file, `{{AT_HARNESS}}context.json`.
 
 **Response voice.** {{VOICE}} This sets *tone and vocabulary* — the section *layout*,
 the law *numbers*, file paths, and folder names stay plain English so tooling and links
 never move.
 
-**Precedence.** Stated once, here; nothing below restates it. A {{SKILL}} carries procedure, not rank: it never loosens a {{DOCTRINE}} or the mode.
+**Precedence.** A {{SKILL}} carries procedure, not rank: it never loosens a {{DOCTRINE}} or the mode.
 
 | Rank | Source | Against the rank above it |
 | --- | --- | --- |
@@ -108,9 +100,9 @@ workers get only approved decisions.{{OWNERSHIP_PROPOSAL}}
 <!-- INCLUDE: laws/universal.md -->
 
 <!-- LEAN:begin -->
-**The user's own rules.** `{{PATH_RULES}}` (a session file) holds the
+**The user's own rules.** `{{ROOT_RULES}}` (a session file) holds the
 user's own rules: obey every rule in it with the same force as the {{LAWS}} above
-— always, in every task (its rank is in the precedence table above). That file belongs
+— always, in every task. That file belongs
 to the user — the build seeds it once, never overwrites it, and no update touches
 it — and it is the **only** place standing rules are ever written: when the user
 asks for a standing rule, or a recurring {{MEMORY}} lesson has earned promotion,
@@ -119,7 +111,7 @@ append it there with the user's consent (the [rule]({{DIR_SKILLS}}/rule.md)
 add, edit, or remove a {{DOCTRINE}} rule in §2 — both are regenerated on every
 update, and an edit to either is silently lost.
 
-**The user's profile.** `{{PATH_PROFILE}}` (a session file) colours how you
+**The user's profile.** `{{ROOT_PROFILE}}` (a session file) colours how you
 work — who the user is, how they work, the register they prefer. Unlike `user-rules.md`,
 it is *identity, not rules*: it never binds,
 it only informs. It too belongs to the user: seeded once, never overwritten. Never
@@ -127,11 +119,11 @@ write standing rules into it — those go to `user-rules.md`. When the file is s
 the untouched stub (so it never reaches your session) — or the user asks — the [profile]({{DIR_SKILLS}}/profile.md)
 {{SKILL}} builds or refreshes it through a short interview, with their consent.
 <!-- LEAN:else -->
-**The user's own rules.** `{{PATH_RULES}}` (a session file) binds with the force of the {{LAWS}}
-(rank above). It is the only home of standing rules, written through the [rule]({{DIR_SKILLS}}/rule.md) {{SKILL}};
+**The user's own rules.** `{{ROOT_RULES}}` (a session file) binds with the force of the {{LAWS}}.
+It is the only home of standing rules, written through the [rule]({{DIR_SKILLS}}/rule.md) {{SKILL}};
 never add, edit or remove a {{LAW}} or a {{DOCTRINE}} rule, both regenerated on update.
 
-**The user's profile.** `{{PATH_PROFILE}}` (a session file) is identity, not rules: it informs,
+**The user's profile.** `{{ROOT_PROFILE}}` (a session file) is identity, not rules: it informs,
 never binds; never write standing rules into it. The [profile]({{DIR_SKILLS}}/profile.md) {{SKILL}} builds or
 refreshes it, with their consent.
 <!-- LEAN:end -->
@@ -150,7 +142,6 @@ below. The packs that are **not** active still ship as files under
 cites a rule in an inactive pack is still resolvable. Change the set by
 rebuilding with `--doctrines <list>` (or through the setup wizard).
 <!-- LEAN:else -->
-Inactive packs still ship under `{{DIR_DOCTRINES}}/`, so a citation into one resolves.
 <!-- LEAN:end -->
 
 {{DOCTRINES_BODY}}
@@ -273,15 +264,19 @@ its domain comes up:
 - [explain-changes]({{DIR_SKILLS}}/explain-changes/SKILL.md) — offline HTML walkthrough
   of a diff: intent, risks, side-by-side git diff.
 <!-- CATALOG:else -->
-Your host lists every {{SKILL}} it can invoke, with its trigger, in your own
-inventory — that list is the catalogue and it is authoritative, as is its
-{{AGENT}} list (§3) where it gives one. The host loads each procedure on demand.
+Your host lists every {{SKILL}} it can invoke, with its trigger; that list is the catalogue,
+as is its {{AGENT}} list (§3) where it gives one.
 <!-- CATALOG:end -->
 {{EXCLUDED_SKILLS_LINE}}{{KITS_LINE}}{{SHARED_TIER_LINE}}{{CONTEXT_WINDOW_LINE}}{{TIERS_LINE}}{{LEARN_LINE}}
+<!-- LEAN:begin -->
 When a task repeats and no {{SKILL}} covers it, forge one through the
 [skill-forge]({{DIR_SKILLS}}/skill-forge.md) {{SKILL}}: copy
 [`{{DIR_SKILLS}}/_template.md`]({{DIR_SKILLS}}/_template.md), keep it to one coherent
 domain ({{DOCTRINE:automate-repetition}}), and list it wherever this file carries a catalogue. Every {{SKILL}} ends with a
+<!-- LEAN:else -->
+When a task repeats and no {{SKILL}} covers it, forge one through the
+[skill-forge]({{DIR_SKILLS}}/skill-forge.md) {{SKILL}}. Every {{SKILL}} ends with a
+<!-- LEAN:end -->
 **self-improvement loop** — honour it: a lesson goes to its notes, never into
 the file, or to {{MEMORY}} ({{DOCTRINE:persist-insight}}).
 
@@ -292,9 +287,9 @@ the file, or to {{MEMORY}} ({{DOCTRINE:persist-insight}}).
 *{{EPI_MEMORY}}*
 
 <!-- LEAN:begin -->
-Persistent facts live in {{LINK_MEMORY}} — one fact per file, indexed by a
-local `MEMORY.md`, a session file (**Session start**, above). Write a fact on your own; a standing rule goes
-only through the [rule]({{DIR_SKILLS}}/rule.md) {{SKILL}} ({{DOCTRINE:persist-insight}}). The `{{PATH_MEMORY}}/` directory is **personal and git-ignored** — it is
+Persistent facts live in {{ROOT_LINK_MEMORY}} — one fact per file, indexed by a
+local `MEMORY.md`, a session file (**Session start**, above). Write a fact on your own; a standing rule
+goes to `user-rules.md` (§1). The `{{ROOT_MEMORY}}/` directory is **personal and git-ignored** — it is
 never committed or shared; to share knowledge, put it in code, docs, or the
 project's `user-rules.md` (§1). When the same feedback lesson keeps recurring,
 propose promoting it into a standing rule — the [rule]({{DIR_SKILLS}}/rule.md)
@@ -305,9 +300,8 @@ evidence contradicts one, revise it rather than ignore it, and never overturn a
 the session — memory, notebook, notes, commits, docs — cite a rule by its principle
 ("Verify Before Asserting"), never its number: numbers are positional. Full convention: [`{{DIR_MEMORY}}/README.md`]({{DIR_MEMORY}}/README.md).
 <!-- LEAN:else -->
-Durable facts live in {{LINK_MEMORY}}, one per file, indexed by
-`MEMORY.md`, a session file. Write a fact on your own; a standing rule goes only through the
-[rule]({{DIR_SKILLS}}/rule.md) {{SKILL}} ({{DOCTRINE:persist-insight}}). The directory is
+Durable facts live in {{ROOT_LINK_MEMORY}}, one per file, indexed by
+`MEMORY.md`, a session file. Write a fact on your own. The directory is
 **personal and git-ignored**; shared knowledge goes in code, docs, or `user-rules.md`
 (§1). In anything that outlives the session, cite a rule by its principle ("Verify Before
 Asserting"), never its number — numbers change. Convention, incl. `force`:
@@ -381,7 +375,6 @@ scratch scripts, analysis dumps, drafts, experiments — are made in the
 prior work — is knowledge to read and learn from, not scaffolding to reorganise. You
 do not own the folder: files you did not create are not yours to move or delete unless
 the task requires it ({{LAW:deletion-is-deliberate}}), and a file is verified before it is treated as disposable ({{LAW:verify-before-asserting}}).
-It receives only the task's deliverables.
 <!-- LEAN:end -->
 
 ---
@@ -391,7 +384,7 @@ It receives only the task's deliverables.
 *{{EPI_WIKI}}*
 
 <!-- LEAN:begin -->
-{{INTRO_WIKI}} It is declared in `{{PATH_WIKI}}`, a session file — or
+{{INTRO_WIKI}} It is declared in `{{ROOT_WIKI}}`, a session file — or
 wherever `$GENESEED_WIKI` points. An empty `wikis` list means none is declared and this
 section stays dormant. (On OpenCode its `eager` entries are loaded for you.)
 
@@ -418,7 +411,7 @@ durable fact worth sharing across projects goes here via the
 [wiki]({{DIR_SKILLS}}/wiki.md) {{SKILL}}; one that matters only to you stays in
 {{MEMORY}} (§5).
 <!-- LEAN:else -->
-{{INTRO_WIKI}} Declared in `{{PATH_WIKI}}`, a session file (or at
+{{INTRO_WIKI}} Declared in `{{ROOT_WIKI}}`, a session file (or at
 `$GENESEED_WIKI`; an empty `wikis` list means dormant) — honour each wiki: load `entries` by `load` mode as in `context.json` (§9), read
 `conventions` before your first write there, drop an unplaceable note in `inbox`,
 never write inside `protected`. It is the user's: wikilinks over bare paths, every
