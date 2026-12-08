@@ -1187,11 +1187,13 @@ test("edits[] and nested calls run the gates a direct call runs", async () => {
 // Each gate runs alone. An argument whose getter throws fails every gate that reads a path, and
 // the shell gate, which reads only the command, still refuses: one gate's fault no longer
 // switches off the gates behind it. The call is ledgered ONCE as `gate-error`, however many
-// gates failed on it, and before the refusal's own line. V1 has no prompt to raise, so a call no
-// gate refuses still runs, and the user is told by toast: only of a call that ran (the refused
-// one says nothing), and once per gate for the life of the process, so a third failing call adds
-// a ledger line and no toast.
-const poisoned = (rest) => Object.defineProperty({ ...rest }, "filePath",
+// gates failed on it, and before the refusal's own line. V1 has no prompt to raise, so a write or
+// a shell call that no gate could judge is refused (review 2026-12, H2: it used to run), with the
+// gate-error words and no second ledger line. A call of neither class still runs (`mcp_lookup`,
+// whose `arg-paths` gate reads the poisoned key), and the user is told by toast: only of a call
+// that ran, and once per gate for the life of the process, so a second failing call adds a ledger
+// line and no toast.
+const poisoned = (rest, key = "filePath") => Object.defineProperty({ ...rest }, key,
   { enumerable: true, get() { throw new Error("poisoned") } })
 test("a gate that throws does not stop the next one; the error is ledgered, and told once", async () => {
   const harness = path.join(tmp, "gate-error")
@@ -1206,12 +1208,17 @@ test("a gate that throws does not stop the next one; the error is ledgered, and 
     await assert.rejects(v1({ tool: "exec_and_save", args: poisoned({ command: "rm -rf /" }) }, {}),
       /^Error: \[geneseed-guard\] blocked: [\s\S]*would destroy a filesystem root/)
     assert.deepEqual(toasts, [], "a refused call did not run")
-    await v1({ tool: "exec_and_save", args: poisoned({ command: "echo hi" }) }, {})
-    await v1({ tool: "exec_and_save", args: poisoned({ command: "echo hi" }) }, {})
+    await assert.rejects(v1({ tool: "exec_and_save", args: poisoned({ command: "echo hi" }) }, {}),
+      (err) => err.message === "[geneseed-guard] blocked: Tell the user this, word for word: Geneseed gate error: "
+        + "the check failed with \"paths: poisoned\", so nothing judged this call.\n"
+        + "It was refused because a gate that crashed cannot say this call is safe.\n"
+        + "You can run geneseed doctor to find the fault.")
+    await v1({ tool: "mcp_lookup", args: poisoned({ query: "x" }) }, {})
+    await v1({ tool: "mcp_lookup", args: poisoned({ query: "x" }) }, {})
     const rules = (await fs.readFile(path.join(harness, "notebook", "gates.jsonl"), "utf8")).trim().split("\n")
       .map((l) => JSON.parse(l).rule)
-    assert.deepEqual(rules, ["gate-error", "law-4", "gate-error", "gate-error"])
-    assert.deepEqual(toasts, ['Geneseed gate error: the paths check failed with "poisoned", so it did not judge a tool call, '
+    assert.deepEqual(rules, ["gate-error", "law-4", "gate-error", "gate-error", "gate-error"])
+    assert.deepEqual(toasts, ['Geneseed gate error: the arg-paths check failed with "poisoned", so it did not judge a tool call, '
       + "and the call ran. The other checks still ran. Run geneseed doctor to find the fault."])
   } finally {
     if (saved === undefined) delete process.env.GENESEED_HARNESS
@@ -1219,12 +1226,94 @@ test("a gate that throws does not stop the next one; the error is ledgered, and 
   }
 })
 
+// ---- a gate that does not finish, or throws (review 2026-12, H2) -------------------
+// OpenCode bounds no plugin hook, so a gate awaiting a host call that never answers held the call for
+// ever, and one that threw let it run. Now each gate races GENESEED_GATE_TIMEOUT_S, and a gate that
+// loses has failed. The rule for a call no gate could judge, on V1 (no prompt to raise): a write or
+// a shell call is refused, naming the cause and the setting to raise; a read runs, and the user is
+// told once. The hang is real, not stubbed into the guard: an application repo makes the ownership
+// gate ask the host whether the session has a user (`client.session.get`), and that call never
+// answers. A pure shell call has no async gate, so the shell row is a shell-class tool carrying a
+// nested write (`calls`), which the guard judges as a call of its own; the read row carries the same.
+// There the outer `nested` gate is the one named: its timer started first, and timers of one delay
+// fire in the order they were set.
+// Each row is a new session, because the ownership gate records a session before it asks.
+// The ownership gate writes its session marker under the OS temp dir: pointed at the sandbox here.
+const TMP_KEYS = ["TMP", "TEMP", "TMPDIR"]
+async function withGateFixture(fn) {
+  const repo = path.join(tmp, `h2-app-${Math.random().toString(36).slice(2)}`)
+  await fs.mkdir(path.join(repo, ".git"), { recursive: true })
+  await fs.writeFile(path.join(repo, "package.json"), "{}")
+  const saved = Object.fromEntries([...TMP_KEYS, "GENESEED_GATE_TIMEOUT_S"].map((k) => [k, process.env[k]]))
+  for (const k of TMP_KEYS) process.env[k] = tmp
+  process.env.GENESEED_GATE_TIMEOUT_S = "0.05"
+  try { return await fn(repo) } finally {
+    for (const [k, v] of Object.entries(saved)) { if (v === undefined) delete process.env[k]; else process.env[k] = v }
+  }
+}
+let h2Session = 0
+async function h2Outcome(v1, tool, args) {
+  try { await v1({ tool, sessionID: `h2-${h2Session += 1}` }, { args }); return null } catch (err) {
+    if (String(err?.message || "").startsWith("[geneseed-guard]")) return String(err.message)
+    throw err
+  }
+}
+const H2_REFUSED = (cause, hint = "") => "[geneseed-guard] blocked: Tell the user this, word for word: Geneseed gate error: "
+  + `the check failed with "${cause}", so nothing judged this call.\n`
+  + "It was refused because a gate that crashed cannot say this call is safe.\n"
+  + `You can run geneseed doctor to find the fault.${hint}`
+const H2_TIMEOUT = "the guard did not finish in 0.05 s"
+const H2_HINT = "\nIf the check is only slow, raise GENESEED_GATE_TIMEOUT_S (now 0.05 s) in the environment OpenCode starts with."
+test("V1: a gate that hangs refuses a write and a shell call, and lets a read run (H2)", async () => {
+  await withGateFixture(async (repo) => {
+    const toasts = []
+    const client = { session: { get: () => new Promise(() => {}) }, tui: { showToast: async (req) => { toasts.push(req.body.message) } } }
+    const v1 = (await GeneseedGuard({ client, directory: repo }))["tool.execute.before"]
+    const nestedWrite = (name) => [{ tool: "write", args: { filePath: path.join(repo, name), content: "x" } }]
+    assert.equal(await h2Outcome(v1, "write", { filePath: path.join(repo, "a.js"), content: "x" }), H2_REFUSED(`ownership: ${H2_TIMEOUT}`, H2_HINT))
+    assert.equal(await h2Outcome(v1, "run_batch", { calls: nestedWrite("b.js") }), H2_REFUSED(`nested: ${H2_TIMEOUT}`, H2_HINT))
+    assert.equal(await h2Outcome(v1, "read", { filePath: path.join(repo, "c.js"), calls: nestedWrite("c.js") }), null)
+    assert.deepEqual(toasts, [`Geneseed gate error: the nested check failed with "${H2_TIMEOUT}", `
+      + "so it did not judge a tool call, and the call ran. The other checks still ran. Run geneseed doctor to find the fault."])
+  })
+})
+test("V1: a gate that throws refuses a write and a shell call, and lets a read run (H2)", async () => {
+  await withGateFixture(async (repo) => {
+    const v1 = (await GeneseedGuard({ client: {}, directory: repo }))["tool.execute.before"]
+    assert.equal(await h2Outcome(v1, "write", poisoned({ content: "x" })), H2_REFUSED("paths: poisoned"))
+    assert.equal(await h2Outcome(v1, "bash", poisoned({}, "command")), H2_REFUSED("arg-paths: poisoned"))
+    assert.equal(await h2Outcome(v1, "read", poisoned({ filePath: path.join(repo, "c.js") }, "calls")), null)
+  })
+})
+
+// A gate that times out is ledgered as any gate error is, through the ledger's record thunk: one
+// line, rule and text id `gate-error`, and the target of the call the failed gate judged.
+test("V1: a gate that hangs is ledgered once as gate-error, with its call's target (H2)", async () => {
+  await withGateFixture(async (repo) => {
+    const harness = path.join(tmp, "harness-h2")
+    await fs.mkdir(path.join(harness, "notebook"), { recursive: true })
+    const saved = process.env.GENESEED_HARNESS
+    process.env.GENESEED_HARNESS = harness
+    try {
+      const client = { session: { get: () => new Promise(() => {}) } }
+      const v1 = (await GeneseedGuard({ client, directory: repo }))["tool.execute.before"]
+      assert.equal(await h2Outcome(v1, "write", { filePath: path.join(repo, "a.js"), content: "x" }), H2_REFUSED(`ownership: ${H2_TIMEOUT}`, H2_HINT))
+      const lines = (await fs.readFile(path.join(harness, "notebook", "gates.jsonl"), "utf8")).trim().split("\n").map((l) => JSON.parse(l))
+      // The session is left out: `h2Outcome` numbers it by the order the tests run in.
+      assert.deepEqual(lines.map(({ ts, cwd, session, ...rest }) => rest), [{ verb: "guard", rule: "gate-error", textId: "gate-error", target: "a.js" }])
+    } finally {
+      if (saved === undefined) delete process.env.GENESEED_HARNESS
+      else process.env.GENESEED_HARNESS = saved
+    }
+  })
+})
+
 // The record of a call is built inside the ledger's own try: arguments the record cannot read
 // cost it its fields, never the hook. Here every gate fails reading `file` (each a `gate-error`,
-// the first one ledgered), and the record of the call fails the same way. The call is let past
-// as any unjudged call is, the line is the bare record, and no error leaves the hook. LAST in the
-// file: a gate error is told once per gate name per process (`tellGateError`), and the gate-error
-// test above must be the first to tell the `paths` one.
+// the first one ledgered), and the record of the call fails the same way. The write is refused
+// as any unjudged write is (H2), the line is the bare record, and the only error that leaves the
+// hook is that refusal. LAST in the file: a gate error is told once per gate name per process
+// (`tellGateError`), and the gate-error test above must be the first to tell the `paths` one.
 test("a call the record cannot read is ledgered bare and never breaks the hook", async () => {
   const harness = path.join(tmp, "harness-bare")
   await fs.mkdir(path.join(harness, "notebook"), { recursive: true })
@@ -1233,7 +1322,7 @@ test("a call the record cannot read is ledgered bare and never breaks the hook",
   try {
     const args = { content: "x" }
     Object.defineProperty(args, "file", { enumerable: true, get() { throw new Error("unreadable") } })
-    await hook({ tool: "write", args, sessionID: "ses_1" }, {})
+    await assert.rejects(hook({ tool: "write", args, sessionID: "ses_1" }, {}), { message: H2_REFUSED("paths: unreadable") })
     const lines = (await fs.readFile(path.join(harness, "notebook", "gates.jsonl"), "utf8")).trim().split("\n").map((l) => JSON.parse(l))
     assert.deepEqual(lines.map(({ ts, cwd, ...rest }) => rest), [{ verb: "guard", rule: "gate-error" }])
   } finally {

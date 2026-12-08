@@ -56,3 +56,4 @@ The guard's reasons are the same words as the hooks'. The reason never names the
 **Switches.**
 - `GENESEED_GUARD=warn` — log every block, allow the call.
 - `GENESEED_GUARD=off` — disable the guard.
+- `GENESEED_GATE_TIMEOUT_S` — how long, in seconds, one check may take (default 10). A check that does not finish in time, or that crashes, has judged nothing. Then a write or a shell call is refused, and a read runs and you are told once. On OpenCode 2 with its permission prompt, a call of OpenCode's own edit tools or shell is asked about instead ([ADR 0007](../adr/0007-gates-fail-closed-per-host-ceiling.md)).
