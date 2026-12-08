@@ -26,6 +26,12 @@ export GENESEED_MODEL=provider/model
 
 **Fix.** Hand the task to an agent that can run commands, or run it yourself. See [Agents](../concepts/agents.md).
 
+## A read-only agent can't use an MCP server or a skill
+
+**Cause.** By design, on Claude Code: a read-only agent gets a `tools:` allowlist, so it holds `Read`, `Grep` and `Glob`, plus `Bash` and `PowerShell` when its spec runs commands, plus `WebFetch` and `WebSearch` for the researcher. Nothing else is reachable: no MCP server (one could write), no `Skill`, no sub-agent. Writer agents keep every MCP server.
+
+**Fix.** Hand the task to a writer agent, or call the MCP tool yourself and pass the result into the brief.
+
 ## PDFs and Office documents are ignored
 
 **Cause.** Agents read text. Binary documents need converting first.
