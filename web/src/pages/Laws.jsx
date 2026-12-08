@@ -29,6 +29,7 @@ import { useConfirm } from '../hooks/useConfirm.jsx'
 import LawRow from './Laws/LawRow.jsx'
 import TierStrip from './Laws/TierStrip.jsx'
 import GateAsks from './Laws/GateAsks.jsx'
+import { countSplit } from '../lib/overview.js'
 import PackPanel from './Laws/PackPanel.jsx'
 import InstallPicker from '../components/InstallPicker.jsx'
 import { useInstallPick, useInstalls } from '../hooks/useInstalls.js'
@@ -459,12 +460,17 @@ function LawsOf({
     go(`#/item/law/${encodeURIComponent(addr)}`)
   }
 
-  // How often each gate stopped to ask, by rule address: an all-time count from the gate ledger
-  // (`setup.gates.asks`), the same figure the Gate asks card draws. The ledger keeps no dates.
+  // How often each gate acted, by rule address: an all-time count from the gate ledger
+  // (`setup.gates.asks`), the same figure the Gate events card draws. The ledger keeps no dates.
+  // With status' class split (`by_class`), the count says what happened, so the done gate's
+  // send-backs on Rule III never read as asks; an older payload reads "N asks" as it did.
   const asksOf = {}
-  for (const [gate, n] of Object.entries(setup?.gates?.asks || {})) asksOf[gateAddress(gate)] = n
-  const withAsks = (r) =>
-    asksOf[r.addr] ? { ...r, asks: `${asksOf[r.addr]} ask${asksOf[r.addr] === 1 ? '' : 's'}` } : r
+  const gates = setup?.gates
+  for (const [gate, n] of Object.entries(gates?.asks || {})) {
+    const split = gates?.by_class?.[gate] && countSplit(gates.by_class[gate], gates.class_labels)
+    asksOf[gateAddress(gate)] = split || `${n} ask${n === 1 ? '' : 's'}`
+  }
+  const withAsks = (r) => (asksOf[r.addr] ? { ...r, asks: asksOf[r.addr] } : r)
 
   const activeInv = laws.filter((l) => !l.retired).length
   const activeDoc = deployedRules.length

@@ -1,10 +1,13 @@
 import { gateAddress, gateFallback } from '../../lib/constitution.js'
 import { dotColour, installTag } from '../../lib/hosts.js'
 import { Bar } from '../../components/StackBar.jsx'
+import { countSplit } from '../../lib/overview.js'
 
-// How often each hook gate stopped to ask, from the gate ledger (`setup.gates`). The ledger
+// How often each hook gate acted, from the gate ledger (`setup.gates`). The ledger
 // keys by gate id (`process-5`); lib/constitution.js turns that into the rule's address,
-// and the catalog names it.
+// and the catalog names it. With status' class split (`classes`, `by_class`, `class_labels`)
+// the card sums the classes and each entry says its own: most records ask nobody (the done gate
+// sends the agent back), so the card is "Gate events", not asks.
 //
 // `disarmed(addr)` is true for a gate this install switched off (Laws.jsx, GATE_SWITCH only).
 // Its past asks stay in the ledger, but it asks nothing now: it sorts after every armed gate,
@@ -26,12 +29,15 @@ export default function GateAsks({
     .map(([gate, n]) => [gate, n, disarmed(gateAddress(gate))])
     .sort((a, b) => a[2] - b[2] || b[1] - a[1])
   const max = Math.max(1, ...asks.map(([, n]) => n))
+  const labels = gates?.class_labels
+  const total = gates?.classes ? countSplit(gates.classes, labels, true) : ''
   return (
     <section className="panel" aria-labelledby="gate-asks">
       <div className="panel-head">
-        <h2 id="gate-asks">Gate asks</h2>
+        <h2 id="gate-asks">Gate events</h2>
         <span className="mono dim">{gates?.total ?? 0} in ledger</span>
       </div>
+      {total && <p className="sub">{total}</p>}
       {install && asks.some((a) => a[2]) && (
         <span className="lib-legend mono">
           <span>
@@ -63,14 +69,24 @@ export default function GateAsks({
                     )}
                     <span className="mono gate-n">{n}</span>
                   </span>
+                  {gates?.by_class?.[gate] && labels && (
+                    <span className="mono dim gate-split">
+                      {countSplit(gates.by_class[gate], labels)}
+                    </span>
+                  )}
                 </button>
-                <Bar value={n} max={max} label={`${name} asks`} tone={off ? 'accent' : 'warn'} />
+                <Bar
+                  value={n}
+                  max={max}
+                  label={`${name} ${gates?.by_class ? 'events' : 'asks'}`}
+                  tone={off ? 'accent' : 'warn'}
+                />
               </li>
             )
           })}
         </ul>
       ) : (
-        <p className="sub">No gate has asked yet.</p>
+        <p className="sub">No gate has acted yet.</p>
       )}
       <p className="panel-note">
         {gates?.standing_down?.length

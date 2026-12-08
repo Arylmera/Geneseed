@@ -1765,6 +1765,51 @@ describe('Constitution page — the ladder layout', () => {
     expect(container.querySelector('[data-addr="II"] .law-asks')).toBeNull()
   })
 
+  // With status' class split (`by_class`, `class_labels`), a rule's count says what happened:
+  // the done gate's records on Rule III sent the agent back and asked nobody, so the row never
+  // reads "asks". The card heads "Gate events", sums the classes, and splits each entry.
+  const SPLIT = {
+    asks: { 'law-3': 7, 'process-5': 2 },
+    asked: { 'process-5': 2 },
+    classes: { asked: 2, 'sent-back': 5, blocked: 0, ended: 2, unknown: 0 },
+    by_class: {
+      'law-3': { asked: 0, 'sent-back': 5, blocked: 0, ended: 2, unknown: 0 },
+      'process-5': { asked: 2, 'sent-back': 0, blocked: 0, ended: 0, unknown: 0 },
+    },
+    class_labels: {
+      asked: 'asked you',
+      'sent-back': 'sent the agent back',
+      blocked: 'blocked',
+      ended: 'turn ended unproven',
+      unknown: 'unknown',
+    },
+    total: 9,
+    standing_down: [],
+  }
+  it('prints a gated rule’s count by class when status sends the split', async () => {
+    const { container } = render(<Laws setup={{ gates: SPLIT }} />)
+    await waitFor(() => expect(container.querySelector('[data-addr="III"]')).toBeTruthy())
+    expect(container.querySelector('[data-addr="III"] .law-asks').textContent).toBe(
+      'sent the agent back 5 · turn ended unproven 2',
+    )
+    expect(container.querySelector('[data-addr="process.5"] .law-asks').textContent).toBe(
+      'asked you 2',
+    )
+  })
+
+  it('heads the card "Gate events" and splits it by class', () => {
+    render(<GateAsks gates={SPLIT} byAddr={{}} onJump={() => {}} />)
+    expect(screen.getByRole('heading', { name: 'Gate events' })).toBeTruthy()
+    expect(
+      screen.getByText('asked you 2 · sent the agent back 5 · blocked 0 · turn ended unproven 2'),
+    ).toBeTruthy()
+    const rows = [...document.querySelectorAll('.gate-row')]
+    expect(rows.map((r) => r.querySelector('.gate-split').textContent)).toEqual([
+      'sent the agent back 5 · turn ended unproven 2',
+      'asked you 2',
+    ])
+  })
+
   // Each rung's pill: Dictates and Ethos always bind; Your rules are yours; Doctrines count the
   // rules the install excludes (craft.3, ops.1, ops.2 in the fixture). A switched-off gate is
   // the one way the Dictates or Ethos rung stops reading "always".

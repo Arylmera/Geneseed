@@ -22,7 +22,7 @@ import {
   ensureProfileStub, ensureRulesStub, ensureWikiStub,
 } from './stubs.mjs';
 import { retiredSkillNames, skillLabels } from './retired-skills.mjs';
-import { skillAliases } from './source.mjs';
+import { skillAliases, upgradeCommand } from './source.mjs';
 import { writeVersion } from './version.mjs';
 import {
   existsSync, mkdirSync, readdirSync, renameSync, rmdirSync, unlinkSync,
@@ -70,7 +70,7 @@ export function assertSourceComplete(cfg, context = '') {
     + missing.map((m) => `    - ${m}\n`).join('')
     + '[geneseed] ✗ Refusing to emit — a partial source would write dead links '
     + 'and a global re-emit would delete the good copies in an existing install.\n'
-    + '[geneseed] ✗ Re-sync the source (./geneseed update, or re-run the upgrade) '
+    + `[geneseed] ✗ Re-sync the source (run ${upgradeCommand()}, or re-run the upgrade) `
     + 'and try again.\n');
   throw Object.assign(new Error('source is incomplete'), { exitCode: 1 });
 }
