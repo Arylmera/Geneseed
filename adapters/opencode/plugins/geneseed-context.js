@@ -1209,11 +1209,12 @@ function takeWeakened(sid) {
 }
 
 // ---- Direct mode's re-score: the OpenCode twin of js/hosts/risk-card.mjs -------------------
-// At a turn's end (V1 `session.idle`, V2 `session.execution.succeeded`), the risk the session
-// declared in `.geneseed/risk-card.json` is scored again on the real diff; when the rise makes the
-// change blocking while the declaration was not, the next request carries one reminder, as the
-// weakened-test one does. OpenCode has no turn-end event a plugin can block on. Once per card per
-// session; no card, no git spawn. The two blocks below are copied by `node tests/twins.mjs --write`;
+// At a turn's end (V1 `session.idle`, V2 `session.execution.succeeded`), the files the session
+// wrote are scored on the real diff against HEAD (`noteDiffRisk`), or, when it wrote a card in
+// `.geneseed/risk-card.json`, against what it declared there; when the score is blocking (with a
+// card: when the rise makes it so), the next request carries one reminder, as the weakened-test one
+// does. OpenCode has no turn-end event a plugin can block on. Once per card, or per base and kind
+// of reason, per session; a session that wrote nothing spawns no git. The two blocks below are copied by `node tests/twins.mjs --write`;
 // `noteRisk` is the hand twin of `riskGate`, async where the hook is sync.
 // ---- risk score twin: BEGIN
 // Copied whole into the OpenCode context plugin by `node tests/twins.mjs --write`, for direct mode's
@@ -1414,15 +1415,47 @@ function cardVerdict(card, rows, own = null) {
   return { declared, score, preset, reasons: why, escalated };
 }
 
+/**
+ * With no card: the verdict on this session's own uncommitted change, `rows` being the diff since
+ * HEAD. Nothing was declared, so the score starts at 0 and the write set is the files themselves:
+ * only the diff's own escalations (more than 20 deleted lines) and a shared file can speak.
+ */
+function diffVerdict(rows, own, preset) {
+  const mine = new Set(own.touched.map((f) => pathKey(f, own.fold)));
+  const files = rows.filter((r) => r.file !== RISK_CARD && mine.has(pathKey(r.file, own.fold)));
+  const v = cardVerdict({ actions: [], writeSet: files.map((r) => r.file), preset }, files, own);
+  return v && { ...v, card: false };
+}
+
+/**
+ * The no-card verdict's once-only key: the base and the KINDS of reason, never their counts, so
+ * one more deleted line does not ask again; a new shared file, or a commit (a new base), does.
+ */
+const diffLatch = (base, v) => `${base}\n${v.reasons.map((r) => r.replace(/\d+/g, 'N')).join('\n')}`;
+
+/**
+ * When HEAD last moved (ms), from the text of `<gitdir>/logs/HEAD` (its tail is enough): the
+ * last entry's time, rounded up to the next second, so a write in the second of the commit counts
+ * as before it. null when the last entry does not name `head` (no reflog, or a stale one).
+ */
+function reflogMovedAt(text, head) {
+  const last = String(text).split('\n').map((l) => l.trim()).filter(Boolean).at(-1) ?? '';
+  const m = /^[0-9a-f]+ ([0-9a-f]+) .*> (\d+) [+-]\d{4}\t/.exec(last);
+  return m && m[1] === head ? (Number(m[2]) + 1) * 1000 : null;
+}
+
 /** What the session is told, on every host. */
 function riskReason(v, base) {
   const head = v.escalated === false
     ? `Geneseed (direct mode risk) — this session shares files with another agent's change since ${base}: `
-    : `Geneseed (direct mode risk) — the diff since ${base} scores ${v.score}, blocking under the `
-      + `${v.preset} preset, above the ${v.declared} declared in ${RISK_CARD}: `;
+    : v.card === false
+      ? `Geneseed (direct mode risk) — this session's uncommitted change since ${base} scores ${v.score}, `
+        + `blocking under the ${v.preset} preset: `
+      : `Geneseed (direct mode risk) — the diff since ${base} scores ${v.score}, blocking under the `
+        + `${v.preset} preset, above the ${v.declared} declared in ${RISK_CARD}: `;
   return `${head}${v.reasons.join('; ')}. `
-    + 'Stop and get the user\'s approval before you go on, then rewrite the card to what the change '
-    + 'really is.';
+    + 'Stop and get the user\'s approval before you go on'
+    + (v.card === false ? '.' : ', then rewrite the card to what the change really is.');
 }
 
 /**
@@ -1461,6 +1494,22 @@ function ownOf(touches, root, text, otherWrote, keysOf) {
   if (!last) return null;
   if (typeof last.w === 'string' && last.w !== contentKey(text)) return null;
   if (otherWrote(cardAbs, last.t)) return null;
+  return touchedSince(touches, root, last.t, keysOf);
+}
+
+/**
+ * The `own` of `diffVerdict`, with no card: every file this session wrote, and as shared those it
+ * first wrote since HEAD last moved (`movedAt`, ms; null: none is judged shared) whose content
+ * just before that write was not HEAD's. A file first written before HEAD moved may be the
+ * session's own committed work. null when the session wrote nothing under `root`.
+ */
+function ownSince(touches, root, movedAt, keysOf) {
+  const own = touchedSince(touches, root, movedAt ?? Infinity, keysOf);
+  return own.touched.length ? own : null;
+}
+
+/** `ownOf` and `ownSince`'s common half: the files touched, and the shared ones first written at or after `since`. */
+function touchedSince(touches, root, since, keysOf) {
   const first = new Map();
   for (const r of touches) {
     const rel = path.relative(root, path.resolve(r.f));
@@ -1468,9 +1517,9 @@ function ownOf(touches, root, text, otherWrote, keysOf) {
     const key = rel.replaceAll('\\', '/');
     if (key !== RISK_CARD && !first.has(key)) first.set(key, r);
   }
-  // Shared: a file this session first wrote after the card, whose content just before that write
-  // was not the base's. A file it wrote before the card is its own earlier work, not judged here.
-  const fresh = [...first].filter(([, r]) => r.t >= last.t && r.h !== '?').map(([rel]) => rel)
+  // Shared: a file this session first wrote after the card (or HEAD's last move), whose content
+  // just before that write was not the base's. A file it wrote before is its own earlier work.
+  const fresh = [...first].filter(([, r]) => r.t >= since && r.h !== '?').map(([rel]) => rel)
     .filter((rel) => !/[\r\n]/.test(rel));
   const keys = fresh.length ? keysOf(fresh) : new Map();
   const shared = keys ? fresh.filter((rel) => keys.has(rel) && keys.get(rel) !== (first.get(rel).h ?? null)) : [];
@@ -1479,7 +1528,7 @@ function ownOf(touches, root, text, otherWrote, keysOf) {
 // ---- risk card twin: END
 
 const RISK = new Map()        // sessionID -> the reminder owed, once
-const RISK_SEEN = new Map()   // sessionID -> the card text that last raised one
+const RISK_SEEN = new Map()   // sessionID -> the card text (or no-card latch) that last raised one
 // What each session wrote, in this process: the twin of js/hosts/risk-touch.mjs's on-disk record,
 // kept in memory because OpenCode runs one process for its sessions. `CARD_WRITER`: who wrote a
 // card path last. A file changed through the shell tool is not recorded, as on Claude Code.
@@ -1521,6 +1570,20 @@ async function noteTouch(root, sid, tool, args) {
     }
   } catch (err) { log(`risk touch error: ${err?.message ?? err}`) }
 }
+// `git -C <gitRoot> …`, hardened as js/hosts/risk-card.mjs's `git` is: the repo's own config can
+// name a program (`core.fsmonitor`) that `diff` and `ls-files` would run.
+function riskGit(gitRoot) {
+  const env = { ...process.env, GIT_OPTIONAL_LOCKS: "0", GIT_TERMINAL_PROMPT: "0" }
+  delete env.GIT_DIR; delete env.GIT_WORK_TREE; delete env.GIT_INDEX_FILE
+  return (args, opts = {}) => spawnSync("git", ["-C", gitRoot, "-c", "core.fsmonitor=false", ...args], { encoding: "utf8", windowsHide: true, timeout: 10_000, env, ...opts })
+}
+// `<base>:<path>` for each of `rels`, in one `git cat-file --batch` (`parseCatFile`).
+function riskBaseKeys(git, base) {
+  return (rels) => {
+    const p = git(["cat-file", "--batch"], { encoding: "buffer", maxBuffer: 256 * 1024 * 1024, input: Buffer.from(rels.map((r) => `${base}:${r}\n`).join(""), "utf8") })
+    return p.status === 0 && Buffer.isBuffer(p.stdout) ? parseCatFile(p.stdout, rels) : null
+  }
+}
 async function noteRisk(root, sid) {
   try {
     if (!sid) return
@@ -1528,23 +1591,17 @@ async function noteRisk(root, sid) {
     if (!gitRoot || await fs.stat(path.join(gitRoot, "LOOP.md")).then(() => true, () => false)) return
     const cardPath = path.join(gitRoot, RISK_CARD)
     const text = await fs.readFile(cardPath, "utf8").catch(() => null)
-    if (text === null || RISK_SEEN.get(sid) === text) return
+    if (text === null) return await noteDiffRisk(gitRoot, sid)
+    if (RISK_SEEN.get(sid) === text) return
     let card
     try { card = JSON.parse(text) } catch { return }
     const base = card && typeof card.base === "string" && /^[\w./~^-]+$/.test(card.base) ? card.base : null
     if (!base) return
-    // Hardened as js/hosts/risk-card.mjs's `git` is: the repo's own config can name a program
-    // (`core.fsmonitor`) that `diff` and `ls-files` would run.
-    const env = { ...process.env, GIT_OPTIONAL_LOCKS: "0", GIT_TERMINAL_PROMPT: "0" }
-    delete env.GIT_DIR; delete env.GIT_WORK_TREE; delete env.GIT_INDEX_FILE
-    const git = (args, opts = {}) => spawnSync("git", ["-C", gitRoot, "-c", "core.fsmonitor=false", ...args], { encoding: "utf8", windowsHide: true, timeout: 10_000, env, ...opts })
+    const git = riskGit(gitRoot)
     // Another session's card, or one no write of this process made: not this session's.
     const own = ownOf(TOUCHED.get(sid) ?? [], gitRoot, text,
       (c, t) => { const w = CARD_WRITER.get(cardKey(c)); return Boolean(w && w.sid !== sid && w.t > t) },
-      (rels) => {
-        const p = git(["cat-file", "--batch"], { encoding: "buffer", maxBuffer: 256 * 1024 * 1024, input: Buffer.from(rels.map((r) => `${base}:${r}\n`).join(""), "utf8") })
-        return p.status === 0 && Buffer.isBuffer(p.stdout) ? parseCatFile(p.stdout, rels) : null
-      })
+      riskBaseKeys(git, base))
     if (!own) return
     const diff = git(["diff", "--numstat", base, "--"])
     if (diff.status !== 0) return
@@ -1556,6 +1613,56 @@ async function noteRisk(root, sid) {
     RISK_SEEN.set(sid, text)
     RISK.set(sid, riskReason(v, base))
   } catch (err) { log(`risk error: ${err?.message ?? err}`) }
+}
+// The install's mode and trust preset, as js/hosts/risk-card.mjs's `installMode` and
+// `installPreset` read them (hand twins: the harness dir's AGENT.md, and the loop skill's
+// `Default trust preset` line). An unreadable mode is the default, direct.
+async function riskModeAndPreset() {
+  const dir = await harnessDir().catch(() => null)
+  if (!dir) return { mode: null, preset: null }
+  const text = await fs.readFile(path.join(dir, "AGENT.md"), "utf8").catch(() => "")
+  const mode = text.includes("**Direct**") ? "direct" : text.includes("**Foreman**") ? "foreman" : null
+  let preset = null
+  for (const rel of [["skills", "loop", "SKILL.md"], ["skills", "loop.md"]]) {
+    const m = /^Default trust preset: \*\*(Prudent|Balanced|Aggressive)\*\*/m.exec(await fs.readFile(path.join(dir, ...rel), "utf8").catch(() => ""))
+    if (m) { preset = m[1].toLowerCase(); break }
+  }
+  return { mode, preset }
+}
+// With no card (review 2026-12, C1): the hand twin of js/hosts/risk-card.mjs's `diffGate`. The
+// files this session wrote are scored against HEAD; the same reasons on the same base are said once.
+async function noteDiffRisk(gitRoot, sid) {
+  const touches = TOUCHED.get(sid) ?? []
+  if (!touches.length) return
+  const { mode, preset } = await riskModeAndPreset()
+  if (mode && mode !== "direct") return
+  const git = riskGit(gitRoot)
+  const head = git(["rev-parse", "HEAD", "--git-path", "logs/HEAD"])
+  if (head.status !== 0) return
+  const [base, logRel] = head.stdout.split(/\r?\n/)
+  if (!/^[0-9a-f]{40}([0-9a-f]{24})?$/.test(base ?? "") || !logRel) return
+  // The reflog's last 4 KiB is enough for its last entry (`reflogMovedAt`).
+  let tail = ""
+  try {
+    const fh = await fs.open(path.resolve(gitRoot, logRel), "r")
+    try {
+      const { size } = await fh.stat()
+      const len = Math.min(size, 4096)
+      const buf = Buffer.alloc(len)
+      await fh.read(buf, 0, len, size - len)
+      tail = buf.toString("utf8")
+    } finally { await fh.close() }
+  } catch { /* no reflog: no file is judged shared */ }
+  const own = ownSince(touches, gitRoot, reflogMovedAt(tail, base), riskBaseKeys(git, base))
+  if (!own) return
+  const diff = git(["diff", "--numstat", base, "--"])
+  if (diff.status !== 0) return
+  const v = diffVerdict(parseNumstat(diff.stdout), own, preset || DEFAULT_PRESET)
+  if (!v) return
+  const latch = diffLatch(base, v)
+  if (RISK_SEEN.get(sid) === latch) return
+  RISK_SEEN.set(sid, latch)
+  RISK.set(sid, riskReason(v, base))
 }
 // The reminder owed to this session, once; null when there is none.
 function takeRisk(sid) {

@@ -37,12 +37,17 @@ Three levels follow from where the score lands:
 
 [Direct mode](foreman-mode.md) scores an edit on the same weights and the same
 preset (the install's `--trust`): soft goes to the final summary's "to review", blocking waits for an
-approved plan. Its declaration, in `.geneseed/risk-card.json`, is scored again on the real diff when
-the turn ends, with the same three escalations.
+approved plan. The session scores in its head and writes no card. When the turn ends, the real diff
+of the files it wrote is scored against HEAD: nothing was declared, so only more than 20 deleted
+lines (0.8) can raise it, and a blocking result sends the session back for your approval, once per
+commit and kind of reason. A session may still write a declaration to `.geneseed/risk-card.json`;
+then that card is scored again on the diff since its base, with the same three escalations.
 
 The re-score judges the session that ends the turn, never the rest of the tree. Several agents can
-work in one checkout, so the gate reads only the card that session wrote last, and only the files
-it wrote with a write tool (`rule-gate` records them; OpenCode keeps them in memory). Another
-session's card, dirty files, commits and new files are not its change. A file another agent had
-already changed before the session wrote it is a reason of its own: the session asks the user. A
-file changed through a shell is not recorded, so the gate does not see it.
+work in one checkout, so the gate reads only the files the session wrote with a write tool
+(`rule-gate` records them; OpenCode keeps them in memory), and only a card that session wrote last.
+Another session's card, dirty files, commits and new files are not its change. A file another agent
+had already changed before the session wrote it is a reason of its own: the session asks the user.
+Without a card, only a file the session first wrote since HEAD last moved (read off the reflog) is
+checked so, because an earlier one may be its own committed work. A file changed through a shell is
+not recorded, so the gate does not see it.

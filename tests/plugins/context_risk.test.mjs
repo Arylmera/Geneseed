@@ -148,3 +148,54 @@ test("OpenCode V1: a repo-configured fsmonitor program never runs", async () => 
   assert.match((await r.request()).at(-1).parts[0].text, /outside the write set: src\/new\.js/, "the re-score reached its diff")
   assert.equal(await fs.stat(marker).then(() => true, () => false), false, "the plugin ran the repo's fsmonitor program")
 })
+
+// With no card (review 2026-12, C1), the turn's end scores the files this session wrote against
+// HEAD, as js/hosts/risk-card.mjs's `diffGate` does: only more than 20 deleted lines, or a file
+// another agent changed first, speaks. Once per base and kind of reason; Direct mode only.
+const lines = (k) => Array.from({ length: k }, (_, i) => `l${i}`).join("\n") + "\n"
+async function bigRepo() {
+  const r = await setup()
+  await r.write("src/big.js", lines(40))
+  execFileSync("git", ["-C", r.repo, "add", "-A"])
+  execFileSync("git", ["-C", r.repo, "-c", "user.email=t@example.invalid", "-c", "user.name=t", "commit", "-qm", `big ${n}`])
+  return r
+}
+
+test("OpenCode V1, no card: this session's deletions are said once per base and kind", async () => {
+  const r = await bigRepo()
+  await r.touch("src/a.js", "b\n")
+  await r.idle()
+  assert.equal(said(await r.request()), false, "a one-line change says nothing")
+  await r.touch("src/big.js", lines(10))
+  await r.idle()
+  assert.match((await r.request()).at(-1).parts[0].text,
+    /^Geneseed \(direct mode risk\) — this session's uncommitted change since [0-9a-f]{40} scores 0\.8, blocking under the balanced preset: 31 lines deleted\. Stop and get the user's approval before you go on\.$/)
+  await r.touch("src/big.js", lines(3))
+  await r.idle()
+  assert.equal(said(await r.request()), false, "more deleted lines is the same ask")
+
+  const q = await bigRepo()
+  await q.write("src/big.js", "")
+  await q.touch("src/a.js", "b\n")
+  await q.idle()
+  assert.equal(said(await q.request()), false, "another agent's deletions are not this change")
+})
+
+test("OpenCode V1, no card: a Foreman install is not judged", async () => {
+  const harness = path.join(tmp, `harness-${n}`)
+  await fs.mkdir(harness, { recursive: true })
+  await fs.writeFile(path.join(harness, "AGENT.md"), "## Mode\n\n**Foreman** — the mode.\n")
+  process.env.GENESEED_HARNESS = harness
+  try {
+    const r = await bigRepo()
+    await r.touch("src/big.js", "")
+    await r.idle()
+    assert.equal(said(await r.request()), false)
+    // Control: the same change under a Direct install is said.
+    await fs.writeFile(path.join(harness, "AGENT.md"), "## Mode\n\n**Direct** — the mode.\n")
+    const q = await bigRepo()
+    await q.touch("src/big.js", "")
+    await q.idle()
+    assert.match((await q.request()).at(-1).parts[0].text, /40 lines deleted/)
+  } finally { delete process.env.GENESEED_HARNESS }
+})
