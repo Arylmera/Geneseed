@@ -138,8 +138,13 @@ export const DONE_LIST = '.geneseed/done-checks.txt';
 // fell inside the first 20 characters slipped through. GitHub's classic `ghp_` tokens really are
 // alphanumeric only. The second group (OpenAI `sk-proj-`/`sk-`, Google `AIza`, npm, Stripe live) has no
 // trailing `\b`: these keys may end in `-` or `_`, and each is bounded by its length instead.
-export const SECRET_RE =
+// ---- secret pattern twin: BEGIN — the OpenCode guard, learn and activity plugins carry this
+// block verbatim (tests/twins.mjs). Its name there is the guard's: its own `SECRET_RE` is a path pattern.
+export const SECRET_CONTENT_RE =
   /\b(?:AKIA[0-9A-Z]{16}|ghp_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{30,}|sk-ant-[A-Za-z0-9_-]{20,}|xox[abprs]-[0-9A-Za-z-]{10,})\b|-----BEGIN [A-Z ]*PRIVATE KEY-----|\b(?:sk-(?:proj|svcacct|admin)-[A-Za-z0-9_-]{20,}|sk-[A-Za-z0-9]{40,}|AIza[0-9A-Za-z_-]{35}|npm_[A-Za-z0-9]{36,}|[sr]k_live_[A-Za-z0-9]{24,})/;
+// ---- secret pattern twin: END
+/** Law I's credential pattern, under the name every js/ reader imports. */
+export const SECRET_RE = SECRET_CONTENT_RE;
 
 // ---- test-weakening twin: BEGIN — adapters/opencode/plugins/geneseed-context.js carries everything
 // down to the END marker verbatim, with `export ` dropped (tests/plugins/context_done.test.mjs diffs the two).
