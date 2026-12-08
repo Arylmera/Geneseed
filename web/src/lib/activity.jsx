@@ -208,31 +208,40 @@ export function runDays(jobs, { now = Date.now(), days = 14, cap } = {}) {
 
 const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`
 
-// The feed: one group per UTC day that has a run or a gate ask, newest day first. `rows` are
-// gateRows() output (per_day aligned with `days`, the ledger's keys). A day's gate asks fold
-// into ONE line, busiest rule first: the ledger keeps counts per day, not each ask.
-export function feedDays(jobs, rows, days, now = Date.now()) {
+// The feed: one group per UTC day that has a run or a gate event, newest day first. `rows` are
+// gateRows() output (per_day aligned with `days`, the ledger's keys). A day's gate events fold
+// into ONE line, busiest rule first: the ledger keeps counts per day, not each event. With
+// `classes` (the server's split), the day's sum names each class, and the line says no "asked":
+// a done-gate send-back asked nobody. Without it (an older server), every event reads as an ask.
+export function feedDays(jobs, rows, days, now = Date.now(), classes = null) {
   const by = {}
-  const day = (key) => (by[key] ||= { key, runs: [], asks: [] })
+  const day = (key) => (by[key] ||= { key, runs: [], asks: [], split: [] })
   for (const j of newestJobs(jobs, (jobs || []).length)) {
     if (Number.isFinite(j.started)) day(dayKey(j.started * 1000)).runs.push(j)
   }
   ;(days || []).forEach((key, i) => {
     for (const r of rows || []) if (r.per_day?.[i] > 0) day(key).asks.push([r.name, r.per_day[i]])
+    for (const c of classes || [])
+      if (c.per_day?.[i] > 0) day(key).split.push([c.label, c.per_day[i]])
   })
   return Object.values(by)
     .sort((a, b) => (a.key < b.key ? 1 : -1))
-    .map(({ key, runs, asks }) => {
+    .map(({ key, runs, asks, split }) => {
       asks.sort((a, b) => b[1] - a[1])
       const n = asks.reduce((s, a) => s + a[1], 0)
-      const title = asks.map(([name, c], i) => `${name}${i ? '' : ' asked'} ${c}×`).join(', ')
-      const sum = [runs.length && plural(runs.length, 'run'), n && plural(n, 'gate ask')]
+      const verb = classes ? '' : ' asked'
+      const title = asks.map(([name, c], i) => `${name}${i ? '' : verb} ${c}×`).join(', ')
+      const said = classes
+        ? split.map(([label, c]) => `${label} ${c}`)
+        : [n && plural(n, 'gate ask')]
+      const sum = [runs.length && plural(runs.length, 'run'), ...said]
+      const splitLine = split.map(([label, c]) => `${label} ${c}`).join(' · ')
       return {
         key,
         title: dayLabel(key, now),
         sum: sum.filter(Boolean).join(' · '),
         runs,
-        gate: n ? { title, n } : null,
+        gate: n ? { title, n, ...(classes ? { split: splitLine } : {}) } : null,
       }
     })
 }

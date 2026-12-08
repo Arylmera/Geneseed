@@ -33,7 +33,7 @@
  * without an emit marker, so it is gated only by the direct calls in
  * `tests/unit/claude.test.mjs`, and that is a gap rather than a wall.
  */
-import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync } from 'node:fs';
 import path from 'node:path';
 
 import { DEFAULT_CONTEXT_WINDOW, DEFAULT_LEARN, GATE_SWITCHES, THEMES, ROOT, loadKits, makeCfg } from '../build/source.mjs';
@@ -42,7 +42,7 @@ import { sourceGeneration } from '../build/render.mjs';
 import { readVersion, sourceFingerprint } from '../build/version.mjs';
 import {
   claudeConfigDir, bobConfigDir, openclaudeConfigDir, antigravityConfigDir, opencodeConfigDir, opencodeShadowedInstall,
-  isHostGlobalDir, resolvePath, resolveMemoryDir, sovereignBypass, CLAUDE_STYLE, GATE_LEDGER, ADVISORY_VERB, HOSTS,
+  isHostGlobalDir, resolvePath, resolveMemoryDir, sovereignBypass, CLAUDE_STYLE, HOSTS,
 } from '../hosts/hosts.mjs';
 // The install DETECTORS live in `js/hosts/installs.mjs` — `diff` renders its expected copy in
 // the deployed theme and footprint, and `rebuild-all` re-emits in the deployed everything, so
@@ -58,6 +58,7 @@ import { pendingDrafts } from '../hosts/hooks-context.mjs';
 import { factCount, learnState, readLearnLast } from '../hosts/memory-files.mjs';
 import { lastStoreReport } from '../hosts/store-watch.mjs';
 import { hookShimPath, shimDead } from '../hosts/shim.mjs';
+import { GATE_CLASSES, gateClass, ledgerEntries, ruleName, zeroClasses } from './gates.mjs';
 import { printErr, printOut } from '../lib/fs.mjs';
 import { hostGlobalInstalls as globalInstalls } from './excludes.mjs';
 import { readDefaultInstall, sharedPaths } from '../lib/machine-dir.mjs';
@@ -186,26 +187,30 @@ export function accentFor(theme) {
  * by `js/hosts/hooks.mjs` on every ask) by rule; it is the only evidence of whether the gates
  * do anything, and the input to the decision of whether to build more of them. Unreadable
  * ledgers and malformed lines are skipped, not reported: this is a display read.
+ *
+ * `classes` splits the same records by what happened (`./gates.mjs`): asked the user, sent the
+ * agent back, blocked, ended the turn unproven. `asks` and `total` keep their old meaning —
+ * every record but the advisory — so a `--json` reader keeps its numbers; the row reads
+ * `classes`, because "781 asks" of which 670 asked nobody was the defect. `asked` is the
+ * by-rule count of the `asked` class alone. A Bob global's records are classed as Bob's.
  */
 export function gateSummary(cfgDirs, platform = process.platform) {
+  const isGlobal = (host, c) => { try { return isHostGlobalDir(host, c); } catch { return false; } };
   const standingDown = [];
   const asks = {};
+  const asked = {};
+  const classes = zeroClasses();
   let total = 0;
   for (const cfg of cfgDirs) {
     if (sovereignBypass(cfg)) standingDown.push(String(cfg));
-    let raw;
-    try {
-      raw = readFileSync(path.join(cfg, GATE_LEDGER), 'utf8');
-    } catch {
-      continue;
-    }
-    for (const line of raw.split('\n')) {
-      if (!line.trim()) continue;
-      let entry;
-      try { entry = JSON.parse(line); } catch { continue; }
-      if (entry && entry.verb === ADVISORY_VERB) continue;
-      const rule = entry && typeof entry.rule === 'string' ? entry.rule : 'unknown';
+    const host = isGlobal('bob', cfg) ? 'bob' : null;
+    for (const entry of ledgerEntries(cfg)) {
+      const cls = gateClass(entry, host);
+      if (cls === null) continue;
+      const rule = typeof entry.rule === 'string' ? entry.rule : 'unknown';
       asks[rule] = (asks[rule] || 0) + 1;
+      if (cls === 'asked') asked[rule] = (asked[rule] || 0) + 1;
+      classes[cls] += 1;
       total += 1;
     }
   }
@@ -220,7 +225,6 @@ export function gateSummary(cfgDirs, platform = process.platform) {
   // Only the dirs it was handed, and only those that are a host's global (`isHostGlobalDir`,
   // which throws when a host's `configDir()` cannot resolve — read here as "not that host's");
   // `platform` is injectable so a test on Linux still exercises the win32 branch.
-  const isGlobal = (host, c) => { try { return isHostGlobalDir(host, c); } catch { return false; } };
   const claude = cfgDirs.filter((c) => isGlobal('claude', c)).map((c) => ['claude', 'global', c]);
   const failOpen = hookShellProblems(claude, platform).filter((p) => !isDoctorNote(p));
   // Same `cfgDirs`, widened to every Claude-STYLE host (`CLAUDE_STYLE`: claude, bob,
@@ -233,7 +237,7 @@ export function gateSummary(cfgDirs, platform = process.platform) {
   const missing = !dead.length && !existsSync(shimPath)
     && installsReferencingShim(shimPath, styleTargets).length ? [shimPath] : dead;
   return {
-    standing_down: standingDown, asks, total, dead: missing,
+    standing_down: standingDown, asks, asked, classes, total, dead: missing,
     ...(failOpen.length ? { fail_open: failOpen } : {}),
   };
 }
@@ -509,10 +513,18 @@ export function statusLines(d, color = false, boxed = true) {
       : g.standing_down.length
       ? `STANDING DOWN for this cwd (excludes.json in ${g.standing_down.join(', ')})`
       : 'armed';
-    const byRule = Object.entries(g.asks).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+    // By class (`./gates.mjs`), never one "asks" total: most records ask the user nothing. The
+    // rules behind "asked you" are named by principle; `geneseed gates` lists every event. A
+    // payload from before the split (no `classes`) counts every record as asked, as it did.
+    const cls = g.classes ?? { ...zeroClasses(), asked: g.total };
+    const byRule = Object.entries(g.classes ? g.asked ?? {} : g.asks)
+      .map(([k, v]) => [ruleName(k), v])
+      .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
       .map(([k, v]) => `${k} ${v}`).join(', ');
-    rows.push(['gates', `${armed}  ${DOT}  ${g.total} ask${g.total === 1 ? '' : 's'}`
-      + (byRule ? ` (${byRule})` : '')]);
+    const split = GATE_CLASSES.filter(([k]) => k !== 'unknown' || cls.unknown)
+      .map(([k, label]) => `${label} ${cls[k]}${k === 'asked' && byRule ? ` (${byRule})` : ''}`)
+      .join(`  ${DOT}  `);
+    rows.push(['gates', `${armed}  ${DOT}  ${split}`]);
   }
   // Conditional for the recording reason again; says why no fact is ever distilled on a machine without a model (D12).
   if (d.learn) rows.push(['learn', d.learn]);

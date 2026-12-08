@@ -77,7 +77,12 @@ export function needsAttention({ overview, setup, rules, activity, profile, skil
       href: '#/personal/rules',
     })
   }
-  const asks = Object.entries(setup?.gates?.asks || {}).sort((a, b) => b[1] - a[1])
+  // The rules that asked the user (`asked`, from status' class split); an older payload has only
+  // `asks`, every ledger record by rule. The done gate's send-backs asked nobody, so they are no
+  // suggestion to review a rule's asks.
+  const asks = Object.entries(setup?.gates?.asked || setup?.gates?.asks || {}).sort(
+    (a, b) => b[1] - a[1],
+  )
   if (asks.length) {
     const [gate, n] = asks[0]
     const addr = gateAddress(gate)
@@ -88,7 +93,7 @@ export function needsAttention({ overview, setup, rules, activity, profile, skil
       tag: 'Gates',
       tone: '',
       title: `${name} asked ${plural(n, 'time')}`,
-      detail: `${n} of ${setup.gates.total} gate asks`,
+      detail: `${n} of ${setup.gates.classes ? setup.gates.classes.asked : setup.gates.total} gate asks`,
       where: 'constitution',
       verb: 'Review',
       href: `#/item/law/${encodeURIComponent(addr)}`,
@@ -403,6 +408,23 @@ export function ledgerNeeds({ fleet, usage, defaultLabel = null, ...rest }) {
   }
   return out
 }
+
+// The gate ledger's classes as one line: "asked you 3 · sent the agent back 670 · blocked 0".
+// `classes` is /api/gates' list (js/web/gates-api.mjs); `unknown` shows only when it has events.
+// Most ledger records ask the user nothing (the done gate sends the agent back), so the console
+// never sums them as "asks" once the server sends the split.
+export const classSplit = (classes) =>
+  (classes || [])
+    .filter((c) => c.class !== 'unknown' || c.n)
+    .map((c) => `${c.label} ${c.n}`)
+    .join(' · ')
+
+// One rule's records by class, the non-zero ones only, in the server's class order.
+export const rowSplit = (row, classes) =>
+  (classes || [])
+    .filter((c) => row?.by_class?.[c.class])
+    .map((c) => `${c.label} ${row.by_class[c.class]}`)
+    .join(' · ')
 
 // Gate rows for the sparklines, named by the rule's principle when the catalog has it.
 export function gateRows(gates, laws) {

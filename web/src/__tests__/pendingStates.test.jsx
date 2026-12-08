@@ -59,14 +59,14 @@ describe('Ledger', () => {
     const calls = region('Skill and agent calls')
     expect(calls.getByRole('status').textContent).toMatch(/Loading/)
     expect(calls.queryByText('Usage could not be read.')).toBeNull()
-    expect(region('Gate asks · 30 days').queryByText('Gate activity could not be read.')).toBeNull()
+    expect(region('Gate events · 30 days').queryByText('Gate activity could not be read.')).toBeNull()
     await act(async () => {
       usage.reject(new Error('down'))
       gates.resolve(null)
     })
     // A rejection keeps its reason; an answer of nothing has none to give.
     expect(await calls.findByText('Usage could not be read: down')).toBeTruthy()
-    expect(region('Gate asks · 30 days').getByText('Gate activity could not be read.')).toBeTruthy()
+    expect(region('Gate events · 30 days').getByText('Gate activity could not be read.')).toBeTruthy()
   })
 
   // One alert per failed read: "What fires" says it too, but quietly and without a second Retry.

@@ -286,9 +286,13 @@ test('status carries the gates: bypass visibility and the ledger counted by rule
       'not json — skipped, not reported: this is a display read',
       '',
     ].join('\n'));
+    // All three are git-gate asks on a host that is not Bob, so all three asked the user:
+    // `classes` says so, `asked` holds them by rule, and `asks`/`total` keep their old meaning.
     let g = gateSummary([dir]);
     assert.deepEqual(g, {
-      standing_down: [], asks: { 'law-4': 1, 'process-5': 2 }, total: 3, dead: [],
+      standing_down: [], asks: { 'law-4': 1, 'process-5': 2 },
+      asked: { 'law-4': 1, 'process-5': 2 },
+      classes: { asked: 3, 'sent-back': 0, blocked: 0, ended: 0, unknown: 0 }, total: 3, dead: [],
     });
 
     // The bypass: an excludes entry covering cwd names the install as standing down.
@@ -302,7 +306,9 @@ test('status carries the gates: bypass visibility and the ledger counted by rule
     const row = lines.find((l) => l.includes('gates'));
     assert.ok(row, 'no gates row');
     assert.match(row, /STANDING DOWN for this cwd/);
-    assert.match(row, /3 asks \(law-4 1, process-5 2\)/);
+    // By class, the asked rules named by principle (never `law-4`), and no "asks" total.
+    assert.ok(row.includes('asked you 3 (Consent Before Push 2, Deletion Is Deliberate 1)  ·  '
+      + 'sent the agent back 0  ·  blocked 0  ·  turn ended unproven 0'), row);
     assert.equal(new Set(lines.map((l) => l.length)).size, 1, 'the gates row broke the frame');
     // A recorded-shape payload (no `gates`) renders no row — the 30 recordings stay valid.
     const { gates: _omit, ...legacy } = d;

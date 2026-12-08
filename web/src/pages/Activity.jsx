@@ -15,7 +15,7 @@ import {
   useSweep,
 } from '../lib/activity.jsx'
 import { jobSummary } from '../lib/jobBuckets.js'
-import { gateRows } from '../lib/overview.js'
+import { classSplit, gateRows, rowSplit } from '../lib/overview.js'
 import Loading from '../components/Loading.jsx'
 import ErrorState from '../components/ErrorState.jsx'
 import EmptyState from '../components/EmptyState.jsx'
@@ -90,7 +90,7 @@ const FILTERS = [
   ['all', 'All'],
   ['needs', 'Needs you'],
   ['runs', 'Runs'],
-  ['gates', 'Gate asks'],
+  ['gates', 'Gate events'],
 ]
 
 // The filter lives in the hash (`#/activity?f=runs&v=list&host=x&project=y`, defaults
@@ -132,8 +132,8 @@ function TrackingCard({ enabled, installs, onToggle }) {
         </h2>
         {!enabled && (
           <p className="dim act-sm act-track-p">
-            Runs and gate asks below come from the job log and the gate ledger. Turn tracking on to
-            see what each session is doing now.
+            Runs and gate events below come from the job log and the gate ledger. Turn tracking on
+            to see what each session is doing now.
           </p>
         )}
       </div>
@@ -231,14 +231,16 @@ function RunsCard({ jobs, loading }) {
 
 function GatesCard({ rows, gates, loading }) {
   const total = rows.reduce((s, r) => s + r.n, 0)
+  const split = classSplit(gates?.classes)
   return (
     <section className="card pad-md act-stat" aria-labelledby="act-gates-h">
       <div className="act-stat-head">
         <h2 id="act-gates-h" className="act-lbl">
-          Gate asks by rule · 30 days
+          Gate events by rule · 30 days
         </h2>
         {gates && <span className="act-big">{total}</span>}
       </div>
+      {split && <p className="dim act-sm">{split}</p>}
       {loading ? (
         <Loading label="Reading the gate ledger…" />
       ) : rows.length ? (
@@ -247,6 +249,7 @@ function GatesCard({ rows, gates, loading }) {
             <li key={r.rule}>
               <span className="act-ell">
                 {r.name} <span className="mono dim act-xs">{r.rule}</span>
+                {r.by_class && <span className="dim act-xs"> {rowSplit(r, gates?.classes)}</span>}
               </span>
               <Spark vals={r.per_day} i={j} sweep />
               <span className="mono">{r.n}</span>
@@ -255,7 +258,7 @@ function GatesCard({ rows, gates, loading }) {
         </ul>
       ) : (
         <p className="dim act-sm">
-          {gates ? 'No gate asked in 30 days.' : 'The gate ledger could not be read.'}
+          {gates ? 'No gate event in 30 days.' : 'The gate ledger could not be read.'}
         </p>
       )}
     </section>
@@ -310,10 +313,10 @@ function GateRow({ gate }) {
       <Icon name="rule" className="glyph act-glyph t-warn" />
       <span className="act-what">
         <span className="act-row-title">{gate.title}</span>
-        <span className="dim act-xs">Gate ledger</span>
+        <span className="dim act-xs">{gate.split || 'Gate ledger'}</span>
       </span>
       <span className="act-dur-none" aria-hidden="true" />
-      <span className="badge warn">asked</span>
+      <span className="badge warn">{gate.split === undefined ? 'asked' : 'gates'}</span>
     </li>
   )
 }
@@ -420,7 +423,7 @@ export default function Activity() {
 
   const jobs = jobsQ.data?.jobs || []
   const rules = gateRows(gatesQ.data, lawsQ.data)
-  const groups = feedDays(jobs, rules, gatesQ.data?.days)
+  const groups = feedDays(jobs, rules, gatesQ.data?.days, Date.now(), gatesQ.data?.classes)
     .map((g) => ({ ...g, runs: showRuns ? g.runs : [], gate: showGates ? g.gate : null }))
     .filter((g) => g.runs.length || g.gate)
   const longest = Math.max(0, ...jobs.map((j) => j.duration || 0))
@@ -490,7 +493,7 @@ export default function Activity() {
     <div className="page-fill">
       <PageHeader
         title="Activity"
-        sub="What your agents ran, what the gates asked, and which sessions are waiting on you."
+        sub="What your agents ran, what the gates did, and which sessions are waiting on you."
       />
       {/* Mounted from the first render: a region that appears with its text is not read. */}
       <div className="sr-only" aria-live="polite">
@@ -567,7 +570,9 @@ export default function Activity() {
         </Seg>
       </div>
       {narrowed && view.f !== 'needs' && (
-        <p className="dim act-sm">Runs and gate asks carry no {narrowed}; showing sessions only.</p>
+        <p className="dim act-sm">
+          Runs and gate events carry no {narrowed}; showing sessions only.
+        </p>
       )}
 
       {showLive &&

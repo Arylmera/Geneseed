@@ -1160,6 +1160,45 @@
       "mutex": []
     },
     {
+      "name": "gates",
+      "help": "list recent gate events, newest first: asked you, sent the agent back, blocked",
+      "description": "list the gate events of every active install, newest first: the time, what happened (asked you, sent the agent back, blocked, turn ended unproven), the rule by its principle name, and the folder it happened in. Reads notebook/gates.jsonl and its rotated notebook/gates.1.jsonl; writes nothing.",
+      "positionals": [],
+      "options": [
+        {
+          "names": [
+            "--since"
+          ],
+          "dest": "since",
+          "metavar": null,
+          "help": "only events at or after this point: a duration back from now (30m, 12h, 7d) or a date (2026-12-01)",
+          "choices": null,
+          "default": null,
+          "required": false,
+          "nargs": null,
+          "is_flag": false,
+          "type": null,
+          "hidden": false
+        },
+        {
+          "names": [
+            "--json"
+          ],
+          "dest": "json",
+          "metavar": null,
+          "help": "print the events as JSON, one object per event",
+          "choices": null,
+          "default": false,
+          "required": false,
+          "nargs": "0",
+          "is_flag": true,
+          "type": null,
+          "hidden": false
+        }
+      ],
+      "mutex": []
+    },
+    {
       "name": "git-gate",
       "help": "PreToolUse hook: ASK before a history-discarding git act (Deletion Is Deliberate), a recursive scan of a whole filesystem (Commands Must Return) and a git commit or push onto the main branch (Consent Before Push backstop)",
       "description": "",

@@ -135,6 +135,23 @@ describe('feedDays()', () => {
     })
   })
 
+  // With the server's classes, a day sums each class by name and its line says no "asked": the
+  // done gate sending the agent back asked the user nothing.
+  it('with classes, sums the day by class and drops the "asked" verb', () => {
+    const classes = [
+      { class: 'asked', label: 'asked you', n: 1, per_day: [0, 0, 0, 0, 0, 0, 1] },
+      { class: 'sent-back', label: 'sent the agent back', n: 4, per_day: [0, 0, 0, 0, 0, 0, 4] },
+      { class: 'blocked', label: 'blocked', n: 0, per_day: [0, 0, 0, 0, 0, 0, 0] },
+    ]
+    const [fri] = feedDays(jobs, rows, days, NOW, classes)
+    expect(fri.sum).toBe('2 runs · asked you 1 · sent the agent back 4')
+    expect(fri.gate).toEqual({
+      title: 'Deletion Is Deliberate 4×, Persist Insight 1×',
+      n: 5,
+      split: 'asked you 1 · sent the agent back 4',
+    })
+  })
+
   it('tolerates a mocked body with no jobs, rules or days', () => {
     expect(feedDays(undefined, undefined, undefined, NOW)).toEqual([])
   })

@@ -215,6 +215,20 @@ describe('Ledger KPI helpers', () => {
     expect(g.perDay.slice(27)).toEqual([0, 5, 10])
     expect(gateSummary({ rules: [] }, LAWS)).toEqual({ total: 0, top: null, perDay: [] })
   })
+
+  // With the server's class split, the card says what the events were: most ask nobody.
+  it('gateSummary carries the class line when the server sends classes', () => {
+    const classes = [
+      { class: 'asked', label: 'asked you', n: 3, per_day: day({ 29: 3 }) },
+      { class: 'sent-back', label: 'sent the agent back', n: 12, per_day: day({ 29: 12 }) },
+      { class: 'blocked', label: 'blocked', n: 0, per_day: day({}) },
+      { class: 'ended', label: 'turn ended unproven', n: 0, per_day: day({}) },
+      { class: 'unknown', label: 'unknown', n: 0, per_day: day({}) },
+    ]
+    expect(gateSummary({ ...GATES, classes }, LAWS).split).toBe(
+      'asked you 3 · sent the agent back 12 · blocked 0 · turn ended unproven 0',
+    )
+  })
 })
 
 describe('Ledger KPI cards', () => {
@@ -222,7 +236,7 @@ describe('Ledger KPI cards', () => {
   it('stretch their sparklines to the card', async () => {
     render(<Ledger overview={null} onAction={vi.fn()} />)
     const calls = await screen.findByRole('region', { name: 'Skill and agent calls' })
-    const gates = screen.getByRole('region', { name: 'Gate asks · 30 days' })
+    const gates = screen.getByRole('region', { name: 'Gate events · 30 days' })
     for (const card of [calls, gates]) {
       expect(card.querySelector('.spark-fill svg').getAttribute('preserveAspectRatio')).toBe('none')
       expect(card.querySelector('.spark-fill circle')).toBeNull()
@@ -249,7 +263,7 @@ describe('Ledger KPI cards', () => {
     const calls = within(screen.getByRole('region', { name: 'Skill and agent calls' }))
     expect(await calls.findByText('144')).toBeTruthy()
     expect(calls.getByText('since 2026-10-14')).toBeTruthy()
-    const gates = within(screen.getByRole('region', { name: 'Gate asks · 30 days' }))
+    const gates = within(screen.getByRole('region', { name: 'Gate events · 30 days' }))
     expect(await gates.findByText('15')).toBeTruthy()
     expect(gates.getByText('· Deletion Is Deliberate 12')).toBeTruthy()
     expect(gates.getByRole('link', { name: 'Open the Constitution' }).getAttribute('href')).toBe(
@@ -325,7 +339,7 @@ describe('Ledger KPI cards', () => {
     api.gates.mockResolvedValue(null)
     api.usage.mockResolvedValue(null)
     render(<Ledger overview={null} onAction={vi.fn()} />)
-    const gates = within(await screen.findByRole('region', { name: 'Gate asks · 30 days' }))
+    const gates = within(await screen.findByRole('region', { name: 'Gate events · 30 days' }))
     expect(await gates.findByText('Gate activity could not be read.')).toBeTruthy()
     const calls = within(screen.getByRole('region', { name: 'Skill and agent calls' }))
     expect(calls.getByText('Usage could not be read.')).toBeTruthy()

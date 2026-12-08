@@ -3,7 +3,7 @@
 // pin each figure against hand-worked fixtures. Every helper returns null (or zero) when it
 // has nothing to measure, and the card says so in words.
 import { installTag } from '../../lib/hosts.js'
-import { COST_PARTS, costTotal, gateRows } from '../../lib/overview.js'
+import { classSplit, COST_PARTS, costTotal, gateRows } from '../../lib/overview.js'
 
 // Active installs with a measured cost: the only rows either cost figure may claim.
 const measured = (installs) => (installs || []).filter((i) => i.state === 'active' && i.cost)
@@ -39,8 +39,9 @@ export function alwaysOnRange(installs) {
 
 export const usageTotal = (usage) => (usage?.per_day || []).reduce((a, b) => a + b, 0)
 
-// Every gate ask in the window, the rule that asked most (named by its principle when the
-// catalog has it), and the asks per day summed across rules for the sparkline.
+// Every gate event in the window, the rule with the most (named by its principle when the
+// catalog has it), and the events per day summed across rules for the sparkline. `split` is the
+// server's class line (asked you · sent the agent back · …), present only when it sends classes.
 export function gateSummary(gates, laws) {
   const rows = gateRows(gates, laws)
   const total = rows.reduce((n, r) => n + r.n, 0)
@@ -51,7 +52,13 @@ export function gateSummary(gates, laws) {
     (r.per_day || []).forEach((v, d) => {
       perDay[d] = (perDay[d] || 0) + v
     })
-  return { total, top: lead ? { name: lead.name, n: lead.n } : null, perDay }
+  const split = gates?.classes ? classSplit(gates.classes) : null
+  return {
+    total,
+    top: lead ? { name: lead.name, n: lead.n } : null,
+    perDay,
+    ...(split ? { split } : {}),
+  }
 }
 
 // Characters as the ≈ tokens the console shows (÷ 4), for the bars and rings that print counts.
