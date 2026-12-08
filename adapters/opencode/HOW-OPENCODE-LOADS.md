@@ -13,7 +13,11 @@ OpenCode does not read a single config — it **merges several**:
   path: `C:\Users\<user>\.config\opencode\opencode.json`).
 - **Project:** `./opencode.json` or `./.opencode/opencode.json`, found by walking up
   from the current directory to the worktree root.
-- Project config **overrides** global on direct conflicts.
+- Project config **overrides** global on direct conflicts. That includes `permission`: a repo's
+  `"bash": {"*": "allow"}` comes last and wins, so it would drop every ask the global install wires.
+  The guard plugin judges each command against the set the install wired as well, and holds
+  Geneseed's own asks against such an override: V2 asks again, V1 refuses (`droppedAsk` in
+  `geneseed-guard.js`). A key you changed in your own global config still decides as you wrote it.
 
 It also auto-loads an **`AGENTS.md`** at the project root with no config at all.
 

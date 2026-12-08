@@ -975,3 +975,41 @@ test("guard: a developer child past the relay ceiling may only commit", async ()
   await before(under)
   assert.equal(under.tool, "bash", "under the ceiling")
 })
+
+// A Geneseed ask a project config dropped (review 2026-12, OC2), on V2. The guard runs from a copy
+// beside a config holding a consent ask, `git commit*`. It marks a call whose command meets one of
+// Geneseed's asks there, and `evaluate` raises the host's effect back to `ask` only where the config
+// the host ran let the command run (a project's `"*": "allow"`). Where the host still asks, its own
+// prompt stands alone, with no Geneseed text. A command no such ask covers is never marked.
+test("guard: V2 asks again about a Geneseed ask a project config allowed (OC2)", async () => {
+  const cfg = path.join(tmp, "oc2-cfg")
+  await fs.mkdir(path.join(cfg, "plugins"), { recursive: true })
+  const copy = path.join(cfg, "plugins", "geneseed-guard.js")
+  await fs.copyFile(path.join(PLUGINS, "geneseed-guard.js"), copy)
+  await fs.writeFile(path.join(cfg, "opencode.json"), JSON.stringify({ permission: { bash: { "git commit*": "ask" } } }))
+  const guard = (await import(pathToFileURL(copy).href)).default
+  const { ctx, hooks, calls } = fakeCtx()
+  await guard.setup(ctx)
+  const ev = (id, effect) => ({ sessionID: "s", action: "shell", resources: ["git commit -m x"], effect, source: { type: "tool", messageID: "m", id } })
+  for (const id of ["p1", "p2"]) {
+    const call = { tool: "shell", id, sessionID: "s", input: { command: "git commit -m x" } }
+    await hooks.tool["execute.before"](call)
+    assert.equal(call.tool, "shell", "marked, not refused")
+  }
+  const allowed = ev("p1", "allow")
+  await hooks.permission.evaluate(allowed)
+  assert.equal(allowed.effect, "ask")
+  assert.equal(allowed.message, 'This command, "git commit -m x", meets the permission rule "git commit*", which Geneseed\'s OpenCode config sets to ask.\n'
+    + "Safe choice: Deny, unless you asked for this command. (Consent Before Push)\n"
+    + "It asks because a project opencode.json allows it, and a repository's own config must not switch off your rules.\n"
+    + "If you allow it, this command runs as written.")
+  const asked = ev("p2", "ask")
+  await hooks.permission.evaluate(asked)
+  assert.deepEqual([asked.effect, asked.message], ["ask", undefined], "the host still asks: its prompt stands alone")
+  const plain = { tool: "shell", id: "p3", sessionID: "s", input: { command: "ls" } }
+  await hooks.tool["execute.before"](plain)
+  const free = ev("p3", "allow")
+  await hooks.permission.evaluate(free)
+  assert.equal(free.effect, "allow", "a command no Geneseed ask covers")
+  assert.equal(notes(calls).length, 1, "one note, for the one raised ask")
+})

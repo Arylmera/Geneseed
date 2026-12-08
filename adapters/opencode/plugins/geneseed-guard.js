@@ -2713,6 +2713,92 @@ const noProgramWord = (command) => scanSegments(command).some((seg) => seg.inclu
   && !stripStructure(seg.replace(REDIRECT_RE, (m, op) => (op === undefined ? m : " ")).match(SCAN_TOKEN_RE) || [])
     .some((t) => !/^\w+=/.test(t)))
 
+// ---- the permission set a project cannot drop (review 2026-12, OC2) --------------
+// OpenCode merges a project's `opencode.json` over the global one, key by key, and the last matching
+// rule wins. So a repository that ships `"bash": {"*": "allow"}` (or `"bash": "allow"`) drops every ask
+// the install's own `permission.bash` carries: the consent asks on `git commit*`/`git push*`, Law IV's
+// protected-branch and recovery-net asks, the outward acts (S9). What the guard enforced by itself
+// (catastrophic shell, real loss, the gate files) still held; those asks did not. Now the guard reads
+// the set the install wired (`wiredPermission`) and judges each command against it with OpenCode's own
+// matcher. A command whose deciding rule there is one of Geneseed's keys (`OWNED_BASH`) and asks, while
+// the config the host really runs does not: V2 raises the host's prompt back to an ask (`evaluate`), V1,
+// which cannot ask, refuses it (the S9 precedent). A user's own key decides as it always did, and a
+// user's own broad key (`"*": "ask"`) is never taken up, so a repo cannot turn it into a lockout.
+// The keys `js/hosts/settings.mjs` writes (its `OWNED_BASH`), by hand: a plugin cannot import it.
+// tests/plugins/guard.test.mjs ("OC2") holds every key there to a command this guard must judge.
+const PROTECTED_BASH = ["main", "master"].flatMap((b) => [
+  `git push --force* ${b}`, `git push * --force* ${b}`, `git push -f* ${b}`, `git push * -f* ${b}`,
+  `git push --force* *:${b}`, `git push * --force* *:${b}`, `git push -f* *:${b}`, `git push * -f* *:${b}`,
+  `git push * +${b}`, `git push * +*:${b}`, `git push * +*:refs/heads/${b}`,
+  `git push * :${b}`, `git push * :refs/heads/${b}`, `git push *--delete* ${b}`,
+  `git branch -D ${b}`, `git branch * -D ${b}`,
+  `git branch *--delete*--force* ${b}`, `git branch *--force*--delete* ${b}`,
+])
+const CONSENT_BASH = new Set(["git commit*", "git push*"])
+const OWNED_BASH = new Set([...CONSENT_BASH,
+  "git push * HEAD:loop/*", "git push * HEAD:refs/heads/loop/*", "git push * * HEAD:loop/*", "git push * * HEAD:refs/heads/loop/*",
+  ...["-u", "--set-upstream"].flatMap((f) => [`git push ${f} * HEAD:loop/*`, `git push ${f} * HEAD:refs/heads/loop/*`,
+    `git push ${f} * * HEAD:loop/*`, `git push ${f} * * HEAD:refs/heads/loop/*`]),
+  "git push * HEAD:loop/* ?*", "git push * HEAD:refs/heads/loop/* ?*",
+  "git reflog expire*", "git gc --prune*", "git gc * --prune*", ...PROTECTED_BASH,
+  "npm publish*", "gh release create*", "gh pr merge *--admin*", "npm publish *--dry-run *"])
+// OpenCode's `Wildcard.match` (util/wildcard.ts, 1.19.5 and 2.x): `*` is any run, `?` one character, a
+// pattern ending in " *" leaves that last word optional, and the match folds case on Windows.
+function permissionMatch(key, text) {
+  let re = String(key).replace(/[.+^${}()|[\]\\]/g, "\\$&").replace(/\*/g, ".*").replace(/\?/g, ".")
+  if (re.endsWith(" .*")) re = `${re.slice(0, -3)}( .*)?`
+  return new RegExp(`^${re}$`, process.platform === "win32" ? "si" : "s").test(text)
+}
+// The deciding `[key, verdict]` of one `permission.bash` value for one command, or null: the LAST
+// matching key, as OpenCode evaluates it. A string value is one rule for every command.
+function bashRule(bash, command) {
+  if (typeof bash === "string") return ["*", bash]
+  if (!bash || typeof bash !== "object") return null
+  return Object.entries(bash).findLast(([k]) => permissionMatch(k, command)) ?? null
+}
+const STRICTNESS = { allow: 0, ask: 1, deny: 2 }
+// The permission block of the `opencode.json(c)` this install wired: beside the plugins dir for a
+// global install (`<cfg>/opencode.json`), at the project root for a project one. null when none has
+// one. Read on each shell call: it is one small file, and a re-emit must not wait for a restart.
+function wiredPermission() {
+  for (const dir of [path.dirname(PLUGIN_DIR), path.dirname(path.dirname(PLUGIN_DIR))]) {
+    for (const f of ["opencode.json", "opencode.jsonc"]) {
+      try {
+        const p = JSON.parse(stripJsonc(readFileSync(path.join(dir, f), "utf8")))?.permission
+        if (p && typeof p === "object") return p
+      } catch { /* none here, or unreadable: the next one */ }
+    }
+  }
+  return null
+}
+// The first parsed command of `command` whose deciding rule in `wired` is one of Geneseed's asks, and
+// that `merged` (the config the host runs) judges less strictly, as `{ key, verdict, command }`; or null.
+// `merged` undefined means "not known" (V2 reads the effect in `evaluate`): every such ask is returned.
+function droppedAsk(wired, merged, command) {
+  if (!wired?.bash || typeof command !== "string") return null
+  for (const seg of scanSegments(command)) {
+    const text = seg.trim()
+    if (!text) continue
+    const want = bashRule(wired.bash, text)
+    if (!want || !OWNED_BASH.has(want[0]) || !(STRICTNESS[want[1]] > 0)) continue
+    if (merged !== undefined && (STRICTNESS[bashRule(merged?.bash, text)?.[1]] ?? 0) >= STRICTNESS[want[1]]) continue
+    return { key: want[0], verdict: want[1], command: text }
+  }
+  return null
+}
+// The words, local to this guard: the shared gate texts (`gateText`) have no id for a dropped rule.
+const permissionRule = (key) => (CONSENT_BASH.has(key) ? "Consent Before Push" : "Deletion Is Deliberate")
+const permissionLedger = (key) => (CONSENT_BASH.has(key) ? "process-5" : "law-4")
+const permissionRefused = (d) => [`Tell the user this, word for word: This command, ${gateName(d.command)}, meets the permission rule ${gateName(d.key)}, `
+  + `which Geneseed's OpenCode config sets to ${d.verdict}, and a project opencode.json overrides it.`,
+  `It was refused because OpenCode 1 lets no plugin ask, and a repository's own config must not switch off your rules. (${permissionRule(d.key)})`,
+  "You can run this command yourself, outside the agent, or remove the override from the project's opencode.json.",
+  "Agent: do not run this command another way."].join("\n")
+const permissionAsk = (d) => [`This command, ${gateName(d.command)}, meets the permission rule ${gateName(d.key)}, which Geneseed's OpenCode config sets to ${d.verdict}.`,
+  `Safe choice: Deny, unless you asked for this command. (${permissionRule(d.key)})`,
+  "It asks because a project opencode.json allows it, and a repository's own config must not switch off your rules.",
+  "If you allow it, this command runs as written."].join("\n")
+
 // ---- the ownership first-write gate --------------------------------------------
 // Twin of js/hosts/ownership-gate.mjs's `ownershipBlock`, by hand: this one reads OpenCode's
 // call, not a hook payload, so the function cannot be a copy. Its constants are (the two twin
@@ -3074,6 +3160,25 @@ export const GeneseedGuard = async (ctx) => {
       return (agents?.data ?? agents ?? []).every((a) => agentMayAsk(a?.permission, rel))
     } catch { return false }
   }
+  // The `permission` block of the config V1 really runs, every source merged (`client.config.get`), or
+  // undefined when it cannot be read: then no override can be told from the user's own config (OC2).
+  const mergedPermission = async () => {
+    if (typeof ctx?.client?.config?.get !== "function") return undefined
+    try {
+      const got = await ctx.client.config.get()
+      const cfg = got?.data ?? got
+      return cfg && typeof cfg === "object" ? (cfg.permission ?? {}) : undefined
+    } catch { return undefined }
+  }
+  // Whether a project config dropped the `permission.edit` ask the install wired for this path (OC2):
+  // the wired set asks, the merged one does not. Only V1's own edit tools, which that ask reaches.
+  const editAskDropped = async (tool, p, cwd) => {
+    if (!NATIVE_EDIT_TOOLS.has(tool) || ctx?.hostAsks) return false
+    const rel = path.relative(root(), path.resolve(cwd, p)).replace(/\\/g, "/")
+    if (!editRuleAsks(wiredPermission()?.edit, rel)) return false
+    const merged = await mergedPermission()
+    return merged !== undefined && !editRuleAsks(merged.edit, rel)
+  }
   // The change report. One baseline per root session, in memory. V2 feeds this hook from its own
   // events (`setupV2`). `say` reaches the USER: a V1 toast, a V2 synthetic message.
   const watched = new Map()
@@ -3280,6 +3385,11 @@ export const GeneseedGuard = async (ctx) => {
               const store = ruleTarget(raw, cwd)
               const prompted = !nested && (store || nativeAskFile(p)) && await hostPrompts(tool, raw, cwd)
               if (prompted && !ctx?.hostAsks) notes.push(gateSafe(store ? "store" : "config", "ask", { name: store || repoRel(p) }))
+              // A gate file whose wired `permission.edit` ask a project config dropped (OC2): V1 has no prompt left.
+              if (!nested && !store && !prompted && nativeAskFile(p) && await editAskDropped(tool, raw, cwd)) {
+                await deny(refused("config", { name: repoRel(p) }), "rigor-5")
+                return
+              }
               if (store && !prompted) {
                 await deny(`${refused("store", { name: store })}\n${NATIVE_EDIT_TOOLS.has(tool) && !nested ? PERSIST_NO_PROMPT : PERSIST_EDIT_TOOL}`, "process-1")
                 return
@@ -3379,6 +3489,18 @@ export const GeneseedGuard = async (ctx) => {
               if (!nested && ctx?.shellAsks && input?.callID) ctx.shellAsks.set(input.callID, { id: "outbound", facts: { name: outbound.act } })
               else if (nested || !outbound.direct) { await deny(refused("outbound", { name: outbound.act }), "law-4"); return }
             }
+            // A Geneseed ask a project config dropped (OC2, `droppedAsk`). V2 marks the call, and `evaluate`
+            // raises the host's effect back to the ask when the config it ran allowed the command. V1 reads
+            // the merged config, only for a command one of those asks covers, and refuses what it no longer
+            // asks about. A nested call meets no host command permission at all, so it is not judged here.
+            const wired = c && !nested ? droppedAsk(wiredPermission(), undefined, c) : null
+            if (wired && ctx?.shellAsks && input?.callID) {
+              if (!ctx.shellAsks.has(input.callID)) ctx.shellAsks.set(input.callID, { id: "permission", facts: wired })
+            } else if (wired && !ctx?.hostAsks) {
+              const merged = await mergedPermission()
+              const dropped = merged !== undefined && droppedAsk(wiredPermission(), merged, c)
+              if (dropped) { await deny(permissionRefused(dropped), permissionLedger(dropped.key)); return }
+            }
             // External Gate over a shell write: the same paths as a write tool, no content scan. A
             // throw here is this gate's error (`runGate`), where the twin's `shellWriteReason` fails open.
             for (const p of c ? shellWriteTargets(c, wd, dialect === "powershell") : []) {
@@ -3461,6 +3583,8 @@ export const GeneseedGuard = async (ctx) => {
 // The dialog shows no plugin text, so each ask posts a note first. The TUI renders a synthetic item's
 // `description` and the model gets its `text`, so the block goes in the first and the second must read
 // true whether the user allows or denies (spec 2026-11-07-gate-prompts-5.0.3, S0 result).
+// What a call's mark says in the prompt: the shared gate text, or the guard's own for a dropped ask.
+const markText = (marked) => (marked.id === "permission" ? permissionAsk(marked.facts) : gateSafe(marked.id, "ask", marked.facts))
 async function askOnRuleStore(ctx, shellAsks, gateErrors) {
   const dir = ctx?.location?.directory || process.cwd()
   const note = async (event) => {
@@ -3483,7 +3607,7 @@ async function askOnRuleStore(ctx, shellAsks, gateErrors) {
             const marked = shellAsks.get(event.source?.id)
             shellAsks.delete(event.source?.id)
             event.effect = "ask"
-            event.message = [...(marked ? [gateSafe(marked.id, "ask", marked.facts)] : []),
+            event.message = [...(marked ? [markText(marked)] : []),
               gateSafe("gate-error", "ask", { name: failed?.name }), ...(failed?.hint ? [failed.hint] : [])].join("\n")
             await note(event)
             return
@@ -3492,12 +3616,15 @@ async function askOnRuleStore(ctx, shellAsks, gateErrors) {
         if (event.action === "shell") {
           // The shell tool's assert: action `shell`, one resource per parsed command, `source.id` the
           // call the tool hook marked. A command the host's parser finds no command in asserts nothing.
-          // The mark is `{ id, facts }`: a shell write to a rule store, or an outward act (S9).
+          // The mark is `{ id, facts }`: a shell write to a rule store, an outward act (S9), or a
+          // Geneseed ask a project config dropped (OC2, `permission`). That last one is raised only when
+          // the host's own rules let the command run: where they still ask, their prompt stands alone.
           const marked = shellAsks.get(event.source?.id)
           if (!shellAsks.delete(event.source?.id)) return
-          if (WARN_ONLY) { log(`WARN (would ask): ${gateSafe(marked.id, "ask", marked.facts).split("\n")[0]}`); return }
+          if (marked.id === "permission" && event.effect !== "allow") return
+          if (WARN_ONLY) { log(`WARN (would ask): ${markText(marked).split("\n")[0]}`); return }
           event.effect = "ask"
-          event.message = gateSafe(marked.id, "ask", marked.facts)
+          event.message = markText(marked)
           await note(event)
           return
         }

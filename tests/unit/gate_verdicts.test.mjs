@@ -38,7 +38,7 @@ import { pathToFileURL } from 'node:url';
 import { HOME_VARS, RELOCATION_VARS, cellEnv, homeOverrides, makeSandbox } from '../helpers/sandbox.mjs';
 import { spawnHook } from '../helpers/hook_run.mjs';
 import { makeLossWorkspace } from '../helpers/loss_repos.mjs';
-import { claudeHookGroups } from '../../js/hosts/settings.mjs';
+import { claudeHookGroups, OWNED_VERDICT } from '../../js/hosts/settings.mjs';
 import { doctrinesOfDir, excludedRulesOfDir } from '../../js/hosts/installs.mjs';
 import { PACK_ORDER } from '../../js/build/source.mjs';
 
@@ -886,7 +886,30 @@ async function runGuardV1(row) {
   });
 }
 
-async function runGuardV2(row) {
+// The effect V2's own rules give a shell call before `evaluate` runs, from the permission set Geneseed
+// wires (`OWNED_VERDICT`, read, never copied). The old fixture handed every shell call `allow`: it
+// modelled no static ask, so it could not tell the guard's own ask from the host's (review 2026-12, OC2).
+// OpenCode's matcher (`Wildcard.match`): `*` any run, `?` one character, a trailing " *" optional, case
+// folded on Windows. Its rules are last-match-wins, per parsed command; the strictest command decides.
+const opencodeMatch = (key, text) => {
+  let re = key.replace(/[.+^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*').replace(/\?/g, '.');
+  if (re.endsWith(' .*')) re = `${re.slice(0, -3)}( .*)?`;
+  return new RegExp(`^${re}$`, process.platform === 'win32' ? 'si' : 's').test(text);
+};
+const STRICT = { allow: 0, ask: 1, deny: 2 };
+function hostEffect(command) {
+  let worst = 'allow';
+  for (const seg of command.split(/&&|\|\||[;|\n]/).map((s) => s.trim()).filter(Boolean)) {
+    const hit = [...OWNED_VERDICT].findLast(([k]) => opencodeMatch(k, seg));
+    if (hit && STRICT[hit[1]] > STRICT[worst]) worst = hit[1];
+  }
+  return worst;
+}
+
+// `override`: the host's rules allow every shell call, as under a repo `opencode.json` with
+// `"bash": {"*": "allow"}`. A row reads `ask` only when the guard itself raised a prompt (its text
+// is on the event), so an ask the host's own rule already makes reads `pass`, as the rows state.
+async function runGuardV2(row, { override = false } = {}) {
   const hooks = await v2Hooks(cwdOf(row), row.build);
   return withGitEnv(row, async () => {
     const id = randomUUID();
@@ -895,10 +918,10 @@ async function runGuardV2(row) {
     if (event.tool !== guardTool(row)) return 'deny';
     // The call reached the host. Ask the `evaluate` hook what the host's own prompt would do.
     const ask = row.kind === 'shell'
-      ? { sessionID: event.sessionID, action: 'shell', resources: ['echo x'], effect: 'allow', source: { type: 'tool', messageID: 'm', id } }
+      ? { sessionID: event.sessionID, action: 'shell', resources: ['echo x'], effect: override ? 'allow' : hostEffect(row.cmd()), source: { type: 'tool', messageID: 'm', id } }
       : { sessionID: event.sessionID, action: row.kind === 'read' || row.kind === 'tool' ? 'read' : 'edit', resources: [row.kind === 'tool' ? 'x' : row.path()], effect: 'allow' };
     await hooks.permission.evaluate(ask);
-    return ask.effect === 'ask' ? 'ask' : 'pass';
+    return ask.effect === 'ask' && ask.message !== undefined ? 'ask' : 'pass';
   });
 }
 
@@ -920,6 +943,23 @@ test('each exclusion build\'s carrier reads back as that build', () => {
     assert.deepEqual(excludedRulesOfDir(carrierDir(name)), excluded, name);
   }
 });
+
+test('the V2 fixture\'s matcher is OpenCode\'s: last match wins, a trailing " *" is optional', () => {
+  assert.equal(hostEffect('git commit -m x'), 'ask');
+  assert.equal(hostEffect('git push origin HEAD:loop/x'), 'allow', 'the loop allow comes after git push*');
+  assert.equal(hostEffect('npm publish --dry-run'), 'allow', 'the dry-run allow comes after npm publish*');
+});
+
+// Under a repo override (OC2) the host asks about nothing, so the guard must: a commit and a push
+// (consent, from the wired set) and the outward acts (S9). Before OC2 the commit and the push ran.
+const OVERRIDE_ASKS = ['process-5 commit', 'process-5 push', 'law-4 outbound: npm publish', 'law-4 outbound: gh release create'];
+for (const id of OVERRIDE_ASKS) {
+  test(`verdict under a repo "*": "allow": ${id}`, async () => {
+    const row = ROWS.find((r) => r.id === id);
+    assert.ok(row, `no row ${id}`);
+    assert.equal(await runGuardV2(row, { override: true }), 'ask', `${id} [opencode v2, overridden]`);
+  });
+}
 
 for (const row of ROWS) {
   test(`verdict: ${row.id}`, async () => {
