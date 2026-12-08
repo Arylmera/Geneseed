@@ -495,9 +495,11 @@ function sessionEntry(rel, abs, text, label) {
  * reads the machine tier first, then its own host layer. `$GENESEED_WIKI` overrides the wiki declaration on both, as it does on OpenCode.
  * A missing or unreadable file is simply absent — this is best-effort context, never a gate.
  * `host` is what the emitted hook passes (`emittedHost`), null for none, which reads as claude.
+ * `tier` is decided from the install when not given; an emit gives it, because the install's
+ * markers are written after the render (Bob's rules copy, `bobRulesText`).
  */
-export function sessionFiles(hookRoot, host = null, carrier = installCarrier(hookRoot, host), rels = SESSION_FILES) {
-  const tier = readsTier(hookRoot, host) || projectReadsTier(carrier);
+export function sessionFiles(hookRoot, host = null, carrier = installCarrier(hookRoot, host), rels = SESSION_FILES,
+  tier = readsTier(hookRoot, host) || projectReadsTier(carrier)) {
   const found = [];
   for (const rel of rels) {
     const wiki = rel === 'geneseed-wiki.jsonc';
@@ -820,6 +822,47 @@ const LAZY_TITLE = '--- Lazy entries (load only when the task needs them) ---';
 const projectBanner = (source) => `=== PROJECT CONTEXT \u2014 binding for this repo (via ${source}) ===`;
 const sessionHead = (s) => `----- ${s.rel}${s.label ? ` (${s.label})` : ''} -----`;
 
+/** Bob's copy of the user-rules layers, relative to a global install (`bobRulesText`). */
+export const BOB_RULES_FILE = 'rules/geneseed-user-rules.md';
+
+/**
+ * The text of Bob's rules copy for `layers` (each `{ rel, abs, label, text }`, as `sessionFiles`
+ * gives them), or null when none has changed from its seed. Bob loads every file of
+ * `~/.bob/rules/` whole into each task, with no cap (bob-code 2.2.3 `dist/extension.js`, read not
+ * run: the folder is read per task, files sorted by `localeCompare`, so this file loads before
+ * `geneseed.md`), where the 9 000-character hook payload cut the rules (review B1). The ONE
+ * renderer of the copy: the emit writes it, and the hook re-renders it from the live layers to
+ * see whether the copy is still current (`withoutBobCopy`). Rendered as the hook renders a
+ * layer: preamble and `source:` lines dropped (`sessionText`).
+ */
+export function bobRulesText(layers) {
+  if (!layers.length) return null;
+  const from = layers.map((s) => `- ${s.abs.split(path.sep).join('/')}`);
+  return ['Your standing rules (`user-rules.md`, rank 2 of the precedence), copied by Geneseed from these '
+    + 'files when it last built this install. Edit those files, never this copy: while this copy is out of '
+    + 'date, the session-start hook carries the current rules itself.', ...from, '',
+  ...layers.flatMap((s) => [sessionHead(s), s.text, ''])].join('\n').replace(/\n+$/, '');
+}
+
+/**
+ * `session` without the user-rules layers that Bob's rules copy holds, when the copy holds them
+ * exactly as they read now; else `session` untouched and a line saying the copy is out of date,
+ * so the current rules arrive here and the model knows which copy wins. A rule the user adds
+ * after the emit therefore still reaches Bob, through this hook, until a rebuild refreshes the
+ * copy. Bob only, and only the layers `sessionFiles` reads: the repo's own `user-rules.md` is
+ * not in the copy (one global file cannot name every repo) and stays on this path.
+ * `[session, line or null]`.
+ */
+function withoutBobCopy(session, host, hookRoot) {
+  if (host !== 'bob' || !hookRoot) return [session, null];
+  const layers = session.filter((s) => s.rel === 'user-rules.md');
+  const want = bobRulesText(layers);
+  let have;
+  try { have = readFileSync(path.join(hookRoot, BOB_RULES_FILE), 'utf8').replace(/\r\n/g, '\n').replace(/\n+$/, ''); } catch { return [session, null]; }
+  if (want !== null && have === want) return [session.filter((s) => !layers.includes(s)), null];
+  return [session, `[rules] ${path.join(hookRoot, BOB_RULES_FILE)} is out of date: the user-rules layers below are current and win; a rebuild refreshes the copy.`];
+}
+
 /**
  * What the project block below the session files spends at most: its banner, and the lazy
  * listing as if every eager doc were demoted into it, the listing capped at `LAZY_RESERVE`.
@@ -945,7 +988,8 @@ function renderPayload({ heads, session, eager, lazy, source, root, title = SESS
  */
 export function sessionStartSize(hookRoot, host) {
   const [file, carrier] = installCarrierFile(hookRoot, emittedHost(host));
-  const session = withoutImported(sessionFiles(hookRoot, emittedHost(host), carrier), emittedHost(host), file, carrier);
+  const [session] = withoutBobCopy(withoutImported(sessionFiles(hookRoot, emittedHost(host), carrier),
+    emittedHost(host), file, carrier), emittedHost(host), hookRoot);
   const { spent, cut } = renderPayload({ heads: [], session, eager: [], lazy: [], source: '', root: hookRoot });
   return { chars: spent, budget: OUTPUT_BUDGET, cut };
 }
@@ -1085,6 +1129,9 @@ export function cmdContext(args) {
   // A session file discovery would also pick up (a `user-rules.md` at the repo root of an
   // install whose harness dir IS the repo root) is injected once, in the session block.
   const seen = new Set(session.map((s) => normcase(path.resolve(s.abs))));
+  // After `seen`, so a layer Bob's copy carries is still never discovered a second time.
+  let bobNote;
+  [session, bobNote] = withoutBobCopy(session, host, hookRoot);
   const fresh = (e) => !seen.has(normcase(path.resolve(path.isAbsolute(e.path)
     ? e.path : path.join(root, e.path))));
   let [eager, lazy, source] = resolveContextSets(root, hookRoot, host || 'claude');
@@ -1106,7 +1153,7 @@ export function cmdContext(args) {
   // built `--no-ownership-gate` carries `Ownership gate: off` and gets no line.
   const owned = gitRoot && !gateOff('Ownership gate') ? ownershipLine(gitRoot) : null;
   const drafts = hookRoot && (readsTier(hookRoot, host) || projectReadsTier(carrier)) ? draftLine() : null;
-  const heads = [done, owned, gitRoot && runtimeFloorLine(gitRoot), drafts].filter(Boolean);
+  const heads = [done, owned, gitRoot && runtimeFloorLine(gitRoot), drafts, bobNote].filter(Boolean);
   if (!session.length && !eager.length && !lazy.length) {
     err(`[context] nothing to load for ${root} `
       + '(no docs discovered, no manifest entries).\n');

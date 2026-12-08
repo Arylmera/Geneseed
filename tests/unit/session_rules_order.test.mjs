@@ -30,6 +30,7 @@ import test from 'node:test';
 
 import { OUTPUT_BUDGET, claudeImports, cmdContext } from '../../js/hosts/hooks-context.mjs';
 import { ruleImports } from '../../js/build/emit-claude.mjs';
+import { emitGlobalInto, emitProjectInto } from '../../js/build/driver.mjs';
 import { normcase } from '../../js/lib/paths.mjs';
 import { sharedPaths } from '../../js/lib/machine-dir.mjs';
 import { makeSandbox, restoreProcessHome, sandboxProcessHome } from '../helpers/sandbox.mjs';
@@ -280,4 +281,73 @@ test('at the budget edge, PROFILE and MEMORY are left out before any rules line'
     assert.ok(freed.includes(`\n${body('PROFILE', 10)}\n`) && freed.includes(`\n${body('MEMORY', 10)}\n`), freed);
     assert.ok(freed.includes('----- README.md -----\n# Readme\n'), `the README did not get the room back:\n${freed}`);
   });
+});
+
+/** `fn()` with stdout and stderr swallowed: an emit prints its summary. */
+function quiet(fn) {
+  const w = process.stdout.write.bind(process.stdout);
+  const ew = process.stderr.write.bind(process.stderr);
+  process.stdout.write = () => true;
+  process.stderr.write = () => true;
+  try { return fn(); } finally { process.stdout.write = w; process.stderr.write = ew; }
+}
+
+/**
+ * Bob loads every file of `~/.bob/rules/` whole into each task, with no cap (bob-code 2.2.3
+ * `dist/extension.js`, read not run), so a GLOBAL Bob emit writes the user-rules layers to
+ * `rules/geneseed-user-rules.md`, and the hook leaves them out of its capped payload. Only while
+ * that copy still holds what the layers read now: a rule added after the emit makes the hook carry
+ * the layers again, with a line naming the copy as out of date. In words:
+ *   - the copy holds the tier's 200 rules and the host's 20, all of them, the last line included
+ *     (the hook's 9 000 characters cut the tier near its middle);
+ *   - with the copy current, the SessionStart payload holds no tier or host rule and no `[rules]`
+ *     line, and the repo's own `user-rules.md`, which the copy cannot hold, is printed whole;
+ *   - after a rule is appended to the tier, the payload holds the host layer whole and the tier's
+ *     first rule, and the `[rules]` line names the copy;
+ *   - a PROJECT Bob emit writes no copy: its `.bob/` is committed.
+ * Bob sorts that folder with `localeCompare`, so the copy loads before `geneseed.md`.
+ */
+test('Bob: a global emit copies the rules into rules/, and the hook skips them only while the copy is current', () => {
+  const sb = makeSandbox('gs-bob-rules-');
+  sandboxProcessHome();
+  const prev = ['GENESEED_ROOT', 'GENESEED_WIKI', 'GENESEED_CONTEXT'].map((v) => [v, process.env[v]]);
+  try {
+    delete process.env.GENESEED_WIKI;
+    delete process.env.GENESEED_CONTEXT;
+    const cfg = path.join(os.homedir(), '.bob');
+    const repo = path.join(sb.path, 'repo');
+    const put = (file, text) => { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, `${text}\n`); };
+    put(sharedPaths().rules, body('SHARED', 200));
+    put(path.join(cfg, 'user-rules.md'), body('HOST', 20));
+    put(path.join(repo, 'user-rules.md'), body('PROJECT', 5));
+    quiet(() => emitGlobalInto('bob', { theme: 'neutral', out: path.join(sb.path, 'b'), cfgDir: cfg, footprint: 'lean' }));
+    fs.writeFileSync(path.join(cfg, '.geneseed-emit'), 'bob-global\n');
+
+    const copy = fs.readFileSync(path.join(cfg, 'rules', 'geneseed-user-rules.md'), 'utf8').replace(/\r\n/g, '\n');
+    assert.ok(copy.includes(`----- user-rules.md (shared) -----\n${body('SHARED', 200)}\n\n`), 'the copy lost tier rules');
+    assert.ok(copy.includes(`----- user-rules.md (host: bob) -----\n${body('HOST', 20)}\n`), 'the copy lost host rules');
+    assert.deepEqual(['geneseed.md', 'geneseed-user-rules.md'].sort((a, b) => a.localeCompare(b)),
+      ['geneseed-user-rules.md', 'geneseed.md']);
+
+    process.env.GENESEED_ROOT = repo;
+    const [, current] = run({ root: cfg, host: 'bob', cwd: repo });
+    assert.ok(!current.includes('SHARED rule') && !current.includes('HOST rule'), `the copied layers were printed:\n${current}`);
+    assert.ok(!current.includes('[rules]'), current);
+    assert.ok(current.includes(`----- user-rules.md -----\n${body('PROJECT', 5)}\n`), `the repo layer is missing:\n${current}`);
+
+    fs.appendFileSync(sharedPaths().rules, '- SHARED rule 201: added after the emit.\n');
+    const [, stale] = run({ root: cfg, host: 'bob', cwd: repo });
+    assert.ok(stale.includes(`[rules] ${path.join(cfg, 'rules', 'geneseed-user-rules.md')} is out of date`), `no stale line:\n${stale}`);
+    assert.ok(stale.includes(`\n${body('HOST', 20)}\n`) && stale.includes(first(body('SHARED', 1))), `the layers are not back:\n${stale}`);
+
+    const prj = path.join(sb.path, 'prj');
+    put(path.join(prj, '.bob', 'user-rules.md'), body('TEAM', 3));
+    quiet(() => emitProjectInto('bob', { theme: 'neutral', out: path.join(sb.path, 'pb'), root: prj, footprint: 'lean' }));
+    assert.ok(fs.existsSync(path.join(prj, '.bob', 'rules', 'geneseed.md')), 'the project emit wrote no rules folder');
+    assert.ok(!fs.existsSync(path.join(prj, '.bob', 'rules', 'geneseed-user-rules.md')), 'a project emit wrote a rules copy');
+  } finally {
+    for (const [v, val] of prev) { if (val === undefined) delete process.env[v]; else process.env[v] = val; }
+    restoreProcessHome();
+    sb.cleanup();
+  }
 });
