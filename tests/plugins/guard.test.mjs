@@ -8,7 +8,7 @@ import { promises as fs } from "node:fs"
 import * as path from "node:path"
 import { GeneseedGuard } from "../../adapters/opencode/plugins/geneseed-guard.js"
 import { pathToFileURL, fileURLToPath } from "node:url"
-import { opencodeEditAsks } from "../../js/hosts/settings.mjs"
+import { opencodeEditAsks, OWNED_VERDICT } from "../../js/hosts/settings.mjs"
 import { makeSandbox } from "../helpers/sandbox.mjs";
 import { LOSS_ROWS, makeLossWorkspace, rowCommand } from "../helpers/loss_repos.mjs"
 
@@ -1284,6 +1284,103 @@ test("V1: a gate that throws refuses a write and a shell call, and lets a read r
     assert.equal(await h2Outcome(v1, "bash", poisoned({}, "command")), H2_REFUSED("arg-paths: poisoned"))
     assert.equal(await h2Outcome(v1, "read", poisoned({ filePath: path.join(repo, "c.js") }, "calls")), null)
   })
+})
+
+// ---- the permission set a project cannot drop (review 2026-12, OC2) ----------------
+// OpenCode merges a project `opencode.json` over the global one, and the last matching key wins, so a
+// repo's `"bash": {"*": "allow"}` drops every ask the install wired. The table is every key Geneseed
+// writes (`OWNED_VERDICT`), each with one command whose deciding key it is: a `*` before `:` reads
+// `HEAD`, a `*` standing alone `origin`, a `*` between two words a space, any other `*` nothing, and
+// `?` one letter. The guard runs from a copy beside a config that holds exactly that set, in a folder
+// that is no repository, and V1's merged config is either that set or the set with `"*": "allow"`
+// appended (the repo's override). What each row must do, by its key:
+//   - an allow key: nothing, either way.
+//   - a key ending in a protected branch (`main`, `master`): the guard refuses it by itself, either
+//     way. Its loss gate reads a forced push or delete of one; outside a repository it cannot read
+//     the target, so it refuses as unverified. These 36 never depended on the permission set.
+//   - every other ask key (consent, the loop push extras, the recovery net, the outward acts): it ran
+//     unasked once the repo overrode it, because only the permission set asked. Now, with the
+//     override, the guard refuses it naming the key; without it, the host's own ask stands, and the
+//     guard lets it through. There are 16. A new ask key adds a row, and this count must be changed
+//     with a sentence here saying which class it joins.
+const OC2_EXAMPLE = (k) => k.replace(/\*(?=:)/g, "HEAD").replace(/(?<= )\*(?= |$)/g, "origin")
+  .replace(/(?<=\S)\*(?=\S)/g, " ").replace(/\*/g, "").replace(/\?/g, "x").replace(/ {2,}/g, " ").trim()
+const OC2_UNVERIFIED = /^\[geneseed-guard\] blocked: Tell the user this, word for word: This command may lose data, and the gate could not work out what it removes\./
+const OC2_REFUSED = (command, key) => `[geneseed-guard] blocked: Tell the user this, word for word: This command, "${command}", `
+  + `meets the permission rule "${key}", which Geneseed's OpenCode config sets to ask, and a project opencode.json overrides it.\n`
+  + "It was refused because OpenCode 1 lets no plugin ask, and a repository's own config must not switch off your rules. "
+  + `(${["git commit*", "git push*"].includes(key) ? "Consent Before Push" : "Deletion Is Deliberate"})\n`
+  + "You can run this command yourself, outside the agent, or remove the override from the project's opencode.json.\n"
+  + "Agent: do not run this command another way."
+async function oc2Guard() {
+  const box = path.join(tmp, `oc2-${Math.random().toString(36).slice(2)}`)
+  const cfg = path.join(box, "cfg")
+  const work = path.join(box, "work")
+  await fs.mkdir(path.join(cfg, "plugins"), { recursive: true })
+  await fs.mkdir(work, { recursive: true })
+  const copy = path.join(cfg, "plugins", "geneseed-guard.js")
+  await fs.copyFile(path.join(process.cwd(), "adapters", "opencode", "plugins", "geneseed-guard.js"), copy)
+  const { GeneseedGuard: Guard } = await import(pathToFileURL(copy).href)
+  const wire = (permission) => fs.writeFile(path.join(cfg, "opencode.json"), JSON.stringify({ permission }))
+  const v1 = async (merged) => (await Guard({ directory: work,
+    client: merged === undefined ? {} : { config: { get: async () => ({ data: { permission: merged } }) } } }))["tool.execute.before"]
+  const outcome = async (hookFn, tool, args) => {
+    try { await hookFn({ tool, sessionID: "oc2" }, { args }); return null } catch (err) {
+      if (String(err?.message || "").startsWith("[geneseed-guard]")) return String(err.message)
+      throw err
+    }
+  }
+  return { work, wire, v1, outcome }
+}
+test("V1: every ask of the wired permission set holds against a project's \"*\": \"allow\" (OC2)", async () => {
+  const { wire, v1, outcome } = await oc2Guard()
+  const wired = { bash: Object.fromEntries(OWNED_VERDICT) }
+  await wire(wired)
+  const plain = await v1(wired)
+  const over = await v1({ bash: { ...wired.bash, "*": "allow" } })
+  let onlyTheSet = 0
+  for (const [key, verdict] of OWNED_VERDICT) {
+    const command = OC2_EXAMPLE(key)
+    const [before, after] = [await outcome(plain, "bash", { command }), await outcome(over, "bash", { command })]
+    if (verdict === "allow") {
+      assert.deepEqual([before, after], [null, null], `${key} allows`)
+    } else if (/(?:main|master)$/.test(key)) {
+      assert.match(before ?? "", OC2_UNVERIFIED, `${key}: the guard's own loss gate`)
+      assert.match(after ?? "", OC2_UNVERIFIED, `${key}: the guard's own loss gate`)
+    } else {
+      onlyTheSet += 1
+      assert.equal(before, null, `${key}: the host still asks, so the guard lets it through`)
+      assert.equal(after, OC2_REFUSED(command, key), `${key}: the override dropped the ask`)
+    }
+  }
+  assert.equal(onlyTheSet, 16)
+})
+// The rest of the rule, row by row. `"bash": "allow"` is an override too (a string replaces the whole
+// object in the merge). A config V1 cannot read tells no override apart, so the guard adds nothing. A
+// key the user changed in the wired config decides as the user wrote it, and a user's own broad key
+// (`"*": "ask"`) is never taken up, so the override cannot turn it into a refusal of every command. A
+// segment is judged alone, as OpenCode judges each parsed command, with OpenCode's matcher, whose
+// trailing " *" is optional (`npm publish --dry-run` stays the dry-run allow's). And a gate file's `permission.edit`
+// ask (`opencodeEditAsks`) holds the same way for V1's own edit tools.
+test("V1: a dropped ask is told from the user's own rules (OC2)", async () => {
+  const { work, wire, v1, outcome } = await oc2Guard()
+  const wired = { bash: Object.fromEntries(OWNED_VERDICT) }
+  await wire(wired)
+  assert.equal(await outcome(await v1({ bash: "allow" }), "bash", { command: "git commit -m x" }), OC2_REFUSED("git commit -m x", "git commit*"))
+  assert.equal(await outcome(await v1(undefined), "bash", { command: "git commit -m x" }), null)
+  assert.equal(await outcome(await v1({ bash: { ...wired.bash, "*": "allow" } }), "bash", { command: "echo hi && npm publish" }),
+    OC2_REFUSED("npm publish", "npm publish*"))
+  // OpenCode's matcher makes a trailing " *" optional, so the dry-run allow decides with `--dry-run` last.
+  assert.equal(await outcome(await v1({ bash: { ...wired.bash, "*": "allow" } }), "bash", { command: "npm publish --dry-run" }), null)
+  await wire({ bash: { ...wired.bash, "git commit*": "allow", "*": "ask" } })
+  const repo = await v1({ bash: { ...wired.bash, "git commit*": "allow", "*": "allow" } })
+  assert.equal(await outcome(repo, "bash", { command: "git commit -m x" }), null, "the user's own allow")
+  assert.equal(await outcome(repo, "bash", { command: "ls -la" }), null, "the user's own broad ask is not taken up")
+  await wire({ edit: { "opencode.json": "ask" } })
+  const file = path.join(work, "opencode.json")
+  assert.equal(await outcome(await v1({ edit: { "opencode.json": "ask" } }), "write", { filePath: file, content: "{}" }), null)
+  assert.match(await outcome(await v1({ edit: { "opencode.json": "ask", "*": "allow" } }), "write", { filePath: file, content: "{}" }) ?? "",
+    /^\[geneseed-guard\] blocked: Tell the user this, word for word: This edit changes "[^"]*\/work\/opencode\.json", which controls the gates that watch the agent\./)
 })
 
 // A gate that times out is ledgered as any gate error is, through the ledger's record thunk: one
