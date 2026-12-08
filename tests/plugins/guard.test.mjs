@@ -9,6 +9,7 @@ import * as path from "node:path"
 import { GeneseedGuard } from "../../adapters/opencode/plugins/geneseed-guard.js"
 import { pathToFileURL, fileURLToPath } from "node:url"
 import { opencodeEditAsks, OWNED_VERDICT } from "../../js/hosts/settings.mjs"
+import { gateName } from "../../js/hosts/hooks-prims.mjs"
 import { makeSandbox } from "../helpers/sandbox.mjs";
 import { LOSS_ROWS, makeLossWorkspace, rowCommand } from "../helpers/loss_repos.mjs"
 
@@ -1379,8 +1380,11 @@ test("V1: a dropped ask is told from the user's own rules (OC2)", async () => {
   await wire({ edit: { "opencode.json": "ask" } })
   const file = path.join(work, "opencode.json")
   assert.equal(await outcome(await v1({ edit: { "opencode.json": "ask" } }), "write", { filePath: file, content: "{}" }), null)
-  assert.match(await outcome(await v1({ edit: { "opencode.json": "ask", "*": "allow" } }), "write", { filePath: file, content: "{}" }) ?? "",
-    /^\[geneseed-guard\] blocked: Tell the user this, word for word: This edit changes "[^"]*\/work\/opencode\.json", which controls the gates that watch the agent\./)
+  // The name is shown as the gate text shows it (`gateName`): quoted only when it holds a character
+  // outside [A-Za-z0-9._/-], so a Windows path is quoted and a POSIX temp path is not.
+  const shown = gateName(file.replace(/\\/g, "/"))
+  const said = await outcome(await v1({ edit: { "opencode.json": "ask", "*": "allow" } }), "write", { filePath: file, content: "{}" }) ?? ""
+  assert.ok(said.startsWith(`[geneseed-guard] blocked: Tell the user this, word for word: This edit changes ${shown}, which controls the gates that watch the agent.`), said)
 })
 
 // A gate that times out is ledgered as any gate error is, through the ledger's record thunk: one
