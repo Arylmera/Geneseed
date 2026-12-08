@@ -406,10 +406,11 @@ const WEBFETCH_MARKER = '<!-- webfetch: allow -->';
 
 /**
  * Tools no Adept needs, denied to every Claude-dialect WRITER agent for what their schemas cost,
- * not for safety (a read-only seat gets an allowlist instead, `claudeAllowed`, which grants none of
- * them). A sub-agent starts with each loaded tool's schema in its context and reads it again on
- * every turn: measured 2026-11-21 (`claude -p --agent`, Claude Code 2.1.318), this list took the
- * start of an agent from 60.9k to 43.0k tokens. A DENYLIST and not an allowlist, on purpose: an
+ * not for safety, and to the researcher (`readsEveryMcp`); any other read-only seat gets an
+ * allowlist (`claudeAllowed`) that grants none of them. A sub-agent starts with each loaded
+ * tool's schema in its context and reads it again on every turn: measured 2026-11-21
+ * (`claude -p --agent`, Claude Code 2.1.318), this list took the start of an agent from 60.9k to
+ * 43.0k tokens. A DENYLIST and not an allowlist, on purpose: an
  * allowlist must name every MCP server (`mcp__*` in `tools:` grants none, measured the same day),
  * so a worker would lose whatever servers the machine has — a work PC's are not this one's. Here
  * every MCP server not named stays. Each entry is a session-only tool: artifacts and workflows,
@@ -429,7 +430,9 @@ const COST_DENIED = [
 
 /**
  * `_build_emit._claude_agent_frontmatter`. A writer gets the `disallowedTools` COST denylist; a
- * read-only spec gets a `tools:` ALLOWLIST instead (`claudeAllowed`). Order is emit order.
+ * read-only spec gets a `tools:` ALLOWLIST instead (`claudeAllowed`), except a read-only spec
+ * with the webfetch marker (the researcher), which keeps the denylist (`readsEveryMcp`). Order
+ * is emit order.
  */
 function claudeAgentFrontmatter(stem, text, model = null, effort = null) {
   const fm = [`name: ${stem}`, `description: ${jsonDumps(agentDescription(text))}`];
@@ -439,7 +442,7 @@ function claudeAgentFrontmatter(stem, text, model = null, effort = null) {
   // Claude Code only: OpenCode's nearest key (`variant`) names provider-specific variants, so a
   // marker there could name one the user's model lacks; the user's own `variant` override stays.
   if (effort) fm.push(`effort: ${effort}`);
-  if (isReadonly(text)) fm.push(`tools: ${claudeAllowed(text).join(', ')}`);
+  if (isReadonly(text) && !readsEveryMcp(text)) fm.push(`tools: ${claudeAllowed(text).join(', ')}`);
   else fm.push(`disallowedTools: ${claudeDenied(text).join(', ')}`);
   return fm;
 }
@@ -457,8 +460,7 @@ function claudeAgentFrontmatter(stem, text, model = null, effort = null) {
  * `Skill` (a `context: fork` skill starts a subagent of the type its `agent` field names, docs
  * `skills`: a second dispatch path);
  * `Monitor` (a background shell the seats do not need: `Bash` backgrounds a run itself). The bash
- * marker grants `Bash` AND `PowerShell`, the shell of a Windows session. The webfetch marker
- * grants `WebFetch` and `WebSearch`: the one seat that researches the web. No `ToolSearch`: left
+ * marker grants `Bash` AND `PowerShell`, the shell of a Windows session. No `ToolSearch`: left
  * out, deferred tools load upfront (docs `mcp`, "Configure tool search").
  *
  * Writers keep the denylist (`claudeDenied`), on purpose: an allowlist would have to name every
@@ -468,19 +470,33 @@ function claudeAgentFrontmatter(stem, text, model = null, effort = null) {
 function claudeAllowed(text) {
   const list = ['Read', 'Grep', 'Glob'];
   if (text.includes(BASH_MARKER)) list.push('Bash', 'PowerShell');
-  if (text.includes(WEBFETCH_MARKER)) list.push('WebFetch', 'WebSearch');
   return list;
 }
 
 /**
+ * A read-only seat that must reach every MCP server on the machine: the one that researches the
+ * web (the webfetch marker), whose docs servers (Context7 and the like) are the user's, not
+ * Geneseed's (the user decided, 2026-12). `tools:` cannot grant them without naming each: it
+ * takes a wildcard only after a named server (`mcp__github__*`), and `mcp__*` is documented for
+ * `disallowedTools` alone (docs `sub-agents`, "Restrict which tools a subagent can use";
+ * `permissions`: an unanchored `mcp__*` allow is skipped). So this seat keeps the denylist, its
+ * safety denies included, and every MCP server stays reachable, a writing one too.
+ */
+function readsEveryMcp(text) {
+  return text.includes(WEBFETCH_MARKER);
+}
+
+/**
  * The Claude tools `text`'s agent is denied: its safety denies first, then the cost list. Claude
- * writes it for writers only (a read-only seat gets `claudeAllowed`); agy derives every agent's
+ * writes it for writers and the researcher (`readsEveryMcp`); agy derives every agent's
  * allowlist from it.
  */
 function claudeDenied(text) {
   const list = [];
   if (isReadonly(text)) {
-    list.push('Write', 'Edit', 'NotebookEdit', 'Agent', 'Task');
+    // `Skill` too: a `context: fork` skill starts a subagent of its own (docs `skills`). A no-op
+    // for agy, whose groups name no skill tool.
+    list.push('Write', 'Edit', 'NotebookEdit', 'Agent', 'Task', 'Skill');
     if (!text.includes(WEBFETCH_MARKER)) list.push('WebFetch');
     // Bash AND PowerShell: docs `tools-reference.md` says denying Bash turns PowerShell off
     // only for settings rules and `--disallowedTools` — agent frontmatter is not named there,
