@@ -147,6 +147,17 @@ test('the version verdict names all three states', () => {
   assert.match(versionVerdict('old', 'new'), /differs/);
 });
 
+// The fix it names runs from any folder: the absolute node and the absolute entry of THIS
+// checkout, both quoted (a Windows path holds spaces), and the `upgrade` verb, never the relative
+// `./geneseed update` alias it used to print.
+test('the "differs" verdict prints an absolute upgrade command', () => {
+  const v = versionVerdict('old', 'new');
+  const cmd = `"${process.execPath}" "${path.join(ROOT, 'bin', 'geneseed-cli.mjs')}" upgrade`;
+  assert.ok(path.isAbsolute(ROOT));
+  assert.equal(v, `installed build differs from the current source — run ${cmd} to apply it`);
+  assert.doesNotMatch(v, /\.\/geneseed|update/);
+});
+
 test('version comparison is numeric, right-padded and strict', () => {
   assert.equal(versionIsNewer('1.2.0', '1.1.9'), true);
   assert.equal(versionIsNewer('1.1.0', '1.2.0'), false);

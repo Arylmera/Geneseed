@@ -15,7 +15,7 @@ The **constitution** is the set of standing rules the agent carries into every s
 
 Every rule has a name — *Deletion Is Deliberate*, *Consent Before Push* — and the agent, the docs and the hooks cite it by that name. Rules are also numbered in the rendered text, but a number is only the rule's current position: remove a rule and every number after it shifts. So when you write about a rule, in your own notes or in `user-rules.md`, use its name.
 
-The one place you type a position is the command line: `--exclude-rules "process 5"` means "the fifth rule of the process pack in this checkout". Check the name it carries before you exclude it.
+On the command line, `--exclude-rules` takes a rule's id (`consent-before-push`) as well as its position (`process 5`, "the fifth rule of the process pack in this checkout"). The id stays right when rules move, so prefer it; with a position, check the name it carries before you exclude it.
 
 ### The layers, in precedence order
 

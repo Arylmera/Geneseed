@@ -12,7 +12,7 @@ import { withPlatformNewlines } from '../lib/fs.mjs';
 import path from 'node:path';
 import {
   CONFIG, CONTEXT_WINDOWS, DEFAULT_CONTEXT_WINDOW, DEFAULT_LEARN, DEFAULT_TIERS, LEARN_CHOICES, discoverNames, GATE_SWITCHES, PACK_ORDER, SRC, TIERS_CHOICES, knownRuleIds, knownSkillIds, linkedSkillIds, loadKits,
-  resolveSkillNames, retiredRuleAddresses, reusedRuleAddresses, ruleCanon, skillAliases,
+  RETIRED_RULE_IDS, resolveSkillNames, retiredRuleAddresses, reusedRuleAddresses, ruleCanon, skillAliases,
 } from './source.mjs';
 // The loop engine's trust presets — the `--trust` choices. `score.mjs` imports nothing, which is
 // what lets it sit inside this module's `child_process` ban.
@@ -68,7 +68,8 @@ export function configDefaults(config = CONFIG, rules = ruleCanon(SRC).rules) {
           // forever. Unknown ids are dropped with a WARN; the known ones still bind.
           const known = knownRuleIds(rules);
           const retired = retiredRuleAddresses(known);
-          const ids = data.excludeRules.map((x) => x.trim().replace(/[ \t]+/, '.'));
+          // A law id reads as unknown here (its address is no doctrine rule's): dropped, as below.
+          const ids = data.excludeRules.map((x) => excludeAddress(x, rules).id);
           for (const id of ids.filter((x) => retired.has(x))) {
             warnRetiredRule(id, retired, `${path.basename(config)} "excludeRules"`);
           }
@@ -175,7 +176,12 @@ export function choicesFor() {
 }
 
 /**
- * `--exclude-rules "process 7,craft 3"` (or `process.7`) -> the cfg's exclusion array.
+ * `--exclude-rules "process 7,craft 3"` (or `process.7`, or the id `one-writer-per-file`) -> the
+ * cfg's exclusion array.
+ *
+ * IDS TOO, since the 2026-12 review: an id is the stable name of a rule (AGENTS.md, "Rule ids are
+ * permanent"), and a number moves when a rule is added before it. `excludeAddress` turns either
+ * into the address, so the marker line and every rebuild argv keep the number form they had.
  *
  * BOTH SPELLINGS ACCEPTED ON THE WAY IN, ONE ON THE WAY OUT. The carrier's marker line and
  * every citation in the corpus spell a rule `process 7`; the console's deep link and the
@@ -196,7 +202,11 @@ export function parseExcludeRules(value, rules = ruleCanon(SRC).rules) {
   const retired = retiredRuleAddresses(known);
   const out = [];
   for (const raw of s.split(',').map((x) => x.trim()).filter(Boolean)) {
-    const id = raw.replace(/[ \t]+/, '.');
+    const { id, law } = excludeAddress(raw, rules);
+    if (law) {
+      die(2, `argument --exclude-rules: '${raw}' is a law (${law.name}); laws cannot be excluded, `
+        + 'only doctrine rules can');
+    }
     if (retired.has(id)) { warnRetiredRule(id, retired, '--exclude-rules'); continue; }
     if (!known.includes(id)) {
       die(2, `argument --exclude-rules: invalid choice: '${raw}' (choose from `
@@ -206,6 +216,24 @@ export function parseExcludeRules(value, rules = ruleCanon(SRC).rules) {
   }
   warnReusedRules(out, '--exclude-rules', reusedRuleAddresses(rules));
   return [...new Set(out)].sort();
+}
+
+/**
+ * One `--exclude-rules` entry, or one stored `excludeRules` entry, as the dotted address the
+ * build compares: `{ id: 'process.1' }`. ONE normaliser for both paths, so the flag and the
+ * config file cannot accept different spellings. A doctrine rule's id is its `pack.n`; a law's id
+ * comes back as `{ id, law }`, because a law is never excluded and each caller refuses it its own
+ * way; a retired id is the address it held (`mark-the-ask` -> `comms.5`), so the retired warning
+ * fires for it as for its number; anything else is the number form, spaces to a dot, which the
+ * caller checks against the live addresses.
+ */
+export function excludeAddress(raw, rules = ruleCanon(SRC).rules) {
+  const s = String(raw).trim();
+  const hit = rules.find((r) => r.id === s);
+  if (hit) return hit.kind === 'DOCTRINE' ? { id: `${hit.pack}.${hit.n}` } : { id: s, law: hit };
+  const was = RETIRED_RULE_IDS[s] && /^([a-z]+) (\d+)$/.exec(RETIRED_RULE_IDS[s].was);
+  if (was) return { id: `${was[1]}.${was[2]}` };
+  return { id: s.replace(/[ \t]+/, '.') };
 }
 
 /**

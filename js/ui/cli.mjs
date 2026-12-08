@@ -435,19 +435,44 @@ export function cliCommand(verb) {
 }
 
 /**
+ * The groups `geneseed --help` prints, in order, by the `group` key of a table row. A verb whose
+ * row names no group lands in `other`, last, so a new verb is never dropped from the listing;
+ * `tests/unit/cli_table.test.mjs` fails on one all the same.
+ */
+export const VERB_GROUPS = [
+  ['daily', 'daily'],
+  ['install', 'install and update'],
+  ['maintenance', 'maintenance'],
+  ['advanced', 'advanced'],
+  ['other', 'other'],
+];
+
+/**
  * `geneseed --help` — every verb with its one-line help, from the same table the per-verb help
- * reads. `verbs` is the entry's own dispatch list, so the listing can name nothing the entry
- * would refuse; a verb the table does not describe still appears, with no help line.
+ * reads, grouped by the row's `group` (`VERB_GROUPS`). `verbs` is the entry's own dispatch list,
+ * so the listing can name nothing the entry would refuse; a verb the table does not describe
+ * still appears, with no help line. A row marked `retired` is not listed: it still runs (an alias
+ * kept for old scripts), but a list of what to type should not offer it. `extra` gives the names
+ * the entry answers outside the table, as `{ help, group }`.
  */
 export function printVerbList(prog, verbs, extra = {}) {
-  const helpOf = new Map([...Object.entries(extra),
-    ...cliReference().commands.filter((c) => c.help).map((c) => [c.name, c.help])]);
-  const names = [...verbs].sort();
-  const pad = Math.max(...names.map((n) => n.length)) + 2;
+  const rows = new Map((load().commands ?? []).map((c) => [c.name, c]));
+  const shown = [...verbs].filter((n) => rows.get(n)?.retired !== true).sort();
+  const pad = Math.max(...shown.map((n) => n.length)) + 2;
   const lines = [`usage: ${prog} <command> [options]`, '',
-    `A bare \`${prog}\` runs \`home\`. \`${prog} <command> --help\` describes one command.`, '',
-    'commands:'];
-  for (const n of names) lines.push(`  ${n.padEnd(pad)}${helpOf.get(n) || ''}`.trimEnd());
+    `A bare \`${prog}\` runs \`home\`. \`${prog} <command> --help\` describes one command.`];
+  const groupOf = (n) => {
+    const g = extra[n]?.group ?? rows.get(n)?.group;
+    return VERB_GROUPS.some(([k]) => k === g) ? g : 'other';
+  };
+  for (const [key, title] of VERB_GROUPS) {
+    const names = shown.filter((n) => groupOf(n) === key);
+    if (!names.length) continue;
+    lines.push('', `${title}:`);
+    for (const n of names) {
+      lines.push(`  ${n.padEnd(pad)}${extra[n]?.help ?? rows.get(n)?.help ?? ''}`.trimEnd());
+    }
+  }
   printOut(`${lines.join('\n')}\n`);
   return 0;
 }
