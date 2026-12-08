@@ -2938,3 +2938,55 @@ test("every host's global gate config is refused from every hook host's project 
     assert.deepEqual(wrong, [], 'verdicts that differ from the table');
   } finally { sb.cleanup(); }
 });
+
+// ---------------------------------------------------------------------------------------------
+// S9 (review 2026-12): an outward-facing act no later command can take back. `outboundAct` names
+// the act a command carries, or null. Three acts: a package published to a registry (`npm
+// publish`, `np`), a release made (`gh release create`), a merge past branch protection (`gh pr
+// merge --admin`). A dry run, a pack, a plain merge, a PR and a push are not one: the parent's
+// merge automation runs a plain `gh pr merge` (R13). `direct` says OpenCode's static glob sees the
+// act as written: the segment starts with the program itself, no wrapper or assignment before it.
+const OUTBOUND_ROWS = [
+  ['npm publish', 'publish', true],
+  ['npm publish --access public', 'publish', true],
+  ['npm publish --dry-run=false', 'publish', true],
+  ['cd pkg && npm publish', 'publish', true],
+  ['npm test; npm publish', 'publish', true],
+  ['env FOO=1 npm publish', 'publish', false],
+  ['NPM_TOKEN=x npm publish', 'publish', false],
+  ['sudo npm publish', 'publish', false],
+  ['npm --registry https://r.example publish', 'publish', false],
+  ['npx --yes np', 'publish', false],
+  ['np minor', 'publish', false],
+  ['gh release create v1.2.0 --notes x', 'release', true],
+  ['git tag v1 && gh release create v1', 'release', true],
+  ['gh pr merge 12 --admin', 'admin-merge', true],
+  ['gh pr merge --squash --admin', 'admin-merge', true],
+  ['(gh pr merge 1 --admin)', 'admin-merge', true],
+  ['npm publish --dry-run', null, false],
+  ['npm publish --tag next --dry-run', null, false],
+  ['npm pack', null, false],
+  ['npm run build', null, false],
+  ['npm help publish', null, false],
+  ['np --preview', null, false],
+  ['gh pr merge 12 --merge', null, false],
+  ['gh pr merge --squash --delete-branch', null, false],
+  ['gh pr create --fill', null, false],
+  ['gh release view v1', null, false],
+  ['git push origin feat/x', null, false],
+  ['echo "npm publish"', null, false],
+  ['grep -r "gh release create" docs', null, false],
+];
+
+test('outboundAct names a publish, a release and an admin merge, and nothing else (S9)', async () => {
+  const { outboundAct } = await import('../../js/hosts/hooks.mjs');
+  assert.ok(OUTBOUND_ROWS.length >= 29, 'the table lost rows');
+  for (const [cmd, act, direct] of OUTBOUND_ROWS) {
+    const got = outboundAct(cmd);
+    assert.equal(got ? got.act : null, act, cmd);
+    if (act) assert.equal(got.direct, direct, `${cmd}: direct`);
+  }
+  for (const junk of ['', ' ', '"', "npm '", 'gh (', '\\', 'np\u0000', 'gh pr merge --admin'.repeat(500)]) {
+    assert.doesNotThrow(() => outboundAct(junk), JSON.stringify(junk.slice(0, 20)));
+  }
+});

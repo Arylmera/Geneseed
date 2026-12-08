@@ -1383,6 +1383,12 @@ const GATE_RUN_IT = 'You can run this command yourself, outside the agent.';
 const GATE_EXTERNAL = { rule: 'External Gate', safe: 'Deny, unless you asked for this change.',
   tail: 'do not write this file another way', can: GATE_DO_IT };
 const GATE_LOSS = { rule: 'Deletion Is Deliberate', quote: true, can: GATE_RUN_IT };
+// What each act `outboundAct` (./hooks.mjs) names does, for the `outbound` text.
+const GATE_OUTBOUND = {
+  publish: 'publishes a package to a registry',
+  release: 'creates a release',
+  'admin-merge': 'merges a pull request past branch protection (--admin)',
+};
 
 // `quote` marks the only asks that may carry the agent's words. External Gate, Sealed Secrets and
 // Persist Insight never do: there the agent's opinion is the conflict of interest.
@@ -1442,6 +1448,10 @@ const GATE_ASKS = {
     safe: 'Deny, then search a specific directory.', why: 'a whole root spans every drive',
     impact: 'the scan can run for hours', tail: 'search one named directory',
     can: 'You can name the directory to search.' }),
+  // An outward-facing act (`outboundAct`, ./hooks.mjs): `name` is the act's key.
+  outbound: (f) => ({ ...GATE_LOSS, line: `This command ${GATE_OUTBOUND[f.name] ?? GATE_OUTBOUND.publish}, which cannot be taken back.`,
+    safe: 'Deny, unless you asked for exactly this.', why: 'an act that reaches other people is your decision',
+    impact: 'it happens at once, and nothing here can undo it' }),
   // Routine and frequent, so one line: three more would train the user to stop reading all of them.
   // `strict`: the install asks for every commit and push (`--strict-consent`), not only main's.
   commit: (f) => ({ rule: 'Consent Before Push', quote: true, short: true,
@@ -2573,6 +2583,59 @@ function shellReading(command, shell = null) {
   return out;
 }
 
+// An outward-facing act no later command can take back (review 2026-12, S9): the Credo counts a
+// release among the irreversible acts, and Deletion Is Deliberate asks for every outward-facing
+// one. The cheap prefilter: one of the programs as a word. The wrappers run the words after them.
+const OUTBOUND_RE = /(?:^|[\s;&|(`"'])(?:npm|npx|np|gh)(?:\.cmd|\.exe)?(?=[\s;&|)`"']|$)/i;
+const OUTBOUND_WRAPPERS = new Set(['env', 'sudo', 'doas', 'command', 'time', 'nice', 'nohup', 'exec']);
+// npm verbs that only name `publish` as their subject: help about it, a package's metadata.
+const NPM_ABOUT = new Set(['help', 'view', 'info', 'show', 'search', 'v']);
+const outboundProg = (t) => t.split(/[\\/]/).pop().toLowerCase().replace(/\.(?:cmd|exe)$/, '');
+
+/**
+ * The act a command carries, as `{ act, direct }`, or null. `act` is `publish` (`npm publish` with
+ * no `--dry-run`, or the `np` tool, bare or through `npx`, with no `--preview`), `release` (`gh
+ * release create`) or `admin-merge` (`gh pr merge` with `--admin`). A plain `gh pr merge` is no act:
+ * the parent session's merge automation runs it (R13). Read segment by segment, past assignments
+ * and wrappers (`env FOO=1`, `sudo`). `direct` says the segment starts with the act as written, the
+ * form OpenCode's static `permission.bash` key sees. NOT read: a command built at run time (`bash
+ * -c`, `$(…)`, an npm script, `make`), and a wrapper flag that takes a value (`env -u X`).
+ */
+function outboundAct(command) {
+  if (typeof command !== 'string' || !OUTBOUND_RE.test(command)) return null;
+  for (const seg of scanSegments(command)) {
+    let toks = stripStructure(seg.match(SCAN_TOKEN_RE) || []).map(unquote);
+    let direct = true;
+    for (let hop = 0; hop < 16 && toks.length; hop += 1) {
+      if (/^[A-Za-z_]\w*=/.test(toks[0])) { toks = toks.slice(1); direct = false; continue; }
+      if (!OUTBOUND_WRAPPERS.has(outboundProg(toks[0]))) break;
+      toks = toks.slice(1);
+      direct = false;
+      while (toks.length && toks[0].startsWith('-')) toks = toks.slice(1);
+    }
+    if (!toks.length) continue;
+    const prog = outboundProg(toks[0]);
+    const args = toks.slice(1);
+    const pos = args.filter((t) => !t.startsWith('-'));
+    let act = null;
+    if (prog === 'npm') {
+      if (pos.includes('publish') && !NPM_ABOUT.has(pos[0]) && !args.includes('--dry-run')) act = 'publish';
+      direct = direct && toks[0] === 'npm' && args[0] === 'publish';
+    } else if (prog === 'np' || (prog === 'npx' && pos[0] === 'np')) {
+      if (!args.includes('--preview')) act = 'publish';
+      direct = false;
+    } else if (prog === 'gh' && pos[0] === 'release' && pos[1] === 'create') {
+      act = 'release';
+      direct = direct && toks[0] === 'gh' && args[0] === 'release' && args[1] === 'create';
+    } else if (prog === 'gh' && pos[0] === 'pr' && pos[1] === 'merge' && args.includes('--admin')) {
+      act = 'admin-merge';
+      direct = direct && toks[0] === 'gh' && args[0] === 'pr' && args[1] === 'merge';
+    }
+    if (act) return { act, direct };
+  }
+  return null;
+}
+
 // ---- shell-write twin: END
 
 // A segment that is only a redirect: `> f`, or `A=1 > f`. V2's shell tool asserts only when its parser
@@ -3156,6 +3219,14 @@ export const GeneseedGuard = async (ctx) => {
               const loss = lossReason(cut(c), wd, { always: false, split: cut })
               if (loss) { const facts = gateLoss(loss); await deny(refused(facts.id, facts), "law-4"); return }
             }
+            // An outward-facing act (S9, `outboundAct`). V2 marks the call and `evaluate` asks. V1 has no
+            // ask: the static `permission.bash` key asks for the form it can see (`direct`), and the guard
+            // refuses the rest. A nested call has no prompt of its own, so it is refused.
+            const outbound = c && outboundAct(c)
+            if (outbound) {
+              if (!nested && ctx?.shellAsks && input?.callID) ctx.shellAsks.set(input.callID, { id: "outbound", facts: { name: outbound.act } })
+              else if (nested || !outbound.direct) { await deny(refused("outbound", { name: outbound.act }), "law-4"); return }
+            }
             // External Gate over a shell write: the same paths as a write tool, no content scan. A
             // throw here is this gate's error (`runGate`), where the twin's `shellWriteReason` fails open.
             for (const p of c ? shellWriteTargets(c, wd, dialect === "powershell") : []) {
@@ -3165,7 +3236,7 @@ export const GeneseedGuard = async (ctx) => {
               // A parsed form that lands in a store. V2 can ask: `evaluate` runs for the shell tool's own
               // `permission.assert`, so the call is marked by its id and the host prompts. V1 cannot.
               const store = ruleTarget(p, wd)
-              if (store && !nested && ctx?.shellAsks && input?.callID && !noProgramWord(c)) { ctx.shellAsks.set(input.callID, store); continue }
+              if (store && !nested && ctx?.shellAsks && input?.callID && !noProgramWord(c)) { ctx.shellAsks.set(input.callID, { id: "store", facts: { name: store, shell: true } }); continue }
               if (store) {
                 await deny(`${refused("store", { name: store, shell: true })}\n${PERSIST_EDIT_TOOL}`, "process-1")
                 return
@@ -3250,11 +3321,11 @@ async function askOnRuleStore(ctx, shellAsks, gateErrors) {
         if (gateErrors.delete(event.source?.id)) {
           if (WARN_ONLY) log(`WARN (would ask): a gate failed (${failed})`)
           else {
-            // A store write the same call was marked for is said first: it is what the call does.
-            const shellStore = shellAsks.get(event.source?.id)
+            // A store write or an outward act the same call was marked for is said first: it is what the call does.
+            const marked = shellAsks.get(event.source?.id)
             shellAsks.delete(event.source?.id)
             event.effect = "ask"
-            event.message = [...(shellStore ? [gateSafe("store", "ask", { name: shellStore, shell: true })] : []),
+            event.message = [...(marked ? [gateSafe(marked.id, "ask", marked.facts)] : []),
               gateSafe("gate-error", "ask", { name: failed })].join("\n")
             await note(event)
             return
@@ -3263,11 +3334,12 @@ async function askOnRuleStore(ctx, shellAsks, gateErrors) {
         if (event.action === "shell") {
           // The shell tool's assert: action `shell`, one resource per parsed command, `source.id` the
           // call the tool hook marked. A command the host's parser finds no command in asserts nothing.
-          const shellStore = shellAsks.get(event.source?.id)
+          // The mark is `{ id, facts }`: a shell write to a rule store, or an outward act (S9).
+          const marked = shellAsks.get(event.source?.id)
           if (!shellAsks.delete(event.source?.id)) return
-          if (WARN_ONLY) { log("WARN (would ask): a shell write to a rule file (Persist Insight)"); return }
+          if (WARN_ONLY) { log(`WARN (would ask): ${gateSafe(marked.id, "ask", marked.facts).split("\n")[0]}`); return }
           event.effect = "ask"
-          event.message = gateSafe("store", "ask", { name: shellStore, shell: true })
+          event.message = gateSafe(marked.id, "ask", marked.facts)
           await note(event)
           return
         }
@@ -3291,7 +3363,7 @@ async function askOnRuleStore(ctx, shellAsks, gateErrors) {
 }
 
 async function setupV2(ctx) {
-  // Call id to the store it writes, for the prompt's text; call id to the gate that failed on it.
+  // Call id to what the prompt says (`{ id, facts }` for `gateSafe`); call id to the gate that failed on it.
   const shellAsks = new Map()
   const gateErrors = new Map()
   const hostAsks = await askOnRuleStore(ctx, shellAsks, gateErrors)

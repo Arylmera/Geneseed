@@ -363,6 +363,12 @@ const GATE_RUN_IT = 'You can run this command yourself, outside the agent.';
 const GATE_EXTERNAL = { rule: 'External Gate', safe: 'Deny, unless you asked for this change.',
   tail: 'do not write this file another way', can: GATE_DO_IT };
 const GATE_LOSS = { rule: 'Deletion Is Deliberate', quote: true, can: GATE_RUN_IT };
+// What each act `outboundAct` (./hooks.mjs) names does, for the `outbound` text.
+const GATE_OUTBOUND = {
+  publish: 'publishes a package to a registry',
+  release: 'creates a release',
+  'admin-merge': 'merges a pull request past branch protection (--admin)',
+};
 
 // `quote` marks the only asks that may carry the agent's words. External Gate, Sealed Secrets and
 // Persist Insight never do: there the agent's opinion is the conflict of interest.
@@ -422,6 +428,10 @@ const GATE_ASKS = {
     safe: 'Deny, then search a specific directory.', why: 'a whole root spans every drive',
     impact: 'the scan can run for hours', tail: 'search one named directory',
     can: 'You can name the directory to search.' }),
+  // An outward-facing act (`outboundAct`, ./hooks.mjs): `name` is the act's key.
+  outbound: (f) => ({ ...GATE_LOSS, line: `This command ${GATE_OUTBOUND[f.name] ?? GATE_OUTBOUND.publish}, which cannot be taken back.`,
+    safe: 'Deny, unless you asked for exactly this.', why: 'an act that reaches other people is your decision',
+    impact: 'it happens at once, and nothing here can undo it' }),
   // Routine and frequent, so one line: three more would train the user to stop reading all of them.
   // `strict`: the install asks for every commit and push (`--strict-consent`), not only main's.
   commit: (f) => ({ rule: 'Consent Before Push', quote: true, short: true,

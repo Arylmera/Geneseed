@@ -148,6 +148,19 @@ test('F5: on agy a push of the own feature branch asks; a local commit on it sti
   assert.equal(gate('run_command', { CommandLine: 'git commit -m x' }), null, 'a commit on feat');
 });
 
+// ---- S9 (review 2026-12): an outward-facing act asks on agy too ---------------------------------
+
+// The shared git-gate reads every `run_command`, so a publish, a release and an admin merge get
+// Claude's ask as `force_ask` (which auto-denies headless). A plain merge and a dry run stay free.
+test('S9: a publish, a release and an admin merge force an ask on agy; a plain merge and a dry run pass', () => {
+  for (const cmd of ['npm publish', 'gh release create v1', 'gh pr merge 3 --admin', 'cd pkg && npm publish']) {
+    asks(gate('run_command', { CommandLine: cmd }), /cannot be taken back/, cmd);
+  }
+  for (const cmd of ['gh pr merge 3 --squash --delete-branch', 'npm publish --dry-run', 'npm pack']) {
+    assert.equal(gate('run_command', { CommandLine: cmd }), null, cmd);
+  }
+});
+
 // ---- F8: the carrier's gate markers, read across its chunks ----------------------------------------
 
 // Every build puts `Done gate: off` and `Shared tier: on` past chunk 1, in `rules/geneseed-<n>.md`.

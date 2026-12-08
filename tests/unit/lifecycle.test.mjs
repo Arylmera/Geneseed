@@ -1003,7 +1003,8 @@ test('a commented file names the recorded gates still as written, and only those
 test('a real global uninstall removes every bash gate its manifest recorded', () => {
   // End to end, so the record and the sweep are the emit's own: a fresh install writes the
   // whole block and records every key of it, the user re-scopes one and adds one, and what is
-  // left after the uninstall is exactly those two.
+  // left after the uninstall is exactly those two. The added key must be one Geneseed does not
+  // ship: `npm publish*` was, until the emit began to ask on it (S9), and then it was swept.
   withDir((d) => {
     const cfg = globalInstall(d);
     const target = path.join(cfg, 'opencode.json');
@@ -1013,13 +1014,13 @@ test('a real global uninstall removes every bash gate its manifest recorded', ()
       'a fresh install must record every gate it wrote');
     assert.equal(before.permission.bash['git commit*'], 'ask');
     before.permission.bash['git commit*'] = 'allow';
-    before.permission.bash['npm publish*'] = 'ask';
+    before.permission.bash['cargo publish*'] = 'ask';
     fs.writeFileSync(target, JSON.stringify(before));
 
     uninstallGlobal(cfg, false);
 
     assert.deepEqual(JSON.parse(fs.readFileSync(target, 'utf8')).permission.bash,
-      { 'git commit*': 'allow', 'npm publish*': 'ask' });
+      { 'git commit*': 'allow', 'cargo publish*': 'ask' });
   });
 });
 

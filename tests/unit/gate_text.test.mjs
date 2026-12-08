@@ -181,6 +181,13 @@ const ASKS = [
     'If you allow it, the scan can run for hours.',
     'The agent says (not checked): "Find the config"',
     'Agent: if refused, search one named directory.')],
+  // S9: an outward-facing act. The agent's own words are no conflict of interest here (`quote`).
+  ['an outward-facing act', 'outbound', { name: 'release', says: 'Ship 1.2' }, lines(
+    'This command creates a release, which cannot be taken back.',
+    'Safe choice: Deny, unless you asked for exactly this. (Deletion Is Deliberate)',
+    'It asks because an act that reaches other people is your decision.',
+    'If you allow it, it happens at once, and nothing here can undo it.',
+    'The agent says (not checked): "Ship 1.2"')],
   ['a crashed gate reports a crash, not a change', 'gate-error', { name: 'stdin is not JSON' }, lines(
     'Geneseed gate error: the check failed with "stdin is not JSON", so nothing judged this call.',
     'Safe choice: Deny, then run geneseed doctor.',
@@ -224,6 +231,11 @@ const REFUSED = [
     'It was refused because a whole root spans every drive. (Commands Must Return)',
     'You can name the directory to search.',
     'Agent: search one named directory.')],
+  // Bob's verdict on a publish, and the OpenCode guard's on one its static key cannot see (S9).
+  ['outbound', { name: 'publish' }, lines(
+    'Tell the user this, word for word: This command publishes a package to a registry, which cannot be taken back.',
+    'It was refused because an act that reaches other people is your decision. (Deletion Is Deliberate)',
+    'You can run this command yourself, outside the agent.')],
   // The guard's own four. It only refuses them, so `refused` is the text a person can meet.
   ['secret-file', { name: '.ssh/id_rsa' }, lines(
     'Tell the user this, word for word: This edit writes to .ssh/id_rsa, a file that holds a secret or key.',
@@ -259,6 +271,10 @@ const WARNED = [
   ['store', { name: 'user-rules.md', shell: true }, lines(
     'This command writes to user-rules.md, your standing rules, which the agent obeys in every session. (Persist Insight)',
     'This ran without a prompt, because Bob has no approval step.')],
+  // An admin merge only warns on Bob (S9, owner decision).
+  ['outbound', { name: 'admin-merge' }, lines(
+    'This command merges a pull request past branch protection (--admin), which cannot be taken back. (Deletion Is Deliberate)',
+    'This ran without a prompt, because Bob has no approval step.')],
   ['gate-error', { name: 'boom' }, lines(
     'Geneseed gate error: the check failed with boom, so nothing judged this call.',
     'This ran without a prompt, because Bob has no approval step.')],
@@ -270,7 +286,7 @@ for (const [id, facts, want] of WARNED) {
 
 const IDS = ['check', 'config', 'store', 'secret', 'force-push', 'branch-delete', 'remote-branches', 'discard-work',
   'lose-commits', 'drop-recovery', 'delete-files', 'unverified', 'catastrophic', 'root-scan', 'commit', 'gate-error',
-  'secret-file', 'stream', 'wiki', 'deep-args'];
+  'secret-file', 'stream', 'wiki', 'deep-args', 'outbound'];
 const MODES = ['ask', 'refused', 'warned'];
 // Two-digit counts, a path past the clip, a claim past its clip: the longest each text gets.
 const WORST = {
