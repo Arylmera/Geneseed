@@ -190,7 +190,7 @@ describe('PRECEDENCE', () => {
   // wrapped over three lines must yield the same rows as the template's one-line lead.
   it('reads the same rows when the lead is wrapped over several lines', () => {
     const wrapped = tmpl.replace(
-      /^(\*\*Precedence\.\*\* [^\n]*?here;) ([^\n]*?rank:) /m,
+      /^(\*\*Precedence\.\*\* [^\n]*?procedure,) ([^\n]*?rank:) /m,
       '$1\n$2\n',
     )
     expect(wrapped).not.toBe(tmpl)

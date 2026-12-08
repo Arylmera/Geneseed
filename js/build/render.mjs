@@ -87,6 +87,18 @@ export function pathTokens(theme, sharedRoot = null) {
     LINK_MEMORY: sharedRoot ? `\`${at}memory/\`` : `[\`${memory}/\`](${memory}/)`,
     PROFILE_LOCATION: sharedRoot ? `\`${at}PROFILE.md\``
       : '`PROFILE.md` beside the deployed AGENT.md',
+    // The root file's own spelling of the same paths (B3): on a global emit it names the tier
+    // once, in Session start, and `<tier>` after that. That one absolute name is the rules file's
+    // (`PATH_RULES`, then `TIER_DEF`), because `renderedTier` (js/hosts/installs.mjs) reads the
+    // tier back from the first absolute `…/user-rules.md` in the carrier. Root template only: a
+    // skill or agent is read alone, where the alias is undefined, so they keep the `PATH_*` forms.
+    // Without a tier each equals its `PATH_*` twin, so a project emit keeps its bytes.
+    TIER_DEF: sharedRoot ? ' (`<tier>` below is its folder)' : '',
+    ROOT_RULES: sharedRoot ? '<tier>/user-rules.md' : `${at}user-rules.md`,
+    ROOT_PROFILE: sharedRoot ? '<tier>/PROFILE.md' : `${at}PROFILE.md`,
+    ROOT_MEMORY: sharedRoot ? '<tier>/memory' : memory,
+    ROOT_WIKI: sharedRoot ? '<tier>/geneseed-wiki.jsonc' : `${at}geneseed-wiki.jsonc`,
+    ROOT_LINK_MEMORY: sharedRoot ? '`<tier>/memory/`' : `[\`${memory}/\`](${memory}/)`,
   };
 }
 
@@ -732,6 +744,18 @@ export function effectiveTheme(cfg, themeName, {
   // Empty without a tier, so a project emit and a default build stay byte-identical (the
   // `EXCLUDED_SKILLS_LINE` contract). Each rides the end of a template line, so its value carries
   // the blank line. C1 lives in this text: the readers only concatenate, shared first.
+  // The persona paragraph (B3): only the plain bundle (`host` '') may land in a tool without
+  // sub-agents. Every host Geneseed emits for dispatches real ones, so there it is dead text paid
+  // on every session. Rides the end of the intro line, so its value carries the blank line.
+  theme.TOOL_AGNOSTIC = host ? '' : footprint === 'lean'
+    ? `\n\nTool-agnostic: where the host has no sub-agents, each ${theme.AGENT} below is a\n`
+      + '*persona* the single agent adopts for that slice of work.'
+    : '\n\nIt is tool-agnostic: it works with any assistant that reads a root instructions\n'
+      + 'file. This entrypoint is named `AGENT.md`; a tool that only auto-loads `AGENTS.md`\n'
+      + 'or `CLAUDE.md` just needs to be pointed here — rename or symlink this file to that\n'
+      + "name, or reference it from the tool's config. Where a tool supports sub-agents,\n"
+      + `the ${theme.AGENTS} below are dispatched as real sub-agents; where it does not, treat\n`
+      + 'each as a *persona* the single agent adopts for that slice of work.';
   theme.RULE_LAYERS_LINE = sharedRoot ? '\n\n`user-rules.md` has layers: the shared file above, '
     + `this host's file, then a project's. Where they disagree the later layer wins, so project `
     + `over host over shared, and all three stay under the ${theme.LAWS}.` : '';

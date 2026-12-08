@@ -58,24 +58,33 @@ test('the PATH tokens follow the DIR tokens when relative and ignore any prefix 
   // `prefixedAgentText` puts on DIR_MEMORY and AT_HARNESS must reach these too. An absolute row
   // takes no prefix: `../C:/x` is a path to nowhere. The two notes paths follow no DIR token at
   // all: the machine notes are the tier's (absolute on a global emit, the portable `~` form on any
-  // other), and the project notes are `notebook` from the project root, on every host.
+  // other), and the project notes are `notebook` from the project root, on every host. The ROOT_*
+  // tokens are the root file's own spelling (B3): each equals its PATH_* twin without a tier, and
+  // on a global emit it is the `<tier>` alias, which TIER_DEF defines once in Session start.
   const cases = [
     ['bundle', STRUCTURE, null, 'memory', '~/.config/geneseed/notes', 'user-rules.md', 'PROFILE.md', '[`memory/`](memory/)',
-      '`PROFILE.md` beside the deployed AGENT.md', 'geneseed-wiki.jsonc', ''],
+      '`PROFILE.md` beside the deployed AGENT.md', 'geneseed-wiki.jsonc', '',
+      ['', 'user-rules.md', 'PROFILE.md', 'memory', 'geneseed-wiki.jsonc', '[`memory/`](memory/)']],
     ['prefixed', { DIR_MEMORY: '.claude/memory', DIR_NOTEBOOK: '.claude/notebook', AT_HARNESS: '.claude/' }, null,
       '.claude/memory', '~/.config/geneseed/notes', '.claude/user-rules.md', '.claude/PROFILE.md',
       '[`.claude/memory/`](.claude/memory/)', '`PROFILE.md` beside the deployed AGENT.md',
-      '.claude/geneseed-wiki.jsonc', ''],
+      '.claude/geneseed-wiki.jsonc', '',
+      ['', '.claude/user-rules.md', '.claude/PROFILE.md', '.claude/memory', '.claude/geneseed-wiki.jsonc',
+        '[`.claude/memory/`](.claude/memory/)']],
     ['global', { DIR_MEMORY: '../memory', DIR_NOTEBOOK: '../notebook', AT_HARNESS: '../' }, 'C:/h/.config/geneseed',
       'C:/h/.config/geneseed/memory', 'C:/h/.config/geneseed/notes', 'C:/h/.config/geneseed/user-rules.md',
       'C:/h/.config/geneseed/PROFILE.md', '`C:/h/.config/geneseed/memory/`', '`C:/h/.config/geneseed/PROFILE.md`',
       'C:/h/.config/geneseed/geneseed-wiki.jsonc',
-      ', then, when that one declares no wiki, the shared `C:/h/.config/geneseed/geneseed-wiki.jsonc`'],
+      ', then, when that one declares no wiki, the shared `C:/h/.config/geneseed/geneseed-wiki.jsonc`',
+      [' (`<tier>` below is its folder)', '<tier>/user-rules.md', '<tier>/PROFILE.md', '<tier>/memory',
+        '<tier>/geneseed-wiki.jsonc', '`<tier>/memory/`']],
   ];
-  for (const [label, theme, root, memory, notes, rules, profile, link, located, wiki, wikiTier] of cases) {
+  for (const [label, theme, root, memory, notes, rules, profile, link, located, wiki, wikiTier, rootForms] of cases) {
+    const [tierDef, rRules, rProfile, rMemory, rWiki, rLink] = rootForms;
     assert.deepEqual(pathTokens(theme, root), { PATH_MEMORY: memory, PATH_NOTES: notes, PATH_PROJECT_NOTES: 'notebook',
       PATH_RULES: rules, PATH_PROFILE: profile, PATH_WIKI: wiki, WIKI_TIER: wikiTier, LINK_MEMORY: link,
-      PROFILE_LOCATION: located }, label);
+      PROFILE_LOCATION: located, TIER_DEF: tierDef, ROOT_RULES: rRules, ROOT_PROFILE: rProfile,
+      ROOT_MEMORY: rMemory, ROOT_WIKI: rWiki, ROOT_LINK_MEMORY: rLink }, label);
   }
 });
 
@@ -128,8 +137,10 @@ test('a canonical global emit creates the tier, renders it, and grants no direct
     for (const dir of ['notes/skill-notes', 'notes/agent-notes']) assert.ok(fs.statSync(path.join(tier, dir)).isDirectory(), dir);
     const carrier = read(home, '.claude', 'CLAUDE.md');
     const root = spelled(tier);
-    assert.ok(carrier.includes(`\`${root}/user-rules.md\`, \`${root}/PROFILE.md\`, \`${root}/memory/MEMORY.md\``), 'session-start line');
-    assert.ok(carrier.includes(`Durable facts live in \`${root}/memory/\`, one per file`), 'no link to an absolute target');
+    // The carrier names the tier once, on the rules file, and the `<tier>` alias after it (B3).
+    assert.ok(carrier.includes(`\`${root}/user-rules.md\` (\`<tier>\` below is its folder), \`<tier>/PROFILE.md\`, `
+      + '`<tier>/memory/MEMORY.md`'), 'session-start line');
+    assert.ok(carrier.includes('Durable facts live in `<tier>/memory/`, one per file'), 'no link to an absolute target');
     assert.match(carrier, /so project over host over shared, and all three stay under the/, 'C1');
     assert.ok(read(home, '.claude', 'agents', 'reviewer.md').includes(`\`${root}/memory/agents/<your-name>.md\``));
     // The notes path lives in step 0 now (`<your-name>`): the self-improvement include no longer repeats it.
@@ -156,7 +167,8 @@ test('the wiki prose reads the host file, then the tier, on a global emit only',
     const hop = `, then, when that one declares no wiki, the shared \`${wiki}\``;
     assert.ok(read(home, '.claude', 'skills', 'wiki', 'SKILL.md').includes(`or at \`$GENESEED_WIKI\`${hop}. No`), 'wiki Rite');
     assert.ok(read(home, '.claude', 'skills', 'daydream', 'instructions.md').includes(`(or at \`$GENESEED_WIKI\`)${hop}. Strip`), 'daydream');
-    assert.ok(read(home, '.claude', 'CLAUDE.md').includes(`Declared in \`${wiki}\``), 'the carrier');
+    // The carrier spells the tier `<tier>` after Session start defines it (B3); the Rites, read alone, keep it absolute.
+    assert.ok(read(home, '.claude', 'CLAUDE.md').includes('Declared in `<tier>/geneseed-wiki.jsonc`'), 'the carrier');
     const repo = path.join(home, 'repo');
     fs.mkdirSync(repo);
     driver(home, 'claude', ['--root', repo]);

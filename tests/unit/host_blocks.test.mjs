@@ -5,7 +5,9 @@
 //   1. a block is kept, markers stripped, when the render host is the block's host
 //   2. a block is dropped, text and markers, when the render host is another host
 //   3. with NO host (the plain `files` bundle, `renderAll` called bare) every block is kept, so
-//      the bundle reads as it did before the marker existed
+//      the bundle reads as it did before the marker existed. The root file adds one paragraph
+//      there that no host renders: the persona paragraph (`TOOL_AGNOSTIC`, js/build/render.mjs),
+//      because every host Geneseed emits for has sub-agents (B3, review 2026-12)
 // And the use that motivated it: the self-improvement include tells Bob, whose hook never sees a
 // reply, to write the notes itself. Claude Code, OpenClaude and OpenCode copy the `spec-feedback:`
 // line with their own hook or plugin, so the clause is dead text there and is not rendered.
@@ -80,6 +82,9 @@ for (const [name, footprint, re] of [['full', 'full', SKILL_FULL], ['lean', 'lea
   });
 }
 
+// The persona paragraph as each half spells it, with the blank line that opens it.
+const PERSONA = /\n\n(?:It is tool-agnostic|Tool-agnostic)[\s\S]*?slice of work\./;
+
 for (const footprint of ['full', 'lean']) {
   test(`agent include, ${footprint}: the Bob clause is gone from the spec of every host`, () => {
     for (const host of ['bob', 'claude', 'openclaude', 'opencode', '']) {
@@ -94,7 +99,9 @@ for (const footprint of ['full', 'lean']) {
       assert.doesNotMatch(agentMdOf(host, footprint), /On Bob, which has no subagent-finished hook/, host);
     }
     assert.equal(agentMdOf('claude', footprint), bob.replace(AGENT_MD_BOB, ''));
-    assert.equal(agentMdOf('', footprint), bob);
+    const plain = agentMdOf('', footprint);
+    assert.match(plain, PERSONA);
+    assert.equal(plain.replace(PERSONA, ''), bob);
   });
 }
 
