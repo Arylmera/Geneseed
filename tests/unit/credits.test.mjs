@@ -210,7 +210,7 @@ const VENDOR_LINES = {
     + 'by Cathryn Lavery — MIT, modified.*',
 };
 /** The vendored folders that are kit members, and their kit: they ship only with it on. */
-const VENDOR_KIT = { 'skills/react-view-transitions/VENDOR.md': 'react' };
+const VENDOR_KIT = { 'skills/react-view-transitions/VENDOR.md': 'react', 'skills/diagram-design/VENDOR.md': 'visuals' };
 const VENDOR_KITS = [...new Set(Object.values(VENDOR_KIT))].sort();
 
 /**

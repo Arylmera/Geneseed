@@ -80,6 +80,7 @@ export function migrateSuperpowersKit({ host, scope, root, kits, notify = null, 
 export const MOVED_INTO_KITS = [
   { kit: 'council', action: 'on', keeps: 'the council' },
   { kit: 'react', action: 'notice', moved: ['react-view-transitions'] },
+  { kit: 'visuals', action: 'on', keeps: 'deck and diagram-design' },
 ];
 
 /**

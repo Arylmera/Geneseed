@@ -260,11 +260,11 @@ test('kitProblems: a manifest that does not parse is a problem, not a crash', as
   });
 });
 
-// The shipped tree has seven kits, `ci-pipelines` (two members), `council` (eight, and one
-// workflow), `docker` (one), `react` (four), `spring-boot` (nine), `superpowers` (five) and `terminal-tools` (two), each member with a
+// The shipped tree has eight kits, `ci-pipelines` (two members), `council` (eight, and one
+// workflow), `docker` (one), `react` (five), `spring-boot` (nine), `superpowers` (five), `terminal-tools` (two) and `visuals` (two), each member with a
 // registry row and a catalogue row, none in both kits, and the kit gate reports nothing on it.
-test('kitProblems: the shipped tree, which has the ci-pipelines, council, docker, react, spring-boot, superpowers and terminal-tools kits, is clean', async () => {
-  assert.deepEqual([...loadKits().keys()], ['ci-pipelines', 'council', 'docker', 'react', 'spring-boot', 'superpowers', 'terminal-tools']);
+test('kitProblems: the shipped tree, which has the ci-pipelines, council, docker, react, spring-boot, superpowers, terminal-tools and visuals kits, is clean', async () => {
+  assert.deepEqual([...loadKits().keys()], ['ci-pipelines', 'council', 'docker', 'react', 'spring-boot', 'superpowers', 'terminal-tools', 'visuals']);
   assert.deepEqual(kitProblems(), []);
 });
 

@@ -333,8 +333,9 @@ const EXPECTED = {
 // 18 specs. `agents/_template.md` does NOT ship: every host loads each `.md` in its agents dir
 // as an agent, so it would register a phantom `_template` agent.
 // Aliases (an old skill name kept answering `/name`, one per name in a skill's
-// `<!-- aliases: … -->` marker — 13 with the superpowers kit off (`ci-fix`, debug's, is the 14th and ships with the kit): the 12 old names the 2026-10 sharpen kept answering, plus
-// `slides` and `presentation`, two synonym entry names for deck; brainstorm's `grill-me` was
+// `<!-- aliases: … -->` marker — 11 with the kits off: the 12 old names the 2026-10 sharpen kept answering,
+// less `ci-fix` (debug's, which ships with the superpowers kit); `slides` and `presentation`, deck's two
+// synonym entry names, ship with the visuals kit; brainstorm's `grill-me` was
 // retired to `RETIRED_ALIASES`, so no emit writes it) are
 // extra `skills/<alias>/SKILL.md` folders on Claude and OpenClaude, and command files on
 // OpenCode AND Bob (host-compat O2/R1: Bob's skills page has no model-invocation key, so an
@@ -347,8 +348,8 @@ const EXPECTED = {
 // SKILL.md for it at all (host-compat R1), only a `.bob/commands/<name>.md`, so Bob's own
 // skills count is N_SKILLS minus N_USER_ONLY and every other host's is the full N_SKILLS.
 const N_AGENTS = 14;   // core only: the seven council-kit seats (advocate, pragmatist, visionary, framer, empiricist, operator, historian) are off in a default build
-const N_SKILLS = 44;   // kit skills are off in a default build: council, and react-view-transitions (react kit)
-const N_ALIASES = 13;
+const N_SKILLS = 42;   // kit skills are off in a default build: council, react-view-transitions (react kit), deck and diagram-design (visuals kit)
+const N_ALIASES = 11;
 const N_USER_ONLY = 3;
 
 // `Path.read_text` collapses CRLF before the reference ever counts a character, and `writeText`

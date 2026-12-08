@@ -177,6 +177,7 @@ test('rule 7: moved narrows the members that count', async () => {
 const MOVES = [
   ['council', 'on', ['council'], /^council kit: on — this install still holds (skills|agents)\/\S+ from before the kit existed, so it keeps the council$/],
   ['react', 'notice', [], /^react kit: off — this install holds skills\/react-view-transitions\/\S+ from before it moved into the kit; a rebuild removes it — pass --kits react to keep it$/],
+  ['visuals', 'on', ['visuals'], /^visuals kit: on — this install still holds skills\/(deck|diagram-design)\/\S+ from before the kit existed, so it keeps deck and diagram-design$/],
 ];
 
 test('rule 8: the table holds exactly the shipped moves', () => {

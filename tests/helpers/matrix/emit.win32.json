@@ -1895,6 +1895,22 @@
         "emit": "claude",
         "footprint": "lean",
         "kits": [
+          "visuals"
+        ],
+        "theme": "neutral"
+      },
+      "emit": "claude",
+      "footprint": "lean",
+      "kits": [],
+      "label": "claude/visuals-kit-on-to-off",
+      "sovereign": [],
+      "theme": "neutral"
+    },
+    {
+      "before": {
+        "emit": "claude",
+        "footprint": "lean",
+        "kits": [
           "superpowers"
         ],
         "theme": "neutral"
