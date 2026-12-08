@@ -18,7 +18,7 @@
  * the mode. A repo with a `LOOP.md` at its root is skipped either way — a loop scores its own
  * iterations.
  *
- * WHY ONLY ON STOP. The hook path costs ~14 ms per tool call; a turn ends once. Spawning git there
+ * WHY ONLY ON STOP. The hook path is paid on every tool call (AGENTS.md); a turn ends once. Spawning git there
  * costs one diff per turn, and only when the session wrote a file in the repository.
  *
  * THE SCORE CAN ONLY RISE (`actualRisk`, js/loop/score.mjs): a file outside the write set, more

@@ -767,7 +767,8 @@ rather than assumed:
    that would need a sync step and the channel where one could work.
 
 3. **The hook path pays per tool call.** `bin/geneseed-hook.mjs` loads on every tool call of every
-   agent session (~14 ms). A relative import costs no resolver walk; a bare one does.
+   agent session (`AGENTS.md` has the probe and the current figure). A relative import costs no
+   resolver walk; a bare one does.
 
 What vendoring costs, by contrast, is almost nothing: `files[]` already carries `js/` and the
 manifest partition already carries the `js/` prefix row, so a vendored subtree costs **zero**

@@ -59,7 +59,7 @@ Everything else, from "verify before you claim it works" to every practice in th
 
 A gate sees one tool call: a command string, or a file path and its content. It cannot see whether the agent read the docs, checked its claim, or planned before acting. Most rules are about judgement, and no pattern can check judgement.
 
-The patterns that do exist are deliberately narrow. A gate that fired on every hash or lockfile would get allow-listed within a day and then protect nothing. A narrow gate that fires rarely stays switched on. Each gate also costs about 14 ms per tool call, on every call.
+The patterns that do exist are deliberately narrow. A gate that fired on every hash or lockfile would get allow-listed within a day and then protect nothing. A narrow gate that fires rarely stays switched on. Each gate also costs time on every tool call it matches; `AGENTS.md` in the repository says how to measure it.
 
 ### What the harness does not do
 

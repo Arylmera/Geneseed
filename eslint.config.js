@@ -10,7 +10,7 @@ import globals from 'globals';
 // package makes and gates in `tests/unit/package_manifest.test.mjs` is about `dependencies`,
 // `peerDependencies`, `optionalDependencies` and `bundleDependencies` — what an INSTALL pulls
 // down. `devDependencies` are never fetched by `npx geneseed`, never in the published tarball's
-// `files[]`, and never on the hook path that costs 14 ms per tool call. Nothing here ships.
+// `files[]`, and never on the hook path, which is paid on every tool call (AGENTS.md). Nothing here ships.
 //
 // WHAT THIS DELIBERATELY DOES NOT DO: style. There is no `max-len` rule, because `main`
 // already carried 57 lines over 100 columns and turning that into an error would either

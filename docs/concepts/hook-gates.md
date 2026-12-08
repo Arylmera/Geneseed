@@ -70,4 +70,4 @@ See [Hook, context and memory problems](../reference/troubleshoot-hooks.md).
 
 ## Cost
 
-The hook program is small on purpose: it adds about 14 ms to each tool call.
+The hook program is small on purpose: it runs on every tool call. `AGENTS.md` in the repository, under "The hook path is paid on every tool call", gives the command that measures what it adds and the current figure.
