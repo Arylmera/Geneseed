@@ -247,11 +247,13 @@ test('a commented settings file the unwire refused to touch is still checked', (
 // quoted shim path, `~` the install dir and `~/memory` its memory dir, the three parts of a
 // command that differ per machine; `sub` puts the real ones in.
 
+// Each handler carries the `timeout` the emit states (seconds; tests/unit/hook_timeouts.test.mjs
+// says why each value): 5 on the fast verbs, 10 on the gate and `learn`.
 const BOB = {
-  SessionStart: [{ hooks: [{ type: 'command', command: '@ context --root "~" --host bob || exit 0' }] }],
-  PreToolUse: [{ hooks: [{ type: 'command', command: '@ tool-gate --root "~" --host bob' }] }],
-  Stop: [{ hooks: [{ type: 'command', command: '@ learn --memory "~/memory" --host bob || exit 0' }] }],
-  UserPromptSubmit: [{ hooks: [{ type: 'command', command: '@ activity --root "~" --host bob || exit 0' }] }],
+  SessionStart: [{ hooks: [{ type: 'command', command: '@ context --root "~" --host bob || exit 0', timeout: 5 }] }],
+  PreToolUse: [{ hooks: [{ type: 'command', command: '@ tool-gate --root "~" --host bob', timeout: 10 }] }],
+  Stop: [{ hooks: [{ type: 'command', command: '@ learn --memory "~/memory" --host bob || exit 0', timeout: 10 }] }],
+  UserPromptSubmit: [{ hooks: [{ type: 'command', command: '@ activity --root "~" --host bob || exit 0', timeout: 5 }] }],
 };
 /** `BOB` with one event's groups replaced. */
 const bobWith = (event, groups) => ({ ...BOB, [event]: groups });
@@ -292,7 +294,7 @@ const MERGE_ROWS = [
   {
     name: "a user's hook inside our group is never touched, and survives uninstall",
     before: { hooks: bobWith('PreToolUse', [{ hooks: [
-      { type: 'command', command: '@ tool-gate --root "~" --host bob' },
+      { type: 'command', command: '@ tool-gate --root "~" --host bob', timeout: 10 },
       { type: 'command', command: 'echo mine' }] }]) },
     after: 'same',
     gone: { hooks: { PreToolUse: [{ hooks: [{ type: 'command', command: 'echo mine' }] }] } },

@@ -72,6 +72,11 @@ itself prints a fixed ask, and you are prompted. OpenClaude always runs hooks un
 sh, where that spelling is valid. The counter has no such tail: a counter that cannot start
 must not ask.
 
+Each handler states the same `timeout` as on Claude Code (15 on the gates, 5 on `context` and
+`activity`, 60 on `learn`, 5 on `SessionEnd`). Without `onFailure`, a gate that times out is
+expected to let the call go on to OpenClaude's own permission flow (not measured):
+[Hook time bounds](../../docs/concepts/host-matrix.md#hook-time-bounds).
+
 The context hook carries `--host openclaude` to tell the hook which root file OpenClaude
 already loads (`AGENTS.md` when present, else `CLAUDE.md`), so that file is not injected a
 second time. The other hooks carry it so a relocated install stands down correctly and its

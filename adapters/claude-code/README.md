@@ -17,8 +17,14 @@ to merge by hand instead.
 
 A re-emit recognises its own handlers by that signature (the shim, a hook verb, this install's
 `--root`), replaces them where they sit and leaves everything else as found: your own hooks, a
-hook you added inside one of these groups, and a field you set on one of ours, such as
-`timeout`. Uninstall removes the same handlers and nothing else. A hook you write yourself that
+hook you added inside one of these groups, and a field you set on one of ours. Each handler
+carries its own `timeout` (seconds): 15 on the three `PreToolUse` gates, 5 on `context` and
+`activity`, 60 on `learn` (5 on `SessionEnd`). A `timeout` you set on one of ours wins and is
+kept by every re-emit. `git-gate` and `rule-gate` also carry `onFailure: "block"`, so a gate
+that times out or cannot start blocks the call instead of letting it through; the
+`Skill|Agent|Task` counter does not, since it judges nothing. The values and their reasons:
+[Hook time bounds](../../docs/concepts/host-matrix.md#hook-time-bounds). Uninstall removes the
+same handlers and nothing else. A hook you write yourself that
 runs the shim with this install's `--root` counts as Geneseed's.
 
 The wiring:

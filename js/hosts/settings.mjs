@@ -948,9 +948,14 @@ export function claudeHookGroups(cfg, hookOpts, doctrines = null, excluded = [],
     // no SubagentStop (a subagent fires its own Stop), no PreCompact (no compaction event).
     // A gate verb sits on PreToolUse alone: on another event the payload has no tool call, and
     // the gate asks on every one (task 3 review, M1).
-    // No launch-failure tail on the gate, as on Bob: what Antigravity does with a hook that exits
-    // non-zero with nothing on stdout is not measured. `|| exit 0` on the others works under the
-    // `cmd /s /c` Antigravity runs hooks with on Windows (measured), and under sh.
+    // No launch-failure tail on the gate, as on Bob, and none needed on Windows: a `PreToolUse`
+    // command that cannot launch failed the call there (`cmd` exited 1, the hook error was the
+    // tool result and the file was not written; docs/concepts/host-matrix.md, the 2026-11-29 row).
+    // POSIX launch failure and a hook that hangs are still unmeasured. NO `timeout`: nothing shows
+    // that `hooks.json` accepts the field (the agy notes and payload docs name none, and
+    // js/hosts/antigravity-payload.mjs calls agy's own timeout behaviour unmeasured), and an
+    // unknown key is a risk to the whole entry for no measured gain. `|| exit 0` on the others
+    // works under the `cmd /s /c` Antigravity runs hooks with on Windows (measured), and under sh.
     const a = ' --host antigravity';
     return {
       SessionStart: [{ hooks: [{ type: 'command', command: `${run} context --root "${cfg}"${a} || exit 0` }] }],
@@ -988,8 +993,12 @@ export function claudeHookGroups(cfg, hookOpts, doctrines = null, excluded = [],
     // off (user decision 2026-10-18). The gate's own flags: `toolGateFlags`.
     const dn = doneGate === false ? ' --no-done-gate' : '';
     const tn = testNote === false ? ' --no-test-note' : '';
+    // EVERY HANDLER STATES ITS BOUND (seconds). Bob's schema defaults `timeout` to 10; written out
+    // so the bound is read, not implied: 10 on the gate and `learn`, 5 on the fast verbs. Bob has
+    // no `onFailure`, and only exit 2 refuses, so a gate that times out or crashes FAILS OPEN
+    // there: a host limit, stated in adapters/bob/README.md.
     return {
-      SessionStart: [{ hooks: [{ type: 'command', command: `${run} context --root "${cfg}"${b} || exit 0` }] }],
+      SessionStart: [{ hooks: [{ type: 'command', command: `${run} context --root "${cfg}"${b} || exit 0`, timeout: 5 }] }],
       // One group, both gates. `tool-gate` EXITS 2 for Laws I and IV (unless built
       // `--no-secrets-gate` / `--no-deletion-gate`), a write to the rule store (process 1), a
       // write under a project's own `.geneseed/protected-checks.txt` (the project opted in)
@@ -1001,16 +1010,16 @@ export function claudeHookGroups(cfg, hookOpts, doctrines = null, excluded = [],
       // NO LAUNCH-FAILURE TAIL, unlike OpenClaude's gates below. Bob ignores a PreToolUse hook's
       // stdout, so a printed ask says nothing; the one refusal is exit 2, and a tail that exits
       // 2 whenever the shim cannot start would lock out every tool with no prompt to lift it.
-      PreToolUse: [{ hooks: [{ type: 'command', command: `${run} tool-gate --root "${cfg}"${b}${toolGateFlags(gates, doctrines, excluded)}` }] }],
+      PreToolUse: [{ hooks: [{ type: 'command', command: `${run} tool-gate --root "${cfg}"${b}${toolGateFlags(gates, doctrines, excluded)}`, timeout: 10 }] }],
       // Bob's Stop payload never carries `transcript_path` (I2) — `learn` reads `--host bob`
       // and returns immediately rather than wasting a model call on the bare envelope. KEPT
       // rather than DROPPED: the stand-down costs nothing (no transcript read, no spawn), and
       // if Bob ever starts sending one, learning on Bob starts working with no emit change —
       // dropping the group would need a second one re-added later for the same reason.
-      Stop: [{ hooks: [{ type: 'command', command: `${run} learn ${mem}${b}${dn}${tn} || exit 0` }] }],
+      Stop: [{ hooks: [{ type: 'command', command: `${run} learn ${mem}${b}${dn}${tn} || exit 0`, timeout: 10 }] }],
       // The activity view's turn start (js/hosts/activity.mjs). Bob has no SessionEnd, so a Bob
       // session leaves the live list by staleness alone.
-      UserPromptSubmit: [{ hooks: [{ type: 'command', command: `${run} activity --root "${cfg}"${b} || exit 0` }] }],
+      UserPromptSubmit: [{ hooks: [{ type: 'command', command: `${run} activity --root "${cfg}"${b} || exit 0`, timeout: 5 }] }],
     };
   }
   // OpenClaude takes Claude's whole group set and verdicts unchanged. `context` needs the host
@@ -1061,6 +1070,16 @@ export function claudeHookGroups(cfg, hookOpts, doctrines = null, excluded = [],
   // failure table. OpenClaude is a 2.1.88-era fork and must never see a field that version
   // predates; Bob's own hook doc names no such field (and takes the early return above).
   const onFailureBlock = host === 'claude' ? { onFailure: 'block' } : {};
+  // EVERY HANDLER STATES ITS BOUND, in seconds. Without one a command hook gets the host's 600 s,
+  // and a PreToolUse hook that times out lets the call through unless `onFailure` says block
+  // (hooks.md, "Timeouts"). 15 on the three PreToolUse verbs; 5 on `context` and `activity`.
+  // `learn` takes 60 on Stop, SubagentStop and PreCompact: Stop runs the risk re-score's git calls
+  // (each capped at 10 s, js/hosts/risk-card.mjs) and then the done gate's transcript read, and the
+  // model never runs here (a detached worker does, js/hosts/hooks-learn.mjs). On SessionEnd it only
+  // writes a job file and starts that worker, so 5: a SessionEnd `timeout` RAISES the host's
+  // shared 1.5 s exit budget to match (up to 60 s), and 60 there would let a hung hook hold the
+  // session's exit for a minute. A user's own `timeout` on our handler wins (`mergeClaudeSettings`).
+  const learnHook = () => ({ type: 'command', command: learn, timeout: 60 });
   const groups = {
     PreToolUse: [
       // `Bash|PowerShell`, not `Bash` alone (Claude verdict I1): docs `hooks.md` says a hook
@@ -1072,18 +1091,18 @@ export function claudeHookGroups(cfg, hookOpts, doctrines = null, excluded = [],
       // sends the name. `mcp__.*__ctx_(execute|batch).*` is Context Mode's shell tools, under any
       // server key, the plugin-scoped `mcp__plugin_<plugin>_<server>__` one included: they carry
       // their commands as `code` or a `commands` list, which `shellCallsOf` (hooks.mjs) reads.
-      { matcher: CLAUDE_SHELL_MATCHER, hooks: [{ type: 'command', command: gate, ...onFailureBlock }] },
+      { matcher: CLAUDE_SHELL_MATCHER, hooks: [{ type: 'command', command: gate, timeout: 15, ...onFailureBlock }] },
       {
         // No `MultiEdit`: it is not in Claude Code's tool table (tools-reference.md) — a dead
         // matcher entry (Claude verdict R2).
         matcher: 'Write|Edit|NotebookEdit',
-        hooks: [{ type: 'command', command: ruleGate, ...onFailureBlock }],
+        hooks: [{ type: 'command', command: ruleGate, timeout: 15, ...onFailureBlock }],
       },
       // Usage counting (js/hosts/usage.mjs): `tool-gate` records a Skill or subagent call and
       // judges nothing else about it. `Task` is the subagent tool's older name. No
       // `onFailure: 'block'`: a counter that cannot start must never stop a skill. `--host` on
       // OpenClaude, or the activity view files its skill and agent calls under Claude.
-      { matcher: 'Skill|Agent|Task', hooks: [{ type: 'command', command: `${run} tool-gate --root "${cfg}"${h}` }] },
+      { matcher: 'Skill|Agent|Task', hooks: [{ type: 'command', command: `${run} tool-gate --root "${cfg}"${h}`, timeout: 15 }] },
     ],
     // One matcher-less group, not a `startup|clear` / `resume|compact` split (Claude verdict
     // I4): every SessionStart source — `startup`, `resume`, `clear`, `compact` and `fork` —
@@ -1091,35 +1110,35 @@ export function claudeHookGroups(cfg, hookOpts, doctrines = null, excluded = [],
     // split DID: a `--fork-session` run sets `source: "fork"`, which neither half matched, so
     // a forked session got no session files or project context. The static AGENT.md is NOT
     // re-printed here either way.
-    SessionStart: [{ hooks: [{ type: 'command', command: context }] }],
+    SessionStart: [{ hooks: [{ type: 'command', command: context, timeout: 5 }] }],
     // `|| exit 0` (not `|| true`): the hook shell is `sh -c` on POSIX and Git Bash on Windows
     // (OpenClaude requires it), or PowerShell on Windows when Git Bash isn't installed
     // (hooks.md, "Shell form") — never cmd.exe for Claude. Bob runs `cmd /c`, where `true` is
     // not a command (a 9009 error), so `exit 0` is the spelling every shell-form host shares.
     // Under PowerShell `||` is a parse error in 5.1: `powershellForm` below swaps the tail.
-    Stop: [{ hooks: [{ type: 'command', command: learn }] }],
+    Stop: [{ hooks: [learnHook()] }],
     // Same command as Stop: `learn` reads the payload's hook_event_name and routes a
     // SubagentStop to the per-agent lesson path.
-    SubagentStop: [{ hooks: [{ type: 'command', command: learn }] }],
+    SubagentStop: [{ hooks: [learnHook()] }],
     // And once more BEFORE compaction. `learn` distils the tail of the transcript (the newest
     // MAX_NOTES_CHARS), so per-turn Stop is a sliding window over the session — and
     // compaction is the one moment that window is about to be summarised away for good.
     // The payload carries `transcript_path` like Stop's; the matcher-less SessionStart group
     // (its `compact` source) re-seeds context AFTER, this captures memory BEFORE. Same
     // `|| exit 0`: never block.
-    PreCompact: [{ hooks: [{ type: 'command', command: learn }] }],
+    PreCompact: [{ hooks: [learnHook()] }],
     // The activity view's turn start (js/hosts/activity.mjs) and, on SessionEnd below, its session end. Never `onFailure: 'block'`: on UserPromptSubmit a block erases the
     // user's prompt, and the `activity` verb decides nothing.
-    UserPromptSubmit: [{ hooks: [{ type: 'command', command: activity }] }],
+    UserPromptSubmit: [{ hooks: [{ type: 'command', command: activity, timeout: 5 }] }],
     // `learn`, not `activity`: the entry's `trackActivity` records every learn event alike, so the
     // session end is still recorded, and `learn` starts the session's one distil here, in a detached
     // worker (js/hosts/hooks-learn.mjs: a SessionEnd hook is killed when the session ends).
-    SessionEnd: [{ hooks: [{ type: 'command', command: learn }] }],
+    SessionEnd: [{ hooks: [{ type: 'command', command: learn, timeout: 5 }] }],
     // A sub-agent's start: `context` reads the event name and injects the user's rules, which no
     // sub-agent gets from SessionStart (spec 2026-11-08, agent loadout). The Activity garden's
     // branch at launch still records, since `trackActivity` runs after every verb. Never on Bob
     // (the early return above): its schema is strict, one unknown event key drops the whole block.
-    SubagentStart: [{ hooks: [{ type: 'command', command: context }] }],
+    SubagentStart: [{ hooks: [{ type: 'command', command: context, timeout: 5 }] }],
   };
   // Claude Code only: OpenClaude always runs Git Bash on Windows (its `findGitBashPath` exits
   // without one), and Bob takes the early return above.
@@ -1263,8 +1282,11 @@ function rewriteOwn(hooks, cfg, decide) {
  * Surgical, and PER HANDLER: every other key, the user's own groups and a user's handler inside
  * one of our groups survive. Each canonical group is one slot (event, matcher, verb). The
  * handler of this install that fills a slot (`ownHandler`) is replaced where it sits, as
- * `{...existing, ...canonical}`, so a field the user added to it (`timeout`) stays; `shell` and
- * `onFailure` are ours and go when the canonical handler has none. A handler of ours that fills
+ * `{...existing, ...canonical}`, so a field the user added to it stays; `shell` and
+ * `onFailure` are ours and go when the canonical handler has none. `timeout` is ours too (every
+ * canonical handler states one), but a value already on file wins over it: a user's own bound
+ * stays. The cost: an install keeps the bound an earlier emit wrote, so changing a default here
+ * reaches new handlers only. A handler of ours that fills
  * no slot, or a slot already filled, is removed: that is what stops a re-emit with other gate
  * flags, a retired event or a widened matcher from leaving the old handler beside the new one,
  * with or without a manifest. A slot nothing fills is appended as the canonical group.
@@ -1332,6 +1354,9 @@ export function mergeClaudeSettings(p, priorHooks = null, hookOpts = {},
     slot.group = g;
     const merged = { ...h, ...slot.handler };
     for (const k of ['shell', 'onFailure']) if (!has(slot.handler, k)) delete merged[k];
+    // The canonical handler states a `timeout` too: one already on file wins, so a user's own
+    // bound is never replaced by ours.
+    if (has(h, 'timeout')) merged.timeout = h.timeout;
     return deepEquals(merged, h) ? h : merged;
   })) changed = true;
   for (const s of slots) {
@@ -1880,10 +1905,10 @@ export function settingsIntegrityCheck(p, managed, expect = 'present') {
     const live = ours.filter((h) => onFile.has(key(event, h))).length;
     if (expect === 'present' && !(ours.length ? live === ours.length : whole())) {
       problems.push(`${p}: recorded hook group missing — event=${formatRepr(event ?? null)} `
-        + `group=${jsonDumpsCompact(group ?? null)}`);
+        + `group=${jsonDumpsCompact(group ?? null, { bareInts: true })}`);
     } else if (expect === 'absent' && (ours.length ? live > 0 : whole())) {
       problems.push(`${p}: recorded hook group still present after unwire — `
-        + `event=${formatRepr(event ?? null)} group=${jsonDumpsCompact(group ?? null)}`);
+        + `event=${formatRepr(event ?? null)} group=${jsonDumpsCompact(group ?? null, { bareInts: true })}`);
     }
   }
 
