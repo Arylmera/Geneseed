@@ -174,6 +174,8 @@ test('every non-gate hook ends with its shell-specific exit 0 swallow', () => {
 //                2 whenever the shim cannot start would lock out every tool. Nothing is added.
 // The usage counter (`Skill|Agent|Task`) never gets the tail: a counter that cannot start must
 // not ask. It carries `--host` on OpenClaude so the activity view does not file it under Claude.
+// Every handler also states its `timeout` (15 here, 10 on Bob): tests/unit/hook_timeouts.test.mjs
+// is the table of those bounds and says why each value.
 const DOWN = '{"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "ask", '
   + '"permissionDecisionReason": "Geneseed gate error: the gate did not start, so nothing judged this call.\\n'
   + 'Safe choice: Deny, then run geneseed doctor.\\n'
@@ -192,22 +194,22 @@ test('a gate that cannot start: Claude blocks, OpenClaude asks through a printf 
     assert.equal(JSON.parse(GATE_DOWN).hookSpecificOutput.permissionDecision, 'ask');
     assert.deepEqual(pre('openclaude'), [
       { matcher: 'Bash|PowerShell|Monitor|mcp__.*__ctx_(execute|batch).*', hooks: [{ type: 'command',
-        command: `${run} git-gate --root "${cfg}" --host openclaude || printf '%s' '${DOWN}'` }] },
+        command: `${run} git-gate --root "${cfg}" --host openclaude || printf '%s' '${DOWN}'`, timeout: 15 }] },
       { matcher: 'Write|Edit|NotebookEdit', hooks: [{ type: 'command',
-        command: `${run} rule-gate --root "${cfg}" || printf '%s' '${DOWN}'` }] },
+        command: `${run} rule-gate --root "${cfg}" || printf '%s' '${DOWN}'`, timeout: 15 }] },
       { matcher: 'Skill|Agent|Task', hooks: [{ type: 'command',
-        command: `${run} tool-gate --root "${cfg}" --host openclaude` }] },
+        command: `${run} tool-gate --root "${cfg}" --host openclaude`, timeout: 15 }] },
     ]);
     assert.deepEqual(pre('claude'), [
       { matcher: 'Bash|PowerShell|Monitor|mcp__.*__ctx_(execute|batch).*', hooks: [{ type: 'command',
-        command: `${run} git-gate --root "${cfg}"`, onFailure: 'block' }] },
+        command: `${run} git-gate --root "${cfg}"`, timeout: 15, onFailure: 'block' }] },
       { matcher: 'Write|Edit|NotebookEdit', hooks: [{ type: 'command',
-        command: `${run} rule-gate --root "${cfg}"`, onFailure: 'block' }] },
+        command: `${run} rule-gate --root "${cfg}"`, timeout: 15, onFailure: 'block' }] },
       { matcher: 'Skill|Agent|Task', hooks: [{ type: 'command',
-        command: `${run} tool-gate --root "${cfg}"` }] },
+        command: `${run} tool-gate --root "${cfg}"`, timeout: 15 }] },
     ]);
     assert.deepEqual(pre('bob'), [
-      { hooks: [{ type: 'command', command: `${run} tool-gate --root "${cfg}" --host bob` }] },
+      { hooks: [{ type: 'command', command: `${run} tool-gate --root "${cfg}" --host bob`, timeout: 10 }] },
     ]);
   });
 });
@@ -741,31 +743,32 @@ test('the PowerShell form is emitted for Claude on win32 without Git Bash, and o
     // failure there blocks instead of being non-blocking.
     const context = `& ${run} context --root "${cfg}"; exit 0`;
     const learn = `& ${run} learn --memory "${path.join(cfg, 'memory')}"; exit 0`;
-    const h = (command) => ({ hooks: [{ type: 'command', command, shell: 'powershell' }] });
+    // Each handler keeps the `timeout` the emit states (tests/unit/hook_timeouts.test.mjs).
+    const h = (command, timeout) => ({ hooks: [{ type: 'command', command, timeout, shell: 'powershell' }] });
     // The two gates also carry `onFailure: "block"` (Claude-only, v2.1.295+, Task 1): a gate
     // that cannot start or times out must fail CLOSED, not slide through as a non-blocking
     // error the way a crashing gate did before. `context`/`learn` stay plain `continue`.
-    const hGate = (command) => ({ hooks: [{ type: 'command', command, shell: 'powershell', onFailure: 'block' }] });
+    const hGate = (command) => ({ hooks: [{ type: 'command', command, timeout: 15, shell: 'powershell', onFailure: 'block' }] });
     assert.deepEqual(ps, {
       PreToolUse: [
         { matcher: 'Bash|PowerShell|Monitor|mcp__.*__ctx_(execute|batch).*', ...hGate(`& ${run} git-gate --root "${cfg}"`) },
         { matcher: 'Write|Edit|NotebookEdit', ...hGate(`& ${run} rule-gate --root "${cfg}"`) },
         // The usage counter (js/hosts/usage.mjs) rides tool-gate WITHOUT onFailure: a counter
         // that cannot start must never block a skill, so it is a plain handler like context's.
-        { matcher: 'Skill|Agent|Task', ...h(`& ${run} tool-gate --root "${cfg}"`) },
+        { matcher: 'Skill|Agent|Task', ...h(`& ${run} tool-gate --root "${cfg}"`, 15) },
       ],
-      SessionStart: [h(context)],
-      Stop: [h(learn)],
-      SubagentStop: [h(learn)],
-      PreCompact: [h(learn)],
+      SessionStart: [h(context, 5)],
+      Stop: [h(learn, 60)],
+      SubagentStop: [h(learn, 60)],
+      PreCompact: [h(learn, 60)],
       // The activity view's verb takes the same `; exit 0` tail and, like context, no onFailure:
       // on UserPromptSubmit a block would erase the user's prompt.
-      UserPromptSubmit: [h(`& ${run} activity --root "${cfg}"; exit 0`)],
+      UserPromptSubmit: [h(`& ${run} activity --root "${cfg}"; exit 0`, 5)],
       // SessionEnd runs `learn` too: the distil starts there, and the entry records the session end for the
       // activity view after every verb alike (D12).
-      SessionEnd: [h(learn)],
+      SessionEnd: [h(learn, 5)],
       // A sub-agent's start runs `context` (the user's rules, spec 2026-11-08), same tail.
-      SubagentStart: [h(context)],
+      SubagentStart: [h(context, 5)],
     });
     // With Git Bash: today's bytes, no `shell` key, the `|| exit 0` form.
     assert.equal(bash.SessionStart[0].hooks[0].command, `${run} context --root "${cfg}" || exit 0`);

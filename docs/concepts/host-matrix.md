@@ -37,6 +37,19 @@ Every [host](hosts.md) gets the same content. This table is what each one lets G
 ⁷ **Antigravity learn** runs `agy` over stdin (`stream-json`) with `--disable-slash-commands --mode plan`. Credential-shaped strings (Law I's pattern) are redacted, but a PEM key's base64 body is not, and tool output is left out of what it reads. There is one claim per session, and a `Stop` skipped while a claim is live waits for the next one, so a session's very last turn may go undistilled. The `agy` that learn starts gets no Geneseed context (`GENESEED_LEARN_CHILD`), but your global Antigravity rules in `~/.gemini/config` still load into it: no flag turns them off, and whether `--settings` could is unverified. Every `agy` turn that reaches `Stop` is a learn trigger, so a user-level `$GENESEED_LLM` that names another vendor spends that vendor's quota on each such turn. A headless `-p` turn that ends on a refused call is cancelled and never reaches `Stop`, so neither learn nor the done gate sees it.
 ⁸ **Antigravity exclusions**: `geneseed exclude add` lists the folder in `excludes.json`, which the gates, `context` and learn read by the session's own folder (the hook itself runs in the folder of `hooks.json`). Unlike `claudeMdExcludes` or Bob's shadow stub, nothing stops Antigravity loading the preamble from `.agents/AGENTS.md` and `.agents/rules/`, and `exclude add` writes nothing for it, so the preamble stays in an excluded repo.
 
+## Hook time bounds
+
+Every hook Geneseed writes into a settings file states its own `timeout`, in seconds, so that no hook runs on the host's default (600 s on Claude Code). What a gate's timeout does next is the host's:
+
+| Host | Gates | `context`, `activity` | `learn` | A gate that times out or cannot start |
+| --- | --- | --- | --- | --- |
+| Claude Code | 15 (`git-gate`, `rule-gate`, and the `Skill\|Agent\|Task` counter) | 5 | 60; 5 on `SessionEnd` | blocks the call: `git-gate` and `rule-gate` carry `onFailure: "block"`. The counter does not, since it judges nothing |
+| OpenClaude | 15, as on Claude Code | 5 | 60; 5 on `SessionEnd` | OpenClaude has no `onFailure`. A gate that cannot start prints an ask through its `\|\| printf` tail; a gate that times out is expected to let the call go on to the permission flow, as on Claude Code without `onFailure` (not measured) |
+| Bob | 10 (`tool-gate`; Bob's own default, written out) | 5 | 10 | goes through: Bob refuses only on exit 2, so a gate that times out or crashes fails open. A host limit |
+| Antigravity | none | none | none | no `timeout` is written: nothing shows that `hooks.json` accepts one. A gate that cannot launch fails the call on Windows (see the 2026-11-29 row below); a hung gate is not measured |
+
+`learn` takes 60 s because `Stop` runs the risk re-score's `git` calls (each capped at 10 s) and the done gate's transcript read; the model runs in a detached worker, never inside the hook. On `SessionEnd` it only starts that worker, and Claude Code raises its shared exit budget (1.5 s) to the largest `SessionEnd` timeout, so a small value keeps a hung hook from holding the exit. A `timeout` you set yourself on a Geneseed handler is kept by every later emit.
+
 ## What is verified
 
 This is the one place that says what was checked against each host itself, how, and when. Every other page links here and states nothing of its own; `geneseed doctor` fails a page that does.

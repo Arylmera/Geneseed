@@ -161,6 +161,12 @@ stdout, so a printed ask says nothing, and a tail that exits 2 would refuse ever
 with no prompt through which you could lift it. `geneseed doctor --probe` runs the gate and
 reports one that does not start.
 
+**Each handler states its `timeout`** (seconds): 10 on `tool-gate` and `learn`, which is Bob's
+own default written out, and 5 on `context` and `activity`. Bob has no field that makes a
+failure block, and it refuses only on exit 2, so **a gate that times out or crashes fails
+open**: the call goes through unjudged. That is a limit of the host, not something the emit
+can change. See [Hook time bounds](../../docs/concepts/host-matrix.md#hook-time-bounds).
+
 **What fires.** `tool-gate` also counts skill and sub-agent calls for the web console's
 Overview: `spawn_subagent` by its `name`, `start_subtask` by its `mode`. A subtask's `title` is
 never recorded: it is free text, and the count keeps no prompt. A message typed as `/<skill>`

@@ -19,7 +19,8 @@ Under `.agents/`:
 - `rules/geneseed-<n>.md`: the rest of the preamble, `trigger: always_on`, each file at most
   22,000 bytes, because the host truncates a rule file silently at 24,000.
 - `hooks.json`: one `"geneseed"` entry, merged by value. It bakes absolute paths, so the
-  install git-ignores it.
+  install git-ignores it. Its handlers carry no `timeout`: nothing shows that `hooks.json`
+  accepts one ([Hook time bounds](../../docs/concepts/host-matrix.md#hook-time-bounds)).
 - `skills/` and `agents/`. The agents are written; whether Antigravity lists them to the model
   is under [What is verified](../../docs/concepts/host-matrix.md#what-is-verified).
 
