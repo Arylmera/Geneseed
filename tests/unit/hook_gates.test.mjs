@@ -19,6 +19,7 @@ import path from 'node:path';
 
 import { homeOverrides, makeSandbox } from '../helpers/sandbox.mjs';
 import { spawnHook } from '../helpers/hook_run.mjs';
+import { writeWiredInstall } from '../helpers/wired_install.mjs';
 import os from 'node:os';
 import { LOSS_ROWS, makeLossWorkspace, rowCommand } from '../helpers/loss_repos.mjs';
 import { fromAntigravity } from '../../js/hosts/antigravity-payload.mjs';
@@ -57,15 +58,16 @@ function assertDefers(r, what) {
 
 // A manifest that records the three stand-down verbs as wired, plus the `settings.json` that
 // carries them, the way a live emit leaves both: the stand-down needs `managed.settings_hooks` to
-// name the verb AND the settings file to still run it, not just a manifest (final review C1).
-const WIRED_GROUPS = ['context', 'git-gate', 'learn']
-  .map((verb) => ({ event: 'X', group: { hooks: [{ type: 'command', command: `hook ${verb} --root r` }] } }));
-const WIRED_MANIFEST = JSON.stringify({ managed: { settings_hooks: WIRED_GROUPS } });
-const WIRED_SETTINGS = JSON.stringify({ hooks: { X: WIRED_GROUPS.map((r) => r.group) } });
+// name the verb AND the settings file to still run it, not just a manifest (final review C1), and
+// each command written as this machine's emit writes it, with the install's own `--root` (S1).
+// `writeWiredInstall` (tests/helpers/wired_install.mjs) writes both.
 
 // A Law IV act that loses data in EVERY state, so a row about the plumbing (the ledger, Bob's exit
 // code, the stand-down) does not depend on whether the process's cwd happens to be a dirty tree.
 const LAW4_ALWAYS = 'git reflog expire --expire=now --all';
+// What a global gate stands down on beside a project install: process 5's ask, and nothing else
+// (review 2026-12, S1). Run outside a repository, so no own-branch pass decides it first.
+const STOOD_DOWN = 'git commit -m x';
 
 // Where a commit row runs: outside any repository. A commit's verdict depends on the cwd (a
 // Foreman worker's linked worktree on a feature branch is a named batch and passes), and this
@@ -914,12 +916,7 @@ test('--no-secrets-gate keeps the protected checks and Law IV', () => {
 function globalBesideProject(globalName, marker, fn) {
   const sb = makeSandbox();
   try {
-    const mk = (d) => {
-      fs.mkdirSync(d, { recursive: true });
-      fs.writeFileSync(path.join(d, '.geneseed-manifest.json'), WIRED_MANIFEST);
-      fs.writeFileSync(path.join(d, 'settings.json'), WIRED_SETTINGS);
-      return d;
-    };
+    const mk = (d) => writeWiredInstall(d);
     const gcfg = mk(path.join(sb.path, 'home', globalName));
     // Every real global carries its emit marker; a relocated one with no `--host` is keyed on it.
     fs.writeFileSync(path.join(gcfg, '.geneseed-emit'), `${marker.slice(1)}-global\n`);
@@ -939,9 +936,10 @@ test('a global git-gate stands down for a project install; the project gate stil
     globalBesideProject(folder, marker, ({ gcfg, pcfg, repo, env }) => {
       const run = (root, command, extra = [], e = env) => hookRun('git-gate',
         { root, host, stdin: bashPayload(command), cwd: repo, env: e, extra });
-      // The global is silent even on Law IV: the project's own gate is about to judge it.
+      // The global stands down on process 5 alone: Law IV still asks in the global gate, so a
+      // project install that is not what it claims cannot silence it (review 2026-12, S1).
       assertDefers(run(gcfg, 'git commit -m x'), `${folder}: global gate on a commit`);
-      assertDefers(run(gcfg, LAW4_ALWAYS), `${folder}: global gate on reset --hard`);
+      askDecision(run(gcfg, LAW4_ALWAYS), `${folder}: global gate on reflog expire`);
       // The project built with --no-consent: its commit passes, its Law IV still asks.
       assertDefers(run(pcfg, 'git commit -m x', ['--no-consent']), `${folder}: project --no-consent`);
       askDecision(run(pcfg, LAW4_ALWAYS, ['--no-consent']), `${folder}: project law-4`);
@@ -985,9 +983,7 @@ test('a gate stays loud unless a project gate replaces it: other globals, cd els
   try {
     const home = path.join(sb.path, 'home');
     const mk = (d, emit) => {
-      fs.mkdirSync(d, { recursive: true });
-      fs.writeFileSync(path.join(d, '.geneseed-manifest.json'), WIRED_MANIFEST);
-      fs.writeFileSync(path.join(d, 'settings.json'), WIRED_SETTINGS);
+      writeWiredInstall(d);
       if (emit) fs.writeFileSync(path.join(d, '.geneseed-emit'), `${emit}\n`);
       return d;
     };
@@ -1000,7 +996,7 @@ test('a gate stays loud unless a project gate replaces it: other globals, cd els
     const env = { ...process.env, ...homeOverrides(home), CLAUDE_CONFIG_DIR: work };
     for (const k of ['GENESEED_STACK_GLOBAL', 'GENESEED_ROOT', 'GENESEED_LLM', 'CLAUDE_PROJECT_DIR']) delete env[k];
     const force = (cwd, e = env) => hookRun('git-gate',
-      { root: work, stdin: bashPayload(LAW4_ALWAYS), cwd, env: e });
+      { root: work, stdin: bashPayload(STOOD_DOWN), cwd, env: e });
 
     askDecision(force(home), 'another global ~/.claude (with emit marker) silenced the gate');
     askDecision(force(repoA, { ...env, CLAUDE_PROJECT_DIR: home }),
@@ -1031,9 +1027,7 @@ test('only the session\'s own project dir silences: no walk up, for any host', (
   try {
     const home = path.join(sb.path, 'home');
     const mk = (d, emit) => {
-      fs.mkdirSync(d, { recursive: true });
-      fs.writeFileSync(path.join(d, '.geneseed-manifest.json'), WIRED_MANIFEST);
-      fs.writeFileSync(path.join(d, 'settings.json'), WIRED_SETTINGS);
+      writeWiredInstall(d);
       if (emit) fs.writeFileSync(path.join(d, '.geneseed-emit'), `${emit}\n`);
       return d;
     };
@@ -1063,7 +1057,7 @@ test('only the session\'s own project dir silences: no walk up, for any host', (
       ['a project .claude/ carrying a hand-written claude-global emit marker', hand, hand, 'ask'],
     ];
     for (const [label, cpd, cwd, want] of rows) {
-      const r = hookRun('git-gate', { root: work, stdin: bashPayload(LAW4_ALWAYS), cwd,
+      const r = hookRun('git-gate', { root: work, stdin: bashPayload(STOOD_DOWN), cwd,
         env: cpd ? { ...env, CLAUDE_PROJECT_DIR: cpd } : env });
       if (want === 'ask') askDecision(r, label); else assertDefers(r, label);
     }

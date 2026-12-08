@@ -52,6 +52,7 @@ import {
 import { GENESEED_HOOK_SNIFF, claudeHookGroups, mergeClaudeSettings } from '../../js/hosts/settings.mjs';
 import { hookRunnerEntry, hookShimPath, hookPrefix } from '../../js/hosts/shim.mjs';
 import { ROOT } from '../../js/build/source.mjs';
+import { writeWiredInstall } from '../helpers/wired_install.mjs';
 import {
   makeSandbox, homeOverrides, sandboxProcessHome, restoreProcessHome,
 } from '../helpers/sandbox.mjs';
@@ -1749,19 +1750,9 @@ function ancestorInstall(dir, marker) {
 
 // A manifest that records the three stand-down verbs as wired, plus the `settings.json` that
 // carries them, the way a live emit leaves both: the stand-down needs `managed.settings_hooks` to
-// name the verb AND the settings file to still run it, not just a manifest (final review C1).
-const WIRED_GROUPS = ['context', 'git-gate', 'learn']
-  .map((verb) => ({ event: 'X', group: { hooks: [{ type: 'command', command: `hook ${verb} --root r` }] } }));
-const WIRED_MANIFEST = JSON.stringify({ managed: { settings_hooks: WIRED_GROUPS } });
-const WIRED_SETTINGS = JSON.stringify({ hooks: { X: WIRED_GROUPS.map((r) => r.group) } });
-
-const mkInstall = (parent, marker = '.claude') => {
-  const d = path.join(parent, marker);
-  fs.mkdirSync(d, { recursive: true });
-  fs.writeFileSync(path.join(d, GLOBAL_MANIFEST), WIRED_MANIFEST);
-  fs.writeFileSync(path.join(d, 'settings.json'), WIRED_SETTINGS);
-  return d;
-};
+// name the verb AND the settings file to still run it, not just a manifest (final review C1), and
+// each command written as this machine's emit writes it, with the install's own `--root` (S1).
+const mkInstall = (parent, marker = '.claude') => writeWiredInstall(path.join(parent, marker));
 
 test('the global hook stands down only for a project install of its own host', (t) => {
   withoutStackGlobal(() => withDir((d) => {

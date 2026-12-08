@@ -698,10 +698,12 @@ function gitGate(args) {
   if (payload === false) return 0;
   // A project install of this host beside a global one: the project's own git-gate runs too and
   // carries the project's `--no-consent` choice, so the global's verdict would only overrule it
-  // (Claude B4). Law IV still runs, in the project's gate.
+  // (Claude B4). The stand-down skips ONLY that process-5 ask (review 2026-12, S1): the
+  // catastrophic class, Law IV's loss check, the root scan and the shell-write check still run
+  // here, so a project install that is not what it claims can never silence them.
   const projectDir = hookProjectDir(HOST === 'antigravity' ? sessionDir(payload) : undefined);
-  if (globalHookStandingDown(args.root, projectDir, args.host, 'git-gate')) return 0;
-  return gitDecide(args, payload);
+  const standDown = globalHookStandingDown(args.root, projectDir, args.host, 'git-gate');
+  return gitDecide(standDown ? { ...args, noConsent: true } : args, payload);
 }
 
 // ======================================================================================

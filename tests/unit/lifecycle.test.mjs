@@ -2196,12 +2196,14 @@ test('status lists only installs that exist — an absent slot has no settings t
 //   * a project emit beside commented settings  -> the global gate asks;
 //   * hooks hand-deleted from the settings file, manifest kept -> asks (the settings file the
 //     manifest names must still carry the recorded command; commented/unparseable -> asks).
+// The command is a commit, process 5's ask: a stand-down skips that ask alone, and Law IV's
+// loss check still runs in the global gate whatever the project carries (review 2026-12, S1).
 
-/** The global `git-gate` at `gcfg` judging `git reset --hard HEAD~3` in a session at `repo`. */
+/** The global `git-gate` at `gcfg` judging `git commit -m x` in a session at `repo`. */
 function globalGateIn(gcfg, repo, home) {
   const r = spawnSync(process.execPath,
     [path.join(ROOT, 'bin', 'geneseed-hook.mjs'), 'git-gate', '--root', gcfg], {
-      input: JSON.stringify({ tool_name: 'Bash', tool_input: { command: 'git reset --hard HEAD~3' } }),
+      input: JSON.stringify({ tool_name: 'Bash', tool_input: { command: 'git commit -m x' } }),
       cwd: repo, encoding: 'utf8', windowsHide: true,
       env: { ...process.env, ...homeOverrides(home), CLAUDE_PROJECT_DIR: repo,
         GENESEED_STACK_GLOBAL: '' },
@@ -2237,7 +2239,7 @@ ${kept}`);
     const off = installDeactivate(live, 'claude', 'project');
     assert.ok(off.ok, JSON.stringify(off));
     assert.equal(globalGateIn(gcfg, live, home), 'ask',
-      'a DEACTIVATED project install silenced the global Law IV gate — nothing asks');
+      'a DEACTIVATED project install silenced the global gate — nothing asks');
 
     const commented = path.join(d, 'commented');
     fs.mkdirSync(path.join(commented, '.claude'), { recursive: true });
@@ -2246,7 +2248,7 @@ ${kept}`);
     assert.ok(fs.existsSync(path.join(commented, '.claude', GLOBAL_MANIFEST)),
       'sanity: the commented-settings emit wrote no manifest, so the row proves nothing');
     assert.equal(globalGateIn(gcfg, commented, home), 'ask',
-      'a project install whose hooks were never wired silenced the global Law IV gate');
+      'a project install whose hooks were never wired silenced the global gate');
   });
 });
 
