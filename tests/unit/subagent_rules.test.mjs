@@ -82,22 +82,24 @@ test('SubagentStart: every layer at its seed, or absent, prints nothing', () => 
 });
 
 test('SubagentStart: rules over the budget are cut at a line break, with the pointer line', () => {
-  // `capToRoom` as SessionStart uses it (D7). The rules' room is 9 000 - 1 500 (the lazy reserve)
-  // - 27 (the head, 25 chars + 2) - 2 (the blank line) = 7 471, in `cost` units: chars, plus 2 per
-  // line end and 1 more per inner line break. 100 lines of 99 chars do not fit. The cut keeps the
-  // most whole lines k for which the kept text plus the marker (a line break, then
-  // `[context] truncated (session budget) — read <abs> on demand`) still costs 7 471 or less.
+  // `capToRoom` as SessionStart uses it (D7). A sub-agent has no lazy listing, so nothing is held
+  // back for one (review B1); only the 500 kept for the lines naming a file left out. The rules'
+  // room is 9 000 - 500 - 84 (the title, 82 chars + 2) - 2 (its blank line) - 27 (the head,
+  // 25 chars + 2) - 2 (the blank line) = 8 385, in `cost` units: chars, plus 2 per line end and 1
+  // more per inner line break. 100 lines of 99 chars do not fit. The cut keeps the most whole
+  // lines k for which the kept text plus the marker (a line break, then
+  // `[context] truncated (session budget) — read <abs> on demand`) still costs 8 385 or less.
   // The sandbox path's length moves k, so k is solved from that inequality, not typed.
   withRepo((repo, cfg) => {
     const abs = path.join(cfg, 'user-rules.md');
     const line = 'r'.repeat(99);
     fs.writeFileSync(abs, `${Array(100).fill(line).join('\n')}\n`, 'utf8');
     const marker = `\n[context] truncated (session budget) — read ${abs} on demand`;
-    // cost(kept + marker) = (100k - 1) + (k - 1) + marker.length + 1 + 2 <= 7 471
-    const k = Math.floor((7471 - 1 - marker.length) / 101);
+    // cost(kept + marker) = (100k - 1) + (k - 1) + marker.length + 1 + 2 <= 8 385
+    const k = Math.floor((8385 - 1 - marker.length) / 101);
     const [, out] = run({ root: cfg, event: 'SubagentStart' });
     assert.equal(out, json(`${USER_RULES_TITLE}\n\n----- user-rules.md -----\n${Array(k).fill(line).join('\n')}${marker}\n\n`));
-    assert.ok(k > 60 && k < 74, `k=${k}: the sandbox path moved the cut further than a path can`);
+    assert.ok(k > 69 && k < 83, `k=${k}: the sandbox path moved the cut further than a path can`);
     assert.ok(out.length < 9000, `the JSON is ${out.length} chars`);
   });
 });
