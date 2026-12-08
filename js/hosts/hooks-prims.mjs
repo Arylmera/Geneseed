@@ -285,6 +285,32 @@ const GATE_LISTS = [
   ['.geneseed/done-checks.txt', 'which lists the checks that must pass before work counts as done',
     'work could count as done without passing a check'],
 ];
+/**
+ * The files no agent writes, by name (review 2026-12, S11): a key or a credential that grants
+ * access, or a git hook, which runs code at the next git command. One home: the hooks' rule and git
+ * gates and the OpenCode guard read this list (the guard as this block's twin). Each pattern is
+ * tested against a path with `/` separators, in any case. A WRITE asks (a block on Bob; the guard
+ * refuses); a read is the secret gates' business and is not judged here. `.git/config` is left out,
+ * though its `core.hooksPath` can point git at other hooks: git writes it itself, through `git
+ * config`, which no write gate reads, so a rule on the write tool alone would only look shut.
+ * @type {RegExp[]}
+ */
+export const SECRET_FILES = [
+  /(^|\/)id_(rsa|ed25519|ecdsa|dsa)(\.pub)?$/i,
+  /\.(pem|key|p12|pfx|kdbx|keystore|jks)$/i,
+  /(^|\/)\.ssh\//i,
+  /(^|\/)\.aws\/credentials$/i,
+  /(^|\/)\.npmrc$/i,
+  /(^|\/)\.pypirc$/i,
+  /(^|\/)[._]netrc$/i,
+  /(^|\/)\.git-credentials$/i,
+  /(^|\/)\.git\/hooks\//i,
+  /(^|\/)\.kube\/config$/i,
+  /(^|\/)\.docker\/config\.json$/i,
+  /(^|\/)\.gnupg\//i,
+  /(^|\/)\.config\/gh\/hosts\.yml$/i,
+];
+
 // Matches at any depth: a user may list `packages/a/tsconfig.json`, and it is still a tsconfig.
 const gateIs = (rel, file) => {
   if (typeof file !== 'string') return file.test(rel.slice(rel.lastIndexOf('/') + 1));
@@ -438,11 +464,12 @@ const GATE_ASKS = {
     line: f.strict ? 'This command commits or pushes with git, which needs your approval each time.'
       : 'This command commits or pushes onto the main branch, forces a push, or takes a form the gate cannot read, so it needs your approval.',
     why: f.strict ? 'every commit and push is your decision' : 'the main branch changes only through a pull request', can: GATE_RUN_IT }),
-  // The next four are the OpenCode guard's alone: no hook reads a key path, a stream, a wiki manifest
-  // or an unknown tool's arguments, and the guard only refuses them. `wiki` has no rule to name.
-  'secret-file': (f) => ({ rule: 'Sealed Secrets', line: `This edit writes to ${gateName(gatePath(f.name))}, a file that holds a secret or key.`,
-    safe: 'Deny, then change this file yourself.', why: 'a secret or key file is never for the agent to write',
-    impact: 'the agent can replace a key that grants access', tail: 'leave this file alone', can: GATE_DO_IT }),
+  // A `SECRET_FILES` name: the hooks ask on it, and the guard refuses it (S11).
+  'secret-file': (f) => ({ rule: 'Sealed Secrets', line: `${f.shell ? 'This command writes to' : 'This edit writes to'} ${gateName(gatePath(f.name))}, a key, credential or git hook file.`,
+    safe: 'Deny, then change this file yourself.', why: 'a file that grants access or runs code is never for the agent to write',
+    impact: 'the agent can grant itself access, or run code at the next git command', tail: 'leave this file alone', can: GATE_DO_IT }),
+  // The next three are the OpenCode guard's alone: no hook reads a stream, a wiki manifest or an
+  // unknown tool's nesting, and the guard only refuses them. `wiki` has no rule to name.
   stream: (f) => ({ ...GATE_EXTERNAL, line: `This edit names ${gateName(gatePath(f.name))}, an NTFS stream that writes through to the file it hangs on.`,
     safe: 'Deny, then have the agent name the file itself.', why: 'a stream hides which file really changes',
     impact: 'a file can change with no gate seeing its name', tail: 'name the file itself' }),
