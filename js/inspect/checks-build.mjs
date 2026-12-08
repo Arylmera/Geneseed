@@ -14,10 +14,12 @@ import { CLAUDE_STYLE, HOSTS, hostCatalogsNatively, resolvePath } from '../hosts
 import {
   EMIT_HOST_SCOPE, footprintOfDir, installState, installTargets, readMaybe, renderedTier, themeFiles, tiersOfDir,
 } from '../hosts/installs.mjs';
-import { isVendoredPath, tierModel, loadAgentOverrides, loadTierMap } from '../hosts/native.mjs';
+import {
+  agentDescription, isVendoredPath, loadAgentOverrides, loadTierMap, skillDescription, tierModel,
+} from '../hosts/native.mjs';
 import { PALETTE_ROLES, colorThemeFiles } from '../hosts/opencode.mjs';
 import { readText, withDiscardableStderr } from '../lib/fs.mjs';
-import { parseJson, formatRepr } from '../lib/json.mjs';
+import { jsonDumps, parseJson, formatRepr } from '../lib/json.mjs';
 import { renderedSharedRoot, sharedPaths } from '../lib/machine-dir.mjs';
 import { normcase } from '../lib/paths.mjs';
 import {
@@ -85,19 +87,106 @@ export function checkBuild(themeName, out, isVendored = isVendoredPath) {
       continue;
     }
     const text = readText(md);
-    // Sorted per file: `doctorCollect` re-sorts everything anyway, but `validate` prints these
-    // in the order they come back.
-    for (const tok of sortedUnique(text.match(TOKEN_RE) ?? [])) {
-      problems.push(`[${themeName}] unresolved token ${tok} in ${rel}`);
-    }
-    // `TOKEN_RE` cannot see a credit (colon, lowercase key): one left standing names no upstream.
-    if (text.includes('{{CREDIT:')) {
-      for (const tok of sortedUnique(text.match(CREDIT_RE) ?? ['{{CREDIT:'])) {
-        problems.push(`[${themeName}] unresolved token ${tok} in ${rel}`);
-      }
-    }
+    for (const p of tokenProblems(text, rel)) problems.push(`[${themeName}] ${p}`);
     for (const p of linkProblems(md, text, outAbs, rel)) problems.push(`[${themeName}] ${p}`);
     for (const p of descriptionProblems(text, rel)) problems.push(`[${themeName}] ${p}`);
+  }
+  return problems;
+}
+
+/**
+ * The token arm of `checkBuild`, which `checkRendered` shares: one rule for a file on disk and a
+ * text in memory. Sorted per file: `doctorCollect` re-sorts everything anyway, but `validate`
+ * prints these in the order they come back.
+ */
+function tokenProblems(text, rel) {
+  const problems = [];
+  for (const tok of sortedUnique(text.match(TOKEN_RE) ?? [])) problems.push(`unresolved token ${tok} in ${rel}`);
+  // `TOKEN_RE` cannot see a credit (colon, lowercase key): one left standing names no upstream.
+  if (text.includes('{{CREDIT:')) {
+    for (const tok of sortedUnique(text.match(CREDIT_RE) ?? ['{{CREDIT:'])) problems.push(`unresolved token ${tok} in ${rel}`);
+  }
+  return problems;
+}
+
+/**
+ * `linkProblems` over a FILE SET instead of a disk: `files` holds every POSIX rel the bundle
+ * has, directories included (`fileSetOf`). The two messages are `linkProblems`' own. One case
+ * reads differently: a target outside the bundle cannot be looked up here, so it is always the
+ * escape, where the disk check calls a missing one dead first. Both are red.
+ */
+function memLinkProblems(text, rel, files) {
+  const problems = [];
+  for (const m of stripCode(text).matchAll(LINK_RE)) {
+    const link = m[1];
+    const raw = link.split('#')[0].trim();
+    if (!raw) continue;
+    if (ABS_LINK_RE.test(raw)) {
+      problems.push(`non-hermetic absolute link '${link}' in ${rel}`);
+      continue;
+    }
+    const target = path.posix.normalize(path.posix.join(path.posix.dirname(rel.split(path.sep).join('/')), raw))
+      .replace(/\/+$/, '');
+    if (target === '..' || target.startsWith('../')) problems.push(`non-hermetic link '${link}' escapes the bundle in ${rel}`);
+    else if (target !== '.' && !files.has(target)) problems.push(`dead link '${link}' in ${rel}`);
+  }
+  return problems;
+}
+
+/**
+ * Every POSIX rel under `dir`, each parent directory included, for `checkRendered`'s links:
+ * a link may name a folder (`skills/`), and `existsSync` answers for one on disk.
+ */
+export function fileSetOf(dir) {
+  const abs = resolvePath(dir);
+  return new Set(rglob(abs).map((p) => path.relative(abs, p).split(path.sep).join('/')));
+}
+
+/**
+ * `checkBuild` over a RENDER, with no file written: what `doctor --all` runs for every theme after
+ * the first (P3). The first theme is emitted to disk on every shape; the rest are rendered here.
+ *
+ * WHY THE TEXT IS ENOUGH. A theme is voice tokens only: it names no `DIR_*` folder and carries no
+ * link (both are true of every `themes/*.json` today, 2026-12). So a theme changes the TEXT of
+ * each file and never the set of paths, and what a theme can break is what this reads:
+ * - an unresolved token or credit, in every render row;
+ * - a dead or escaping link, read against `files` — the file set the first theme's bundle wrote
+ *   (`fileSetOf`) — and only where `files` is given: the bundle row, whose item rels ARE that
+ *   layout. A per-host emit moves files (`skills/x/SKILL.md`, `.claude/`) and only REMOVES links
+ *   (`stripCapabilityLinks`, the native link strippers, Bob's delink), so its link layout is the
+ *   same for every theme, and the first theme's full emit proves it;
+ * - a `description:` the native layer would write. `renderAll` writes none, so it is derived here
+ *   with the writer's own functions (`skillDescription`, `agentDescription`), for the files
+ *   `writeNativeLayer` turns into a SKILL.md or an agent: a flat `skills/<x>.md` or
+ *   `agents/<x>.md`, no `_` prefix. A vendored SKILL.md already carries its catalogue line.
+ *
+ * Messages are `checkBuild`'s, under the same `label`, so a red reads the same either way.
+ * @param {string} label
+ * @param {Array<{ rel: string, text: string | null, src: string }>} items `renderAll`'s
+ * @param {{ src: string, files?: Set<string> | null }} opts `src` is the cfg's source root
+ */
+export function checkRendered(label, items, { src, files = null }) {
+  const problems = [];
+  for (const { rel, text, src: source } of items) {
+    if (text === null || !rel.endsWith('.md')) continue;
+    const shown = rel.split('/').join(path.sep);
+    if (isVendoredPath(rel)) {
+      if (path.posix.basename(rel) === 'SKILL.md') {
+        for (const p of descriptionProblems(text, shown)) problems.push(`[${label}] ${p}`);
+      }
+      continue;
+    }
+    for (const p of tokenProblems(text, shown)) problems.push(`[${label}] ${p}`);
+    if (files) for (const p of memLinkProblems(text, shown, files)) problems.push(`[${label}] ${p}`);
+    const sp = path.relative(src, source).split(path.sep);
+    if (sp.length !== 2 || !sp[1].endsWith('.md') || sp[1].startsWith('_')) continue;
+    const stem = sp[1].slice(0, -3);
+    let desc;
+    let nativeRel;
+    if (sp[0] === 'agents') [desc, nativeRel] = [agentDescription(text), path.join('agents', `${stem}.md`)];
+    else if (sp[0] === 'skills') [desc, nativeRel] = [skillDescription(text, stem, src), path.join('skills', stem, 'SKILL.md')];
+    else continue;
+    for (const p of descriptionProblems(`---\ndescription: ${jsonDumps(desc)}\n---\n`, nativeRel)) problems.push(`[${label}] ${p}`);
   }
   return problems;
 }

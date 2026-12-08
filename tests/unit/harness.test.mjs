@@ -30,10 +30,14 @@ import { discoverContext, resolveContextSets } from '../../js/hosts/hooks-contex
 import {
   countTableProblems, proseMirrorProblems, authoringProblems, ruleSummaryProblems,
 } from '../../js/inspect/checks-authoring.mjs';
-import { themeParityProblems, renderedProblems, descriptionProblems } from '../../js/inspect/checks-build.mjs';
 import {
-  themesToCheck, globalEmitProblems, claudeBobEmitProblems,
+  themeParityProblems, renderedProblems, descriptionProblems, fileSetOf,
+} from '../../js/inspect/checks-build.mjs';
+import {
+  themesToCheck, globalEmitProblems, claudeBobEmitProblems, inMemoryThemeProblems, renderRows,
 } from '../../js/inspect/doctor.mjs';
+import { main as driverMain } from '../../js/build/driver.mjs';
+import { renderAll } from '../../js/build/render.mjs';
 import {
   stripSkillBodyLinks, agentDescription, skillDescription, vendoredWithCatalogueLine,
 } from '../../js/hosts/native.mjs';
@@ -42,7 +46,7 @@ import { stripCapabilityLinks } from '../../js/build/emit-common.mjs';
 import { themeOfDir } from '../../js/hosts/installs.mjs';
 import { LAW_CLASS } from '../../js/inspect/inventory.mjs';
 import {
-  PLUGIN_SRC, ROOT, SRC, ruleSummaries, skillDescriptions, stripAuthorNotes,
+  PLUGIN_SRC, ROOT, SRC, makeCfg, ruleSummaries, skillDescriptions, stripAuthorNotes,
 } from '../../js/build/source.mjs';
 import { relPosix } from '../../js/lib/text.mjs';
 import { makeSandbox, homeOverrides } from '../helpers/sandbox.mjs';
@@ -2464,6 +2468,105 @@ test('the global emit carries no unresolved token, dead link or escape', () => {
   for (const theme of ['neutral', 'imperial']) {
     assert.deepEqual(globalEmitProblems(theme), [], theme);
   }
+});
+
+// ---------------------------------------------------------------------------------------------
+// `doctor --all` renders every theme after the first in memory (P3), and a broken theme there
+// must still go red.
+//
+// The fixture is a copy of `themes/*.json` with ONE value of `marvin` (theme 7 of 14) changed,
+// fed to `inMemoryThemeProblems` through `cfg.themes`. The value is `DESC_REVIEWER`, the reviewer
+// agent's purpose line, because it reaches all three arms: it is substituted into
+// `agents/reviewer.md` in every render row (tokens), the bundle row reads that file's links
+// against the emitted file set, and it is the purpose half of the agent's `description:`.
+// Expected values, each written out:
+// - a clean theme has no problem in any of the three groups the full sweep reports;
+// - `{{NOPE}}` is an unresolved token in all three groups, once per render row: 1 bundle, 2
+//   global (lean, full), 4 per-repo (claude, bob, openclaude, antigravity);
+// - `[x](missing.md)` resolves from `agents/` to `agents/missing.md`, which no build writes: a
+//   dead link, in the bundle row only (the per-host rows do not read links, `checkRendered`);
+// - `[x](../../out.md)` leaves the bundle: the escape, bundle row only;
+// - `Judges <b>it</b>.` puts an XML-like tag into the agent's `description:` (purpose + its
+//   "Use when" half), which the description arm reds once per render row, at the native path
+//   `agents/reviewer.md`. Not a pronoun: that arm reads only the "Use when" half, which comes
+//   from the agent's source, never from a theme;
+// - an unknown theme name is `build failed` in every group, as the full path says it.
+
+function bundleFixture() {
+  const sb = makeSandbox('doctor-mem-');
+  const home = path.join(sb.path, 'home');
+  const saved = Object.fromEntries(Object.keys(homeOverrides(home)).map((k) => [k, process.env[k]]));
+  Object.assign(process.env, homeOverrides(home));
+  const out = path.join(sb.path, 'bundle');
+  const write = process.stdout.write;
+  process.stdout.write = () => true;
+  let rc;
+  try { rc = driverMain(['--theme', 'neutral', '--out', out]); } finally { process.stdout.write = write; }
+  for (const [k, v] of Object.entries(saved)) { if (v === undefined) delete process.env[k]; else process.env[k] = v; }
+  assert.equal(rc, 0);
+  return { sb, out, files: fileSetOf(out) };
+}
+
+function themesWith(sb, key, value) {
+  const dir = path.join(sb.path, `themes-${Math.random().toString(36).slice(2)}`);
+  fs.mkdirSync(dir);
+  for (const f of fs.readdirSync(path.join(ROOT, 'themes')).filter((n) => n.endsWith('.json'))) {
+    fs.copyFileSync(path.join(ROOT, 'themes', f), path.join(dir, f));
+  }
+  const p = path.join(dir, 'marvin.json');
+  fs.writeFileSync(p, JSON.stringify({ ...JSON.parse(fs.readFileSync(p, 'utf8')), [key]: value }, null, 2));
+  return { ...makeCfg(), themes: dir };
+}
+
+const groupsOf = (m) => Object.fromEntries([...m].map(([k, v]) => [k, [...v].sort()]));
+
+test('the in-memory bundle row renders what the full sweep writes to disk', () => {
+  const { sb, out, files } = bundleFixture();
+  try {
+    const row = renderRows().find((r) => r.links);
+    assert.equal(row.check, 'build');
+    const { items } = renderAll(makeCfg(), 'neutral', row.opts);
+    const agent = items.find((i) => i.rel === 'AGENT.md');
+    assert.equal(agent.text, fs.readFileSync(path.join(out, 'AGENT.md'), 'utf8').split('\r\n').join('\n'));
+    const missing = items.map((i) => i.rel).filter((r) => !files.has(r));
+    assert.deepEqual(missing, []);
+    assert.ok(items.length > 200, `only ${items.length} items rendered`);
+  } finally { sb.cleanup(); }
+});
+
+test('a theme rendered in memory goes red on a token, a link, an escape, a description or a refusal', () => {
+  const { sb, files } = bundleFixture();
+  try {
+    assert.deepEqual(groupsOf(inMemoryThemeProblems('marvin', files)), { build: [], global: [], claude_bob: [] });
+    const run = (value) => groupsOf(inMemoryThemeProblems('marvin', files, themesWith(sb, 'DESC_REVIEWER', value)));
+    const rel = path.join('agents', 'reviewer.md');
+    assert.deepEqual(run('Judges {{NOPE}}.'), {
+      build: [`[marvin] unresolved token {{NOPE}} in ${rel}`],
+      global: [`[marvin global/full] unresolved token {{NOPE}} in ${rel}`, `[marvin global/lean] unresolved token {{NOPE}} in ${rel}`],
+      claude_bob: ['antigravity', 'bob', 'claude', 'openclaude'].map((h) => `[marvin ${h}] unresolved token {{NOPE}} in ${rel}`),
+    });
+    assert.deepEqual(run('Judges [x](missing.md).'), {
+      build: [`[marvin] dead link 'missing.md' in ${rel}`], global: [], claude_bob: [],
+    });
+    assert.deepEqual(run('Judges [x](../../out.md).'), {
+      build: [`[marvin] non-hermetic link '../../out.md' escapes the bundle in ${rel}`], global: [], claude_bob: [],
+    });
+    const pov = (label) => `[${label}] description carries an XML-like tag in ${rel}`;
+    assert.deepEqual(run('Judges <b>it</b>.'), {
+      build: [pov('marvin')],
+      global: [pov('marvin global/full'), pov('marvin global/lean')],
+      claude_bob: ['antigravity', 'bob', 'claude', 'openclaude'].map((h) => pov(`marvin ${h}`)),
+    });
+    const quiet = process.stderr.write;
+    process.stderr.write = () => true;
+    let refused;
+    try { refused = groupsOf(inMemoryThemeProblems('no-such-theme', files)); } finally { process.stderr.write = quiet; }
+    assert.deepEqual(refused, {
+      build: ['[no-such-theme] build failed'],
+      global: ['[no-such-theme global/full] build failed', '[no-such-theme global/lean] build failed'],
+      claude_bob: ['antigravity', 'bob', 'claude', 'openclaude'].map((h) => `[no-such-theme ${h}] build failed`),
+    });
+  } finally { sb.cleanup(); }
 });
 
 // ---------------------------------------------------------------------------------------------
