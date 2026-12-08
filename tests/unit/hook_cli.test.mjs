@@ -1560,3 +1560,41 @@ test('an emitted hook command shape runs through the shell', () => {
     sb.cleanup();
   }
 });
+
+// ---------------------------------------------------------------------------------------------
+// CITED BY PRINCIPLE, NEVER BY NUMBER (review 2026-12, HELP). The help a person reads names a rule
+// as `ruleName` (js/inspect/gates.mjs) names it, as the doctor demands of every other citation:
+// numbers move when a rule is added. Two tables are read, never copied:
+//   - each hook verb's `--host` help names the rules Bob blocks: exactly the names of
+//     `BLOCK_RULES` (js/hosts/hooks.mjs), so a rule added there and not here, or named here and
+//     not blocked there, is red;
+//   - each law gate's build-flag help names its law (`GATE_SWITCHES`, js/build/source.mjs).
+// Neither may hold a `Law I`, a `law-4` or a `rigor 5` spelling.
+const NUMBERED = /\bLaws? [IVX]+\b|\b(?:law|rigor|process|ops|craft|comms)[- ]\d+\b/;
+test('hook and build-flag help cite rules by principle name, never by number', async () => {
+  const { BLOCK_RULES } = await import('../../js/hosts/hooks.mjs');
+  const { ruleName } = await import('../../js/inspect/gates.mjs');
+  const { GATE_SWITCHES } = await import('../../js/build/source.mjs');
+  const t = JSON.parse(read('js', 'cli-table.json'));
+  const want = [...BLOCK_RULES].map((k) => ruleName(k)).sort();
+  assert.ok(want.length >= 5 && want.every((n) => !/^[a-z]+-\d+$/.test(n)), `every key has a name: ${want}`);
+  const hosts = t.commands.filter((c) => ['context', 'git-gate', 'rule-gate', 'tool-gate'].includes(c.name));
+  assert.equal(hosts.length, 4);
+  for (const c of hosts) {
+    const help = c.options.find((o) => o.names.includes('--host')).help;
+    const m = /'bob' has no ask tier, so (.+?) exit 2/.exec(help);
+    assert.ok(m, `${c.name}: the --host help names what Bob blocks: ${help}`);
+    assert.deepEqual(m[1].split(/, | and /).sort(), want, `${c.name}: the named rules are BLOCK_RULES'`);
+    assert.doesNotMatch(help, NUMBERED, c.name);
+  }
+  const build = t.commands.find((c) => c.name === 'build');
+  const roman = { I: 1, II: 2, III: 3, IV: 4, V: 5, VI: 6, VII: 7, VIII: 8, IX: 9 };
+  const laws = GATE_SWITCHES.filter((g) => g.law);
+  assert.ok(laws.length >= 3);
+  for (const g of laws) {
+    const help = build.options.find((o) => o.names.includes(g.flag)).help;
+    assert.ok(help.includes(ruleName(`law-${roman[g.law]}`)), `${g.flag} names its law: ${help}`);
+    assert.doesNotMatch(help, NUMBERED, g.flag);
+  }
+  for (const o of build.options) assert.doesNotMatch(o.help || '', NUMBERED, o.names.join(' '));
+});

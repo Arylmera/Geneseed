@@ -506,7 +506,7 @@ const BOB_FINAL = ' Bob has no approval step for this gate: neither a confirmati
  * `gate-error` is a warning too: a crashed gate that blocked every tool call would be
  * a lockout, not a safeguard, and there is no prompt through which the user could clear it.
  */
-const BLOCK_RULES = new Set(['law-1', 'law-4', 'rigor-5', 'ops-2', 'process-1']);
+export const BLOCK_RULES = new Set(['law-1', 'law-4', 'rigor-5', 'ops-2', 'process-1']);
 
 /**
  * THE GATE LEDGER — one JSON line per ask, nothing per defer.
