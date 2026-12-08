@@ -683,11 +683,12 @@ function saveCap(file, state) {
 /**
  * The Stop-side wrapper `cmdLearn` calls first, on Stop and on SubagentStop. Returns 'block' when
  * it printed a block (the turn goes on, so `learn` must not distil yet); 'advisory' when it
- * printed the advisory `systemMessage` (the turn ends and learning runs, but `learn` must print
- * nothing more on stdout, or the JSON stops parsing); null in every other case, with nothing on
- * stdout. `install` is the root `cmdLearn` already derived from `--memory` (null without one), so
+ * handed the advisory text to `say` (the turn ends and learning runs; stdout holds one JSON
+ * document, or it stops parsing); null in every other case, with nothing said. `install` is the root `cmdLearn` already derived from `--memory` (null without one), so
  * the ledger lands in the same root its sovereignty check read. `read` is `cmdLearn`'s per-Stop
- * transcript reader, so the distillation after an allow reuses the windows read here.
+ * transcript reader, so the distillation after an allow reuses the windows read here. `say` takes
+ * the advisory's text in place of printing it: `cmdLearn` joins the change report to it, so Stop's
+ * one stdout document carries both (a block is printed here, always alone).
  *
  * SUBAGENTSTOP. The turn judged is the sub-agent's own, from `agent_transcript_path` (no path: not
  * judged, and a stderr line when the cwd's project lists checks, as on Bob). The payload's `cwd`
@@ -696,8 +697,10 @@ function saveCap(file, state) {
  * with the reason as its next instruction (Claude Code hooks doc, SubagentStop). An advisory is
  * a stderr line and a ledger entry only: nobody sees a sub-agent's `systemMessage`, so it returns
  * null and prints nothing on stdout.
+ *
+ * @param {(text: string) => void} [say]
  */
-export function doneGate(meta, args, install, read = tailReader()) {
+export function doneGate(meta, args, install, read = tailReader(), say = (text) => out(`${JSON.stringify({ systemMessage: text })}\n`)) {
   try {
     const sub = meta.hook_event_name === 'SubagentStop';
     const cwd = typeof meta.cwd === 'string' && meta.cwd ? meta.cwd : process.cwd();
@@ -763,7 +766,7 @@ export function doneGate(meta, args, install, read = tailReader()) {
       if (sub) return null;
       // agy's Stop reads `{decision, reason}` alone: the advisory is the stderr lines already written.
       if (agy) return null;
-      out(`${JSON.stringify({ systemMessage: said.join(' ') })}\n`);
+      say(said.join(' '));
       return 'advisory';
     };
     const inferredSaid = () => {

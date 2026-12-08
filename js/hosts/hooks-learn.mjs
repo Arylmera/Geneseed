@@ -782,12 +782,13 @@ export function cmdLearn(args) {
   // distillation below.
   // One reader for this Stop: an allowed turn's distillation reuses the windows the gate read.
   const read = tailReader();
-  // An advisory verdict already holds stdout: nothing below may print there after it.
+  // An advisory is held, not printed: the change report below joins it, in one stdout document.
   // Direct mode's re-score (./risk-card.mjs) goes first: a block there sends the turn back to the
   // user's approval, and the done gate judges the Stop that follows. Silent without a risk card.
   const risk = hookEvent === 'Stop' && !args.file ? riskGate(meta, args, install) : null;
+  let advised = null;
   const verdict = risk ?? ((hookEvent === 'Stop' || hookEvent === 'SubagentStop') && !args.file && !args.noDoneGate
-    ? doneGate(meta, args, install, read) : null);
+    ? doneGate(meta, args, install, read, (text) => { advised = text; }) : null);
 
   // The feedback lines are kept at EVERY stop, a blocked one included, model or none: the reply a
   // block sends back to work is the one that carries the line, and the reply that finally ends the
@@ -807,17 +808,19 @@ export function cmdLearn(args) {
   // ledger line is one finished turn.
   if (sub) subagentEnded(meta, args, read, install, sub);
 
-  // The change report, at the turn's real end (./store-watch.mjs). One JSON document on stdout, so an
-  // advisory already there keeps it, and Bob reads no stdout here at all: those go to stderr.
+  // The change report, at the turn's real end (./store-watch.mjs). One JSON document on stdout: the
+  // done gate's advisory and the report share it, advisory first. Bob reads no stdout here at all, and
+  // Antigravity's Stop reads `{decision, reason}` alone (protojson): the report goes to stderr there.
+  let said = null;
   if (hookEvent === 'Stop' && !args.file && install) {
-    const said = storeReport(install, meta.session_id, {
+    said = storeReport(install, meta.session_id, {
       transcript: typeof meta.transcript_path === 'string' ? meta.transcript_path : null,
       cwd: meta.cwd, host: args.host || 'claude', ruleStore: !args.noRuleStore,
     });
-    // Antigravity's Stop reads `{decision, reason}` alone (protojson): no `systemMessage` there.
-    if (said && (verdict === 'advisory' || args.host === 'bob' || args.host === 'antigravity')) err(`[geneseed] ${said}\n`);
-    else if (said) out(`${JSON.stringify({ systemMessage: said })}\n`);
+    if (said && (args.host === 'bob' || args.host === 'antigravity')) { err(`[geneseed] ${said}\n`); said = null; }
   }
+  const message = [advised, said].filter(Boolean).join(' ');
+  if (message) out(`${JSON.stringify({ systemMessage: message })}\n`);
 
   // I2 (Bob): its Stop payload never carries `transcript_path`, so there is never a transcript
   // to distil — and the bare envelope itself is not notes text (that would waste a model call
