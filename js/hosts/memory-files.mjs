@@ -319,12 +319,32 @@ export function holdsFlatFacts(memDir) {
   });
 }
 
-/** The chunk without its frontmatter `action:` line, which is an instruction, not the fact. */
-function stripAction(chunk) {
+/**
+ * The chunk with only the frontmatter keys a fact may take from the model: `name`, `description`,
+ * `type` and `topic`, plus `metadata:` holding only its indented `type:`, which is Claude Code's own
+ * memory shape (`topicOf` reads it as `type`) (review 2026-12, S3). Every other key is dropped:
+ * `action:` is an instruction, not the fact, and a `force:` planted through a transcript would make
+ * learn and consolidate leave the fact alone for good (`hasForce`). `frontmatter` reads an indented
+ * `key:` line as that key, so `force` goes at any depth. Any other indented line continues the
+ * key above it and shares its fate. A chunk with no frontmatter is unchanged. The OpenCode learn
+ * plugin carries this function (tests/twins.mjs).
+ */
+function allowedFrontmatter(chunk) {
+  const allowed = new Set(['name', 'description', 'type', 'topic']);
+  const keyOf = (l) => (l.includes(':') ? l.slice(0, l.indexOf(':')).trim() : '');
   const lines = chunk.split('\n');
   const close = lines.findIndex((l, i) => i > 0 && l.trim() === '---');
   if (lines[0].trim() !== '---' || close < 0) return chunk;
-  return lines.filter((l, i) => i === 0 || i >= close || !/^\s*action\s*:/.test(l)).join('\n');
+  let parent = '';
+  return lines.filter((l, i) => {
+    if (i === 0 || i >= close) return true;
+    if (/^\S/.test(l)) {
+      parent = keyOf(l);
+      return allowed.has(parent) || parent === 'metadata';
+    }
+    if (keyOf(l) === 'force') return false;
+    return parent === 'metadata' ? keyOf(l) === 'type' : allowed.has(parent);
+  }).join('\n');
 }
 
 /**
@@ -368,6 +388,7 @@ export function archiveFact(memDir, slug) {
  *   - `archive`: move the stored fact to `archive/` (`archiveFact`).
  * An update or archive naming no stored fact, or one carrying a `force:` (`hasForce`), is
  * skipped, as is any other action, and each slug is acted on once per reply.
+ * Whatever it writes keeps only the frontmatter keys `allowedFrontmatter` allows.
  *
  * A reserved stem is refused (`name: MEMORY` would overwrite the index), and names compare
  * LOWERCASE: on Windows and macOS `User-Prefs.md` and `user-prefs.md` are one file, so a
@@ -398,7 +419,7 @@ export function writeMemories(modelOutput, memDir, existing) {
     if (!MEMORY_SLUG_RE.test(name) || isReservedStem(name) || done.has(key)) continue;
     const slug = stored.get(key);
     if (slug && action !== 'create' && hasForce(memDir, slug)) continue;
-    const body = `${stripAction(chunk).replace(/\n+$/, '')}\n`;
+    const body = `${allowedFrontmatter(chunk).replace(/\n+$/, '')}\n`;
     if (action === 'create' && !slug) {
       corpus ??= readFacts(memDir);
       const fact = { desc: fmGet(fm, 'description').trim(), topic: topicOf(fm), body: text.trim() };
