@@ -123,6 +123,31 @@ test('only a command this machine emits, for this install, counts as wired', () 
   }
 });
 
+test('a Bob project install whose workspace hooks are switched off never stands the global down (BOB3)', () => {
+  // Bob's per-workspace switch, read (not run) in bob-code 2.2.3 `dist/extension.js`:
+  // `getWorkspaceHooksEnabled` reads `<workspace>/.bob/settings.json` and runs the workspace
+  // hooks only when `disableWorkspaceHooks !== true`; the global hooks keep running. A global
+  // that stood down there left the session with no context, no learn and no activity at all.
+  // The same key in a Claude project means nothing to Claude, so it changes nothing there.
+  // [label, host, marker, extra settings keys, stands down]
+  const rows = [
+    ['Bob, no switch (control)', 'bob', '.bob', {}, true],
+    ['Bob, workspace hooks on', 'bob', '.bob', { disableWorkspaceHooks: false }, true],
+    ['Bob, workspace hooks off', 'bob', '.bob', { disableWorkspaceHooks: true }, false],
+    ['Claude, the Bob key is not a Claude switch', 'claude', '.claude', { disableWorkspaceHooks: true }, true],
+  ];
+  for (const [label, host, marker, extra, want] of rows) {
+    const verbs = HOSTS.find(([h]) => h === host)[2];
+    world(({ global, repo }) => {
+      const file = writeInstall(repo, marker, verbs);
+      fs.writeFileSync(file, JSON.stringify({ ...JSON.parse(fs.readFileSync(file, 'utf8')), ...extra }));
+      for (const verb of verbs) {
+        assert.equal(globalHookStandingDown(global, repo, host, verb), want, `${label}: ${verb}`);
+      }
+    });
+  }
+});
+
 /** The global Claude git-gate at `global` judging `command` in a session at `repo`. */
 function globalGate(global, repo, command) {
   const env = { ...process.env, CLAUDE_PROJECT_DIR: repo };
