@@ -1184,12 +1184,24 @@ function parseFrontmatter(chunk) {
 // js/hosts/memory-files.mjs, inlined because this file ships standalone.
 const MEMORY_SLUG_RE = /^[A-Za-z0-9][A-Za-z0-9_-]{0,99}$/
 
-// The chunk without its frontmatter `action:` line, which is an instruction, not the fact.
-function stripAction(chunk) {
-  const lines = chunk.split("\n")
-  const close = lines.findIndex((l, i) => i > 0 && l.trim() === "---")
-  if (lines[0].trim() !== "---" || close < 0) return chunk
-  return lines.filter((l, i) => i === 0 || i >= close || !/^\s*action\s*:/.test(l)).join("\n")
+// The chunk with only the frontmatter keys a fact may take from the model: copied from
+// js/hosts/memory-files.mjs by tests/twins.mjs, which says why.
+function allowedFrontmatter(chunk) {
+  const allowed = new Set(['name', 'description', 'type', 'topic']);
+  const keyOf = (l) => (l.includes(':') ? l.slice(0, l.indexOf(':')).trim() : '');
+  const lines = chunk.split('\n');
+  const close = lines.findIndex((l, i) => i > 0 && l.trim() === '---');
+  if (lines[0].trim() !== '---' || close < 0) return chunk;
+  let parent = '';
+  return lines.filter((l, i) => {
+    if (i === 0 || i >= close) return true;
+    if (/^\S/.test(l)) {
+      parent = keyOf(l);
+      return allowed.has(parent) || parent === 'metadata';
+    }
+    if (keyOf(l) === 'force') return false;
+    return parent === 'metadata' ? keyOf(l) === 'type' : allowed.has(parent);
+  }).join('\n');
 }
 
 // A fact with a `force:` is never updated or archived by learn (the memory README's Bridge
@@ -1231,7 +1243,7 @@ async function writeMemories(output, memDir, existing) {
     if (!MEMORY_SLUG_RE.test(name) || isReservedStem(name) || done.has(key)) continue
     const slug = stored.get(key)
     if (slug && action !== "create" && (await hasForce(memDir, slug))) continue
-    const body = stripAction(chunk).replace(/\n+$/, "") + "\n"
+    const body = allowedFrontmatter(chunk).replace(/\n+$/, "") + "\n"
     if (action === "create" && !slug) {
       // A create that repeats a stored fact is skipped and reported (D9), as writeMemories in js/hosts/memory-files.mjs does.
       corpus ??= await readFacts(memDir)
