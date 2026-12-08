@@ -331,10 +331,11 @@ function projectWiresVerb(cand, verb, spelled = cand) {
   // A FORGED INSTALL MUST NOT SILENCE A GATE (review 2026-12, S1). A cloned repo can track a
   // manifest and a settings file that "record" a wired project gate; every emit git-ignores the
   // hook settings file, so a tracked one is not an install this machine made.
+  // The index read is last: it parses the whole index, and the command test settles most cases.
+  if (!liveRecordedHooks(cand).some(([, h]) => emittedFor(h.command, verb, [cand, spelled]))) return false;
   let managed;
   try { managed = JSON.parse(readText(path.join(cand, GLOBAL_MANIFEST)))?.managed; } catch { return false; }
-  if (!untrackedByGit(settingsFile(cand, managed))) return false;
-  return liveRecordedHooks(cand).some(([, h]) => emittedFor(h.command, verb, [cand, spelled]));
+  return untrackedByGit(settingsFile(cand, managed));
 }
 
 /**
@@ -370,14 +371,17 @@ function machineHookShim() {
  * `roots`? It must START with the machine's shim, or with the direct form `hookPrefix` falls back
  * to (this node, this checkout's `bin/geneseed-hook.mjs`), behind the PowerShell form's `& `; and
  * it must carry that install's own `--root` (or `--memory <root>/memory`, `ownHookVerb`). A
- * command that merely contains ` <verb> --` is anyone's.
+ * command that merely contains ` <verb> --` is anyone's. On Windows `/` and `\` name the same
+ * file, so the command is read with every `/` as `\` there, and case-folded.
  */
 function emittedFor(command, verb, roots) {
-  const fold = (s) => (process.platform === 'win32' ? s.toLowerCase() : s);
+  const win = process.platform === 'win32';
+  const spelled = win ? command.replace(/\//g, '\\') : command;
+  const fold = (s) => (win ? s.toLowerCase() : s);
   const heads = [`"${machineHookShim()}"`, `"${process.execPath}" "${HOOK_ENTRY}"`].map(fold);
-  const readings = [command, command.replace(/`([`$])/g, '$1')].map((c) => fold(c.replace(/^& /, '')));
+  const readings = [spelled, spelled.replace(/`([`$])/g, '$1')].map((c) => fold(c.replace(/^& /, '')));
   if (!readings.some((c) => heads.some((h) => c.startsWith(`${h} `)))) return false;
-  return roots.some((r) => ownHookVerb(command, r) === verb);
+  return roots.some((r) => ownHookVerb(spelled, r) === verb);
 }
 const HOOK_ENTRY = path.resolve(import.meta.dirname, '..', '..', 'bin', 'geneseed-hook.mjs');
 
