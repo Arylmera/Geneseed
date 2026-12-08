@@ -38,15 +38,16 @@ The refusals of destructive git and `rm -rf` belong to the always-on Rules, not 
 
 ## One rule at a time
 
-A pack is all-or-nothing. `--exclude-rules` drops single doctrine rules instead. It takes rule addresses, written `<pack> <n>` or `<pack>.<n>`:
+A pack is all-or-nothing. `--exclude-rules` drops single doctrine rules instead. It takes rule ids, such as `one-writer-per-file`, or rule addresses, written `<pack> <n>` or `<pack>.<n>`:
 
 ```
+geneseed build --emit opencode-global --exclude-rules one-writer-per-file
 geneseed build --emit opencode-global --exclude-rules "process 7"
 geneseed build --emit opencode-global --exclude-rules "process 5,craft 2"
 geneseed build --emit opencode-global --exclude-rules none
 ```
 
-The number in an address is the rule's position in its pack, so it can change if a rule is added or removed. To see the current addresses, pass an address that does not exist: the build refuses it and lists every valid address. The web console's **Constitution** page has one switch per rule. You stage the changes there and apply them in a single rebuild.
+The number in an address is the rule's position in its pack, so it can change if a rule is added or removed. An id does not change, so prefer it. The install records the address either way (`Excluded rules: process 7`). A law's id is refused: laws cannot be excluded. To see the current addresses, pass an address that does not exist: the build refuses it and lists every valid address. The web console's **Constitution** page has one switch per rule. You stage the changes there and apply them in a single rebuild.
 
 Excluding *Consent Before Push* (`process 5` today) takes the commit and push consent gate with it, exactly as dropping the whole `process` pack does. To keep the rule but ask for every commit and push, not only those onto the main branch, keep it on and build with `--strict-consent` instead (the *Strict consent* switch on the Constitution page). The console and the wizard both warn you before applying it. A pack whose every rule is excluded drops out of the build entirely. See [Exclusions](../concepts/exclusions.md) for excluding whole folders instead.
 

@@ -155,7 +155,7 @@ const VERBS = {
   restore: () => import('../js/maintain/backup.mjs').then((m) => m.cmdRestore),
   // A fifth native verb, and a port rather than an invention: the AI Harness Scorecard
   // (upstream Python, pinned in the module's docblock). There is no recorded cell — its absolute gate is
-  // tests/unit/scorecard.test.mjs. Lazy like every row: the 32 checks load only when asked.
+  // tests/unit/scorecard.test.mjs. Lazy like every row: the checks load only when asked.
   scorecard: () => import('../js/inspect/scorecard.mjs').then((m) => m.cmdScorecard),
   // Native: writes an install profile from a global install (`setup --profile` installs one).
   // Its absolute gate is tests/unit/profiles.test.mjs.
@@ -345,10 +345,11 @@ async function main(argv) {
   if (argv[0] === 'help') argv = argv.length > 1 && argv[1] !== 'help' ? [argv[1], '--help'] : ['--help'];
   const verb = argv[0];
   if (verb === '-h' || verb === '--help') {
+    // `update`, `bootstrap` and `tui` are retired rows of the table: they still run, unlisted.
     return printVerbList('geneseed', [...Object.keys(VERBS), 'validate', 'help'], {
-      update: 'an alias of upgrade',
-      validate: "check the source tree without emitting (the generator's --validate-only)",
-      help: "this list; help <command> prints that command's help",
+      validate: { help: "check the source tree without emitting (the generator's --validate-only)",
+        group: 'maintenance' },
+      help: { help: "this list; help <command> prints that command's help", group: 'daily' },
     });
   }
   // A DEAD HOOK SHIM, SAID ON EVERY RUN. The shim is machine-wide, so one stale write turns off

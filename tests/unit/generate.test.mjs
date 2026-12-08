@@ -3314,6 +3314,41 @@ test('an exclusion of a retired address a new rule took over warns loudly, namin
   });
 });
 
+test('--exclude-rules takes a rule id as well as its number, and stores the number', () => {
+  // Ids are the stable spelling (a number moves when a rule is added before it), so the flag
+  // and a stored `excludeRules` take either. Both normalise to the dotted address the marker
+  // line and the build compare, so a build excluding `persist-insight` is byte-identical to one
+  // excluding `process 1`. A law id is no doctrine rule: the flag refuses it by name, and the
+  // config file drops it with a WARN, as it drops any other unknown entry. A retired id
+  // (`mark-the-ask`, once comms 5) warns and excludes nothing, as its old number does.
+  const stderrOf = (fn) => {
+    const lines = [];
+    const write = process.stderr.write;
+    process.stderr.write = (s) => { lines.push(String(s)); return true; };
+    let out;
+    try { out = fn(); } finally { process.stderr.write = write; }
+    return { out, lines };
+  };
+  assert.deepEqual(parseExcludeRules('persist-insight'), ['process.1']);
+  assert.deepEqual(parseExcludeRules('consent-before-push, process 1,process.1'), ['process.1', 'process.5']);
+  const retired = stderrOf(() => parseExcludeRules('mark-the-ask,codes-that-persist'));
+  assert.deepEqual(retired.out, ['comms.1']);
+  assert.equal(retired.lines.length, 1);
+  assert.match(retired.lines[0], /--exclude-rules: 'comms 5' was retired \(merged into comms 1, Codes and Markers\)/);
+  withDir((d) => {
+    const bad = driver(d, ['--emit', 'files', '--theme', 'neutral', '--out', path.join(d, 'a'),
+      '--exclude-rules', 'sealed-secrets']);
+    assert.equal(bad.status, 2);
+    assert.match(bad.stderr, /argument --exclude-rules: 'sealed-secrets' is a law \(Sealed Secrets\); laws cannot be excluded/);
+    const config = path.join(d, 'harness.config.json');
+    fs.writeFileSync(config, JSON.stringify({ excludeRules: ['persist-insight', 'sealed-secrets'] }));
+    const cfg = stderrOf(() => configDefaults(config));
+    assert.deepEqual(cfg.out.excludeRules, ['process.1']);
+    assert.deepEqual(cfg.lines, ['[geneseed] WARN: harness.config.json "excludeRules" names unknown rule(s) '
+      + "'sealed-secrets' — ignoring them.\n"]);
+  });
+});
+
 test('a plain files emit ships neither upstreams.json nor licenses/', () => {
   // Both are provenance the build reads, not product an agent reads: `.json` and `.txt` are in
   // TEXT_SUFFIXES, so without the skip set in `renderAll` both would ride into every bundle.

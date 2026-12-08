@@ -243,8 +243,23 @@ test('`geneseed --help` lists every verb the entry dispatches, and exits 0', () 
     { cwd: ROOT, encoding: 'utf8', windowsHide: true });
   assert.equal(r.status, 0, r.stderr);
   const listed = [...r.stdout.matchAll(/^ {2}([a-z][a-z-]*) /gm)].map((m) => m[1]);
-  // `validate` and `help` are the two names `main` answers before the VERBS lookup.
-  assert.deepEqual(listed.sort(), [...entryVerbs(), 'validate', 'help'].sort());
+  // `validate` and `help` are the two names `main` answers before the VERBS lookup. A row the
+  // table marks `retired` still dispatches but is not listed: today `bootstrap`, `tui` and
+  // `update` (an alias of `upgrade`), named here so a lost flag cannot hide a fourth.
+  const retired = JSON.parse(readFileSync(TABLE, 'utf8')).commands.filter((c) => c.retired === true).map((c) => c.name).sort();
+  assert.deepEqual(retired, ['bootstrap', 'tui', 'update']);
+  for (const v of retired) assert.ok(entryVerbs().includes(v), `${v} no longer dispatches`);
+  assert.deepEqual(listed.sort(),
+    [...entryVerbs().filter((v) => !retired.includes(v)), 'validate', 'help'].sort());
+  // Grouped, in this order, and no listed verb falls into `other`: each names its group.
+  const heads = [...r.stdout.matchAll(/^([a-z][a-z ]*):\r?$/gm)].map((m) => m[1]);
+  assert.deepEqual(heads, ['daily', 'install and update', 'maintenance', 'advanced']);
+  const under = (head) => {
+    const block = r.stdout.split(/\r?\n\r?\n/).find((b) => b.startsWith(`${head}:`)) ?? '';
+    return [...block.matchAll(/^ {2}([a-z][a-z-]*) /gm)].map((m) => m[1]);
+  };
+  assert.deepEqual(under('daily'), ['catalog', 'cost', 'gates', 'help', 'home', 'mcp', 'memory',
+    'menu', 'status', 'web']);
   // One short line per verb: a paragraph belongs in the verb's own `--help` (the row's
   // `description`), not in a listing of 30 verbs. 100 columns is the line the listing may use.
   const long = r.stdout.split(/\r?\n/).filter((l) => l.length > 100);

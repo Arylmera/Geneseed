@@ -68,13 +68,22 @@ import { codePointLength, padEndToWidth } from '../lib/text.mjs';
 
 // ---- version ---------------------------------------------------------------------------
 
+/**
+ * The command that brings an install up to this source, runnable from any folder: this node and
+ * this checkout's CLI entry, both absolute and quoted (a Windows path holds spaces), and the
+ * `upgrade` verb. It used to say `./geneseed update`, a relative path to an alias, which ran only
+ * from the checkout's own folder.
+ */
+export function upgradeCommand(root = ROOT, node = process.execPath) {
+  return `"${node}" "${path.join(root, 'bin', 'geneseed-cli.mjs')}" upgrade`;
+}
+
 export function versionVerdict(installed, current) {
   if (installed === null || installed === undefined) {
     return 'no Geneseed install detected to compare';
   }
   if (installed === current) return 'in sync with this source';
-  return 'installed build differs from the current source — run '
-    + '`./geneseed update` (or rebuild) to apply it';
+  return `installed build differs from the current source — run ${upgradeCommand()} to apply it`;
 }
 
 export function cmdVersion(args) {
