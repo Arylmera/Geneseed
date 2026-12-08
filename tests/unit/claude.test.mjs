@@ -151,11 +151,15 @@ test('the global emit writes the Claude layout, and its hooks name the shim not 
     // listed too, though this emit carries only the default ones) other than the researcher: its
     // allowlist holds only the five tools above, never a dispatch, write, session or MCP tool, and
     // it carries neither `disallowedTools` nor `memory:` (memory makes Claude Code add Read, Write
-    // and Edit to an allowlist). Any other agent is a writer and keeps the denylist.
+    // and Edit to an allowlist). Every read-only seat, the researcher included, carries the line
+    // that tells it to follow a skill by reading its SKILL.md, since it has no Skill tool (the
+    // shared footer `src/agents/_self-improvement.md` holds it). Any other agent is a writer and
+    // keeps the denylist.
     const ALLOWED = new Set(['Read', 'Grep', 'Glob', 'Bash', 'PowerShell']);
     const READONLY = new Set(['advocate', 'architect', 'empiricist', 'explorer', 'framer', 'historian',
       'operator', 'performance', 'pragmatist', 'react-reviewer', 'researcher', 'reviewer', 'security',
       'skeptic', 'spring-reviewer', 'spring-security', 'steward', 'user-advocate', 'visionary']);
+    const SKILL_LINE = 'With no Skill tool, follow a skill such as `test-gates` by reading its `SKILL.md` with Read';
     const shipped = fs.readdirSync(path.join(cfg, 'agents')).map((f) => f.replace(/\.md$/, ''));
     assert.equal(shipped.filter((s) => READONLY.has(s)).length, 9, shipped.join(' '));
     for (const seat of shipped) {
@@ -166,6 +170,7 @@ test('the global emit writes the Claude layout, and its hooks name the shim not 
         assert.doesNotMatch(head, /^tools: /m, seat);
         continue;
       }
+      assert.ok(text.replace(/\r?\n/g, ' ').includes(SKILL_LINE), `${seat} lacks the skill-by-Read line`);
       if (seat === 'researcher') continue;
       const tools = line(seat, 'tools')?.slice('tools: '.length).split(', ') ?? [];
       assert.ok(tools.length >= 3, `${seat} has no allowlist`);
