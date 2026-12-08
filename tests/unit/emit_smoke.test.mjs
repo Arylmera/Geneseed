@@ -290,6 +290,13 @@ const FOOTPRINTS = ['full', 'lean'];
  * the half-ceiling floor); full largest `files` 65_818, smallest `opencode` 56_595. `lean`
  * moves 41_612 -> 40_312, the measured maximum plus 2 % (user decision C2), rounded up. The
  * figures include the review fixes (section 5 keeps one clause on how memory is written).
+ *
+ * LEAN LOWERED 2026-12-09, FULL UNTOUCHED, after B3 (#776: the root file's contradictions and
+ * duplicates settled). Measured over all nine modes at neutral, CRLF folded: lean largest
+ * `files` 37_832, smallest `opencode` 29_305; full largest `files` 66_230, smallest `opencode`
+ * 57_320. `lean` moves 40_312 -> 38_589, the measured maximum plus 2 % (user decision C2),
+ * rounded up. `full` stays 66_432: the same rule would give 67_555, a raise, and this ceiling
+ * only ratchets down (coordinator decision, wave 3b). Full headroom is 202.
  */
 // The constant itself lives in js/inspect/cost.mjs, where the console reads it for the cost
 // chart; the history above stays here, beside the gate that enforces it.
@@ -644,14 +651,14 @@ test('the carrier stays under the footprint ceiling', () => {
         + `${CEILING[footprint]} ceiling — the harness is paid for on every session`);
       // THE OTHER DIRECTION, and the reference had none: a ceiling alone is satisfied by an
       // emit that wrote almost nothing, which is exactly what a broken render produces. Half
-      // the ceiling (33_216 / 20_156) is below the SMALLEST measured carrier (`opencode`,
-      // 56_595 / 30_316 on 2026-11-08) and far above any plausible stub.
+      // the ceiling (33_216 / 19_294.5) is below the SMALLEST measured carrier (`opencode`,
+      // 57_320 / 29_305 on 2026-12-09) and far above any plausible stub.
       //
       // ⚠ BOTH PARENTHETICALS HAVE BEEN STALE TWICE. They carried 16_300 / 13_950, then
       // 23_038 / 18_320, then 27_400 / 18_750 beside a smallest carrier of 45_723 / 28_151 —
       // each set describing a corpus that had already moved. The arithmetic held every time, so
       // nothing was ever red, and a comment that is only wrong never announces itself.
-      // Re-derive both whenever the constant above moves; lean moved on 2026-11-08 and these
+      // Re-derive both whenever the constant above moves; lean moved on 2026-12-09 and these
       // figures are that re-derivation.
       assert.ok(n > CEILING[footprint] / 2,
         `--emit ${mode} --footprint ${footprint}: carrier is only ${n} chars — the ceiling is `
