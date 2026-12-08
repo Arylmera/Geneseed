@@ -417,6 +417,22 @@ test('T4: Direct mode and Session start say what happens in the edge case', () =
   }
 });
 
+// B2 (review 2026-12, user decision): the imperial and commentator voices pushed their flavour
+// "throughout, not as a rare garnish / an occasional flourish", against STE100 and concision.
+// Both now put the flavour in word choice, never at the cost of clarity, concision or plain
+// technical English. The themes that say only "throughout" keep their voice: the root file's
+// arbitration line (T4) covers them. STE100 (comms 4) stays on in a default build.
+test('B2: the imperial and commentator voices are flavour in word choice, not pressure', () => {
+  for (const name of ['imperial', 'commentator']) {
+    const voice = JSON.parse(fs.readFileSync(path.join(cfg().themes, `${name}.json`), 'utf8')).VOICE;
+    assert.doesNotMatch(voice, /throughout|garnish|flourish/, `${name}: the voice still pushes flavour everywhere`);
+    assert.ok(voice.includes('never at the cost of clarity, concision or plain technical English'),
+      `${name}: the voice does not yield to clarity, concision and STE100`);
+  }
+  assert.match(rootOf({ footprint: 'lean' }), /### Doctrine comms 4 — Simplified Technical English/,
+    'STE100 is no longer on by default');
+});
+
 test('a lean build still ships the complete law, ontology and doctrine files', () => {
   // THE ONE THAT MATTERS. Lean trims what AGENT.md INLINES; it must not trim what BINDS. A
   // build that shipped a condensed universal.md would silently narrow the agent's law — and
