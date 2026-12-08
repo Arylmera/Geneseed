@@ -7,6 +7,7 @@
 //   node --test tests/plugins/opencode_v2.test.mjs
 import { test, after } from "node:test"
 import assert from "node:assert/strict"
+import { execFileSync } from "node:child_process"
 import { promises as fs, existsSync, readFileSync } from "node:fs"
 import path from "node:path"
 import { fileURLToPath, pathToFileURL } from "node:url"
@@ -646,6 +647,46 @@ test("workflow: a .gitignore that cannot be created never costs the trace", asyn
   const trace = res.match(/Trace: (.+)$/m)[1].trim()
   assert.ok(trace.startsWith(path.join(dir, ".geneseed", "workflow-runs")), trace)
   assert.ok(existsSync(trace), "the trace file was not written")
+})
+
+// The runtime's git executor runs in a repo it does not trust, whose own config can name
+// `core.fsmonitor` as a program that `worktree add`, `diff` and `ls-files` would run. So it switches
+// fsmonitor off, as js/hosts/loss.mjs does (review 2026-12, S10). The control proves the fixture
+// fires: plain git runs the script.
+test("workflow: an isolated agent never runs the repo's fsmonitor program", async () => {
+  const repo = path.join(tmp, "fsm-repo")
+  const marker = path.join(tmp, "fsmonitor-ran")
+  const script = path.join(tmp, "fsmonitor.sh")
+  const git = (...args) => execFileSync("git", ["-C", repo, ...args], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] })
+  await fs.mkdir(repo, { recursive: true })
+  git("init", "-q")
+  git("config", "user.email", "t@example.invalid")
+  git("config", "user.name", "t")
+  await fs.writeFile(path.join(repo, "a.txt"), "a\n")
+  git("add", ".")
+  git("commit", "-qm", "base")
+  await fs.writeFile(script, `#!/bin/sh\necho ran >> "${marker.replaceAll("\\", "/")}"\n`, { mode: 0o755 })
+  git("config", "core.fsmonitor", script.replaceAll("\\", "/"))
+  git("diff", "--numstat", "HEAD", "--")
+  assert.equal(existsSync(marker), true, "control: plain git runs the repo's fsmonitor")
+  await fs.rm(marker)
+  await fs.writeFile(path.join(wfDir, "iso.js"), `export const meta = { name: "iso", description: "one isolated agent" }
+export default async function run(rt) { return rt.agent("say hi", { label: "iso", isolation: "worktree", agent: "explorer", model: "p/m" }) }
+`)
+  const { ctx, transforms } = fakeCtx({
+    directory: repo,
+    session: {
+      create: async () => ({ id: "ses_child" }),
+      context: async () => [{ type: "assistant", tokens: { output: 1 }, content: [{ type: "text", text: "hi" }] }],
+    },
+  })
+  await (await load("workflow")).setup(ctx)
+  const tools = []
+  for (const cb of transforms) cb({ add: (t) => tools.push(t) })
+  const res = (await tools[0].execute({ name: "iso" })).content
+  assert.match(res, /workflow "iso" complete/)
+  assert.doesNotMatch(res, /⚠/, "the worktree was made and released")
+  assert.equal(existsSync(marker), false, "the workflow's git ran the repo's fsmonitor program")
 })
 
 // ---- activity -------------------------------------------------------------------

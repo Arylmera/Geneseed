@@ -1533,7 +1533,11 @@ async function noteRisk(root, sid) {
     try { card = JSON.parse(text) } catch { return }
     const base = card && typeof card.base === "string" && /^[\w./~^-]+$/.test(card.base) ? card.base : null
     if (!base) return
-    const git = (args, opts = {}) => spawnSync("git", ["-C", gitRoot, ...args], { encoding: "utf8", windowsHide: true, timeout: 10_000, ...opts })
+    // Hardened as js/hosts/risk-card.mjs's `git` is: the repo's own config can name a program
+    // (`core.fsmonitor`) that `diff` and `ls-files` would run.
+    const env = { ...process.env, GIT_OPTIONAL_LOCKS: "0", GIT_TERMINAL_PROMPT: "0" }
+    delete env.GIT_DIR; delete env.GIT_WORK_TREE; delete env.GIT_INDEX_FILE
+    const git = (args, opts = {}) => spawnSync("git", ["-C", gitRoot, "-c", "core.fsmonitor=false", ...args], { encoding: "utf8", windowsHide: true, timeout: 10_000, env, ...opts })
     // Another session's card, or one no write of this process made: not this session's.
     const own = ownOf(TOUCHED.get(sid) ?? [], gitRoot, text,
       (c, t) => { const w = CARD_WRITER.get(cardKey(c)); return Boolean(w && w.sid !== sid && w.t > t) },

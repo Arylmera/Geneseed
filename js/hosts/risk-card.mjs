@@ -143,7 +143,17 @@ function ownOf(touches, root, text, otherWrote, keysOf) {
 }
 // ---- risk card twin: END
 
-const git = (root, args, opts = {}) => spawnSync('git', ['-C', root, ...args], { encoding: 'utf8', shell: false, ...NO_WINDOW, timeout: 10_000, ...opts });
+/**
+ * `git -C <root> …`, hardened as js/hosts/loss.mjs's is: the repo is not trusted, and its own
+ * config can name a program (`core.fsmonitor`) that `diff` and `ls-files` would run. No optional
+ * locks, no terminal prompt, no inherited GIT_DIR / GIT_WORK_TREE / GIT_INDEX_FILE.
+ */
+function git(root, args, opts = {}) {
+  /** @type {Record<string, string | undefined>} */
+  const env = { ...process.env, GIT_OPTIONAL_LOCKS: '0', GIT_TERMINAL_PROMPT: '0' };
+  delete env.GIT_DIR; delete env.GIT_WORK_TREE; delete env.GIT_INDEX_FILE;
+  return spawnSync('git', ['-C', root, '-c', 'core.fsmonitor=false', ...args], { encoding: 'utf8', shell: false, ...NO_WINDOW, timeout: 10_000, env, ...opts });
+}
 
 /** The once-per-card record, under the install's notebook beside the done gate's cap files. */
 function flagFile(install, meta) {
