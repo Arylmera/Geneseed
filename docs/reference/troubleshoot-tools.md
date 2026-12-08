@@ -28,9 +28,9 @@ export GENESEED_MODEL=provider/model
 
 ## A read-only agent can't use an MCP server or a skill
 
-**Cause.** By design, on Claude Code: a read-only agent gets a `tools:` allowlist, so it holds `Read`, `Grep` and `Glob`, plus `Bash` and `PowerShell` when its spec runs commands, plus `WebFetch` and `WebSearch` for the researcher. Nothing else is reachable: no MCP server (one could write), no `Skill`, no sub-agent. Writer agents keep every MCP server.
+**Cause.** By design, on Claude Code: a read-only agent gets a `tools:` allowlist, so it holds `Read`, `Grep` and `Glob`, plus `Bash` and `PowerShell` when its spec runs commands. Nothing else is reachable: no MCP server (one could write), no `Skill`, no sub-agent. The researcher is the exception: it keeps every MCP server on the machine, because Claude Code's `tools:` cannot name all servers with one wildcard. It still has no write tool, no shell, no `Skill` and no sub-agent. Writer agents keep every MCP server.
 
-**Fix.** Hand the task to a writer agent, or call the MCP tool yourself and pass the result into the brief.
+**Fix.** Hand the task to the researcher or to a writer agent, or call the MCP tool yourself and pass the result into the brief.
 
 ## PDFs and Office documents are ignored
 

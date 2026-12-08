@@ -127,34 +127,46 @@ test('the global emit writes the Claude layout, and its hooks name the shim not 
     // server (a server is granted only by naming it), no `Agent`/`Task` (a read-only agent that
     // can dispatch can spawn a writer), no `Skill` (a forked skill runs in an agent of its own),
     // no write tool, no session tool. Always granted: `Read, Grep, Glob`. The bash marker adds the
-    // two shells, `Bash` and `PowerShell` (the Windows one); the webfetch marker adds `WebFetch`
-    // and `WebSearch`. `disallowedTools` is not written beside it: both set, the denylist applies
-    // first, so it would only cost bytes.
+    // two shells, `Bash` and `PowerShell` (the Windows one). `disallowedTools` is not written
+    // beside it: both set, the denylist applies first, so it would only cost bytes.
     const line = (name, key) => read(cfg, 'agents', `${name}.md`).match(new RegExp(`^${key}: .*$`, 'm'))?.[0];
     // skeptic: no marker.
     assert.equal(line('skeptic', 'tools'), 'tools: Read, Grep, Glob');
-    // researcher: the webfetch marker adds the two web tools; no shell.
-    assert.equal(line('researcher', 'tools'), 'tools: Read, Grep, Glob, WebFetch, WebSearch');
     // explorer: the bash marker adds the two shells, and never the dispatch.
     assert.equal(line('explorer', 'tools'), 'tools: Read, Grep, Glob, Bash, PowerShell');
+    // researcher, the one seat with the webfetch marker, keeps a DENYLIST: it must reach every MCP
+    // server on the machine (Geneseed does not manage them), and `tools:` takes no wildcard over all
+    // servers (docs `sub-agents`: `mcp__github__*` grants one server; `mcp__*` is listed for
+    // `disallowedTools` only). Its safety denies: the write tools, the dispatch, `Skill`, the shells,
+    // then the COST list every writer carries too (`cost`, below).
+    const cost = 'Artifact, ArtifactComments, ArtifactData, Workflow, SendUserFile, ReportFindings, '
+      + 'SearchPlugins, SuggestPluginInstall, SuggestSkills, ListAgents, DesignSync, SendToProject, '
+      + 'SendToProjectContext, ScheduleWakeup, CronCreate, CronDelete, CronList, RemoteTrigger, '
+      + 'PushNotification, mcp__claude_ai_Claude_Docs, mcp__visualize, mcp__ccd_session, '
+      + 'mcp__ccd_session_mgmt, mcp__ccd_turn, mcp__ccd_pr, mcp__terminal';
+    assert.equal(line('researcher', 'disallowedTools'),
+      `disallowedTools: Write, Edit, NotebookEdit, Agent, Task, Skill, Bash, PowerShell, Monitor, ${cost}`);
+    assert.equal(line('researcher', 'tools'), undefined);
     // Every agent this emit ships. A read-only seat (its spec says "Read-only"; the kit seats are
-    // listed too, though this emit carries only the default ones): its allowlist holds only the
-    // seven tools above, never a dispatch, write, session or MCP tool, and it carries neither
-    // `disallowedTools` nor `memory:` (memory makes Claude Code add Read, Write and Edit to an
-    // allowlist). Any other agent is a writer and keeps the denylist.
-    const ALLOWED = new Set(['Read', 'Grep', 'Glob', 'Bash', 'PowerShell', 'WebFetch', 'WebSearch']);
+    // listed too, though this emit carries only the default ones) other than the researcher: its
+    // allowlist holds only the five tools above, never a dispatch, write, session or MCP tool, and
+    // it carries neither `disallowedTools` nor `memory:` (memory makes Claude Code add Read, Write
+    // and Edit to an allowlist). Any other agent is a writer and keeps the denylist.
+    const ALLOWED = new Set(['Read', 'Grep', 'Glob', 'Bash', 'PowerShell']);
     const READONLY = new Set(['advocate', 'architect', 'empiricist', 'explorer', 'framer', 'historian',
       'operator', 'performance', 'pragmatist', 'react-reviewer', 'researcher', 'reviewer', 'security',
       'skeptic', 'spring-reviewer', 'spring-security', 'steward', 'user-advocate', 'visionary']);
     const shipped = fs.readdirSync(path.join(cfg, 'agents')).map((f) => f.replace(/\.md$/, ''));
     assert.equal(shipped.filter((s) => READONLY.has(s)).length, 9, shipped.join(' '));
     for (const seat of shipped) {
-      const head = read(cfg, 'agents', `${seat}.md`).split(/^---\s*$/m)[1].replace(/^description: .*$/m, '');
+      const text = read(cfg, 'agents', `${seat}.md`);
+      const head = text.split(/^---\s*$/m)[1].replace(/^description: .*$/m, '');
       if (!READONLY.has(seat)) {
         assert.match(head, /^disallowedTools: /m, seat);
         assert.doesNotMatch(head, /^tools: /m, seat);
         continue;
       }
+      if (seat === 'researcher') continue;
       const tools = line(seat, 'tools')?.slice('tools: '.length).split(', ') ?? [];
       assert.ok(tools.length >= 3, `${seat} has no allowlist`);
       for (const t of tools) assert.ok(ALLOWED.has(t), `${seat} is granted ${t}`);
@@ -165,11 +177,6 @@ test('the global emit writes the Claude layout, and its hooks name the shim not 
     // session-only tools whose schemas an agent would carry on every turn (artifacts, workflows,
     // user cards, scheduling, cross-session messaging, the desktop app's own MCP servers).
     // `SendMessage`, `Agent`, `Skill`, `ToolSearch` and every other MCP server stay.
-    const cost = 'Artifact, ArtifactComments, ArtifactData, Workflow, SendUserFile, ReportFindings, '
-      + 'SearchPlugins, SuggestPluginInstall, SuggestSkills, ListAgents, DesignSync, SendToProject, '
-      + 'SendToProjectContext, ScheduleWakeup, CronCreate, CronDelete, CronList, RemoteTrigger, '
-      + 'PushNotification, mcp__claude_ai_Claude_Docs, mcp__visualize, mcp__ccd_session, '
-      + 'mcp__ccd_session_mgmt, mcp__ccd_turn, mcp__ccd_pr, mcp__terminal';
     for (const writer of ['tester', 'developer']) {
       assert.equal(line(writer, 'disallowedTools'), `disallowedTools: ${cost}`);
       assert.equal(line(writer, 'tools'), undefined, writer);
