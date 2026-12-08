@@ -37,6 +37,8 @@ import { makeSandbox, restoreProcessHome, sandboxProcessHome } from '../helpers/
 
 /** `n` distinct lines of about 70 characters, tagged so a line names its layer and position. */
 const body = (tag, n) => Array.from({ length: n }, (_, i) => `- ${tag} rule ${String(i + 1).padStart(3, '0')}: keep this line, it is a standing rule.`).join('\n');
+// Two quotes and two backslashes: four characters JSON escapes, in every line that carries it.
+const ESC = '"Q\\\\"';
 const first = (text) => text.split('\n')[0];
 const last = (text) => text.split('\n').at(-1);
 
@@ -351,3 +353,46 @@ test('Bob: a global emit copies the rules into rules/, and the hook skips them o
     sb.cleanup();
   }
 });
+
+/**
+ * The JSON-wrapped payloads at the budget edge (Y2): Antigravity's SessionStart document and a
+ * sub-agent's SubagentStart line. Every rules line carries two quotes and two backslashes, which
+ * JSON escapes, so the first render runs a few characters over. Each pass then shrank the budget
+ * by about that overrun (7 characters) while a cut moves a whole line (about 90 escaped
+ * characters), so six passes never crossed one, and the hook printed NOTHING: no rules at all.
+ * Measured with this fixture: Antigravity at 86 to 95 project lines, a sub-agent at 89 to 91. Where
+ * the edge falls moves with the sandbox's path length (a cut line names its file), so the test
+ * sweeps 70 to 110 project lines, which covers both bands. For every size, in words:
+ *   - the hook prints one JSON line, within OUTPUT_BUDGET with its line end counted as two;
+ *   - the project layer, which wins on conflict, arrives whole, and the host layer with it;
+ *   - the shared layer keeps its first line and loses its tail.
+ */
+for (const on of ['antigravity', null]) {
+  test(`${on ? 'Antigravity SessionStart' : 'SubagentStart'}: escape-heavy layers at the budget edge, the project layer whole at every size`, () => {
+    const failed = [];
+    for (let n = 70; n <= 110; n += 1) {
+      withInstall(on ? 'antigravity-global' : 'claude-global', ({ cfg, repo, tierRules }) => {
+        const put = (file, text) => { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, `${text}\n`); };
+        const shared = body(`${ESC}SHARED`, 200);
+        const hostRules = body(`${ESC}HOST`, 5);
+        const project = body(`${ESC}PROJECT`, n);
+        put(tierRules, shared);
+        put(path.join(cfg, 'user-rules.md'), hostRules);
+        put(path.join(repo, 'user-rules.md'), project);
+        put(path.join(repo, 'docs', 'guide.md'), '# Guide\n');
+        const [raw, folded] = on
+          ? run({ root: cfg, event: 'SessionStart', host: on, cwd: repo })
+          : run({ root: cfg, event: 'SubagentStart' });
+        if (!raw) { failed.push(`${n}: nothing printed`); return; }
+        const line = raw.replace(/\r?\n$/, ''); // the line end, which the hook counts as two
+        if (line.length + 2 > OUTPUT_BUDGET) failed.push(`${n}: the JSON line is ${line.length} chars`);
+        const doc = JSON.parse(folded);
+        const text = on ? doc.injectSteps[0].systemMessage.systemMessage : doc.hookSpecificOutput.additionalContext;
+        if (!text.includes(`----- user-rules.md -----\n${project}\n\n`)) failed.push(`${n}: the project layer is not whole`);
+        if (!text.includes(`\n${hostRules}\n\n`)) failed.push(`${n}: the host layer is not whole`);
+        if (!text.includes(first(shared)) || text.includes(last(shared))) failed.push(`${n}: the shared layer is not cut at its tail`);
+      });
+    }
+    assert.deepEqual(failed, []);
+  });
+}

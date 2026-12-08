@@ -1018,44 +1018,58 @@ export function userRuleLayers(root, hookRoot, host) {
  * project context, which the root file already brings. Same renderer and same cut as SessionStart.
  * Claude Code documents only the JSON form for this event, so the payload is ONE JSON object on
  * stdout, and the budget holds for that line, not for the text inside it: `JSON.stringify` adds a
- * character per `"`, `\` and line break, so a render whose line runs over is redone with the budget
- * scaled by how far over it ran (each pass shrinks it, so a few converge). No rule anywhere prints
+ * character per `"`, `\` and line break, so a render whose line runs over is redone with a smaller
+ * budget (`fitJsonLine`). No rule anywhere prints
  * nothing, as an empty SessionStart does.
  */
 function subagentRules(root, hookRoot, host) {
   const rules = userRuleLayers(root, hookRoot, host);
   if (!rules.length) return 0;
-  let budget = OUTPUT_BUDGET;
-  for (let pass = 0; pass < 6; pass += 1) {
+  const line = fitJsonLine((budget) => {
     const { text } = renderPayload({ heads: [], session: rules, eager: [], lazy: [], source: '', root, title: USER_RULES_TITLE, budget });
-    const line = JSON.stringify({ hookSpecificOutput: { hookEventName: 'SubagentStart', additionalContext: text } });
-    if (line.length + 2 <= OUTPUT_BUDGET) {
-      out(`${line}\n`);
-      return 0;
-    }
-    // Scaled, not cut by the overrun: a budget unit of escape-heavy text serializes to two or more.
-    budget = Math.min(budget - 1, Math.floor((budget * OUTPUT_BUDGET) / (line.length + 2)));
-  }
+    return JSON.stringify({ hookSpecificOutput: { hookEventName: 'SubagentStart', additionalContext: text } });
+  });
+  if (line) out(`${line}\n`);
   return 0;   // never converged: nothing, rather than a payload the host would cut
+}
+
+/**
+ * The first line `make(budget)` returns that fits `OUTPUT_BUDGET` with its line end counted as
+ * two, or null. A JSON line runs over the text's budget because escaping adds a character per `"`,
+ * `\` and line break, so each pass shrinks the budget by the overrun, scaled to the text (a budget
+ * unit of escape-heavy text serializes to two or more). The render cuts at line breaks, so a few
+ * characters less can render the same line: when it does, the step doubles until a cut moves.
+ * Before (Y2), the step stayed at the overrun, often 7 characters against a ~90-character line,
+ * six passes crossed no line break, and the hook printed nothing, rules included. Twelve passes
+ * reach far past any line, since the step at least doubles on each pass that changed nothing.
+ */
+function fitJsonLine(make) {
+  let budget = OUTPUT_BUDGET;
+  let step = 0;
+  let prev = -1;
+  for (let pass = 0; pass < 12 && budget > 0; pass += 1) {
+    const line = make(budget);
+    const over = line.length + 2 - OUTPUT_BUDGET;
+    if (over <= 0) return line;
+    const scaled = budget - Math.floor((budget * OUTPUT_BUDGET) / (line.length + 2));
+    step = Math.max(1, scaled, line.length === prev ? step * 2 : 0);
+    prev = line.length;
+    budget -= step;
+  }
+  return null;
 }
 
 /**
  * Antigravity's SessionStart output: ONE protojson document on stdout, the text wrapped as one
  * injected system-message step (measured on agy 1.5.20; `hookSpecificOutput` means nothing there).
- * The budget holds for the whole line, so a render whose JSON runs over is redone with the budget
- * scaled by how far it ran, as `subagentRules` does. Injected steps persist in the host's history,
+ * The budget holds for the whole line, so a render whose JSON runs over is redone with a smaller
+ * budget, as `subagentRules` does (`fitJsonLine`). Injected steps persist in the host's history,
  * so this is SessionStart's alone. Returns the line, or null when no pass converged.
  * The budget counts CHARACTERS, not bytes, as `cost` and `subagentRules` do: a byte limit would
  * shrink a CJK context three-fold on a cap the host has not shown to be byte-based.
  */
 function injectDocument(render) {
-  let budget = OUTPUT_BUDGET;
-  for (let pass = 0; pass < 6; pass += 1) {
-    const line = JSON.stringify({ injectSteps: [{ systemMessage: { systemMessage: render(budget) } }] });
-    if (line.length + 2 <= OUTPUT_BUDGET) return line;
-    budget = Math.min(budget - 1, Math.floor((budget * OUTPUT_BUDGET) / (line.length + 2)));
-  }
-  return null;
+  return fitJsonLine((budget) => JSON.stringify({ injectSteps: [{ systemMessage: { systemMessage: render(budget) } }] }));
 }
 
 /**
