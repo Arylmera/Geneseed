@@ -884,8 +884,24 @@ export const GATE_DOWN = askDecision('Geneseed gate error: the gate did not star
   + 'It asks because a gate that did not run cannot say this call is safe.\n'
   + 'If you allow it, this call runs with no check at all.').trimEnd();
 
-/** The tools Claude's PreToolUse `git-gate` group matches: every tool that runs a shell command. */
-export const CLAUDE_SHELL_MATCHER = 'Bash|PowerShell|Monitor|mcp__.*__ctx_(execute|batch).*';
+/**
+ * The tools Claude's PreToolUse `git-gate` group matches: every tool that runs a shell command, an
+ * MCP tool's included (review 2026-12, S2, ADR 0008: the OpenCode guard judges one by its name).
+ * Claude reads a matcher with any character past `[\w\s,|-]` as an unanchored JavaScript regex
+ * (hooks.md, "Matcher patterns"), which takes no inline `(?i)`, so each verb spells its two cases.
+ * The verb must sit in the tool's part, after the server's `__`. The gate reads `command` and never
+ * the name, so an MCP tool's `command` string meets the same shell checks as Bash's.
+ */
+export const CLAUDE_SHELL_MATCHER = 'Bash|PowerShell|Monitor|mcp__.*__ctx_(execute|batch).*'
+  + '|^mcp__.+__.*(?:[Ee]xec|[Rr]un|[Ss]hell|[Cc]ommand)';
+
+/**
+ * The tools Claude's PreToolUse `rule-gate` group matches: the three built-in writers, anchored so
+ * that `TodoWrite` is not `Write`, and an MCP tool whose own name writes, moves or removes a file
+ * (S2). Its path keys are `RULE_PATH_KEYS` (./hooks.mjs); a call that names no file passes there.
+ */
+export const CLAUDE_WRITE_MATCHER = '^(?:Write|Edit|NotebookEdit)$'
+  + '|^mcp__.+__.*(?:[Ww]rite|[Ee]dit|[Cc]reate|[Dd]elete|[Mm]ove|[Rr]ename|[Cc]opy)';
 
 /**
  * `_build_settings._claude_hook_groups` — Geneseed's Claude hooks, keyed by event.
@@ -1113,7 +1129,7 @@ export function claudeHookGroups(cfg, hookOpts, doctrines = null, excluded = [],
       {
         // No `MultiEdit`: it is not in Claude Code's tool table (tools-reference.md) — a dead
         // matcher entry (Claude verdict R2).
-        matcher: 'Write|Edit|NotebookEdit',
+        matcher: CLAUDE_WRITE_MATCHER,
         hooks: [{ type: 'command', command: ruleGate, timeout: 15, ...onFailureBlock }],
       },
       // Usage counting (js/hosts/usage.mjs): `tool-gate` records a Skill or subagent call and

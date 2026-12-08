@@ -2630,11 +2630,12 @@ test('antigravity: an unknown tool is judged by every path key, and by a secret 
     // `--no-secrets-gate` stands the pathless scan down like the other.
     assertDefers(agyRun(agyPayload('create_file', { Text: `k = "${key}"` }), { extra: [...flags, '--no-secrets-gate'] }),
       'pathless secret, scan off');
-    // Other hosts are unchanged: a pathless body defers, even with the marker forged into the payload.
-    for (const host of [null, 'bob']) {
-      assertDefers(hookRun('rule-gate', { host, extra: flags, stdin: JSON.stringify({ tool_name: 'future_tool',
-        tool_input: { content: `k = "${key}"` }, agy_unknown: true }) }), `${host || 'claude'} pathless`);
-    }
+    // Claude is unchanged: a pathless body defers, even with the marker forged into the payload. Bob
+    // reads a tool its hook does not know as agy does (review 2026-12, S2): every string is scanned,
+    // whatever the payload says of itself, so the credential blocks there.
+    const pathless = JSON.stringify({ tool_name: 'future_tool', tool_input: { content: `k = "${key}"` }, agy_unknown: true });
+    assertDefers(hookRun('rule-gate', { extra: flags, stdin: pathless }), 'claude pathless');
+    assert.equal(hookRun('rule-gate', { host: 'bob', extra: flags, stdin: pathless }).rc, 2, 'bob pathless');
   } finally { sb.cleanup(); }
 });
 
@@ -2792,8 +2793,12 @@ test('antigravity: probe3 rows on Claude and Bob stay as they were (round 4)', (
     const claudeShape = (extra = {}) => JSON.stringify({ hook_event_name: 'PreToolUse', session_id: 's', cwd: ws, ...extra });
     for (const host of [null, 'bob']) {
       const go = (stdin) => hookRun('tool-gate', { host, stdin, root: path.join(sb.path, 'root'), extra: ['--no-ownership-gate'], cwd: ws, env });
-      assertDefers(go(claudeShape({ tool_name: 'create_file', tool_input: { content: k } })), `${host} pathless`);
-      assertDefers(go(claudeShape({ tool_name: 'create_file', tool_input: { content: k }, agy_unknown: true })), `${host} forged`);
+      // Claude defers a pathless body; Bob, which reads a tool its hook does not know whole (S2),
+      // blocks the credential in it, forged marker or not.
+      for (const [what, extra] of [['pathless', {}], ['forged', { agy_unknown: true }]]) {
+        const r = go(claudeShape({ tool_name: 'create_file', tool_input: { content: k }, ...extra }));
+        if (host === 'bob') assert.equal(r.rc, 2, `bob ${what}`); else assertDefers(r, `claude ${what}`);
+      }
       const w = go(claudeShape({ tool_name: 'Write', tool_input: { file_path: 'src/a.js', content: k } }));
       if (host === 'bob') assert.equal(w.rc, 2, 'bob blocks the control write');
       else assert.match(askDecision(w, 'claude control').permissionDecisionReason, /credential-shaped string in src/);

@@ -193,17 +193,17 @@ test('a gate that cannot start: Claude blocks, OpenClaude asks through a printf 
     assert.doesNotMatch(GATE_DOWN, /['$`]/);
     assert.equal(JSON.parse(GATE_DOWN).hookSpecificOutput.permissionDecision, 'ask');
     assert.deepEqual(pre('openclaude'), [
-      { matcher: 'Bash|PowerShell|Monitor|mcp__.*__ctx_(execute|batch).*', hooks: [{ type: 'command',
+      { matcher: 'Bash|PowerShell|Monitor|mcp__.*__ctx_(execute|batch).*|^mcp__.+__.*(?:[Ee]xec|[Rr]un|[Ss]hell|[Cc]ommand)', hooks: [{ type: 'command',
         command: `${run} git-gate --root "${cfg}" --host openclaude || printf '%s' '${DOWN}'`, timeout: 15 }] },
-      { matcher: 'Write|Edit|NotebookEdit', hooks: [{ type: 'command',
+      { matcher: '^(?:Write|Edit|NotebookEdit)$|^mcp__.+__.*(?:[Ww]rite|[Ee]dit|[Cc]reate|[Dd]elete|[Mm]ove|[Rr]ename|[Cc]opy)', hooks: [{ type: 'command',
         command: `${run} rule-gate --root "${cfg}" || printf '%s' '${DOWN}'`, timeout: 15 }] },
       { matcher: 'Skill|Agent|Task', hooks: [{ type: 'command',
         command: `${run} tool-gate --root "${cfg}" --host openclaude`, timeout: 15 }] },
     ]);
     assert.deepEqual(pre('claude'), [
-      { matcher: 'Bash|PowerShell|Monitor|mcp__.*__ctx_(execute|batch).*', hooks: [{ type: 'command',
+      { matcher: 'Bash|PowerShell|Monitor|mcp__.*__ctx_(execute|batch).*|^mcp__.+__.*(?:[Ee]xec|[Rr]un|[Ss]hell|[Cc]ommand)', hooks: [{ type: 'command',
         command: `${run} git-gate --root "${cfg}"`, timeout: 15, onFailure: 'block' }] },
-      { matcher: 'Write|Edit|NotebookEdit', hooks: [{ type: 'command',
+      { matcher: '^(?:Write|Edit|NotebookEdit)$|^mcp__.+__.*(?:[Ww]rite|[Ee]dit|[Cc]reate|[Dd]elete|[Mm]ove|[Rr]ename|[Cc]opy)', hooks: [{ type: 'command',
         command: `${run} rule-gate --root "${cfg}"`, timeout: 15, onFailure: 'block' }] },
       { matcher: 'Skill|Agent|Task', hooks: [{ type: 'command',
         command: `${run} tool-gate --root "${cfg}"`, timeout: 15 }] },
@@ -751,8 +751,8 @@ test('the PowerShell form is emitted for Claude on win32 without Git Bash, and o
     const hGate = (command) => ({ hooks: [{ type: 'command', command, timeout: 15, shell: 'powershell', onFailure: 'block' }] });
     assert.deepEqual(ps, {
       PreToolUse: [
-        { matcher: 'Bash|PowerShell|Monitor|mcp__.*__ctx_(execute|batch).*', ...hGate(`& ${run} git-gate --root "${cfg}"`) },
-        { matcher: 'Write|Edit|NotebookEdit', ...hGate(`& ${run} rule-gate --root "${cfg}"`) },
+        { matcher: 'Bash|PowerShell|Monitor|mcp__.*__ctx_(execute|batch).*|^mcp__.+__.*(?:[Ee]xec|[Rr]un|[Ss]hell|[Cc]ommand)', ...hGate(`& ${run} git-gate --root "${cfg}"`) },
+        { matcher: '^(?:Write|Edit|NotebookEdit)$|^mcp__.+__.*(?:[Ww]rite|[Ee]dit|[Cc]reate|[Dd]elete|[Mm]ove|[Rr]ename|[Cc]opy)', ...hGate(`& ${run} rule-gate --root "${cfg}"`) },
         // The usage counter (js/hosts/usage.mjs) rides tool-gate WITHOUT onFailure: a counter
         // that cannot start must never block a skill, so it is a plain handler like context's.
         { matcher: 'Skill|Agent|Task', ...h(`& ${run} tool-gate --root "${cfg}"`, 15) },

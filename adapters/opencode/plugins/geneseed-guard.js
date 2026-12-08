@@ -1648,7 +1648,11 @@ function parsePatchPaths(patchText) {
 // The argument keys that can name a target. Every one is read, never the first found: a call that
 // carried a decoy `patchText` or a harmless `path` beside the real `filePath` once hid the target
 // from every gate, a hard refusal such as `.ssh/id_rsa` included.
-const PATH_KEYS = ["filePath", "file_path", "path", "file", "target", "filename", "destination", "dest"]
+// An MCP server spells a move's or an export's target as it likes (review 2026-12, S2): the hook's
+// `RULE_PATH_KEYS` forms, camel and snake.
+const PATH_KEYS = ["filePath", "file_path", "path", "file", "target", "filename", "destination", "dest",
+  "targetFile", "target_file", "newPath", "new_path", "oldPath", "old_path", "outputPath", "output_path",
+  "destinationPath", "destination_path", "source", "sourcePath", "source_path", "from", "to"]
 function plainPaths(args) {
   // Normalize Windows backslashes to `/` so the secret-path patterns (which use `/`
   // as the segment separator) match `C:\Users\me\.ssh\id_rsa` the same as a POSIX path.
@@ -1800,7 +1804,9 @@ function pickCommand(args) {
 // the inner guards act only when a real path/command argument is present AND matches
 // a high-confidence secret/catastrophe pattern, so a misclassified tool with no such
 // argument simply does nothing.
-const WRITE_TOOLS = ["write", "edit", "patch", "create", "save", "insert", "replace"]
+// A move, a rename, a copy, an append or a delete changes a file as a write does (S2): `move_file`
+// once passed every path gate.
+const WRITE_TOOLS = ["write", "edit", "patch", "create", "save", "insert", "replace", "move", "rename", "copy", "append", "delete", "remove"]
 const SHELL_TOOLS = ["bash", "shell", "exec", "command", "terminal", "run"]
 const hasAny = (name, parts) => parts.some((s) => name.includes(s))
 
@@ -3173,6 +3179,22 @@ export const GeneseedGuard = async (ctx) => {
             for (const p of pickPath(args, cwd)) {
               const why = ownershipBlock(path.resolve(cwd, p), input?.sessionID)
               if (why && !(await cannotAsk(input.sessionID))) { await deny(why, "ownership"); return }
+            }
+          }],
+          // Every path a tool that does not only read names, under any key (S2): the key-path and
+          // protected-check refusals, which a write tool meets in `paths` above. A read is not widened.
+          ["arg-paths", async () => {
+            if (readsOnly(tool) || (hasAny(tool, SHELL_TOOLS) && pickCommand(args))) return
+            // A nested call is judged by its own tool (`nested` below): a batch of reads reads.
+            const own = args && typeof args === "object" && !Array.isArray(args)
+              ? Object.fromEntries(Object.entries(args).filter(([k]) => !NESTED_KEYS.includes(k) && k !== "commands")) : args
+            for (const v of argPaths(own)) {
+              let p = v
+              try { p = landsOn(v, cwd)[0] } catch { /* judged as written */ }
+              p = p.replace(/\\/g, "/")
+              if (!SECRETS_GATE_OFF && SECRET_RE.some((re) => re.test(p))) { await deny(refused("secret-file", { name: repoRel(p) }), "law-1"); return }
+              const sensor = protectedCheck(p)
+              if (sensor) { await deny(refused("check", { name: sensor }), "rigor-5"); return }
             }
           }],
           // Any tool the host's prompt does not cover, whatever it calls its arguments. `pickCommand`,
