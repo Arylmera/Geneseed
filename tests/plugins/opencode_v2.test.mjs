@@ -905,8 +905,10 @@ test("activity: a V2 sub-agent, its step files, and a compaction land on the par
   const repo = path.join(tmp, "repo-v2")
   await fs.mkdir(path.join(repo, ".git"), { recursive: true })
   const { ctx, emit, hooks } = fakeCtx({ directory: path.join(repo) })
-  const cleanup = await (await load("activity")).setup(ctx)
-  const read = () => JSON.parse(readFileSync(path.join(cfgDir, "activity", "p1.json"), "utf8"))
+  const plugin = await load("activity")
+  const cleanup = await plugin.setup(ctx)
+  // The card trails a status-holding event by CARD_BATCH_MS: flush the waiting writes first.
+  const read = () => { plugin.server.flushAll(); return JSON.parse(readFileSync(path.join(cfgDir, "activity", "p1.json"), "utf8")) }
   const zero = { input: 0, output: 0, reasoning: 0, cache: { read: 0, write: 0 } }
   const row = (p, by) => ({ file: path.posix.basename(p), path: p, additions: null, deletions: null, by })
   emit("session.created", { sessionID: "p1", title: "parent", location: { directory: repo } })

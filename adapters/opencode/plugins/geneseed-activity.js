@@ -83,6 +83,11 @@ const TODO_CAP = 12
 // one-line text/reasoning records (no full prose to the console).
 const LOG_CAP = 200
 const DETAIL_THROTTLE_MS = 700
+// The card is rewritten at most once per this window while its status holds: a streaming turn
+// fires an event per text delta, and each one used to rewrite the card on OpenCode's own thread.
+// A new card or a status change is written at once; the rest trails the window, and every
+// write still waiting is flushed on process exit and on the V2 dispose (flushAll).
+const CARD_BATCH_MS = 250
 const SNIPPET_LEN = 160
 // The conversation transcript (one bounded turn per user/assistant message) is capped
 // so a very long chat stays bounded on disk; oldest turns drop first.
@@ -381,6 +386,15 @@ function removeDetail(sid) { try { fs.unlinkSync(detailPath(sid)) } catch {} }
 
 // --- plugin ------------------------------------------------------------------
 
+// Each instance's flush of the writes still waiting. One exit handler serves them all, so a
+// process that loads the plugin twice (V1 and V2, or a test) registers one listener.
+const flushers = new Set()
+const flushOf = new WeakMap()   // hooks object -> its instance's flush (V2's dispose reads it)
+let exitHooked = false
+function flushAll() {
+  for (const f of flushers) { try { f() } catch (err) { log(`flush failed: ${err?.message ?? err}`) } }
+}
+
 // `input` (V1's worktree) is not read: root/repo are per session (see rootsOf).
 export const GeneseedActivity = async (_input) => {
   const owned = new Map()    // sid -> entry (top-level sessions this process tracks)
@@ -392,6 +406,8 @@ export const GeneseedActivity = async (_input) => {
   const pending = new Map()  // sid -> Set(permissionId) — open permission prompts (→ blocked)
   const timelines = new Map() // sid -> Map(key -> step record) — the v1.2 detail ring (insertion-ordered)
   const details = new Map()  // sid -> { files, todos, lastMs } — uncapped lists + flush throttle
+  const cardTimers = new Map()   // sid -> the trailing card write (CARD_BATCH_MS)
+  const detailTimers = new Map() // sid -> the trailing detail write a throttled flush left
 
   const acctFor = (sid) => { let m = accts.get(sid); if (!m) { m = new Map(); accts.set(sid, m) } return m }
   const pendingFor = (sid) => { let s = pending.get(sid); if (!s) { s = new Set(); pending.set(sid, s) } return s }
@@ -454,7 +470,27 @@ export const GeneseedActivity = async (_input) => {
     owned.delete(sid); accts.delete(sid); pending.delete(sid); timelines.delete(sid); details.delete(sid)
     agentRows.delete(sid)
     for (const [child, owner] of childOf) if (owner === sid) { childOf.delete(child); launchedIn.delete(child) }
+    // A trailing write must not bring back the files removed below.
+    clearTimeout(cardTimers.get(sid)); cardTimers.delete(sid)
+    clearTimeout(detailTimers.get(sid)); detailTimers.delete(sid)
     removeEntry(sid); removeDetail(sid)
+  }
+  // The card now, and any trailing write of it cancelled.
+  const writeCard = (sid) => {
+    clearTimeout(cardTimers.get(sid)); cardTimers.delete(sid)
+    const entry = owned.get(sid)
+    if (!entry) return
+    try { writeEntry(entry) } catch (err) { log(`persist ${sid} failed: ${err?.message ?? err}`) }
+  }
+  const writeCardSoon = (sid) => {
+    if (cardTimers.has(sid)) return
+    const t = setTimeout(() => writeCard(sid), CARD_BATCH_MS)
+    t.unref?.()
+    cardTimers.set(sid, t)
+  }
+  const flush = () => {
+    for (const sid of [...cardTimers.keys()]) writeCard(sid)
+    for (const sid of [...detailTimers.keys()]) flushDetail(sid, true)
   }
 
   // Push a step into the ring; the same key (callID / part id) updates in place so a
@@ -474,12 +510,22 @@ export const GeneseedActivity = async (_input) => {
   }
   // Rewrite the detail file (uncapped files/todos + timeline). Throttled per session —
   // a text-streaming turn updates the ring in memory but only flushes ~1/700ms, except
-  // on `force` (tool end / step / subtask / idle / error) which flushes immediately.
+  // on `force` (tool end / step / subtask / idle / error) which flushes immediately. A
+  // throttled update leaves a trailing write, so the last delta of a turn still lands.
   const flushDetail = (sid, force) => {
     try {
+      if (!owned.has(sid)) return
       const d = detFor(sid)
       const now = Date.now()
-      if (!force && now - d.lastMs < DETAIL_THROTTLE_MS) return
+      if (!force && now - d.lastMs < DETAIL_THROTTLE_MS) {
+        if (!detailTimers.has(sid)) {
+          const t = setTimeout(() => { detailTimers.delete(sid); flushDetail(sid, true) }, DETAIL_THROTTLE_MS - (now - d.lastMs))
+          t.unref?.()
+          detailTimers.set(sid, t)
+        }
+        return
+      }
+      clearTimeout(detailTimers.get(sid)); detailTimers.delete(sid)
       d.lastMs = now
       writeJson(detailPath(sid), { files: d.files, todos: d.todos, agents: [...agentsOf(sid).values()], conversation: [...d.convo.values()], timeline: [...tlFor(sid).values()] })
     } catch (err) { log(`detail ${sid} failed: ${err?.message ?? err}`) }
@@ -552,18 +598,24 @@ export const GeneseedActivity = async (_input) => {
 
   const persist = (sid, ev) => {
     try {
-      const next = applyEvent(owned.get(sid) || null, {
+      const prev = owned.get(sid) || null
+      const next = applyEvent(prev, {
         ...ev, sid, pid: PID, nowSec: Math.floor(Date.now() / 1000),
       })
       if (next === null) { forget(sid); return }
       owned.set(sid, next)
-      writeEntry(next)
+      // A new card and a status change are what the console must see at once.
+      if (!prev || prev.status !== next.status) writeCard(sid)
+      else writeCardSoon(sid)
     } catch (err) {
       log(`persist ${sid} failed: ${err?.message ?? err}`)
     }
   }
 
-  return {
+  flushers.add(flush)
+  if (!exitHooked) { exitHooked = true; process.once("exit", flushAll) }
+
+  const hooks = {
     event: async ({ event }) => {
       if (!event) return
       // Runtime toggle: when disabled, stop writing and clear any files we already
@@ -776,11 +828,13 @@ export const GeneseedActivity = async (_input) => {
       }
     },
   }
+  flushOf.set(hooks, flush)
+  return hooks
 }
 
 // ponytail: OpenCode treats every export as a plugin and rejects non-functions; hang
 // the test helpers off the factory instead — reachable via import, invisible to the loader.
-Object.assign(GeneseedActivity, { sidOf, nextStatus, applyEvent, acctTotals, foldDiffs, errStr, snip, safeName, activityDir, enabledFromFlag, toV1Events })
+Object.assign(GeneseedActivity, { sidOf, nextStatus, applyEvent, acctTotals, foldDiffs, errStr, snip, safeName, activityDir, enabledFromFlag, toV1Events, flushAll })
 
 // --- OpenCode 2 --------------------------------------------------------------
 // `export default { id, server, setup }` serves V1 (>= 1.3.4) and V2 from one file — why, and
@@ -895,7 +949,7 @@ async function setupV2(ctx) {
       }
     }
   })().catch((err) => log(`event stream ended: ${err?.message ?? err}`))
-  return () => controller.abort()
+  return () => { controller.abort(); flushOf.get(hooks)?.() }
 }
 
 export default { id: "geneseed-activity", server: GeneseedActivity, setup: setupV2 }

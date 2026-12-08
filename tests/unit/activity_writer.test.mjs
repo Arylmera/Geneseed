@@ -363,6 +363,87 @@ test('recordActivity reads the transcript from the stored offset on each Stop', 
   assert.equal(snap.transcript_offset, fs.statSync(tr).size);
 }));
 
+// THE PER-CALL PATH (P2). A PreToolUse fires on every gated tool call, so it rewrites the small
+// snapshot only: its timeline rows, file delta and todo list wait in the snapshot's private
+// `pending` list, and the next Stop, PreCompact or other turn event folds them into the detail file.
+// The card's own fields (status, phase, files, todos) are right after every call, and the reader
+// folds `pending` itself, so the detail route and the collisions see the call before Stop does.
+test('a tool call rewrites the snapshot only; Stop folds it into the detail', () => withBox((box) => {
+  const { main } = repos(box);
+  const root = at(box, 'cfg');
+  const send = (p, now) => recordActivity(root, JSON.stringify({ session_id: 'q', cwd: main, ...p }), { now });
+  const det = at(root, 'activity', 'q.detail.json');
+  const snapFile = at(root, 'activity', 'q.json');
+  send({ hook_event_name: 'UserPromptSubmit', prompt: 'go' }, NOW);
+  const before = fs.readFileSync(det, 'utf8');
+  send(edit('q', at(main, 'src', 'a.js'), { tool_use_id: 'tu1' }), NOW + 1);
+  send({ hook_event_name: 'PreToolUse', tool_name: 'TodoWrite', tool_use_id: 'tu2', tool_input: {
+    todos: [{ content: 'x', status: 'completed' }, { content: 'y', status: 'pending' }] } }, NOW + 2);
+  assert.equal(fs.readFileSync(det, 'utf8'), before, 'a tool call rewrote the detail file');
+  const s = readJson(snapFile);
+  assert.deepEqual([s.status, s.phase, s.updated_at], ['busy', 'TodoWrite', NOW + 2]);
+  // The edit's 'b\nc' adds 2 lines, its 'a' removes 1.
+  assert.deepEqual(s.files, { count: 1, additions: 2, deletions: 1,
+    items: [{ file: 'a.js', path: 'src/a.js', by: null, additions: 2, deletions: 1 }] });
+  assert.deepEqual(s.todos, { done: 1, total: 2,
+    items: [{ content: 'x', status: 'completed' }, { content: 'y', status: 'pending' }] });
+  // The detail route folds the pending calls in: both rows, still running, and the file.
+  const mid = apiActivityDetail({ target: root }, 'q');
+  assert.deepEqual(mid.timeline.map((r) => [r.label, r.status]),
+    [['Edit a.js', 'running'], ['TodoWrite', 'running']]);
+  assert.deepEqual(mid.session.files_all.map((f) => [f.path, Number(f.additions)]), [['src/a.js', 2]]);
+  assert.equal(Number(mid.session.todos.total), 2);
+  // Stop folds the pending calls into the detail, closes them, and empties the list.
+  send({ hook_event_name: 'Stop' }, NOW + 3);
+  const after = readJson(det);
+  assert.deepEqual(after.timeline.map((r) => [r.label, r.status]),
+    [['Edit a.js', 'completed'], ['TodoWrite', 'completed']]);
+  assert.deepEqual(after.files.items, [{ file: 'a.js', path: 'src/a.js', by: null, additions: 2, deletions: 1 }]);
+  assert.deepEqual(after.todos.total, 2);
+  assert.equal(readJson(snapFile).pending, undefined, 'Stop left calls pending');
+}));
+
+// The snapshot holds at most FILE_CAP (8) file rows. Once a session has touched more, a call on a
+// file the snapshot does not list cannot know whether the file is new, so that call takes the full
+// path and the count stays right. A run of calls with no Stop folds once 48 calls wait.
+test('a file past the card cap, and a long turn, fold into the detail', () => withBox((box) => {
+  const { main } = repos(box);
+  const root = at(box, 'cfg');
+  const send = (p, now) => recordActivity(root, JSON.stringify({ session_id: 'f', cwd: main, ...p }), { now });
+  send({ hook_event_name: 'UserPromptSubmit', prompt: 'go' }, NOW);
+  for (let i = 0; i < 10; i += 1) send(edit('f', at(main, `f${i}.js`)), NOW + 1);
+  send(edit('f', at(main, 'f9.js')), NOW + 2);          // f9 is the 10th file: not on the card
+  send(edit('f', at(main, 'f0.js')), NOW + 2);          // f0 is on the card
+  const s = readJson(at(root, 'activity', 'f.json'));
+  // 12 edits of 2 added and 1 removed line each, over 10 files.
+  assert.deepEqual([s.files.count, s.files.additions, s.files.deletions, s.files.items.length], [10, 24, 12, 8]);
+  const files = apiActivityDetail({ target: root }, 'f').session.files_all;
+  assert.deepEqual(files.map((f) => [f.path, Number(f.additions)]).filter(([, a]) => a !== 2), [['f0.js', 4], ['f9.js', 4]]);
+  for (let i = 0; i < 70; i += 1) send({ hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_use_id: `b${i}`, tool_input: { command: 'ls' } }, NOW + 3);
+  const pend = readJson(at(root, 'activity', 'f.json')).pending ?? [];
+  assert.ok(pend.length <= 48, `${pend.length} calls pending: the list is not bounded`);
+  // 12 edits and 70 shell calls: every row is in the detail route, folded or pending.
+  assert.equal(apiActivityDetail({ target: root }, 'f').timeline.length, 82);
+}));
+
+test('two sessions on one file collide before either Stops', () => withBox((box) => {
+  const { main } = repos(box);
+  const root = at(box, 'cfg');
+  fs.mkdirSync(root);
+  for (const sid of ['c1', 'c2']) {
+    const send = (p, now) => recordActivity(root, JSON.stringify({ session_id: sid, cwd: main, ...p }), { now });
+    // A first turn leaves a detail file whose list holds another file; the second turn's edit
+    // of the shared file is still pending, so only the fold can show it.
+    send({ hook_event_name: 'UserPromptSubmit', prompt: 'go' }, Date.now() / 1000);
+    send(edit(sid, at(main, `${sid}.js`)), Date.now() / 1000);
+    send({ hook_event_name: 'Stop' }, Date.now() / 1000);
+    send({ hook_event_name: 'UserPromptSubmit', prompt: 'again' }, Date.now() / 1000);
+    send(edit(sid, at(main, 'shared.js')), Date.now() / 1000);
+  }
+  assert.deepEqual(read(root).collisions.map((c) => [c.path, c.writers.map((w) => w.sid)]),
+    [['shared.js', ['c1', 'c2']]]);
+}));
+
 test('a hostile session id stays inside the activity directory', () => withBox((root) => {
   assert.equal(safeStem('../../x:y\\z'), '.._.._x_y_z');
   assert.equal(safeStem('a'.repeat(300)).length, 128);

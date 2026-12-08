@@ -6,8 +6,9 @@
  * processes rather than a resident plugin — Claude Code, OpenClaude and Bob. The web reader
  * (`js/web/activity.mjs`) cannot tell the two writers apart, and must not need to: the schema is
  * the plugin's, plus `writer: "hook"`, `host`, and the private fields below — the transcript
- * cursors `transcript_offset`/`last_message_id`, and Bob's pending `subtask_prompts`
- * (`normalizeEntry` never returns them).
+ * cursors `transcript_offset`/`last_message_id`, Bob's pending `subtask_prompts`, and the tool
+ * calls not yet folded into the detail file, `pending` (`applyToolCall`; `normalizeEntry` never
+ * returns any of them, and a reader of the detail folds `pending` in with `foldPending`).
  *
  * NOT A NEW HOOK ON EVERY TOOL CALL. `bin/geneseed-hook.mjs` calls `recordActivity` after the verb
  * the host ran anyway has decided (the gates, `context` on SessionStart and SubagentStart, `learn`),
@@ -84,6 +85,8 @@ const CONV_CAP = 60;
 const CONV_LEN = 240;
 const SNIPPET_LEN = 160;
 const SID_CAP = 128;
+/** A run of tool calls with no other event folds into the detail once this many wait (applyToolCall). */
+const PENDING_CAP = 48;
 // Edit tools count as touching a file only when they carry an edit, so a Read never counts.
 const EDIT_FIELDS = ['content', 'new_string', 'new_source', 'diff'];
 // Bob 2.2.3's edit tools, by name: `search_and_replace` carries none of the fields above.
@@ -243,6 +246,19 @@ function toolLabel(name, input) {
   return typeof named === 'string' && named ? `${name} ${snip(named, 60)}` : name;
 }
 
+/** The row of `files` keyed like `f` — `(path, by)`, or `(file, by)` when `path` is null — or undefined. */
+const findFile = (files, f) => files.find((x) => (x.path ?? null) === (f.path ?? null)
+  && (f.path != null || x.file === f.file) && (x.by ?? null) === (f.by ?? null));
+
+/** Adds one file touch `{file, path, by, additions, deletions}` to `files`, in place. */
+function addFile(files, f) {
+  const had = findFile(files, f);
+  if (!had) { files.push({ ...f }); return; }
+  // Number(): the web reader's `parseJson` hands numbers back wrapped.
+  had.additions = Number(had.additions) + Number(f.additions);
+  had.deletions = Number(had.deletions) + Number(f.deletions);
+}
+
 /**
  * Folds one tool call into the session's state: a timeline row, and its file or todo list.
  * `where` is `{cwd, root, host, by}`: where a path resolves, and who made the edit (`by`: a
@@ -261,14 +277,10 @@ function applyTool(st, name, input, t, id, status, where) {
     const raw = input.file_path ?? input.path ?? input.notebook_path;
     const file = baseOf(raw);
     if (file && (EDIT_FIELDS.some((k) => typeof input[k] === 'string') || BOB_EDITS.has(name))) {
-      const rel = relPath(raw, where);
-      const by = where.by;
-      let f = st.files.find((x) => (x.path ?? null) === rel && (rel !== null || x.file === file)
-        && (x.by ?? null) === by);
-      if (!f) { f = { file, path: rel, by, additions: 0, deletions: 0 }; st.files.push(f); }
       // `replace`/`search`: Bob's search_and_replace. apply_diff's SEARCH/REPLACE body is not parsed.
-      f.additions += lineCount(input.content ?? input.new_string ?? input.new_source ?? input.replace);
-      f.deletions += lineCount(input.old_string ?? input.search);
+      addFile(st.files, { file, path: relPath(raw, where), by: where.by,
+        additions: lineCount(input.content ?? input.new_string ?? input.new_source ?? input.replace),
+        deletions: lineCount(input.old_string ?? input.search) });
     }
   }
   if (Array.isArray(input.todos)) {
@@ -334,6 +346,13 @@ const ROLL = { SessionStart: 'idle', UserPromptSubmit: 'busy', PreToolUse: 'busy
   Stop: 'waiting-input', SessionEnd: 'ended' };
 const KNOWN = new Set([...Object.keys(ROLL), 'SubagentStart', 'SubagentStop', 'PreCompact']);
 const str = (v) => (typeof v === 'string' && v ? v : null);
+const toolOf = (p) => (typeof p.tool_name === 'string' ? p.tool_name : (typeof p.tool === 'string' ? p.tool : null));
+/** The payload's event name, Claude's key or Bob's older one; a tool payload with neither is a PreToolUse. */
+function eventOf(p) {
+  const ev = typeof p.hook_event_name === 'string' ? p.hook_event_name
+    : (typeof p.event === 'string' ? p.event : null);
+  return ev || (toolOf(p) ? 'PreToolUse' : null);
+}
 
 /**
  * The previous snapshot and detail (or null), a hook payload, and the clock → the next
@@ -348,10 +367,8 @@ const str = (v) => (typeof v === 'string' && v ? v : null);
  */
 export function applyHookEvent(prev, prevDetail, payload, now, { host = 'claude', delta = null } = {}) {
   const p = payload;
-  const tool = typeof p.tool_name === 'string' ? p.tool_name : (typeof p.tool === 'string' ? p.tool : null);
-  let ev = typeof p.hook_event_name === 'string' ? p.hook_event_name
-    : (typeof p.event === 'string' ? p.event : null);
-  if (!ev && tool) ev = 'PreToolUse';
+  const tool = toolOf(p);
+  const ev = eventOf(p);
   if (!KNOWN.has(ev)) return null;
   const compact = ev === 'SessionStart' && p.source === 'compact';
   // Bob only (it sends no transcript). Antigravity wires no `activity` hook, so it never reaches this.
@@ -490,6 +507,82 @@ export function applyHookEvent(prev, prevDetail, payload, now, { host = 'claude'
 }
 
 /**
+ * THE PER-CALL PATH. A PreToolUse fires on every gated tool call, and rewriting the detail file
+ * (up to 200 timeline rows) on each one cost 6 to 8 ms a call. So a call rewrites the small
+ * snapshot only: what it adds to the detail — its timeline rows, its file touch, its todo list —
+ * waits in the snapshot's private `pending` list (`normalizeEntry` never returns it), and the next
+ * event that takes the full path folds it in (`foldPending`): Stop, PreCompact, any other turn
+ * event, or a call this function declines. The reader folds `pending` too, so the detail route and
+ * the collisions see a call before the Stop does.
+ *
+ * The card's own fields stay right after every call: status, phase, agents and todos come from
+ * the event as before, and `files` is updated in place from the snapshot's capped list. That list
+ * is the whole list while `count` equals its length; once it is not, a touch of a file the card
+ * does not list cannot know whether the file is new, so that call returns `null` and takes the
+ * full path. So does a call that finds `PENDING_CAP` calls already waiting, which bounds the list
+ * on a turn with no Stop (Bob's, or one cut short).
+ *
+ * `prev` is the session's live snapshot; returns the next one, or `null` for the full path.
+ */
+export function applyToolCall(prev, payload, now, { host = 'claude' } = {}) {
+  const pending = Array.isArray(prev.pending) ? prev.pending : [];
+  if (eventOf(payload) !== 'PreToolUse' || pending.length >= PENDING_CAP) return null;
+  // An empty detail: what the call adds to it is exactly what comes back.
+  const next = applyHookEvent(prev, { timeline: [], conversation: [], files: null, todos: null },
+    payload, now, { host });
+  if (!next) return null;
+  const { snap, detail } = next;
+  const touched = detail.files?.items ?? [];
+  if (touched.length) {
+    const old = prev.files && Array.isArray(prev.files.items) ? prev.files : { count: 0, additions: 0, deletions: 0, items: [] };
+    const items = old.items.map((f) => ({ ...f }));
+    let count = Number(old.count) || 0;
+    for (const f of touched) {
+      if (findFile(items, f)) addFile(items, f);
+      else if (count === items.length) { items.push({ ...f }); count += 1; } else return null;
+    }
+    const sum = (k) => (Number(old[k]) || 0) + touched.reduce((a, f) => a + f[k], 0);
+    snap.files = { count, additions: sum('additions'), deletions: sum('deletions'), items: items.slice(0, FILE_CAP) };
+  } else {
+    snap.files = prev.files ?? null;
+  }
+  // A call without a todo list leaves the card's as it was (the empty detail had none).
+  if (!detail.todos) snap.todos = prev.todos ?? null;
+  const call = { rows: detail.timeline };
+  if (touched.length) call.files = touched;
+  if (detail.todos) call.todos = detail.todos;
+  snap.pending = [...pending, call];
+  return snap;
+}
+
+/**
+ * `det` (a detail object, or null) with the snapshot's `pending` calls folded in, in order: a row
+ * whose `id` is already there takes its status, any other row is appended, a file touch adds to
+ * its row, and a todo list replaces the last. Returns `det` itself when nothing is pending, and
+ * never changes its arguments: the reader calls it on what it just parsed, the writer on what it
+ * will rewrite.
+ */
+export function foldPending(snap, det) {
+  const queue = Array.isArray(snap?.pending) ? snap.pending : [];
+  if (!queue.length) return det;
+  const base = det && typeof det === 'object' ? det : {};
+  const timeline = Array.isArray(base.timeline) ? [...base.timeline] : [];
+  const files = Array.isArray(base.files?.items) ? base.files.items.map((f) => ({ ...f })) : [];
+  let todos = base.todos ?? null;
+  for (const call of queue) {
+    for (const r of Array.isArray(call?.rows) ? call.rows : []) {
+      const i = r && r.id ? timeline.findIndex((x) => x && x.id === r.id) : -1;
+      if (i >= 0) timeline[i] = { ...timeline[i], status: r.status };
+      else timeline.push(r);
+    }
+    for (const f of Array.isArray(call?.files) ? call.files : []) addFile(files, f);
+    if (call?.todos) todos = call.todos;
+  }
+  return { ...base, files: filesSummary(files, Infinity), todos,
+    agents: Array.isArray(snap.agents) ? snap.agents : (base.agents ?? []), timeline: timeline.slice(-LOG_CAP) };
+}
+
+/**
  * One hook event, recorded. `raw` is the payload text exactly as the host sent it on stdin.
  * Returns whether a snapshot was written. Throws only on an unexpected filesystem error, which
  * the entry swallows; a payload with no `session_id` or a sovereign-bypassed repo writes nothing.
@@ -509,12 +602,23 @@ export function recordActivity(root, raw, { host = 'claude', now = Date.now() / 
   // A session the sweep archived (stale while waiting on the user) resumes from its archived
   // copy, so its title and totals survive; the reader lets the live copy win the duplicate.
   let prev = readJson(snapFile);
+  const ev = eventOf(p);
+  // The per-call path: the snapshot alone (applyToolCall). A live snapshot means the directory,
+  // its `.gitignore` included, is already there.
+  if (prev && ev === 'PreToolUse') {
+    const snap = applyToolCall(prev, p, now, { host });
+    if (snap) { writeAtomic(snapFile, snap); return true; }
+  }
   let prevDet = prev ? readJson(detFile) : null;
   if (!prev) {
     prev = readJson(path.join(dir, 'archive', `${stem}.json`));
     if (prev) prevDet = readJson(path.join(dir, 'archive', `${stem}.detail.json`));
   }
-  const ev = p.hook_event_name ?? p.event;
+  if (prev?.pending) {
+    prevDet = foldPending(prev, prevDet);
+    prev = { ...prev };
+    delete prev.pending;
+  }
   const delta = (ev === 'Stop' || ev === 'PreCompact') && typeof p.transcript_path === 'string'
     ? readTranscriptDelta(p.transcript_path, prev ? Number(prev.transcript_offset) || 0 : 0) : null;
   const next = applyHookEvent(prev, prevDet, p, now, { host, delta });

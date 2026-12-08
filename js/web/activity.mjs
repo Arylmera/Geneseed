@@ -54,7 +54,9 @@ import { readText, writeText, isDir, isFile } from '../lib/fs.mjs';
 import { parseJson, isTruthy } from '../lib/json.mjs';
 import { normcase } from '../lib/paths.mjs';
 import { stripWhitespace } from '../lib/text.mjs';
-import { ARCHIVE_KEEP, ARCHIVE_MAX_AGE_SECONDS, isLive, safeStem, sweepActivity } from '../hosts/activity.mjs';
+import {
+  ARCHIVE_KEEP, ARCHIVE_MAX_AGE_SECONDS, foldPending, isLive, safeStem, sweepActivity,
+} from '../hosts/activity.mjs';
 import { installState, installTargets } from '../hosts/installs.mjs';
 import { runningLoops } from '../loop/registry.mjs';
 import { NotFound, stemOf } from './catalog.mjs';
@@ -163,8 +165,9 @@ const itemsOf = (files) => (Array.isArray(files?.items) ? files.items : []);
  * The uncapped file rows of one session (B2): the detail file's `files.items`, else the
  * snapshot's capped ones. The detail sits beside the snapshot under the same stem.
  */
-function allFiles(d, stem, session) {
-  const det = readEntry(path.join(d, `${stem}.detail.json`));
+function allFiles(d, stem, session, entry) {
+  // The hook writer's calls since the last fold wait in the snapshot (`foldPending`).
+  const det = foldPending(entry, readEntry(path.join(d, `${stem}.detail.json`)));
   return isTruthy(det?.files) ? itemsOf(det.files) : itemsOf(session.files);
 }
 
@@ -293,7 +296,7 @@ function dirEntries(d, install, now) {
     const n = normalizeEntry(entry, stemOf(name));
     const e = /** @type {Record<string, any>} */ ({ ...n, install, installs: [install], key: sessionKey(n) });
     if (isLive(entry, now)) {
-      e.files_all = allFiles(d, stemOf(name), e);
+      e.files_all = allFiles(d, stemOf(name), e, entry);
       live.push(e);
       seen.add(String(e.session_id));
     } else rest.push(e);
@@ -410,7 +413,7 @@ export function apiActivityDetail(state, sid) {
   if (!isLive(entry, nowSeconds())) session.ended = true;
   let timeline = [];
   let full = {};
-  const det = readEntry(path.join(d, `${stem}.detail.json`));
+  const det = foldPending(entry, readEntry(path.join(d, `${stem}.detail.json`)));
   if (isTruthy(det)) {
     const tl = Object.hasOwn(det, 'timeline') ? det.timeline : null;
     timeline = Array.isArray(tl) ? tl : [];
