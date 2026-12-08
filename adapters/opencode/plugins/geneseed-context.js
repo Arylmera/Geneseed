@@ -1488,28 +1488,41 @@ function parseCatFile(buf, rels) {
  * session wrote it after (`otherWrote(cardAbs, t)`). `touches` is the session's write record
  * (js/hosts/risk-touch.mjs), oldest first; `keysOf(rels)` reads those paths at the card's base.
  */
-function ownOf(touches, root, text, otherWrote, keysOf) {
+function ownOf(touches, root, text, otherWrote, keysOf, started) {
   const cardAbs = path.join(root, RISK_CARD);
   const last = touches.filter((r) => samePath(r.f, cardAbs)).at(-1);
   if (!last) return null;
   if (typeof last.w === 'string' && last.w !== contentKey(text)) return null;
   if (otherWrote(cardAbs, last.t)) return null;
-  return touchedSince(touches, root, last.t, keysOf);
+  return touchedSince(touches, root, last.t, keysOf, started);
 }
 
 /**
  * The `own` of `diffVerdict`, with no card: every file this session wrote, and as shared those it
  * first wrote since HEAD last moved (`movedAt`, ms; null: none is judged shared) whose content
- * just before that write was not HEAD's. A file first written before HEAD moved may be the
- * session's own committed work. null when the session wrote nothing under `root`.
+ * just before that write was not HEAD's and dates from before the session's start (`started`, as
+ * `touchedSince` reads it). A file first written before HEAD moved may be the session's own
+ * committed work. null when the session wrote nothing under `root`.
  */
-function ownSince(touches, root, movedAt, keysOf) {
-  const own = touchedSince(touches, root, movedAt ?? Infinity, keysOf);
+function ownSince(touches, root, movedAt, keysOf, started) {
+  const own = touchedSince(touches, root, movedAt ?? Infinity, keysOf, started);
   return own.touched.length ? own : null;
 }
 
-/** `ownOf` and `ownSince`'s common half: the files touched, and the shared ones first written at or after `since`. */
-function touchedSince(touches, root, since, keysOf) {
+/**
+ * `ownOf` and `ownSince`'s common half: the files touched, and the shared ones first written at or
+ * after `since`. Shared means BOTH: the content just before the session's first write there (`h`)
+ * was not the base's, AND that content was last changed before the session started (its mtime
+ * then, `m`, below `started`, ms). A file changed at or after the start was changed during this
+ * session, by its own shell (`sed -i`, a script, a codegen, a build), which the write record
+ * never sees (review 2026-12, C1/Q20). Accepted false negatives: another agent that changes the
+ * file after the start, and one that left it changed before the start which the session's own
+ * shell then rewrote, both read as the session's. With no start (`started` not a number), or no
+ * `m` (a record written before `m` existed, a file that did not exist), the content alone
+ * decides, as it did before: stricter, never blinder. A file the session deleted through the
+ * shell and then wrote again is still shared.
+ */
+function touchedSince(touches, root, since, keysOf, started) {
   const first = new Map();
   for (const r of touches) {
     const rel = path.relative(root, path.resolve(r.f));
@@ -1522,7 +1535,9 @@ function touchedSince(touches, root, since, keysOf) {
   const fresh = [...first].filter(([, r]) => r.t >= since && r.h !== '?').map(([rel]) => rel)
     .filter((rel) => !/[\r\n]/.test(rel));
   const keys = fresh.length ? keysOf(fresh) : new Map();
-  const shared = keys ? fresh.filter((rel) => keys.has(rel) && keys.get(rel) !== (first.get(rel).h ?? null)) : [];
+  const ownChange = (r) => typeof started === 'number' && Number.isFinite(started) && typeof r.m === 'number' && r.m >= started;
+  const shared = keys ? fresh.filter((rel) => keys.has(rel) && keys.get(rel) !== (first.get(rel).h ?? null)
+    && !ownChange(first.get(rel))) : [];
   return { touched: [...first.keys()], shared, fold: process.platform === 'win32' };
 }
 // ---- risk card twin: END
@@ -1532,8 +1547,17 @@ const RISK_SEEN = new Map()   // sessionID -> the card text (or no-card latch) t
 // What each session wrote, in this process: the twin of js/hosts/risk-touch.mjs's on-disk record,
 // kept in memory because OpenCode runs one process for its sessions. `CARD_WRITER`: who wrote a
 // card path last. A file changed through the shell tool is not recorded, as on Claude Code.
-const TOUCHED = new Map()     // sessionID -> [{ t, f, h, w? }], oldest first
+const TOUCHED = new Map()     // sessionID -> [{ t, f, h, m?, w? }], oldest first
 const CARD_WRITER = new Map() // card path (case-folded on Windows) -> { sid, t }
+// When each session started (ms), as `touchedSince` reads `started`: the session's own
+// `time.created`, else the moment this process saw `session.created`. A session already running
+// when the plugin loaded has none, and the content alone decides whether a file is shared.
+const SESSION_START = new Map() // sessionID -> ms
+function noteSessionStart(sid, info) {
+  if (!sid || SESSION_START.has(sid)) return
+  const c = info?.time?.created
+  SESSION_START.set(sid, typeof c === "number" && Number.isFinite(c) ? c : Date.now())
+}
 const RISK_TOOLS = new Set(["edit", "write", "patch", "apply_patch", "multiedit"])
 const cardKey = (f) => (process.platform === "win32" ? path.resolve(f).toLowerCase() : path.resolve(f))
 // js/hosts/risk-touch.mjs's twins, copied by `node tests/twins.mjs --write`.
@@ -1555,10 +1579,12 @@ async function noteTouch(root, sid, tool, args) {
     const t = Date.now()
     for (const p of named) {
       const f = path.resolve(root, p)
+      // `m`: the mtime just before this write, from the stat the key needs anyway (risk-touch.mjs's `keyOf`).
+      let m
       const h = await fs.stat(f).then(
-        (st) => (st.size > 2 * 1024 * 1024 ? "?" : fs.readFile(f, "utf8").then(contentKey, () => "?")),
+        (st) => { m = st.mtimeMs; return st.size > 2 * 1024 * 1024 ? "?" : fs.readFile(f, "utf8").then(contentKey, () => "?") },
         (e) => (e?.code === "ENOENT" || e?.code === "ENOTDIR" ? null : "?"))
-      const row = { t, f, h }
+      const row = m === undefined ? { t, f, h } : { t, f, h, m }
       if (path.basename(f) === "risk-card.json" && path.basename(path.dirname(f)) === ".geneseed") {
         await fs.mkdir(path.dirname(f), { recursive: true }).catch(() => {})
         await fs.writeFile(path.join(path.dirname(f), ".gitignore"), GENESEED_GITIGNORE, { flag: "wx" }).catch(() => {})
@@ -1601,7 +1627,7 @@ async function noteRisk(root, sid) {
     // Another session's card, or one no write of this process made: not this session's.
     const own = ownOf(TOUCHED.get(sid) ?? [], gitRoot, text,
       (c, t) => { const w = CARD_WRITER.get(cardKey(c)); return Boolean(w && w.sid !== sid && w.t > t) },
-      riskBaseKeys(git, base))
+      riskBaseKeys(git, base), SESSION_START.get(sid))
     if (!own) return
     const diff = git(["diff", "--numstat", base, "--"])
     if (diff.status !== 0) return
@@ -1656,7 +1682,7 @@ async function noteDiffRisk(gitRoot, sid) {
       tail = buf.toString("utf8")
     } finally { await fh.close() }
   } catch { /* no reflog: no file is judged shared */ }
-  const own = ownSince(touches, gitRoot, reflogMovedAt(tail, base), riskBaseKeys(git, base))
+  const own = ownSince(touches, gitRoot, reflogMovedAt(tail, base), riskBaseKeys(git, base), SESSION_START.get(sid))
   if (!own) return
   const diff = git(["diff", "--numstat", base, "--"])
   if (diff.status !== 0) return
@@ -2272,7 +2298,9 @@ export const GeneseedContext = async (ctx) => {
       const sid =
         event.properties?.sessionID ?? event.payload?.sessionID ??
         event.properties?.info?.id ?? event.payload?.info?.id
-      if (event.type === "session.deleted") { modelPins.delete(sid); RISK.delete(sid); RISK_SEEN.delete(sid); TOUCHED.delete(sid); return }
+      if (event.type === "session.deleted") { modelPins.delete(sid); RISK.delete(sid); RISK_SEEN.delete(sid); TOUCHED.delete(sid); SESSION_START.delete(sid); return }
+      // Before the early returns below: an install with injection off still re-scores its risk.
+      if (event.type === "session.created") noteSessionStart(sid, event.properties?.info ?? event.payload?.info)
       if (event.type === "session.idle" && !(await bypassed(root))) await noteRisk(root, sid)
       if (INJECT_OFF) return
       if (await bypassed(root)) return
@@ -2479,6 +2507,9 @@ async function setupV2(ctx) {
         if (!(await bypassed(root).catch(() => true))) await noteRisk(root, sid)
         continue
       }
+      // The session's start, whatever the delivery (`noteSessionStart`). V2's `session.created`
+      // shape is unverified past `sessionID`: without a `time.created` the start is this moment.
+      if (ev?.type === "session.created") noteSessionStart(ev.data?.sessionID ?? ev.properties?.sessionID, ev.data?.info ?? ev.data)
       if (ev?.type !== "session.created" || !VISIBLE || INJECT_OFF) continue
       const d = ev.data ?? {}
       try {

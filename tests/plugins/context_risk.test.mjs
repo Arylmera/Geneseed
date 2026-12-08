@@ -119,6 +119,38 @@ test("OpenCode V1: a file another agent had changed before this session wrote it
   assert.ok(g.startsWith("/*\n"), "the card's .geneseed/ got its personal .gitignore")
 })
 
+// The session's start (review 2026-12, C1/Q20), the twin of the Claude hook's transcript read: the
+// `time.created` of `session.created`. A changed file is shared only when its content dates from
+// before that start; one changed after it is the session's own shell work. A session already
+// running when the plugin loaded has no start here: the content alone decides, as before.
+// Each case pins the mtime by hand, and each uses its own session id (the plugin's maps are
+// module-wide).
+const START = Date.parse("2026-12-08T10:00:00.000Z")
+const created = (r, sid, info = { id: sid, time: { created: START } }) =>
+  r.hooks.event({ event: { type: "session.created", properties: { info } } })
+const mtime = (r, rel, ms) => fs.utimes(path.join(r.repo, rel), ms / 1000, ms / 1000)
+
+test("OpenCode V1: a file the session changed after it started is not shared; one changed before is", async () => {
+  // Each row: what it shows, the session id, whether session.created was seen, the file's mtime, said?
+  const rows = [
+    ["changed after the start: the session's own shell", "zs-after", true, START + 1000, false],
+    ["changed before the start: another agent's", "zs-before", true, START - 1000, true],
+    ["no session.created in this process: no start, the content decides", "zs-none", false, START + 1000, true],
+  ]
+  for (const [what, sid, seen, at, want] of rows) {
+    const r = await setup()
+    if (seen) await created(r, sid)
+    await r.writeCard({ actions: ["logic"], writeSet: ["src/a.js"] }, sid)
+    await r.write("src/a.js", "changed\n")
+    await mtime(r, "src/a.js", at)
+    await r.touch("src/a.js", "mine\n", sid)
+    await r.idle(sid)
+    const msgs = await r.request(sid)
+    assert.equal(said(msgs), want, what)
+    if (want) assert.match(msgs.at(-1).parts[0].text, /another agent had changed before this session wrote it: src\/a\.js/, what)
+  }
+})
+
 test("OpenCode V1: an apply_patch write is this session's too", async () => {
   const r = await setup()
   await r.writeCard({ actions: ["logic"], writeSet: ["src/a.js"] })

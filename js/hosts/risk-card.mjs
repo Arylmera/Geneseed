@@ -31,7 +31,11 @@
  * their work. The gate judges a card only when the stopping session wrote it last, and scores only
  * the rows of the files that session wrote (`ownOf`, from the record ./risk-touch.mjs keeps). A
  * file another agent had changed before the session's first write after the card is a reason of
- * its own. Files changed through a shell are not recorded, so the gate does not see them.
+ * its own. Files changed through a shell are not recorded, so the gate does not see them; one the
+ * session changed through its shell after it started, then wrote, is its own (`touchedSince`).
+ * Accepted false negative: a file another agent changes after the session started reads as the
+ * session's own. With no start known (no transcript line of its own in the head), the content
+ * alone decides, as before.
  *
  * ONCE PER CARD. The block is recorded with the card's text; the same card never blocks twice.
  * After the user approves, the session rewrites the card to what the change really is, and the
@@ -165,28 +169,41 @@ function parseCatFile(buf, rels) {
  * session wrote it after (`otherWrote(cardAbs, t)`). `touches` is the session's write record
  * (js/hosts/risk-touch.mjs), oldest first; `keysOf(rels)` reads those paths at the card's base.
  */
-function ownOf(touches, root, text, otherWrote, keysOf) {
+function ownOf(touches, root, text, otherWrote, keysOf, started) {
   const cardAbs = path.join(root, RISK_CARD);
   const last = touches.filter((r) => samePath(r.f, cardAbs)).at(-1);
   if (!last) return null;
   if (typeof last.w === 'string' && last.w !== contentKey(text)) return null;
   if (otherWrote(cardAbs, last.t)) return null;
-  return touchedSince(touches, root, last.t, keysOf);
+  return touchedSince(touches, root, last.t, keysOf, started);
 }
 
 /**
  * The `own` of `diffVerdict`, with no card: every file this session wrote, and as shared those it
  * first wrote since HEAD last moved (`movedAt`, ms; null: none is judged shared) whose content
- * just before that write was not HEAD's. A file first written before HEAD moved may be the
- * session's own committed work. null when the session wrote nothing under `root`.
+ * just before that write was not HEAD's and dates from before the session's start (`started`, as
+ * `touchedSince` reads it). A file first written before HEAD moved may be the session's own
+ * committed work. null when the session wrote nothing under `root`.
  */
-function ownSince(touches, root, movedAt, keysOf) {
-  const own = touchedSince(touches, root, movedAt ?? Infinity, keysOf);
+function ownSince(touches, root, movedAt, keysOf, started) {
+  const own = touchedSince(touches, root, movedAt ?? Infinity, keysOf, started);
   return own.touched.length ? own : null;
 }
 
-/** `ownOf` and `ownSince`'s common half: the files touched, and the shared ones first written at or after `since`. */
-function touchedSince(touches, root, since, keysOf) {
+/**
+ * `ownOf` and `ownSince`'s common half: the files touched, and the shared ones first written at or
+ * after `since`. Shared means BOTH: the content just before the session's first write there (`h`)
+ * was not the base's, AND that content was last changed before the session started (its mtime
+ * then, `m`, below `started`, ms). A file changed at or after the start was changed during this
+ * session, by its own shell (`sed -i`, a script, a codegen, a build), which the write record
+ * never sees (review 2026-12, C1/Q20). Accepted false negatives: another agent that changes the
+ * file after the start, and one that left it changed before the start which the session's own
+ * shell then rewrote, both read as the session's. With no start (`started` not a number), or no
+ * `m` (a record written before `m` existed, a file that did not exist), the content alone
+ * decides, as it did before: stricter, never blinder. A file the session deleted through the
+ * shell and then wrote again is still shared.
+ */
+function touchedSince(touches, root, since, keysOf, started) {
   const first = new Map();
   for (const r of touches) {
     const rel = path.relative(root, path.resolve(r.f));
@@ -199,10 +216,50 @@ function touchedSince(touches, root, since, keysOf) {
   const fresh = [...first].filter(([, r]) => r.t >= since && r.h !== '?').map(([rel]) => rel)
     .filter((rel) => !/[\r\n]/.test(rel));
   const keys = fresh.length ? keysOf(fresh) : new Map();
-  const shared = keys ? fresh.filter((rel) => keys.has(rel) && keys.get(rel) !== (first.get(rel).h ?? null)) : [];
+  const ownChange = (r) => typeof started === 'number' && Number.isFinite(started) && typeof r.m === 'number' && r.m >= started;
+  const shared = keys ? fresh.filter((rel) => keys.has(rel) && keys.get(rel) !== (first.get(rel).h ?? null)
+    && !ownChange(first.get(rel))) : [];
   return { touched: [...first.keys()], shared, fold: process.platform === 'win32' };
 }
 // ---- risk card twin: END
+
+/** How much of a transcript's head `sessionStartOf` reads: never the whole file, which can be many MB. */
+const START_HEAD_BYTES = 64 * 1024;
+
+/**
+ * When the stopping session started (ms), or null: the first `timestamp` in the head of its
+ * transcript (`transcript_path`) on a line that carries its own `sessionId`. Claude Code writes a
+ * `queue-operation` line with both before anything else; a SessionStart hook's output line can be
+ * some 10 KB, so the head is 64 KB, never the whole file. A line that carries another session id
+ * (a resume can copy another session's lines in) is passed over. No transcript, no such line in
+ * the head, or an unreadable file: null, and `touchedSince` keeps the content-only rule. Read on
+ * Stop only, once, and only when the session wrote a file.
+ */
+function sessionStartOf(meta) {
+  const file = meta && meta.transcript_path;
+  const sid = meta && meta.session_id;
+  if (typeof file !== 'string' || !file || typeof sid !== 'string' || !sid) return null;
+  let fd;
+  try {
+    fd = openSync(file, 'r');
+    const buf = Buffer.alloc(START_HEAD_BYTES);
+    const n = readSync(fd, buf, 0, START_HEAD_BYTES, 0);
+    const lines = buf.subarray(0, n).toString('utf8').split('\n');
+    if (n === START_HEAD_BYTES) lines.pop(); // the last line may be cut: not read
+    for (const line of lines) {
+      let r;
+      try { r = JSON.parse(line); } catch { continue; }
+      if (!r || r.sessionId !== sid || typeof r.timestamp !== 'string') continue;
+      const t = Date.parse(r.timestamp);
+      if (Number.isFinite(t)) return t;
+    }
+    return null;
+  } catch {
+    return null;
+  } finally {
+    if (fd !== undefined) try { closeSync(fd); } catch { /* closed */ }
+  }
+}
 
 /**
  * `git -C <root> …`, hardened as js/hosts/loss.mjs's is: the repo is not trusted, and its own
@@ -253,8 +310,10 @@ export function riskGate(meta, args, install) {
     const flag = flagFile(install, meta);
     try { if (flag && JSON.parse(readFileSync(flag, 'utf8')).card === hash) return null; } catch { /* none yet */ }
     // Another session's card, or one no gate saw written: not this session's to answer for.
-    const own = ownOf(readTouches(install, meta.session_id), root, text,
-      (card, t) => writtenSinceByOther(install, meta.session_id, card, t), (rels) => baseKeys(root, base, rels));
+    const touches = readTouches(install, meta.session_id);
+    const own = touches.length ? ownOf(touches, root, text,
+      (card, t) => writtenSinceByOther(install, meta.session_id, card, t), (rels) => baseKeys(root, base, rels),
+      sessionStartOf(meta)) : null;
     if (!own) return null;
     const diff = git(root, ['diff', '--numstat', base, '--']);
     if (diff.status !== 0) {
@@ -351,7 +410,7 @@ function diffGate(meta, args, install, root) {
   if (!touches.length) return null;
   const base = headCommit(root);
   if (!base) return null;
-  const own = ownSince(touches, root, headMovedAt(root, base), (rels) => baseKeys(root, base, rels));
+  const own = ownSince(touches, root, headMovedAt(root, base), (rels) => baseKeys(root, base, rels), sessionStartOf(meta));
   if (!own) return null;
   const diff = git(root, ['diff', '--numstat', base, '--']);
   if (diff.status !== 0) {
