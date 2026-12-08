@@ -21,7 +21,7 @@ import { printErr, withDiscardableStderr, isDir, isFile, readText } from '../lib
 import { toPlatformPath, normcase } from '../lib/paths.mjs';
 import { sharedPaths, machineDir } from '../lib/machine-dir.mjs';
 import { blockOf } from '../lib/managed-block.mjs';
-import { mainWorktreeOf } from './gitref.mjs';
+import { gitRootOf, mainWorktreeOf, trackedFiles } from './gitref.mjs';
 
 /** The marker a project built `--shared-tier on` carries, and its one reader. The OpenCode context plugin holds a copy. */
 export const SHARED_TIER_LINE = 'Shared tier: on';
@@ -171,6 +171,11 @@ export function sovereignBypass(root, cwd = process.cwd()) {
  * the settings file the manifest names (`projectWiresVerb`). A manifest or settings file that
  * does not parse, or carries no such group, is false: the gate stays loud.
  *
+ * ONLY AN INSTALL THIS MACHINE MADE SILENCES (review 2026-12, S1). A cloned repo can track a forged
+ * manifest and settings file, so the settings file must be untracked (every emit git-ignores it),
+ * and the recorded command must start with this machine's shim and carry the candidate's own
+ * `--root` (`emittedFor`). Even then the git-gate skips only its process-5 ask (`gitGate`).
+ *
  * LIVES HERE, beside `sovereignBypass`, for the same reason: the gates must not import
  * `hooks-context.mjs`. Any failure (a `~user` root `resolvePath` refuses) is false: a gate that
  * cannot tell keeps gating.
@@ -197,7 +202,7 @@ export function globalHookStandingDown(hookRoot, projectDir, host, verb) {
       if (normcase(resolvePath(cand)) === normcase(resolvePath(hookRoot))) return false;
       if (isHostGlobalDir(null, cand)) return false;
       if (isDir(path.join(cand, DISABLED_STASH, markerHost))) return false;
-      return projectWiresVerb(cand, verb);
+      return projectWiresVerb(cand, verb, path.join(projectDir, marker));
     });
   } catch {
     return false;
@@ -322,11 +327,63 @@ export function hooksOnFile(file, loaded) {
  * Does the project install at `cand` really run `verb`? A live recorded handler
  * (`liveRecordedHooks`) must run it; what cannot be verified does not silence a gate.
  */
-function projectWiresVerb(cand, verb) {
-  // Every emitted command is `<runner> <verb> --root|--memory …` (`claudeHookGroups`), behind a
-  // leading `& ` in the PowerShell form.
-  return liveRecordedHooks(cand).some(([, h]) => h.command.includes(` ${verb} --`));
+function projectWiresVerb(cand, verb, spelled = cand) {
+  // A FORGED INSTALL MUST NOT SILENCE A GATE (review 2026-12, S1). A cloned repo can track a
+  // manifest and a settings file that "record" a wired project gate; every emit git-ignores the
+  // hook settings file, so a tracked one is not an install this machine made.
+  // The index read is last: it parses the whole index, and the command test settles most cases.
+  if (!liveRecordedHooks(cand).some(([, h]) => emittedFor(h.command, verb, [cand, spelled]))) return false;
+  let managed;
+  try { managed = JSON.parse(readText(path.join(cand, GLOBAL_MANIFEST)))?.managed; } catch { return false; }
+  return untrackedByGit(settingsFile(cand, managed));
 }
+
+/**
+ * Is `file` absent from its repository's index — untracked, or git-ignored and never added? No
+ * repository at all is untracked. An index that cannot be read whole (`trackedFiles` null) is
+ * "cannot tell", which is false here: the gate keeps gating. fs only, never `git`: the hook path
+ * may not start a process (ADR 0002). Windows compares case-folded, as git does there by default.
+ */
+function untrackedByGit(file) {
+  const root = gitRootOf(path.dirname(file));
+  if (!root) return true;
+  const tracked = trackedFiles(root);
+  if (!tracked) return false;
+  const rel = path.relative(root, file).split(path.sep).join('/');
+  if (process.platform !== 'win32') return !tracked.has(rel);
+  const want = rel.toLowerCase();
+  for (const t of tracked) if (t.toLowerCase() === want) return false;
+  return true;
+}
+
+/**
+ * The machine's hook shim, `$GENESEED_HOME/bin/geneseed-hook[.cmd]` — `hookShimPath` in
+ * `./shim.mjs`, inlined because that module imports this one (tests/unit/stand_down_forgery.test.mjs
+ * pins the two equal).
+ */
+function machineHookShim() {
+  const home = process.env.GENESEED_HOME ? expanduser(process.env.GENESEED_HOME) : path.join(os.homedir(), '.geneseed');
+  return path.join(home, 'bin', SHIM_MARK + (process.platform === 'win32' ? '.cmd' : ''));
+}
+
+/**
+ * Does `command` run `verb` the way an emit of THIS machine writes it, for the install at one of
+ * `roots`? It must START with the machine's shim, or with the direct form `hookPrefix` falls back
+ * to (this node, this checkout's `bin/geneseed-hook.mjs`), behind the PowerShell form's `& `; and
+ * it must carry that install's own `--root` (or `--memory <root>/memory`, `ownHookVerb`). A
+ * command that merely contains ` <verb> --` is anyone's. On Windows `/` and `\` name the same
+ * file, so the command is read with every `/` as `\` there, and case-folded.
+ */
+function emittedFor(command, verb, roots) {
+  const win = process.platform === 'win32';
+  const spelled = win ? command.replace(/\//g, '\\') : command;
+  const fold = (s) => (win ? s.toLowerCase() : s);
+  const heads = [`"${machineHookShim()}"`, `"${process.execPath}" "${HOOK_ENTRY}"`].map(fold);
+  const readings = [spelled, spelled.replace(/`([`$])/g, '$1')].map((c) => fold(c.replace(/^& /, '')));
+  if (!readings.some((c) => heads.some((h) => c.startsWith(`${h} `)))) return false;
+  return roots.some((r) => ownHookVerb(spelled, r) === verb);
+}
+const HOOK_ENTRY = path.resolve(import.meta.dirname, '..', '..', 'bin', 'geneseed-hook.mjs');
 
 /**
  * The file this install's hooks were actually wired into.

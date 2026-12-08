@@ -359,8 +359,9 @@ test('a global agy learn stands down on the PAYLOAD cwd project install, not the
   writeFileSync(t, `${JSON.stringify({ step_index: 0, type: 'USER_INPUT', status: 'DONE', content: 'why '.repeat(80) })}\n`
     + `${JSON.stringify({ step_index: 1, type: 'PLANNER_RESPONSE', status: 'DONE', content: 'because '.repeat(30) })}\n`);
   const log = path.join(elsewhere, 'calls.log');
+  // The emit's GENESEED_HOME: the hook runs on the machine that emitted, through its shim (S1).
   const env = { ...process.env, ...homeOverrides(path.join(elsewhere, 'home')), GENESEED_LLM: `node ${FAKE_LLM}`,
-    FAKE_LLM_LOG: log, GENESEED_LEARN_INLINE: '1' };
+    FAKE_LLM_LOG: log, GENESEED_LEARN_INLINE: '1', GENESEED_HOME: cellEnv(HOME).GENESEED_HOME };
   delete env.GENESEED_LEARN_CHILD;
   // I1: an agy started from a Claude Code terminal inherits CLAUDE_PROJECT_DIR; on agy the payload cwd wins.
   env.CLAUDE_PROJECT_DIR = fresh('unrelated');
@@ -387,7 +388,8 @@ test("a global agy tool-gate's usage count stands down on the PAYLOAD cwd projec
   const elsewhere = fresh('usage-elsewhere');
   const ledger = path.join(glob, 'notebook', 'usage.jsonl');
   const count = () => (existsSync(ledger) ? readFileSync(ledger, 'utf8').trim().split('\n').filter(Boolean).length : 0);
-  const base = { ...process.env, ...homeOverrides(path.join(elsewhere, 'home')) };
+  // The emit's GENESEED_HOME: the hook runs on the machine that emitted, through its shim (S1).
+  const base = { ...process.env, ...homeOverrides(path.join(elsewhere, 'home')), GENESEED_HOME: cellEnv(HOME).GENESEED_HOME };
   for (const k of ['GENESEED_NO_USAGE', 'GENESEED_STACK_GLOBAL', 'GENESEED_LEARN_CHILD', 'CLAUDE_PROJECT_DIR']) delete base[k];
   const call = (cwd, claudeDir) => {
     const env = { ...base, ...(claudeDir ? { CLAUDE_PROJECT_DIR: claudeDir } : {}) };

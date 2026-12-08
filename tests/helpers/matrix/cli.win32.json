@@ -635,7 +635,7 @@
       ],
       "world": {
         "home/.claude/.geneseed-manifest.json": "{\"owned\": []}\n",
-        "repo/.claude/.geneseed-manifest.json": "{\"owned\": [], \"managed\": {\"settings_hooks\": [{\"event\": \"SessionStart\", \"group\": {\"hooks\": [{\"type\": \"command\", \"command\": \"geneseed-hook context --root \\\"repo/.claude\\\" || exit 0\"}]}}]}}\n",
+        "repo/.claude/.geneseed-manifest.json": "{\"owned\": [], \"managed\": {\"settings_hooks\": [{\"event\": \"SessionStart\", \"group\": {\"hooks\": [{\"type\": \"command\", \"command\": \"\\\"{home/}/.geneseed/bin/geneseed-hook.cmd\\\" context --root \\\"{repo/}/.claude\\\" || exit 0\"}]}}]}}\n",
         "repo/CLAUDE.md": "# Instructions\n\nBe careful.\n",
         "repo/NOTES.md": "loose root markdown — lazy, not eager\n",
         "repo/README.md": "# Project\n\nThe readme.\n",
@@ -645,7 +645,7 @@
         "repo/docs/node_modules/vendored.md": "must never be listed\n",
         "repo/packages/widget/README.md": "# widget\n",
         "repo/packages/widget/index.js": "// not markdown\n",
-        "repo/.claude/settings.json": "{\"hooks\": {\"SessionStart\": [{\"hooks\": [{\"type\": \"command\", \"command\": \"geneseed-hook context --root \\\"repo/.claude\\\" || exit 0\"}]}]}}\n"
+        "repo/.claude/settings.json": "{\"hooks\": {\"SessionStart\": [{\"hooks\": [{\"type\": \"command\", \"command\": \"\\\"{home/}/.geneseed/bin/geneseed-hook.cmd\\\" context --root \\\"{repo/}/.claude\\\" || exit 0\"}]}]}}\n"
       }
     },
     {

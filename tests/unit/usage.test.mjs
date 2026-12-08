@@ -24,6 +24,7 @@ import { spawnSync } from 'node:child_process';
 import { recordSlash, recordUse, slashSkillOf, usageOf, USAGE_LEDGER } from '../../js/hosts/usage.mjs';
 import { usageSummary } from '../../js/web/usage-api.mjs';
 import { makeSandbox } from '../helpers/sandbox.mjs';
+import { wiredGroups } from '../helpers/wired_install.mjs';
 import { ROOT } from '../helpers/web_fixture.mjs';
 
 const TABLE = [
@@ -379,7 +380,7 @@ test('activity counts a typed /skill silently through the real hook binary', () 
 // install's ledger, so the global copy must stand its COUNT down when the session's project dir
 // holds a live, wired project install (`globalHookStandingDown`). The project install is wired
 // the way a real emit records it (manifest `managed.settings_hooks` + the settings file still
-// running the verb). Two perturbations, each required to move the count back to the global:
+// running the verb, each command as this machine's emit writes it: `wiredGroups`). Two perturbations, each required to move the count back to the global:
 // the project wiring neither `tool-gate` nor `activity` (only `context`), and
 // `GENESEED_STACK_GLOBAL`, which stacks the two on purpose.
 test('the global install stands its count down beside a wired project install', () => {
@@ -392,7 +393,7 @@ test('the global install stands its count down beside a wired project install', 
     fs.mkdirSync(projCfg, { recursive: true });
     skillAt(path.join(global, 'skills'), 'develop');
     const wire = (verbs) => {
-      const groups = verbs.map((verb) => ({ event: 'X', group: { hooks: [{ type: 'command', command: `hook ${verb} --root r` }] } }));
+      const groups = wiredGroups(projCfg, verbs);
       fs.writeFileSync(path.join(projCfg, '.geneseed-manifest.json'), JSON.stringify({ managed: { settings_hooks: groups } }));
       fs.writeFileSync(path.join(projCfg, 'settings.json'), JSON.stringify({ hooks: { X: groups.map((g) => g.group) } }));
     };
@@ -427,8 +428,7 @@ test('beside a project install, every call is counted once, a global-only skill 
     fs.mkdirSync(path.join(global, 'notebook'), { recursive: true });
     fs.mkdirSync(path.join(projCfg, 'notebook'), { recursive: true });
     skillAt(path.join(global, 'skills'), 'nas');
-    const groups = ['context', 'tool-gate', 'activity']
-      .map((verb) => ({ event: 'X', group: { hooks: [{ type: 'command', command: `hook ${verb} --root r` }] } }));
+    const groups = wiredGroups(projCfg, ['context', 'tool-gate', 'activity']);
     fs.writeFileSync(path.join(projCfg, '.geneseed-manifest.json'), JSON.stringify({ managed: { settings_hooks: groups } }));
     fs.writeFileSync(path.join(projCfg, 'settings.json'), JSON.stringify({ hooks: { X: groups.map((g) => g.group) } }));
     const env = hookEnv({ CLAUDE_PROJECT_DIR: proj, CLAUDE_CONFIG_DIR: global });
