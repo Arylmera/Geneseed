@@ -36,7 +36,7 @@
   "plan": "Task with several steps or files: write a plan file first, track each step.",
   "ponytail": "\"Ponytail\", \"be lazy\", \"yagni\", \"do less\", over-engineering: laziest fix.",
   "profile": "User wants the agent to know who they are, PROFILE.md a stub: interview, draft.",
-  "prose": "Human-facing prose (commit body, PR, docs, reply): write it so it reads human.",
+  "prose": "Prose for people (PR, commit body, docs, issue or review reply): write it human.",
   "prototype": "Design question needing a runnable answer, \"does this feel right\": prototype.",
   "react": "React components, hooks, state, data fetching in a Vite or webpack app (TS/JS).",
   "react-testing": "React tests with Jest, Testing Library, MSW: write or fix them.",
@@ -56,6 +56,6 @@
   "teach": "User asks to be taught something, or to have what they know tested: teach, quiz.",
   "token-report": "Token or context usage, \"how full is the context\", what eats it: tables report.",
   "wayfinder": "Work too big for one session, route unclear: map it as decision tickets.",
-  "wiki": "Needs the user's machine-wide knowledge base, or a cross-project fact to save.",
+  "wiki": "User's knowledge base: look a note up, or save a fact for all their projects.",
   "worktree": "\"Worktree\", \"isolate this\", work must not share the checkout: own git worktree."
 }
