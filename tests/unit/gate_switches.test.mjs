@@ -27,7 +27,7 @@ import { doctrinesOfDir, excludedRulesOfDir, gatesOfDir } from '../../js/hosts/i
 import { GLOBAL_MANIFEST, carrierName, gateCarrierText } from '../../js/hosts/hosts.mjs';
 import { buildActionCmds } from '../../js/web/actions.mjs';
 import { webState } from '../../js/web/state.mjs';
-import { claudeHookGroups } from '../../js/hosts/settings.mjs';
+import { hookGroups } from '../../js/hosts/settings-groups.mjs';
 import { hookRunnerEntry } from '../../js/hosts/shim.mjs';
 import { statusData, statusLines } from '../../js/inspect/status.mjs';
 import { BAD_COMMAND, DISARMED_BAD_COMMAND, badCommandFor } from '../../js/inspect/checks-probe.mjs';
@@ -241,7 +241,7 @@ test('a global OpenCode install keeps both switches through a rebuild', () => {
 test('the hook commands carry --no-secrets-gate / --no-done-gate only when off', () => {
   withDir((d) => {
     const cfg = path.join(d, 'cfg');
-    const cmds = (host, gates) => Object.entries(claudeHookGroups(cfg, hookRunnerEntry(), null, [], host, gates))
+    const cmds = (host, gates) => Object.entries(hookGroups(cfg, hookRunnerEntry(), null, [], host, gates))
       .flatMap(([event, gs]) => gs.flatMap((g) => g.hooks.map((h) => ({ event, matcher: g.matcher, command: h.command }))));
     for (const host of ['claude', 'openclaude', 'bob']) {
       const armed = cmds(host);

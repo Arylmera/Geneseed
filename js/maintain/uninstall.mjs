@@ -61,12 +61,11 @@ import {
   SRC_DIRS_MARKER, bundleFiles, hashesOf, ownedState, ownedWithin, recordedDenies, recordedEdit,
   recordedGates,
 } from '../hosts/owned.mjs';
+import { atomicWriteJson, loadJsonObject, settingsIntegrityCheck } from '../hosts/settings-core.mjs';
+import { opencodeTarget, OWNED_VERDICT } from '../hosts/settings-opencode.mjs';
 import {
-  atomicWriteJson, loadJsonObject, opencodeTarget,
-  OWNED_VERDICT,
-  settingsIntegrityCheck, unwireClaudeExcludes,
-  unwireClaudeSettings, unwireClaudeEnv, unwireClaudeListing,
-} from '../hosts/settings.mjs';
+  unwireClaudeExcludes, unwireClaudeSettings, unwireClaudeEnv, unwireClaudeListing,
+} from '../hosts/settings-claude.mjs';
 import {
   OPENCODE_SENTINEL, managedBlockRemove,
 } from '../lib/managed-block-file.mjs';

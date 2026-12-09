@@ -17,9 +17,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 
-import {
-  claudeHookGroups, mergeClaudeSettings, ownHandler, settingsIntegrityCheck, unwireClaudeSettings,
-} from '../../js/hosts/settings.mjs';
+import { hookGroups } from '../../js/hosts/settings-groups.mjs';
+import { mergeClaudeSettings, unwireClaudeSettings } from '../../js/hosts/settings-claude.mjs';
+import { ownHandler, settingsIntegrityCheck } from '../../js/hosts/settings-core.mjs';
 import { hookRunnerEntry, hookShimPath } from '../../js/hosts/shim.mjs';
 import { claudeUninstall } from '../../js/maintain/uninstall.mjs';
 import { GLOBAL_MANIFEST } from '../../js/hosts/hosts.mjs';
@@ -457,13 +457,13 @@ test('ownHandler: the shim, a hook verb and this install\'s root, all three', ()
 
 test('every handler the emitter writes carries the signature, one to a group', () => {
   // The merge keys a slot on its group's single handler, and can only replace what `ownHandler`
-  // recognises: a verb added to `claudeHookGroups` but not to the signature's verb list would be
+  // recognises: a verb added to `hookGroups` but not to the signature's verb list would be
   // appended again on every emit.
   withDir((d) => {
     const cfg = path.join(d, 'cfg');
     for (const host of ['claude', 'openclaude', 'bob']) {
       for (const platform of ['linux', 'win32']) {
-        const groups = claudeHookGroups(cfg, { ...hookRunnerEntry(), platform }, null, [], host);
+        const groups = hookGroups(cfg, { ...hookRunnerEntry(), platform }, null, [], host);
         for (const [event, gs] of Object.entries(groups)) {
           for (const g of gs) {
             assert.equal(g.hooks.length, 1, `${host} ${event}: a group with ${g.hooks.length} handlers`);

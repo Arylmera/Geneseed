@@ -24,7 +24,9 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import test, { after } from 'node:test';
 
-import { claudeHookGroups, mergeClaudeSettings, toAntigravityHooks } from '../../js/hosts/settings.mjs';
+import { hookGroups } from '../../js/hosts/settings-groups.mjs';
+import { mergeClaudeSettings } from '../../js/hosts/settings-claude.mjs';
+import { toAntigravityHooks } from '../../js/hosts/settings-antigravity.mjs';
 import { hookRunnerEntry } from '../../js/hosts/shim.mjs';
 import { restoreProcessHome, sandboxProcessHome, withGeneseedHome } from '../helpers/sandbox.mjs';
 
@@ -72,7 +74,7 @@ function rowsOf(groups) {
 for (const [host, rows] of [['claude', CLAUDE], ['openclaude', OPENCLAUDE], ['bob', BOB]]) {
   test(`${host}: every hook's timeout and onFailure, as emitted`, () => {
     withGeneseedHome((home) => {
-      const groups = claudeHookGroups(path.join(home, 'cfg'), hookRunnerEntry(), null, [], host);
+      const groups = hookGroups(path.join(home, 'cfg'), hookRunnerEntry(), null, [], host);
       assert.deepEqual(rowsOf(groups), rows);
     });
   });
@@ -80,7 +82,7 @@ for (const [host, rows] of [['claude', CLAUDE], ['openclaude', OPENCLAUDE], ['bo
 
 test('antigravity: no timeout and no onFailure in hooks.json', () => {
   withGeneseedHome((home) => {
-    const groups = claudeHookGroups(path.join(home, 'cfg'), hookRunnerEntry(), null, [], 'antigravity');
+    const groups = hookGroups(path.join(home, 'cfg'), hookRunnerEntry(), null, [], 'antigravity');
     assert.deepEqual(rowsOf(toAntigravityHooks(groups)), ANTIGRAVITY);
   });
 });
@@ -95,7 +97,7 @@ test('claude, PowerShell form: the same timeouts and onFailure', () => {
     try {
       delete process.env.CLAUDE_CODE_GIT_BASH_PATH;
       process.env.PATH = path.join(home, 'empty');
-      groups = claudeHookGroups(path.join(home, 'cfg'), { ...hookRunnerEntry(), platform: 'win32' },
+      groups = hookGroups(path.join(home, 'cfg'), { ...hookRunnerEntry(), platform: 'win32' },
         null, [], 'claude');
     } finally {
       for (const [k, v] of Object.entries(saved)) {
@@ -122,7 +124,7 @@ for (const host of ['claude', 'openclaude', 'bob']) {
       mkdirSync(cfg, { recursive: true });
       const settings = path.join(cfg, 'settings.json');
       const opts = hookRunnerEntry();
-      const current = claudeHookGroups(cfg, opts, null, [], host);
+      const current = hookGroups(cfg, opts, null, [], host);
       const old = Object.fromEntries(Object.entries(current).map(([event, gs]) => [event,
         gs.map((g) => ({ ...g, hooks: g.hooks.map(({ timeout, ...rest }) => rest) }))]));
       const claimsOf = (groups) => Object.entries(groups).flatMap(([event, gs]) => gs.map((group) => ({ event, group })));

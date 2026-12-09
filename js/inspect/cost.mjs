@@ -30,7 +30,8 @@ import { frontmatter } from '../hosts/memory-files.mjs';
 import { listDir } from '../hosts/hooks-prims.mjs';
 import { agyChunkFiles, CLAUDE_STYLE, liveRecordedHooks } from '../hosts/hosts.mjs';
 import { claudeCfg, footprintOfDir, installState, installTargets } from '../hosts/installs.mjs';
-import { loadJsonObject, opencodeTarget } from '../hosts/settings.mjs';
+import { loadJsonObject } from '../hosts/settings-core.mjs';
+import { opencodeTarget } from '../hosts/settings-opencode.mjs';
 import { isDict } from '../lib/json.mjs';
 import { isFile, printOut, readText } from '../lib/fs.mjs';
 

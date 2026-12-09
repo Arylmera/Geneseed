@@ -22,7 +22,7 @@ import { ROOT, makeCfg } from '../../js/build/source.mjs';
 import { parseDriverArgs, emitGlobalInto } from '../../js/build/driver.mjs';
 import { installProfile, setupBuildArgs } from '../../js/build/generate.mjs';
 import { gatesOfDir } from '../../js/hosts/installs.mjs';
-import { claudeHookGroups } from '../../js/hosts/settings.mjs';
+import { hookGroups } from '../../js/hosts/settings-groups.mjs';
 import { hookRunnerEntry } from '../../js/hosts/shim.mjs';
 import { statusData, statusLines } from '../../js/inspect/status.mjs';
 import {
@@ -148,7 +148,7 @@ test('the gate commands carry --no-deletion-gate only when off, on Claude, OpenC
   withDir((d) => {
     const cfg = path.join(d, 'cfg');
     const gateCmd = (host, gate) => {
-      const groups = claudeHookGroups(cfg, hookRunnerEntry(), null, [], host, { deletionGate: gate });
+      const groups = hookGroups(cfg, hookRunnerEntry(), null, [], host, { deletionGate: gate });
       const verb = host === 'bob' ? ' tool-gate ' : ' git-gate ';
       return Object.values(groups).flatMap((gs) => gs.flatMap((g) => g.hooks.map((h) => h.command)))
         .filter((c) => c.includes(verb));
@@ -162,7 +162,7 @@ test('the gate commands carry --no-deletion-gate only when off, on Claude, OpenC
     }
     // Claude's Skill|Agent|Task counter (`tool-gate` without `--host bob`) judges no shell
     // command, so it never needs the switch.
-    const counter = Object.values(claudeHookGroups(cfg, hookRunnerEntry(), null, [], 'claude', { deletionGate: false }))
+    const counter = Object.values(hookGroups(cfg, hookRunnerEntry(), null, [], 'claude', { deletionGate: false }))
       .flatMap((gs) => gs.flatMap((g) => g.hooks.map((h) => h.command))).filter((c) => c.includes(' tool-gate '));
     assert.ok(counter.every((c) => !c.includes('--no-deletion-gate')), counter.join(' | '));
   });

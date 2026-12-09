@@ -18,11 +18,12 @@ import test, { after } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
 import { hookRunnerEntry } from '../../js/hosts/shim.mjs';
+import { GENESEED_HOOK_SNIFF, loadJsonObject } from '../../js/hosts/settings-core.mjs';
 import {
-  GENESEED_HOOK_SNIFF, loadJsonObject, mergeClaudeSettings, mergeOpencodeJson, readJsonc,
-  unwireClaudeSettings,
-  unwireClaudeEnv, wireClaudeEnv, wireClaudeExcludes,
-} from '../../js/hosts/settings.mjs';
+  mergeClaudeSettings, unwireClaudeSettings, unwireClaudeEnv, wireClaudeEnv, wireClaudeExcludes,
+} from '../../js/hosts/settings-claude.mjs';
+import { mergeOpencodeJson } from '../../js/hosts/settings-opencode.mjs';
+import { readJsonc } from '../../js/lib/json.mjs';
 import { makeSandbox, restoreProcessHome, sandboxProcessHome } from '../helpers/sandbox.mjs';
 import { jsonDumpsCompact } from '../../js/lib/json.mjs';
 

@@ -33,9 +33,9 @@ import test, { after } from 'node:test';
 
 import { shimProblems } from '../../js/inspect/checks-repo.mjs';
 import { gateSummary, statusData, statusLines } from '../../js/inspect/status.mjs';
-import {
-  GATE_DOWN, GENESEED_HOOK_SNIFF, claudeHookGroups, mergeClaudeSettings,
-} from '../../js/hosts/settings.mjs';
+import { GATE_DOWN, hookGroups } from '../../js/hosts/settings-groups.mjs';
+import { GENESEED_HOOK_SNIFF } from '../../js/hosts/settings-core.mjs';
+import { mergeClaudeSettings } from '../../js/hosts/settings-claude.mjs';
 import {
   SHIM_ARGV, claudeHookShell, ephemeralCheckout, hookPrefix, hookRunnerEntry, hookShimBody,
   hookShimPath, writeHookShim,
@@ -75,7 +75,7 @@ function allCommands(dir) {
   for (const [platform, shell] of runs) {
     withHookShell(shell, () => {
       for (const host of ['claude', 'openclaude', 'bob', 'antigravity']) {
-        const groups = claudeHookGroups(dir, { ...HOOK_OPTS(), platform }, null, [], host);
+        const groups = hookGroups(dir, { ...HOOK_OPTS(), platform }, null, [], host);
         for (const [event, gs] of Object.entries(groups)) {
           for (const g of gs) {
             for (const h of g.hooks ?? []) {
@@ -186,7 +186,7 @@ test('a gate that cannot start: Claude blocks, OpenClaude asks through a printf 
   withGeneseedHome((home) => {
     const cfg = path.join(home, 'cfg');
     const run = hookPrefix(HOOK_OPTS());
-    const pre = (host) => claudeHookGroups(cfg, HOOK_OPTS(), null, [], host).PreToolUse;
+    const pre = (host) => hookGroups(cfg, HOOK_OPTS(), null, [], host).PreToolUse;
     assert.equal(GATE_DOWN, DOWN);
     // It sits between single quotes in the command, so it may hold none; and no `$` or backtick,
     // which double quotes would expand.
@@ -219,7 +219,7 @@ test('the OpenClaude tail prints the ask when the shim is gone, and nothing when
 }, () => {
   withGeneseedHome((home) => {
     const cfg = path.join(home, 'cfg');
-    const gate = claudeHookGroups(cfg, HOOK_OPTS(), null, [], 'openclaude').PreToolUse[0].hooks[0].command;
+    const gate = hookGroups(cfg, HOOK_OPTS(), null, [], 'openclaude').PreToolUse[0].hooks[0].command;
     const sh = (command) => spawnSync('sh', ['-c', command], { encoding: 'utf8', input: '{}' });
     // The shim's path swapped for one that does not exist: sh answers 127, the tail prints.
     const gone = sh(gate.replace(hookPrefix(HOOK_OPTS()), `"${path.join(home, 'no-such-shim')}"`));
@@ -238,7 +238,7 @@ test('the OpenClaude tail prints the ask when the shim is gone, and nothing when
 // `hook_event_name` and a second spelling would be a second thing to keep in step.
 test('Stop, SubagentStop and PreCompact all run one and the same learn command', () => {
   withGeneseedHome((home) => {
-    const groups = claudeHookGroups(path.join(home, 'cfg'), HOOK_OPTS());
+    const groups = hookGroups(path.join(home, 'cfg'), HOOK_OPTS());
     const cmds = ['Stop', 'SubagentStop', 'PreCompact'].map((ev) => {
       assert.equal((groups[ev] ?? []).length, 1, `${ev} is not exactly one group`);
       return groups[ev][0].hooks[0].command;
@@ -256,7 +256,7 @@ test('rule-gate records writes where learn reads them: --root is --memory\'s par
   withGeneseedHome((home) => {
     for (const host of ['claude', 'openclaude']) {
       const cfg = path.join(home, 'cfg');
-      const groups = claudeHookGroups(cfg, HOOK_OPTS(), null, [], host);
+      const groups = hookGroups(cfg, HOOK_OPTS(), null, [], host);
       const rule = groups.PreToolUse.map((g) => g.hooks[0].command).find((c) => c.includes(' rule-gate '));
       const learn = groups.Stop[0].hooks[0].command;
       const root = /rule-gate --root "([^"]+)"/.exec(rule)?.[1];
@@ -274,7 +274,7 @@ test('rule-gate records writes where learn reads them: --root is --memory\'s par
 // so it is never affected: the field changes only what happens when the gate did NOT run.
 test('onFailure: "block" sits on the two Claude PreToolUse gates, and nowhere else', () => {
   withGeneseedHome((home) => {
-    const groups = claudeHookGroups(path.join(home, 'cfg'), HOOK_OPTS());
+    const groups = hookGroups(path.join(home, 'cfg'), HOOK_OPTS());
     const [gitGate, ruleGate] = groups.PreToolUse.map((g) => g.hooks[0]);
     assert.equal(gitGate.onFailure, 'block', JSON.stringify(gitGate));
     assert.equal(ruleGate.onFailure, 'block', JSON.stringify(ruleGate));
@@ -735,8 +735,8 @@ test('the PowerShell form is emitted for Claude on win32 without Git Bash, and o
     const cfg = path.join(home, 'cfg');
     const winOpts = { ...HOOK_OPTS(), platform: 'win32' };
     const run = hookPrefix(winOpts);
-    const ps = withHookShell('powershell', () => claudeHookGroups(cfg, winOpts));
-    const bash = withHookShell('bash', () => claudeHookGroups(cfg, winOpts));
+    const ps = withHookShell('powershell', () => hookGroups(cfg, winOpts));
+    const bash = withHookShell('bash', () => hookGroups(cfg, winOpts));
     // Written out: every handler gains `shell` and a leading `&` (PowerShell refuses a quoted
     // command head followed by arguments); the non-gate tail swaps `||` for `;`; the gates carry
     // no exit-code-2 tail either way, but DO carry `onFailure: "block"` (Task 1), so a launch
@@ -776,7 +776,7 @@ test('the PowerShell form is emitted for Claude on win32 without Git Bash, and o
     // Never for OpenClaude (always Git Bash, 2.1.88-era) or Bob (`cmd /c`), never off win32.
     withHookShell('powershell', () => {
       for (const [host, platform] of [['openclaude', 'win32'], ['bob', 'win32'], ['antigravity', 'win32'], ['claude', 'linux']]) {
-        const groups = claudeHookGroups(cfg, { ...HOOK_OPTS(), platform }, null, [], host);
+        const groups = hookGroups(cfg, { ...HOOK_OPTS(), platform }, null, [], host);
         const flat = JSON.stringify(groups);
         assert.ok(!flat.includes('"shell"') && !flat.includes('& '), `${host}/${platform}: ${flat}`);
       }
@@ -784,7 +784,7 @@ test('the PowerShell form is emitted for Claude on win32 without Git Bash, and o
     // `onFailure` is a Claude Code v2.1.295+ field: OpenClaude is a 2.1.88-era fork and must
     // never see a field that version predates, and Bob's own hook doc names no such field.
     for (const host of ['openclaude', 'bob', 'antigravity']) {
-      const groups = claudeHookGroups(cfg, { ...HOOK_OPTS(), platform: 'win32' }, null, [], host);
+      const groups = hookGroups(cfg, { ...HOOK_OPTS(), platform: 'win32' }, null, [], host);
       assert.ok(!JSON.stringify(groups).includes('onFailure'), `${host} must not get onFailure`);
     }
   });
@@ -821,7 +821,7 @@ test('a re-emit after the hook shell flips replaces the groups instead of double
 
 test('an install emitted before onFailure existed upgrades to it on re-emit', () => {
   // A manifest recorded by a pre-Task-1 build claims the gate groups WITHOUT `onFailure`. That
-  // claim is no longer canonical (the current `claudeHookGroups` output carries it), so
+  // claim is no longer canonical (the current `hookGroups` output carries it), so
   // `mergeClaudeSettings` must prune the stale group and write the upgraded one — the same
   // replace-not-stack rule the hook-shell-flip test above pins, now for a field instead of a
   // shell. A re-emit that merely appended would leave both the old (fails open on a crash) and
@@ -831,7 +831,7 @@ test('an install emitted before onFailure existed upgrades to it on re-emit', ()
     mkdirSync(cfg, { recursive: true });
     const settings = path.join(cfg, 'settings.json');
     const opts = HOOK_OPTS();
-    const current = claudeHookGroups(cfg, opts, null, [], 'claude');
+    const current = hookGroups(cfg, opts, null, [], 'claude');
     // Strip `onFailure` from every handler to build the OLD claim set, as if a prior version of
     // this file had emitted it, and seed a settings file carrying that old shape.
     const strip = (groups) => Object.fromEntries(Object.entries(groups).map(([event, gs]) => [
@@ -862,7 +862,7 @@ test('an install emitted before onFailure existed upgrades to it on re-emit', ()
  */
 function writeInstall(cfg, shell, platform = 'win32') {
   withHookShell(shell, () => {
-    const groups = claudeHookGroups(cfg, { ...HOOK_OPTS(), platform });
+    const groups = hookGroups(cfg, { ...HOOK_OPTS(), platform });
     const recorded = Object.entries(groups)
       .flatMap(([event, gs]) => gs.map((group) => ({ event, group })));
     writeFileSync(path.join(cfg, 'settings.json'), JSON.stringify({ hooks: groups }));
@@ -964,12 +964,12 @@ test('the PowerShell form escapes $ and backtick inside its double-quoted paths'
     const cfg = path.join(home, 'a$b`c');
     const winOpts = { ...HOOK_OPTS(), platform: 'win32' };
     const run = hookPrefix(winOpts);
-    const ps = withHookShell('powershell', () => claudeHookGroups(cfg, winOpts));
+    const ps = withHookShell('powershell', () => hookGroups(cfg, winOpts));
     const esc = path.join(home, 'a`$b``c');
     assert.equal(ps.SessionStart[0].hooks[0].command, `& ${run} context --root "${esc}"; exit 0`);
     assert.equal(ps.PreToolUse[0].hooks[0].command, `& ${run} git-gate --root "${esc}"`);
     // The bash form is untouched by it.
-    const bash = withHookShell('bash', () => claudeHookGroups(cfg, winOpts));
+    const bash = withHookShell('bash', () => hookGroups(cfg, winOpts));
     assert.equal(bash.SessionStart[0].hooks[0].command, `${run} context --root "${cfg}" || exit 0`);
   });
 });
@@ -984,7 +984,7 @@ test('the PowerShell form runs the gate under pwsh and Windows PowerShell', {
   withGeneseedHome((home) => {
     const cfg = path.join(home, 'cfg');
     mkdirSync(cfg, { recursive: true });
-    const groups = withHookShell('powershell', () => claudeHookGroups(cfg, HOOK_OPTS()));
+    const groups = withHookShell('powershell', () => hookGroups(cfg, HOOK_OPTS()));
     const gate = groups.PreToolUse[0].hooks[0];
     const context = groups.SessionStart[0].hooks[0];
     assert.equal(gate.shell, 'powershell');

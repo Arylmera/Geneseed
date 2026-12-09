@@ -31,7 +31,7 @@ import { installProfile, setupBuildArgs } from '../../js/build/generate.mjs';
 import { CONTEXT_WINDOWS } from '../../js/build/source.mjs';
 import { claudeConfigDir } from '../../js/hosts/hosts.mjs';
 import { contextWindowOfDir } from '../../js/hosts/installs.mjs';
-import { unwireClaudeListing, wireClaudeListing } from '../../js/hosts/settings.mjs';
+import { unwireClaudeListing, wireClaudeListing } from '../../js/hosts/settings-claude.mjs';
 import { claudeUninstall } from '../../js/maintain/uninstall.mjs';
 import { targetContextWindow } from '../../js/maintain/setup.mjs';
 import { apiDeployCmd } from '../../js/web/actions.mjs';

@@ -13,7 +13,7 @@ import {
   CLAUDE_ENV, CLAUDE_MEMORY, mergeClaudeSettings,
   unwireClaudeEnv, unwireClaudeExcludes, unwireClaudeListing, unwireClaudeSettings, wireClaudeEnv,
   wireClaudeExcludes, wireClaudeListing,
-} from '../hosts/settings.mjs';
+} from '../hosts/settings-claude.mjs';
 import { managedBlockRemove, managedBlockWrite } from '../lib/managed-block-file.mjs';
 import { blockDelimiters, blockSpan } from '../lib/managed-block.mjs';
 import { readText } from '../lib/fs.mjs';

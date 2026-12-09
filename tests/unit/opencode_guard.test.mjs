@@ -105,7 +105,7 @@ test('the refusal tells the model to ask and that a re-issue changes nothing', (
 
 // V1 with its real prompt: the keys the emit wires, read back through the merged config. Each row is
 // [tool, args, verdict, why]; the host asks inside the tool, after this hook has let it run.
-const { opencodeEditAsks } = await import('../../js/hosts/settings.mjs');
+const { opencodeEditAsks } = await import('../../js/hosts/settings-opencode.mjs');
 const v1With = (edit, worktree = path.dirname(CFG)) => factory({ worktree, directory: worktree,
   client: { config: { get: async () => ({ data: { permission: { edit } } }) }, app: { agents: async () => ({ data: [] }) } } });
 const wired = () => Object.fromEntries(opencodeEditAsks(CFG, true).map((k) => [k, 'ask']));

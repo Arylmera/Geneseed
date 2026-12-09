@@ -48,7 +48,9 @@ import { installDeactivate, installReactivate } from '../../js/maintain/deactiva
 import {
   doctrinesOfDir, excludedRulesOfDir, installState, installTargets, manifestIsClaude,
 } from '../../js/hosts/installs.mjs';
-import { GENESEED_HOOK_SNIFF, claudeHookGroups, mergeClaudeSettings } from '../../js/hosts/settings.mjs';
+import { GENESEED_HOOK_SNIFF } from '../../js/hosts/settings-core.mjs';
+import { hookGroups } from '../../js/hosts/settings-groups.mjs';
+import { mergeClaudeSettings } from '../../js/hosts/settings-claude.mjs';
 import { hookRunnerEntry, hookShimPath, hookPrefix } from '../../js/hosts/shim.mjs';
 import { ROOT } from '../../js/build/source.mjs';
 import { writeWiredInstall } from '../helpers/wired_install.mjs';
@@ -930,7 +932,7 @@ test('a genuine per-repo marker is still reported as a project', () => {
 test('the emitted git-gate hook carries --root with the install path', () => {
   withDir((d) => {
     const cfg = path.join(d, 'dotclaude');
-    const cmd = claudeHookGroups(cfg, hookRunnerEntry()).PreToolUse[0].hooks[0].command;
+    const cmd = hookGroups(cfg, hookRunnerEntry()).PreToolUse[0].hooks[0].command;
     assert.ok(cmd.includes('git-gate'), cmd);
     assert.ok(cmd.includes(`--root "${cfg}"`), cmd);
   });
@@ -946,7 +948,7 @@ test('the git gate matches every tool that runs a shell command: Bash, PowerShel
   withDir((d) => {
     const cfg = path.join(d, 'dotclaude');
     for (const host of ['claude', 'openclaude']) {
-      const group = claudeHookGroups(cfg, hookRunnerEntry(), null, [], host).PreToolUse[0];
+      const group = hookGroups(cfg, hookRunnerEntry(), null, [], host).PreToolUse[0];
       assert.equal(group.matcher, 'Bash|PowerShell|Monitor|mcp__.*__ctx_(execute|batch).*|^mcp__.+__.*(?:[Ee]xec|[Rr]un|[Ss]hell|[Cc]ommand)', host);
     }
   });
@@ -964,7 +966,7 @@ test('an MCP tool that writes or runs a command reaches the gates; a read and a 
   // MCP shell (`execute_command`, `run_shell`) the git gate. A verb in the server name alone is no
   // match, and the anchored built-in names stay exact: `TodoWrite` is not `Write`.
   withDir((d) => {
-    const groups = claudeHookGroups(path.join(d, 'dotclaude'), hookRunnerEntry(), null, [], 'claude').PreToolUse;
+    const groups = hookGroups(path.join(d, 'dotclaude'), hookRunnerEntry(), null, [], 'claude').PreToolUse;
     const shell = groups.find((g) => g.hooks[0].command.includes('git-gate')).matcher;
     const write = groups.find((g) => g.hooks[0].command.includes('rule-gate')).matcher;
     const rows = [
@@ -1015,7 +1017,7 @@ test('the rule gate is APPENDED behind the git gate, and is scoped the same way'
   // gate out from under both without failing either on its own.
   withDir((d) => {
     const cfg = path.join(d, 'dotclaude');
-    const groups = claudeHookGroups(cfg, hookRunnerEntry()).PreToolUse;
+    const groups = hookGroups(cfg, hookRunnerEntry()).PreToolUse;
     const rule = groups.filter((g) => g.hooks[0].command.includes('rule-gate'));
     assert.equal(rule.length, 1, 'expected exactly one rule-gate group');
     assert.notEqual(groups[0], rule[0], 'the rule gate must not be first');
@@ -1037,7 +1039,7 @@ test('SessionStart re-seeds the context on every source, fork included (Claude v
   // fork gets neither unless this group fires for it too.
   withDir((d) => {
     const cfg = path.join(d, 'dotclaude');
-    const groups = claudeHookGroups(cfg, hookRunnerEntry()).SessionStart;
+    const groups = hookGroups(cfg, hookRunnerEntry()).SessionStart;
     assert.equal(groups.length, 1, `expected one matcher-less group, got ${
       JSON.stringify(groups)}`);
     assert.ok(!('matcher' in groups[0]), 'a matcher-less group must carry no matcher key');
@@ -1147,8 +1149,8 @@ test('the process pack off drops the consent half of the git gate and keeps Law 
   // group, with `--no-consent`: dropping the whole group once took Law IV off Claude with it.
   withDir((d) => {
     const cfg = path.join(d, 'dotclaude');
-    const on = hookCommands(claudeHookGroups(cfg, hookRunnerEntry(), ['craft', 'process']));
-    const off = hookCommands(claudeHookGroups(cfg, hookRunnerEntry(), ['craft']));
+    const on = hookCommands(hookGroups(cfg, hookRunnerEntry(), ['craft', 'process']));
+    const off = hookCommands(hookGroups(cfg, hookRunnerEntry(), ['craft']));
 
     assert.ok(on.some(consentGate), 'the consent gate is missing with the pack ON');
     assert.ok(!off.some(consentGate),
@@ -1176,7 +1178,7 @@ test('Bob: process 5 off drops the commit warning too, through --no-consent on t
   withDir((d) => {
     const cfg = path.join(d, 'dotbob');
     const run = hookPrefix(hookRunnerEntry());
-    const pre = (excluded) => claudeHookGroups(cfg, hookRunnerEntry(), null, excluded, 'bob')
+    const pre = (excluded) => hookGroups(cfg, hookRunnerEntry(), null, excluded, 'bob')
       .PreToolUse[0].hooks[0].command;
     assert.equal(pre([]), `${run} tool-gate --root "${cfg}" --host bob`);
     assert.equal(pre(['process.5']), `${run} tool-gate --root "${cfg}" --host bob --no-consent`);
@@ -1208,7 +1210,7 @@ test('an install with NO Active packs: marker keeps the consent gate (B6, fail c
     assert.equal(doctrinesOfDir(d), null,
       'a carrier with no marker must read as UNKNOWN (null), never as an empty selection');
 
-    const cmds = hookCommands(claudeHookGroups(path.join(d, 'dotclaude'), hookRunnerEntry(),
+    const cmds = hookCommands(hookGroups(path.join(d, 'dotclaude'), hookRunnerEntry(),
       doctrinesOfDir(d)));
     assert.ok(cmds.some(consentGate),
       'the consent gate was stripped from an install that never said it did not want it');
@@ -1224,7 +1226,7 @@ test('an install whose marker reads `none` loses the consent gate (B6, the other
     assert.deepEqual(doctrinesOfDir(d), [],
       '`none` is a real configuration and must read as the empty selection, not as unknown');
 
-    const cmds = hookCommands(claudeHookGroups(path.join(d, 'dotclaude'), hookRunnerEntry(),
+    const cmds = hookCommands(hookGroups(path.join(d, 'dotclaude'), hookRunnerEntry(),
       doctrinesOfDir(d)));
     assert.ok(!cmds.some(consentGate),
       `an explicit \`none\` left the consent gate wired: ${cmds.join(' | ')}`);
@@ -1233,7 +1235,7 @@ test('an install whose marker reads `none` loses the consent gate (B6, the other
 
 test('a re-emit with the process pack off UNWIRES the consent gate it previously managed', () => {
   // The upgrade round trip, and the half that makes the toggle two-way: changing the group in
-  // `claudeHookGroups` only stops the old one being ADDED. `mergeClaudeSettings` prunes every
+  // `hookGroups` only stops the old one being ADDED. `mergeClaudeSettings` prunes every
   // recorded group that is no longer canonical, which is what takes it back out of settings.json.
   withDir((d) => {
     const cfg = path.join(d, 'settings_test');

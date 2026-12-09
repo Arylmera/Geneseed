@@ -2,7 +2,7 @@
  * The machine-wide HOOK SHIM — where it lives, what it says, whether it still resolves — and
  * the web console's login launcher (read by `migrate`, written by Settings).
  *
- * SPLIT OUT OF `js/hosts/settings.mjs` (2026-10) for its cheapest caller. Every CLI run asks
+ * SPLIT OUT OF the settings wiring module (2026-10, since split into `js/hosts/settings-*.mjs`) for its cheapest caller. Every CLI run asks
  * `shimDead()` (the dead-shim warning in `bin/geneseed-cli.mjs`), and that used to load the
  * whole settings-merge module — the JSONC reader, the JSON printer, the text helpers — to read
  * one small file. `uninstall` had the same problem one level up: it imported

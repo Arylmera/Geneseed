@@ -4,7 +4,7 @@
  *
  * Split from `./managed-block.mjs`, which finds the block and has NO imports so the hook path can
  * load it; this file touches the disk (`fs.mjs`, `text.mjs`) and so stays off that path. Split
- * from `js/hosts/settings.mjs` so the string helper `lstripNewlines` is not imported from a
+ * from the settings wiring module so the string helper `lstripNewlines` is not imported from a
  * wiring module by the emitters. Uninstall needs no backup because of what this file does:
  * a delimited block is the only thing ever written into a user's file, and only it is removed.
  */

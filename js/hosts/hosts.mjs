@@ -274,7 +274,7 @@ const VERB_AFTER_SHIM = new RegExp(`^[^"]*"? (${HOOK_VERBS})(?= |$)`);
 /**
  * The hook verb `command` runs FOR THE INSTALL AT `cfg`, or null when the handler is not that
  * install's. The one test of "is this handler Geneseed's", shared by the settings merge, the
- * unwire and the integrity check (`js/hosts/settings.mjs`).
+ * unwire and the integrity check (`js/hosts/settings-claude.mjs`, `js/hosts/settings-core.mjs`).
  *
  * A SIGNATURE, not deep equality with what this build would emit. Equality broke four ways: a
  * re-emit with other gate flags and no manifest stacked a second group beside the first; a group

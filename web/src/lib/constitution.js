@@ -80,7 +80,7 @@ export const GATE_SWITCH = {
 }
 
 // The hooked doctrine rules with no switch of their own whose hook goes with their text: excluding
-// the rule, or its pack, drops the hook in the same rebuild (`ruleOn`, js/hosts/settings.mjs; owner
+// the rule, or its pack, drops the hook in the same rebuild (`ruleOn`, js/hosts/settings-core.mjs; owner
 // decision 2026-11-08). Process 5 wires git-gate `--no-consent` (Bob's `tool-gate` never gets it,
 // so Bob keeps its commit/push warning line); process 1 `--no-rule-store` and ops 2 `--no-root-scan`
 // reach every host, the OpenCode guard through the carrier's `Excluded rules:` line.

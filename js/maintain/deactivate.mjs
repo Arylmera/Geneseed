@@ -24,11 +24,12 @@ import {
   CLAUDE_STYLE, DISABLED_STASH, GLOBAL_MANIFEST, VERSION_MARKER, settingsFile,
 } from '../hosts/hosts.mjs';
 import { ownedWithin } from '../hosts/owned.mjs';
+import { atomicWriteJson, loadJsonObject, settingsIntegrityCheck } from '../hosts/settings-core.mjs';
 import {
-  atomicWriteJson, loadJsonObject, mergeClaudeSettings, opencodeTarget,
-  settingsIntegrityCheck, wireClaudeExcludes, unwireClaudeExcludes,
-  unwireClaudeSettings, wireClaudeEnv, unwireClaudeEnv, wireClaudeListing, unwireClaudeListing,
-} from '../hosts/settings.mjs';
+  mergeClaudeSettings, wireClaudeExcludes, unwireClaudeExcludes, unwireClaudeSettings,
+  wireClaudeEnv, unwireClaudeEnv, wireClaudeListing, unwireClaudeListing,
+} from '../hosts/settings-claude.mjs';
+import { opencodeTarget } from '../hosts/settings-opencode.mjs';
 import {
   OPENCODE_SENTINEL, managedBlockRead, managedBlockRemove, managedBlockWrite, opencodeSentinelWrite,
 } from '../lib/managed-block-file.mjs';

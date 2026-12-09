@@ -3,7 +3,7 @@
   "testRunner": "command",
   "commandRunner": { "command": "node --test tests/unit/settings_jsonc.test.mjs tests/unit/jsonc_properties.test.mjs" },
   "coverageAnalysis": "off",
-  "mutate": ["js/hosts/settings.mjs:210-267"],
+  "mutate": ["js/lib/json.mjs:389-446"],
   "reporters": ["clear-text", "progress"],
   "concurrency": 4,
   "timeoutMS": 10000,

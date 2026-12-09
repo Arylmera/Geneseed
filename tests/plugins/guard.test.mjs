@@ -8,7 +8,7 @@ import { promises as fs } from "node:fs"
 import * as path from "node:path"
 import { GeneseedGuard } from "../../adapters/opencode/plugins/geneseed-guard.js"
 import { pathToFileURL, fileURLToPath } from "node:url"
-import { opencodeEditAsks, OWNED_VERDICT } from "../../js/hosts/settings.mjs"
+import { opencodeEditAsks, OWNED_VERDICT } from "../../js/hosts/settings-opencode.mjs"
 import { gateName } from "../../js/hosts/hooks-prims.mjs"
 import { makeSandbox } from "../helpers/sandbox.mjs";
 import { LOSS_ROWS, makeLossWorkspace, rowCommand } from "../helpers/loss_repos.mjs"

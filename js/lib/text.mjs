@@ -116,7 +116,7 @@ export function stripWhitespace(s) {
  *
  * The theme-key insertion uses all three spellings within four lines. They are here rather
  * than in `js/build/themes.mjs` for the
- * reason this file exists at all: `js/hosts/settings.mjs` already carries a private second copy of
+ * reason this file exists at all: the settings wiring module then carried a private second copy of
  * the character class, and a THIRD one — in the module that decides where a comma goes in a
  * committed theme file — is how the three drift apart. One owner of the set, three views of it.
  */

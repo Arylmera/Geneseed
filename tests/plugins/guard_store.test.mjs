@@ -10,7 +10,7 @@ import assert from "node:assert/strict"
 import fs from "node:fs"
 import path from "node:path"
 import { pathToFileURL } from "node:url"
-import { opencodeEditAsks } from "../../js/hosts/settings.mjs"
+import { opencodeEditAsks } from "../../js/hosts/settings-opencode.mjs"
 import { spawnHook } from "../helpers/hook_run.mjs"
 import { homeOverrides, makeSandbox } from "../helpers/sandbox.mjs"
 

@@ -5,13 +5,13 @@
  * `settings.json` invokes and is kept minimal because the machine-wide shim execs it on every
  * tool call; `bin/geneseed-cli.mjs` carries the harness subcommands a hook never invokes. The
  * CLI matrix DECLARES which verb each cell exercised. It never could prove that those verbs are
- * the four an emitted settings.json actually invokes — a fifth hook wired in `js/hosts/settings.mjs`
+ * the four an emitted settings.json actually invokes — a fifth hook wired in `js/hosts/settings-groups.mjs`
  * would simply have no row, and an absent row reads exactly like a forgotten one; since the
  * corpus was retired nothing replays the cells at all, so the declaration is the only thing the
  * matrix still says. That is load-bearing rather than tidy: the shim is machine-wide
  * (`~/.geneseed/bin/geneseed-hook[.cmd]`, no per-install component) and last-writer-wins.
  *
- * EVERY TABLE HERE IS READ FROM ITS SOURCE OF TRUTH, never listed. `js/hosts/settings.mjs` is parsed
+ * EVERY TABLE HERE IS READ FROM ITS SOURCE OF TRUTH, never listed. `js/hosts/settings-groups.mjs` is parsed
  * for what it wires, the two `VERBS` tables for what they carry, `js/cli-table.json` for what the
  * driver dispatches, and the exported matrices for what is recorded. A copy of any of them in
  * this file would drift alongside whatever it was supposed to catch.
@@ -94,7 +94,7 @@ const sorted = (s) => [...s].sort();
 test('the hook entry carries exactly the verbs the emitter wires', () => {
   const wired = wiredHookVerbs();
   assert.deepEqual(sorted(wired), ['activity', 'context', 'git-gate', 'learn', 'rule-gate', 'tool-gate'],
-    'js/hosts/settings.mjs wires a different set of hook commands than this gate was written for — '
+    'js/hosts/settings-groups.mjs wires a different set of hook commands than this gate was written for — '
     + 'read the new one before deciding what it needs');
   // `learn-worker` is the one verb the entry carries and no settings.json wires: `learn` starts it, detached.
   assert.deepEqual(sorted(verbsOf(HOOK)), sorted([...wired, 'learn-worker']),

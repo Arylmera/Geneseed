@@ -25,7 +25,7 @@ import path from 'node:path';
 
 import { isFile, readJsonObject as readJson } from '../lib/fs.mjs';
 import { isDict, isTruthy } from '../lib/json.mjs';
-import { loadJsonObject } from '../hosts/settings.mjs';
+import { loadJsonObject } from '../hosts/settings-core.mjs';
 import { loadAgentOverrides } from '../hosts/native.mjs';
 
 /** How many agents of the install at `dir` carry a model pin: the Installs panel's one-line summary. */

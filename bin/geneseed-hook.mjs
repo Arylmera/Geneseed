@@ -366,7 +366,7 @@ async function main(argv) {
     // `hooks.md`, "Stop, SubagentStop, TaskCompleted, and TeammateIdle").
     return die(1, parsed.error);
   }
-  // `context` answers SessionStart and SubagentStart (settings.mjs), told apart by the payload's
+  // `context` answers SessionStart and SubagentStart (settings-groups.mjs), told apart by the payload's
   // event name. Read here, not in the verb, so an in-process caller never blocks on fd 0; the read
   // is cached, so `trackActivity` reuses it. A terminal sends no payload.
   // The same parse hands `context` the payload's `cwd`, its project root on a host that sets no

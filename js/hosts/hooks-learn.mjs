@@ -861,7 +861,7 @@ function distilFor({ args, install, agy, raw, meta, hookEvent }, read) {
   // is either a hand-typed note (no event field at all) or a bug upstream, neither of which this
   // should swallow. SubagentStop is excluded too — its own transcript is `agent_transcript_path`,
   // which `readNotes` now reads instead (B10), and it is routed below on the
-  // agent-name fields alone. Kept rather than dropping Bob's Stop group (js/hosts/settings.mjs):
+  // agent-name fields alone. Kept rather than dropping Bob's Stop group (js/hosts/settings-groups.mjs):
   // the group costs nothing once this returns immediately, and if Bob ever starts sending a
   // transcript, learning starts working there with no emit change.
   if (args.host === 'bob' && hookEvent && hookEvent !== 'SubagentStop' && !args.file

@@ -38,7 +38,8 @@ import { pathToFileURL } from 'node:url';
 import { HOME_VARS, RELOCATION_VARS, cellEnv, homeOverrides, makeSandbox } from '../helpers/sandbox.mjs';
 import { spawnHook } from '../helpers/hook_run.mjs';
 import { makeLossWorkspace } from '../helpers/loss_repos.mjs';
-import { claudeHookGroups, OWNED_VERDICT } from '../../js/hosts/settings.mjs';
+import { hookGroups } from '../../js/hosts/settings-groups.mjs';
+import { OWNED_VERDICT } from '../../js/hosts/settings-opencode.mjs';
 import { doctrinesOfDir, excludedRulesOfDir } from '../../js/hosts/installs.mjs';
 import { PACK_ORDER } from '../../js/build/source.mjs';
 
@@ -595,7 +596,7 @@ const ROWS = [
     rule: '--no-consent drops the commit and push consent on every hook host: the ask on Claude and OpenClaude, and the warning on Bob, whose tool-gate takes the flag when the build leaves process 5 out.',
     claude: 'pass', bob: 'pass', v1: null, v2: null },
   // ---- a rule excluded drops its hook (owner decision, 2026-11-08), each row beside its included
-  // twin above. `build` names the install's selection: the hook argv is what `claudeHookGroups` emits
+  // twin above. `build` names the install's selection: the hook argv is what `hookGroups` emits
   // for it, and the guard reads the same selection off a carrier's `Active packs:` / `Excluded rules:`
   // lines (`BUILDS`), so removing the derivation, the flag or the guard's reading turns a row red.
   { id: 'process-1 excluded: rule store, by tool', build: 'p1', kind: 'write', path: () => path.join(sb.path, 'user-rules.md'), content: 'a rule',
@@ -795,7 +796,7 @@ function verdictOf(r, what) {
 function derivedFlags(row, host, verb) {
   if (!row.build) return [];
   const { doctrines = null, excluded = [] } = BUILDS[row.build];
-  const cmds = Object.values(claudeHookGroups(install, { runner: 'node', entry: 'x' }, doctrines, excluded, host))
+  const cmds = Object.values(hookGroups(install, { runner: 'node', entry: 'x' }, doctrines, excluded, host))
     .flatMap((groups) => groups.flatMap((g) => g.hooks.map((h) => h.command)));
   return cmds.find((c) => c.includes(` ${verb} --root `)).split(/\s+/).filter((t) => /^--no-/.test(t));
 }

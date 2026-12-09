@@ -13,8 +13,8 @@
  *
  * ON THE HOOK PATH, so builtins plus modules `./hooks.mjs` already loads: `normcase`, the
  * `../core/gitref.mjs` readers and `withoutBlocks` from `../lib/managed-block.mjs`, the import-free half
- * of the managed block. Its on-disk half (`../lib/managed-block-file.mjs`) and `settings.mjs`
- * stay off the gate path. NEVER THROWS: a throw would reach `guardGate`
+ * of the managed block. Its on-disk half (`../lib/managed-block-file.mjs`) and the `settings-*.mjs`
+ * modules stay off the gate path. NEVER THROWS: a throw would reach `guardGate`
  * and become a gate-error ask on every write in every repo; any surprise is a defer.
  *
  * The OpenCode guard (`adapters/opencode/plugins/geneseed-guard.js`, `ownershipBlock`) is this
