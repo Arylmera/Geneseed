@@ -27,24 +27,25 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const plugin = (name) => `adapters/opencode/plugins/geneseed-${name}.js`;
 
 // A helper several plugins need and js/ has no byte-identical form of (the plugins' are async,
-// or read the plugin's own globals). Its home is geneseed-guard.js, the one plugin that carries
-// every one of them: edit it there, then `--write`. helper -> the other plugins with a copy.
+// or read the plugin's own globals). Its home is a source file under adapters/opencode/shared/,
+// which nothing loads or installs: edit it there, then `--write`. Every plugin that carries it,
+// guard.js included, is a copy. helper -> [its shared file, the plugins with a copy].
 const PLUGIN_HELPERS = {
-  norm: ['context', 'learn', 'activity'],
-  resolvePath: ['context', 'learn', 'activity'],
-  sovereignBypass: ['context', 'learn'],
-  mainWorktreeOf: ['context', 'learn'],
-  stripJsonc: ['context'],
-  isFile: ['context'],
-  isDir: ['context', 'learn'],
-  patchSections: ['context'],
-  machineDir: ['context', 'learn'],
-  readsTier: ['context', 'learn'],
-  storeScan: ['learn'],
-  notebookHome: ['learn'],
-  usageHome: ['learn'],
-  countingCopy: ['learn'],
-  anotherCopyCounts: ['learn'],
+  norm: ['paths', ['guard', 'context', 'learn', 'activity']],
+  resolvePath: ['paths', ['guard', 'context', 'learn', 'activity']],
+  isFile: ['paths', ['guard', 'context']],
+  isDir: ['paths', ['guard', 'context', 'learn']],
+  sovereignBypass: ['exclusion', ['guard', 'context', 'learn']],
+  mainWorktreeOf: ['exclusion', ['guard', 'context', 'learn']],
+  machineDir: ['exclusion', ['guard', 'context', 'learn']],
+  readsTier: ['exclusion', ['guard', 'context', 'learn']],
+  stripJsonc: ['text', ['guard', 'context']],
+  patchSections: ['text', ['guard', 'context']],
+  storeScan: ['ledger', ['guard', 'learn']],
+  notebookHome: ['ledger', ['guard', 'learn']],
+  usageHome: ['ledger', ['guard', 'learn']],
+  countingCopy: ['ledger', ['guard', 'learn']],
+  anotherCopyCounts: ['ledger', ['guard', 'learn']],
 };
 
 /**
@@ -105,9 +106,9 @@ export const TWINS = [
     .map((name) => ['decl', name, 'js/core/gitref.mjs', plugin('guard')]),
   ...['gitRootOf', 'gitDirOf', 'mainWorktreeOf']
     .map((name) => ['decl', name, 'js/core/gitref.mjs', plugin('activity')]),
-  // ---- a plugin is the original -----------------------------------------------------------
+  // ---- adapters/opencode/shared/ is the original -------------------------------------------
   ...Object.entries(PLUGIN_HELPERS)
-    .flatMap(([name, into]) => into.map((p) => ['decl', name, plugin('guard'), plugin(p)])),
+    .flatMap(([name, [file, into]]) => into.map((p) => ['decl', name, `adapters/opencode/shared/${file}.js`, plugin(p)])),
 ];
 
 const escaped = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -153,7 +154,7 @@ function main(argv) {
   let lost = 0;
   for (const row of TWINS) {
     // Read per row, not up front: a target may hold several twins (the first write moved the
-    // second's offsets), and a plugin that is a source may have been a target a row earlier.
+    // second's offsets).
     const t = twinOf(row);
     const label = `${t.kind} twin '${t.name}': ${t.source} -> ${t.target}`;
     if (!t.at) { console.error(`[twins] ${label}: not found on one side`); lost += 1; continue; }

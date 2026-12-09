@@ -123,8 +123,8 @@ async function readsTier(dir) {
   try { if ((await fs.readFile(path.join(dir, ".geneseed-emit"), "utf8")).trim().endsWith("-global")) return true } catch { /* no marker */ }
   return isHostConfigDir(dir)
 }
-// Where the install's notebook is, and which loaded copy records: geneseed-guard.js is their home
-// and carries the reasons (`node tests/twins.mjs --write` keeps these copies).
+// Where the install's notebook is, and which loaded copy records: adapters/opencode/shared/ledger.js is
+// their home and carries the reasons (`node tests/twins.mjs --write` keeps these copies).
 function notebookHome(cfg = path.dirname(PLUGIN_DIR)) {
   const isDirSync = (p) => { try { return statSync(p).isDirectory() } catch { return false } }
   if (isDirSync(path.join(cfg, "notebook"))) return cfg

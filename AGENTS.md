@@ -190,7 +190,9 @@ a block between marker comments (the loss gate, the gate texts, the shell-write 
 refusal texts), one named declaration (`runsUnpiped`, the fs-only git readers of
 `js/core/gitref.mjs`) and a one-line constant (`.geneseed/.gitignore`'s text, `WIKI_NAMES`).
 The original is in `js/`, except for the helpers the plugins share among themselves
-(`resolvePath`, `sovereignBypass`, `readsTier`, …), whose home is `geneseed-guard.js`. After
+(`resolvePath`, `sovereignBypass`, `readsTier`, …), whose home is a source file under
+`adapters/opencode/shared/`: never loaded, never installed, and every plugin, guard included,
+carries a copy. After
 changing an original, `node tests/twins.mjs --write`; `--check` names a copy that drifted, and
 `tests/plugins/helper_parity.test.mjs` fails on it. A copy carries its source's house style, so
 semicolons inside a plugin mark tool-kept text: edit the original, never the copy. What cannot

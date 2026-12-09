@@ -299,6 +299,10 @@ const SHIPS = [
   ['profiles/', 'js/maintain/profiles.mjs reads them: `geneseed setup --profile <name>` installs one, '
     + 'and the doctor validates each (install profiles, D10/D11)'],
   ['adapters/', 'js/build/driver.mjs, js/hosts/hooks-learn.mjs and js/web/docs.mjs all read ROOT/adapters'],
+  ['adapters/opencode/shared/', 'the source of the helpers the OpenCode plugins share; nothing loads '
+    + 'it and no emitter installs it (they read plugins/ and workflows/ only). It rides with '
+    + 'adapters/ because files[] ships that folder whole, and carving it out is a files[] edit for '
+    + 'a few kilobytes'],
   ['docs/reference/', "js/web/docs.mjs serves it; the console's Reference pages ARE these files"],
   ['docs/_groups.json', 'js/web/docs.mjs reads it; without it the Docs tab has no groups and shows nothing'],
   ['docs/understand/', "js/web/docs.mjs serves it; the console's Understand track IS these files"],

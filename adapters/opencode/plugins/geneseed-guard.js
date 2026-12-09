@@ -64,10 +64,9 @@ import { createHash } from "node:crypto"
 
 const PLUGIN_DIR = path.dirname(fileURLToPath(import.meta.url))
 
-// The helpers this plugin shares with its siblings (`norm`, `resolvePath`, `sovereignBypass`,
-// `mainWorktreeOf`, `stripJsonc`, `isFile`, `isDir`, `patchSections`, `machineDir`, `readsTier`,
-// `storeScan`) have their HOME in this file: edit one here, then `node tests/twins.mjs --write`
-// copies it into the others (the list of who carries what is that file's `PLUGIN_HELPERS`).
+// The helpers this plugin shares with its siblings are COPIES: their home is
+// adapters/opencode/shared/. Edit one there, then `node tests/twins.mjs --write` copies it into
+// this file and the others (the list of who carries what is that file's `PLUGIN_HELPERS`).
 //
 // Sovereign-repo bypass — twin of the harness's own `sovereignBypass()`.
 // <cfg>/excludes.json (user-owned, managed by `harness exclude`) lists folders where

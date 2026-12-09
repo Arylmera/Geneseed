@@ -155,7 +155,7 @@ test("recordAgentRun and notesRootsOf: <repo>/notebook for a project install, <c
 // A GLOBAL AND A PROJECT INSTALL BOTH LOAD (OpenCode loads the global plugins and every project
 // `.opencode/plugins`, deduping npm plugins, not local files), so both learn plugins see the same
 // child end. One records it, the nearest live project's, as for usage.jsonl (`countingCopy`, whose
-// home is geneseed-guard.js): `catalog agents --scores` lists each install, and would show the run
+// home is adapters/opencode/shared/ledger.js): `catalog agents --scores` lists each install, and would show the run
 // twice. Each copy is its own module (its own file), so each has its own PLUGIN_DIR.
 test("recordAgentRun: beside a live project install, the project records the run and the global does not", async () => {
   const d = makeSandbox("gs-runs-").path
