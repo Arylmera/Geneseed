@@ -6,7 +6,7 @@
  * noting that a turn ended unproven. The ledger records `{ts, verb, rule, cwd}`, and the VERB is
  * the writer's own name for what happened, so the class comes from it:
  *
- *   asked      the user saw a prompt: `ask()` in `js/hosts/hooks.mjs` (`git-gate`, `rule-gate`,
+ *   asked      the user saw a prompt: `ask()` in `js/hosts/hooks-gate.mjs` (`git-gate`, `rule-gate`,
  *              `tool-gate`) on Claude, OpenClaude and Antigravity.
  *   sent-back  the agent was sent back to work at Stop: `done-gate` and `risk-gate`.
  *   blocked    the call was refused: `deny()` (rules `relay` and `ownership`), the OpenCode

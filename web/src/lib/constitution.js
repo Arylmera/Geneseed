@@ -169,8 +169,8 @@ export const GATE_COPY = {
 // What each hook does, by the same addresses: every HOOK_GATED rule and every switch, so the
 // rows with a hook and only those. The opened row folds it under "What the hook does". `on` is
 // what it reads, `hosts` what each host does, `blind` what it cannot see, `off` what holds with
-// the gate off (or why there is no switch). Every line is taken from the code: js/hosts/hooks.mjs
-// (`gitDecide`, `ruleDecide`, `BLOCK_RULES`), hooks-done.mjs, ownership-gate.mjs, and the
+// the gate off (or why there is no switch). Every line is taken from the code: js/hosts/hooks-git.mjs,
+// hooks-rule.mjs and hooks-gate.mjs (`gitDecide`, `ruleDecide`, `BLOCK_RULES`), hooks-done.mjs, ownership-gate.mjs, and the
 // OpenCode guard and context plugins; docs/concepts/hooks.md is the long form. Not GATE_COPY:
 // that table is the switches' confirm copy, and process 1, process 5 and ops 2 have no switch:
 // their hook goes with their text (WITH_TEXT).

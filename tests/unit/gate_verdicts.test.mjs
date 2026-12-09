@@ -19,7 +19,7 @@
  *   ask    OpenCode V2, after the tool hook passes: the `evaluate` hook raises the host's own prompt.
  *
  * THE HOSTS. `claude` and `openclaude` share one expectation: OpenClaude speaks Claude's dialect
- * verbatim (`js/hosts/hooks.mjs`, header), and the table runs both so a split would show. `bob`
+ * verbatim (`js/hosts/hooks-gate.mjs`, header), and the table runs both so a split would show. `bob`
  * is the `tool-gate` verb with Bob's payload shape. `v1` is the OpenCode guard's
  * `tool.execute.before` run directly; `v2` is the same plugin through `setup(ctx)`, which cannot
  * throw and so renames a refused call, then asks `evaluate` what the host would do with a call it

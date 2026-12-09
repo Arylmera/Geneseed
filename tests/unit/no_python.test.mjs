@@ -332,7 +332,7 @@ test('FIRING CONTROL: the widened rules do not fire on what must stay', () => {
     ['js/build/generate.mjs', "  'No Python or build step is required.',"],
     ['js/cli-table.json', '"help": "print the install prompt (no Python needed to use it)"'],
     // PROVENANCE, the class this file exists NOT to hunt — one from each shape in the tree.
-    ['js/hosts/hooks.mjs', ' * Ported from `rituals/_harness_context.py` and `rituals/_harness_learn.py`.'],
+    ['js/hosts/hooks-context.mjs', ' * Ported from `rituals/_harness_context.py` and `rituals/_harness_learn.py`.'],
     ['js/build/render.mjs', ' * `_build_render.py`, whose phase order this reproduces.'],
     ['web/src/App.jsx', '// harness.py composes the same three panes'],
     ['js/maintain/migrate.mjs', ' * the shape harness.py by then had already written'],

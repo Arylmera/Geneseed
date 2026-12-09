@@ -455,7 +455,7 @@ export function outboundAct(command) {
  * `PowerShell` call. Code in any other language is a program, not read here. The twin of
  * `pickCommand` and `nestedCalls` in adapters/opencode/plugins/geneseed-guard.js.
  */
-// ---- shell-language twin: BEGIN — js/hosts/hooks.mjs and adapters/opencode/plugins/geneseed-guard.js
+// ---- shell-language twin: BEGIN — js/hosts/hooks-shell.mjs and adapters/opencode/plugins/geneseed-guard.js
 // carry this block byte for byte (tests/plugins/guard.test.mjs). The shell a Context Mode `language`
 // names: `shell` and the `sh` family run the code with `-c` (`shell` is Git Bash on Windows, `sh`
 // elsewhere: v2.2.2 `src/core/sandbox/runtimes.ts`), `powershell` as a script. Any other language is

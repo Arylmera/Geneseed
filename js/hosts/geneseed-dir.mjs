@@ -4,7 +4,7 @@
  *
  * Why seed at all: the done gate infers its checks from the manifest (`done-checks.mjs`), so an
  * agent that edits `package.json` lowers its own bar — and the protected-checks gate
- * (`protectedIn`, `js/hosts/hooks.mjs`) asks only when the list exists. A fresh install armed
+ * (`protectedIn`, `js/hosts/hooks-rule.mjs`) asks only when the list exists. A fresh install armed
  * nothing. The seed lists only paths that exist at that root, so no line is stale.
  *
  * SEED ONCE, then the file is the user's: created only when absent, never rewritten, never

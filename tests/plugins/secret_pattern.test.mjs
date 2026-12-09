@@ -2,7 +2,7 @@
 //
 // The OpenCode guard blocks a write whose content matches Law I's pattern, except into the env
 // files a secret may live in untracked: `.env`, `.env.local` and `.env.<mode>.local`, the names
-// js/hosts/hooks.mjs's DOTENV_RE exempts. `.env.example` and `.env.production` are often committed,
+// js/hosts/hooks-rule.mjs's DOTENV_RE exempts. `.env.example` and `.env.production` are often committed,
 // so they are scanned. The pattern is the hook's (tests/twins.mjs copies it), so a shape the hook
 // matches — here a GitLab token, new in S4 — is blocked by the guard too.
 //

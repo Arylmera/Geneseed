@@ -185,7 +185,7 @@ export function accentFor(theme) {
  * `excludes.json` silences all three gates for the current directory — a bypass that until
  * now had no visible surface anywhere, so a user could not tell an armed gate from one they
  * had switched off months ago. `asks` counts the gate ledger (`notebook/gates.jsonl`, written
- * by `js/hosts/hooks.mjs` on every ask) by rule; it is the only evidence of whether the gates
+ * by `js/hosts/hooks-gate.mjs` on every ask) by rule; it is the only evidence of whether the gates
  * do anything, and the input to the decision of whether to build more of them. Unreadable
  * ledgers and malformed lines are skipped, not reported: this is a display read.
  *

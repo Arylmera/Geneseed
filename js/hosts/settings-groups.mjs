@@ -36,7 +36,7 @@ export const CLAUDE_SHELL_MATCHER = 'Bash|PowerShell|Monitor|mcp__.*__ctx_(execu
 /**
  * The tools Claude's PreToolUse `rule-gate` group matches: the three built-in writers, anchored so
  * that `TodoWrite` is not `Write`, and an MCP tool whose own name writes, moves or removes a file
- * (S2). Its path keys are `RULE_PATH_KEYS` (./hooks.mjs); a call that names no file passes there.
+ * (S2). Its path keys are `RULE_PATH_KEYS` (./hooks-gate.mjs); a call that names no file passes there.
  */
 export const CLAUDE_WRITE_MATCHER = '^(?:Write|Edit|NotebookEdit)$'
   + '|^mcp__.+__.*(?:[Ww]rite|[Ee]dit|[Cc]reate|[Dd]elete|[Mm]ove|[Rr]ename|[Cc]opy)';
@@ -113,7 +113,7 @@ export function hookGroups(cfg, hookOpts, doctrines = null, excluded = [], host 
     // ANTIGRAVITY'S HOOK CONTRACT, as measured on `agy` 1.5.20 (it loaded `<ws>/.agents/hooks.json`):
     // the events are SessionStart, PreToolUse, PostToolUse, Stop and Pre/PostInvocation, and a gate
     // answers in stdout JSON, `{"decision": "force_ask" | "deny"}` (`--host antigravity`,
-    // js/hosts/hooks.mjs). Bob's shape otherwise: ONE fused `tool-gate` on PreToolUse, which reads
+    // js/hosts/hooks-gate.mjs). Bob's shape otherwise: ONE fused `tool-gate` on PreToolUse, which reads
     // the payload's `toolCall` (js/hosts/antigravity-payload.mjs) instead of matching on a tool
     // name, so a tool Antigravity adds is still judged. `toAntigravityHooks` gives it the matcher
     // `*`. Only measured events are written: no UserPromptSubmit or SessionEnd (no such event),
@@ -146,7 +146,7 @@ export function hookGroups(cfg, hookOpts, doctrines = null, excluded = [], host 
     // set: `SubagentStop` is not a Bob event (2.2.3 has `PreCompact`/`PostCompact`, not wired
     // here; the activity writer counts a compaction on SessionStart `compact`), and the gates answered with a
     // stdout JSON Bob never reads — permissive on every call. `--host bob` makes the gates
-    // speak exit codes (js/hosts/hooks.mjs). DELIBERATELY no matcher on PreToolUse
+    // speak exit codes (js/hosts/hooks-gate.mjs). DELIBERATELY no matcher on PreToolUse
     // (host-compat O1, revisited): the tool list in Bob's docs is already stale against the
     // changelog (`web_fetch`, the 2.1.0 Office/IBM-docs tools are undocumented there), so an
     // allow-list matcher built from it fails OPEN on every tool Bob adds between one
@@ -262,7 +262,7 @@ export function hookGroups(cfg, hookOpts, doctrines = null, excluded = [], host 
       // field on all three, so `GIT_GATE_RE` needs no change; a host without the tool never
       // sends the name. `mcp__.*__ctx_(execute|batch).*` is Context Mode's shell tools, under any
       // server key, the plugin-scoped `mcp__plugin_<plugin>_<server>__` one included: they carry
-      // their commands as `code` or a `commands` list, which `shellCallsOf` (hooks.mjs) reads.
+      // their commands as `code` or a `commands` list, which `shellCallsOf` (hooks-shell.mjs) reads.
       { matcher: CLAUDE_SHELL_MATCHER, hooks: [{ type: 'command', command: gate, timeout: 15, ...onFailureBlock }] },
       {
         // No `MultiEdit`: it is not in Claude Code's tool table (tools-reference.md) — a dead

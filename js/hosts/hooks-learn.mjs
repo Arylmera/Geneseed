@@ -3,7 +3,7 @@
  * memory entries (a new fact, or an update or archive of a stored one) through the model CLI
  * `$GENESEED_LLM` names. THE MODEL SPAWN in the hook entry's closure (ADR 0002 names it and its
  * detached twin); the store's file format it writes through lives in `./memory-files.mjs`, which does
- * not spawn and is what the CLI imports. See `js/hosts/hooks.mjs`'s header for the contract.
+ * not spawn and is what the CLI imports. See `js/hosts/hooks-gate.mjs`'s header for the contract.
  *
  * WHEN THE MODEL RUNS (spec 2026-11-18-learn-model-row, D8/D12). A turn's Stop and a sub-agent's
  * SubagentStop do their no-model work only (the spec-feedback copy, the done check, the change report,
@@ -695,7 +695,7 @@ function subagentEnded(meta, args, read, install, { agent, report }) {
 /**
  * Antigravity's payload lift (`fromAntigravity`, ./antigravity-payload.mjs) and transcript reader
  * (`antigravityTurn`, ./transcript-antigravity.mjs), handed in by `bin/geneseed-hook.mjs` on
- * `--host antigravity` only, as the gates get theirs (`liftAntigravityWith`, ./hooks.mjs): no other
+ * `--host antigravity` only, as the gates get theirs (`liftAntigravityWith`, ./hooks-gate.mjs): no other
  * host's Stop loads either. agy's Stop sends `hookEventName`, `conversationId` and `transcriptPath`,
  * so unlifted it reads as no hook call at all, and its JSON as notes to distil.
  */

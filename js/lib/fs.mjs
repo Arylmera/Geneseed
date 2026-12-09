@@ -248,7 +248,7 @@ export function copyFile(src, dest) {
  * The CLI matrix structurally cannot see the difference — every cell decodes stdout with
  * universal newlines, folding both shapes to `\n` before anything compares them. So the gate
  * for it is `tests/unit/hook_cli.test.mjs`'s `every newline the entry points write is the
- * platform's`, which counts raw bytes. It lives here, not in `js/hosts/hooks.mjs`,
+ * platform's`, which counts raw bytes. It lives here, not in a hook module,
  * because `js/hosts/excludes.mjs` is a second caller: a translation
  * that exists twice is a translation that can be fixed once.
  */
@@ -265,7 +265,7 @@ export const printErr = (s) => process.stderr.write(xlate(s));
  *
  * It lives beside `printErr`, whose writes it intercepts. `js/hosts/hosts.mjs`'s
  * `expanduser` refuses a `~user` path by
- * printing and throwing, and `js/hosts/hooks.mjs` catches it twice — once per `excludes.json`
+ * printing and throwing, and `js/hosts/hooks-context.mjs` catches it twice — once per `excludes.json`
  * entry and once around `$GENESEED_ROOT`/`--root`. Its old docblock in `js/inspect/doctor.mjs`
  * warned that a general helper "would invite a second caller that wanted silence the
  * noise". That warning stands and is the contract: this is for a message that belonged to
@@ -331,7 +331,7 @@ export function withPlatformNewlines(fn) {
  * SINGLE OWNER. Six modules (`js/inspect/scan.mjs` plus five more under `hosts/`, `inspect/`,
  * `build/`, `web/` and `bin/`) each carried a private `(p) => { try {...} catch { return
  * false; } }` copy of one or both; this is now the one definition, and `scan.mjs` re-exports
- * it for its own existing callers rather than owning a copy itself. `js/hosts/hooks.mjs` is
+ * it for its own existing callers rather than owning a copy itself. The hook modules are
  * the deliberate exception — the hot path keeps its own inline copy rather than pay an import.
  *
  * WHICH ERRORS MEAN "NO", matching `pathlib`'s `_ignore_error`: `ENOENT` (nothing there),

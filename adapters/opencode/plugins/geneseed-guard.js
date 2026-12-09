@@ -36,7 +36,7 @@
 // types but never triggers it: `Permission.ask` evaluates the rules and publishes the
 // `permission.asked` bus event with no plugin hook in between. The loop/* exemption this
 // plugin once hung there (downgrade the static `git commit*`/`git push*` ask to allow on a
-// launched loop branch, the twin of js/hosts/hooks.mjs's `loopExempt`) therefore never ran,
+// launched loop branch, the twin of js/hosts/hooks-git.mjs's `loopExempt`) therefore never ran,
 // and is gone. Lost behaviour, stated plainly: an OpenCode loop's COMMIT gets the static ask
 // every time — that fails safe, one prompt, never a silent allow. The `permission.asked`
 // event + SDK reply route was not taken: it races the TUI's own prompt and is unverified from
@@ -293,7 +293,7 @@ function say(msg, level = "warn") {
 const log = (msg) => say(msg)
 
 // ---- the gate ledger ------------------------------------------------------------
-// The twin of `ledger()` in js/hosts/hooks.mjs: one JSON line per BLOCK into the install's
+// The twin of `ledger()` in js/hosts/hooks-gate.mjs: one JSON line per BLOCK into the install's
 // `notebook/gates.jsonl` (`notebookHome`: `<cfg>/notebook` for a global install,
 // `<repo>/notebook` for a project one), so `geneseed status`, `geneseed gates` and the console
 // can count and list what the boundary actually caught on an OpenCode install too. The record is
@@ -310,7 +310,7 @@ const LEDGER_ROTATE_BYTES = 256 * 1024
 // call shape it cannot read costs the record its fields, never the refusal.
 async function ledger(rule, detail = {}) {
   // `geneseed doctor --probe` blocks on purpose; its blocks are not the user's (the twin of
-  // the same line in js/hosts/hooks.mjs). The record only — never the decision.
+  // the same line in js/hosts/hooks-gate.mjs). The record only — never the decision.
   if (process.env.GENESEED_GATE_PROBE) return
   try {
     let extra = {}
@@ -338,7 +338,7 @@ async function ledger(rule, detail = {}) {
 // The files the agent must not write (keys, credentials, git hooks) → BLOCK: `SECRET_FILES`, in the
 // gate text twin block below, which js/hosts/hooks-prims.mjs holds and the hooks read too (S11).
 // The env files a secret may live in, untracked → WARN, don't hard-block: `.env`, `.env.local`
-// and `.env.<mode>.local`, the same names as js/hosts/hooks.mjs's DOTENV_RE, case-folded for
+// and `.env.<mode>.local`, the same names as js/hosts/hooks-rule.mjs's DOTENV_RE, case-folded for
 // Windows. `.env.example` and `.env.production` are often committed, so their content is scanned
 // (review 2026-12, S4).
 const SECRET_WARN_RE = [/(^|[\\/])\.env(\.local|\.[^\\/]+\.local)?$/i]
@@ -1108,7 +1108,7 @@ function pastWrapper(name, w) {
 
 /**
  * The verdict for a whole command, given its segments as RAW token arrays (quotes still on —
- * `js/hosts/hooks.mjs` cuts and tokenises with the same lexer `rootScan` uses, so a quoted
+ * `js/hosts/hooks-shell.mjs` cuts and tokenises with the same lexer `rootScan` uses, so a quoted
  * `;` or a heredoc body is never a segment). Returns the reason it would lose data, or null
  * when it provably would not. What it cannot settle — a glob, a git that fails — is a "could not
  * verify" reason, never a throw. A BUG still throws, on purpose: `guardGate` turns it into a
@@ -1444,7 +1444,7 @@ const GATE_RUN_IT = 'You can run this command yourself, outside the agent.';
 const GATE_EXTERNAL = { rule: 'External Gate', safe: 'Deny, unless you asked for this change.',
   tail: 'do not write this file another way', can: GATE_DO_IT };
 const GATE_LOSS = { rule: 'Deletion Is Deliberate', quote: true, can: GATE_RUN_IT };
-// What each act `outboundAct` (./hooks.mjs) names does, for the `outbound` text.
+// What each act `outboundAct` (./hooks-shell.mjs) names does, for the `outbound` text.
 const GATE_OUTBOUND = {
   publish: 'publishes a package to a registry',
   release: 'creates a release',
@@ -1509,7 +1509,7 @@ const GATE_ASKS = {
     safe: 'Deny; search one directory.', why: 'a whole root spans every drive',
     impact: 'the scan can run for hours', tail: 'search a named directory, e.g. find ./src -name x',
     can: 'You can name the directory to search, e.g. Get-ChildItem ./src -Recurse.' }),
-  // An outward-facing act (`outboundAct`, ./hooks.mjs): `name` is the act's key.
+  // An outward-facing act (`outboundAct`, ./hooks-shell.mjs): `name` is the act's key.
   outbound: (f) => ({ ...GATE_LOSS, line: `This command ${GATE_OUTBOUND[f.name] ?? GATE_OUTBOUND.publish}, which cannot be taken back.`,
     safe: 'Deny, unless you asked for exactly this.', why: 'an act that reaches other people is your decision',
     impact: 'it happens at once, and nothing here can undo it' }),
@@ -1611,7 +1611,7 @@ function gateLoss(reason) {
 // ---- gate text twin: END
 
 // A recursive scan rooted at a whole filesystem (Commands Must Return) → BLOCK. Twin of
-// js/hosts/hooks.mjs's `rootScan` — keep in step; tests/plugins/guard.test.mjs diffs the
+// js/hosts/hooks-shell.mjs's `rootScan` — keep in step; tests/plugins/guard.test.mjs diffs the
 // constants below against it. In Git Bash `/` mounts every drive and share: on 2026-10-10 a
 // `find / … | head -5` ran 3.5 h (`| head` stops nothing). Exempt: a segment whose program is ssh, a quoted argument, any path
 // deeper than a root, a scanner word that is not the program. Backslash is never an escape in
@@ -1780,7 +1780,7 @@ function patchSections(patchText) {
 // NEW content — a `-` line is text being REMOVED, so a secret there is leaving the file, not
 // landing in it, and must not block the call. A multi-edit carries one `newString` (or
 // `new_string`) per `edits[]` entry, each attributed to the entry's own file, else the call's
-// (the twin read: `ruleDecide` in js/hosts/hooks.mjs joins `edits[].new_string` the same way).
+// (the twin read: `ruleDecide` in js/hosts/hooks-rule.mjs joins `edits[].new_string` the same way).
 function pickAddedContentByPath(args, cwd) {
   const found = args && typeof args.patchText === "string" ? parsePatchSections(args.patchText)
     .filter((s) => s.added.length)
@@ -1836,7 +1836,7 @@ function nestedCalls(args) {
   return out
 }
 // Context Mode's `ctx_execute` (v2.2.2, `src/core/tools/execute.ts`) sends `{ language, code }`.
-// ---- shell-language twin: BEGIN — js/hosts/hooks.mjs and adapters/opencode/plugins/geneseed-guard.js
+// ---- shell-language twin: BEGIN — js/hosts/hooks-shell.mjs and adapters/opencode/plugins/geneseed-guard.js
 // carry this block byte for byte (tests/plugins/guard.test.mjs). The shell a Context Mode `language`
 // names: `shell` and the `sh` family run the code with `-c` (`shell` is Git Bash on Windows, `sh`
 // elsewhere: v2.2.2 `src/core/sandbox/runtimes.ts`), `powershell` as a script. Any other language is
@@ -2185,7 +2185,7 @@ function ruleStoreTarget(p, base) {
   return null
 }
 // The rule store a write would land in, or null: the gate's question. Every form a write lands on is
-// read, so a memory file linked to user-rules.md is still a rule write. Twin of js/hosts/hooks.mjs's
+// read, so a memory file linked to user-rules.md is still a rule write. Twin of js/hosts/hooks-rule.mjs's
 // `ruleGateTarget`, `sameAsRule` included.
 const RULE_NAMES = new Set(["user-rules.md", "the rule draft"])
 /**
@@ -2193,7 +2193,7 @@ const RULE_NAMES = new Set(["user-rules.md", "the rule draft"])
  * device and inode match a known rule file's. A hard link has no target to follow, so this is the only
  * way to see one. bigint stat, because a 64-bit NTFS file id does not fit a double. Only a file that
  * has a second name is compared, and only there does a rule file whose stat fails for any reason but
- * absence count as a match (fail closed). Twin of js/hosts/hooks.mjs's, byte for byte.
+ * absence count as a match (fail closed). Twin of js/hosts/hooks-rule.mjs's, byte for byte.
  */
 function sameAsRule(f, rules) {
   let s;
@@ -2228,7 +2228,7 @@ const wildMatch = (k, s) => new RegExp(`^${k.replace(/\\/g, "/").replace(/[.+^${
   .replace(/\*/g, ".*").replace(/\?/g, ".")}$`, process.platform === "win32" ? "si" : "s").test(s)
 
 // ---- protected checks (External Gate) ------------------------------------------
-// Twin of js/hosts/hooks.mjs's `protectedCheck` — keep in step. A project lists the checks its agent
+// Twin of js/hosts/hooks-rule.mjs's `protectedCheck` — keep in step. A project lists the checks its agent
 // must not edit in `.geneseed/protected-checks.txt` at its git root, one repo-relative path per
 // line; the list protects itself. Found from the WRITE TARGET up to the first `.git`, re-read on
 // every write (a short file, read only on a write call). No ask tier here, so a hit is a deny.
@@ -2237,7 +2237,7 @@ const wildMatch = (k, s) => new RegExp(`^${k.replace(/\\/g, "/").replace(/[.+^${
 // caught, so following links never loosens the gate.
 const SENSOR_LIST = ".geneseed/protected-checks.txt"
 // The done gate's list (#289, js/hosts/hooks-done.mjs) protects itself the same way, with or
-// without a protected-checks list: emptying it would disarm the gate. Twin of js/hosts/hooks.mjs.
+// without a protected-checks list: emptying it would disarm the gate. Twin of js/hosts/hooks-rule.mjs.
 const DONE_LIST = ".geneseed/done-checks.txt"
 function protectedCheck(p) {
   if (EXTERNAL_GATE_OFF) return null
@@ -2259,7 +2259,7 @@ function protectedIn(target) {
     return null // no list (the common case) or an unreadable one: nothing is protected
   }
 }
-// `p` from its git root, or as given outside any repository. Twin of js/hosts/hooks.mjs's `repoRel`.
+// `p` from its git root, or as given outside any repository. Twin of js/hosts/hooks-rule.mjs's `repoRel`.
 function repoRel(p) {
   try {
     const root = gitRootOf(path.dirname(p))
@@ -2268,7 +2268,7 @@ function repoRel(p) {
 }
 
 // ---- the gates' own configuration (External Gate) ------------------------------
-// Twin of js/hosts/hooks.mjs's `gateConfig`, MINUS what OpenCode now asks about itself
+// Twin of js/hosts/hooks-rule.mjs's `gateConfig`, MINUS what OpenCode now asks about itself
 // (tests/plugins/guard.test.mjs pins the difference). A file that turns a gate off is a gate the
 // agent can switch off. Every host's shared config — `opencode.json(c)`, the hook `settings.json`
 // files — and this install's own files (its `AGENT.md`, `excludes.json`, manifest,
@@ -2315,7 +2315,7 @@ function gateConfig(p) {
   return false
 }
 
-// Twin of js/hosts/hooks.mjs's `carrierBlockChange`, for another host's carrier: a hook host reads a
+// Twin of js/hosts/hooks-rule.mjs's `carrierBlockChange`, for another host's carrier: a hook host reads a
 // `CLAUDE.md` or `AGENTS.md` by its managed block, so a write tool that moves that block, or that this
 // cannot replay, is refused. An edit outside the block passes. A patch is not replayed: it passes only
 // when neither the file nor the patch holds the opening delimiter, since a line patch cannot form one.
@@ -3268,7 +3268,7 @@ export const GeneseedGuard = async (ctx) => {
       try { await bounded(watch(input?.sessionID), gateTimeoutS()) } catch { /* the report never decides a tool call */ }
       const tool = String(input?.tool || input?.name || "").toLowerCase()
       const args = output?.args || input?.args || {}
-      // `rule` is the ledger key, spelled as js/hosts/hooks.mjs spells it (`law-1`,
+      // `rule` is the ledger key, spelled as js/hosts/hooks-gate.mjs spells it (`law-1`,
       // `law-4`, `process-1`) plus `wiki`, so status counts one vocabulary across hosts.
       // The model reads this text. It never names the GENESEED_GUARD switch: a weak model read
       // "set GENESEED_GUARD=off to allow" as leave to route the write through a shell (4.27.1).
@@ -3395,7 +3395,7 @@ export const GeneseedGuard = async (ctx) => {
               }
             }
           }],
-          // Content scan (Sealed Secrets, the twin of js/hosts/hooks.mjs's ruleDecide): per
+          // Content scan (Sealed Secrets, the twin of js/hosts/hooks-rule.mjs's ruleDecide): per
           // FILE, not pooled — a patch touching `.env` AND an ordinary file must still catch a
           // secret in the ordinary file; only the hunk whose OWN path is `.env`-shaped is
           // exempt, same as the path WARN tier above.
@@ -3409,7 +3409,7 @@ export const GeneseedGuard = async (ctx) => {
               }
             }
           }],
-          // The ownership first-write gate, after the write gates, as in js/hosts/hooks.mjs's
+          // The ownership first-write gate, after the write gates, as in js/hosts/hooks-rule.mjs's
           // ruleDecide, and over the twin's own tool class (`WRITE_NAME_RE`): a move, a copy
           // or a delete is a first write too. A session that cannot ask the user (`cannotAsk`: a
           // subagent, ruling D29, or a headless workflow agent) is never refused.

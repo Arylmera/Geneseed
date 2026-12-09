@@ -132,7 +132,7 @@ export function citationGroupProblems(rel, text) {
 /**
  * The rules the hooks enforce at the tool boundary, and the address each is bound to there. The
  * hook path cannot afford to read the canon on every tool call, so its gate-ledger keys
- * (`law-1`, `law-4`, `process-1`, `process-5`, `rigor-5`, `ops-2` in `js/hosts/hooks.mjs` and the OpenCode guard
+ * (`law-1`, `law-4`, `process-1`, `process-5`, `rigor-5`, `ops-2` in `js/hosts/hooks-gate.mjs` and the OpenCode guard
  * plugin; `law-3` in the done gate, `js/hosts/hooks-done.mjs`), `CONSENT_RULE` in `js/hosts/settings-core.mjs` and the console's `HOOK_GATED` stay
  * number-keyed — and this pin is what turns a renumber that moves one of these rules into a
  * doctor failure instead of a gate silently guarding its neighbour.
@@ -284,7 +284,7 @@ export function constitutionProblems() {
   for (const [id, label] of Object.entries(HOOK_PINNED)) {
     const r = canon.byId.get(id);
     if (!r || r.label !== label) {
-      problems.push(`[authoring] the hooks gate '${id}' as ${label} (js/hosts/hooks.mjs ledger keys, `
+      problems.push(`[authoring] the hooks gate '${id}' as ${label} (js/hosts/hooks-gate.mjs ledger keys, `
         + `settings-core.mjs CONSENT_RULE, the console's HOOK_GATED), but the canon ${r ? `numbers it ${r.label}`
           : 'no longer declares it'} — move those keys with it, or the tool boundary guards a `
         + 'different rule than the prompt names');

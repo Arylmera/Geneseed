@@ -15,7 +15,7 @@ import test from 'node:test';
 
 import { EMITS } from '../../js/build/args.mjs';
 import { NATIVE_ROOT } from '../../js/hosts/hooks-context.mjs';
-import { GATE_CONFIG_MARKERS } from '../../js/hosts/hooks.mjs';
+import { GATE_CONFIG_MARKERS } from '../../js/hosts/hooks-rule.mjs';
 import { HOSTS, carriersFor, hookProjectDir, hostCatalogsNatively } from '../../js/hosts/hosts.mjs';
 import { EMIT_FOR, EMIT_HOST_SCOPE } from '../../js/hosts/installs.mjs';
 import { mcpConfigFor } from '../../js/hosts/mcp.mjs';
@@ -96,7 +96,7 @@ test('the emit names: --emit, the setup menu, and the (host, scope) map', () => 
 });
 
 // THE RULE: a write under any host's project layer can switch a gate off, so the gate-config
-// markers are every host's `projectMarker`. `hooks.mjs` derives the list from `HOSTS`, so the
+// markers are every host's `projectMarker`. `hooks-rule.mjs` derives the list from `HOSTS`, so the
 // written-out row is what a new host changes; the OpenCode guard's copy leaves out its own
 // `.opencode`, which OpenCode's `permission.edit` covers instead.
 test('the gate-config markers are every host\'s project marker', () => {

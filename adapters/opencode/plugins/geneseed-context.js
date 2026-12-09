@@ -222,7 +222,7 @@ async function isDir(p) {
 // ---- session files (the harness's own) --------------------------------------
 // The files AGENT.md names for session start, relative to the HARNESS dir — the dir that
 // holds the installed AGENT.md: the repo root for a project install, the config dir for a
-// global one. Same list and seed hashes as SESSION_FILES/SEED_SHA256 in js/hosts/hooks.mjs;
+// global one. Same list and seed hashes as SESSION_FILES/SEED_SHA256 in js/hosts/hooks-context.mjs;
 // tests/unit/claude.test.mjs gates both copies against SESSION_SEEDS in js/build/stubs.mjs.
 // context.json is not here: it is a manifest, honoured by resolveSource. geneseed-wiki.jsonc
 // is not here either: the MACHINE WIKI block below already renders it in full.

@@ -14,7 +14,7 @@ import assert from 'node:assert/strict';
 
 import { agDecision } from '../../js/hosts/hooks-prims.mjs';
 import { fromAntigravity, toolOf } from '../../js/hosts/antigravity-payload.mjs';
-import { RULE_PATH_KEYS } from '../../js/hosts/hooks.mjs';
+import { RULE_PATH_KEYS } from '../../js/hosts/hooks-gate.mjs';
 
 const WS = 'C:\\Users\\me\\proj';
 const measured = (name, args, extra = {}) => ({

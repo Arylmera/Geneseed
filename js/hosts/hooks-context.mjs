@@ -1,7 +1,7 @@
 /**
  * `context` — the SessionStart verb: inject the harness's session files and the repo's context
  * docs. Runs once per session, so it is loaded only when the hook entry dispatches it; see
- * `js/hosts/hooks.mjs`'s header for the contract every hook verb holds.
+ * `js/hosts/hooks-gate.mjs`'s header for the contract every hook verb holds.
  */
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import os from 'node:os';

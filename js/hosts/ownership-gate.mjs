@@ -11,7 +11,7 @@
  * `.geneseed/ownership.md` defers it in that repo with no expiry (`DECLINED_RE`), and
  * `ownershipLine` turns the same line into a SessionStart reminder.
  *
- * ON THE HOOK PATH, so builtins plus modules `./hooks.mjs` already loads: `normcase`, the
+ * ON THE HOOK PATH, so builtins plus modules `./hooks-gate.mjs` already loads: `normcase`, the
  * `../core/gitref.mjs` readers and `withoutBlocks` from `../lib/managed-block.mjs`, the import-free half
  * of the managed block. Its on-disk half (`../lib/managed-block-file.mjs`) and the `settings-*.mjs`
  * modules stay off the gate path. NEVER THROWS: a throw would reach `guardGate`

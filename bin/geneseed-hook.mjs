@@ -57,7 +57,7 @@ import { activityOn, agDecision, askDecision, gateSafe, readStdin } from '../js/
 import { isatty } from 'node:tty';
 import path from 'node:path';
 
-// `--host` selects the verdict dialect (see js/hosts/hooks.mjs's header); the emitter bakes
+// `--host` selects the verdict dialect (see js/hosts/hooks-gate.mjs's header); the emitter bakes
 // it into the command for every host that is not Claude Code, so the hook never has to guess
 // its reader from the payload's shape.
 //

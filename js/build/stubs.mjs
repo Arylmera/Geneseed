@@ -431,7 +431,7 @@ export function ensureMemoryStore(memDir) {
 
 /**
  * The seeds of the files the session-start injection reads (`SESSION_FILES` in
- * `js/hosts/hooks.mjs`, and its twin in the OpenCode context plugin). Both carry the SHA-256
+ * `js/hosts/hooks-context.mjs`, and its twin in the OpenCode context plugin). Both carry the SHA-256
  * of these bodies rather than importing them — the hook path pays for every import, and the
  * plugin is deployed on its own — so an untouched seed is skipped instead of injected as
  * noise. `tests/unit/claude.test.mjs` gates both hash lists against this map: edit a stub and

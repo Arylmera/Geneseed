@@ -447,7 +447,7 @@ test("a 270 KB command is inspected in linear time, and a loss verb after it sti
   assert.ok(performance.now() - t < 1000, `long line then a loss: ${(performance.now() - t).toFixed(0)} ms`)
 })
 
-// ---- content secret scan (Sealed Secrets, the twin of js/hosts/hooks.mjs's ruleDecide) -----
+// ---- content secret scan (Sealed Secrets, the twin of js/hosts/hooks-rule.mjs's ruleDecide) -----
 // The path check above only ever saw the FILENAME; this is the body that would land on disk.
 
 test("blocks a write whose content carries a credential-shaped string", async () => {
@@ -683,13 +683,13 @@ test("the AGENT.md under $GENESEED_HARNESS is gate configuration", async () => {
   }
 })
 
-// The guard's lists are hooks.mjs's minus exactly what L1's native ask covers: the hook settings, the
+// The guard's lists are hooks-rule.mjs's minus exactly what L1's native ask covers: the hook settings, the
 // hook wiring `hooks.json` (`.agents/hooks.json` is asked natively, final review M6; the guard names
 // Antigravity's global one beside the list) and the opencode.json(c) names, and the `.opencode`
 // marker. `rules/geneseed.md` is Bob's, two levels under
 // a marker, which the guard's one-level list cannot name; Antigravity's `rules/geneseed-<n>.md`
 // chunks are matched by a pattern beside the list in both files, not by an entry in it.
-test("the guard's gate-config lists are js/hosts/hooks.mjs's minus OpenCode's own", async () => {
+test("the guard's gate-config lists are js/hosts/hooks-rule.mjs's minus OpenCode's own", async () => {
   const guardSrc = await fs.readFile(path.join(process.cwd(), "adapters/opencode/plugins/geneseed-guard.js"), "utf8")
   const hookSrc = await fs.readFile(path.join(process.cwd(), "js/hosts/hooks-rule.mjs"), "utf8")
   const pick = (src, name) => src.match(new RegExp(`const ${name} = (.*?);?\\r?\\n`))?.[1]
@@ -698,7 +698,7 @@ test("the guard's gate-config lists are js/hosts/hooks.mjs's minus OpenCode's ow
     list(hookSrc, "GATE_CONFIG_FILES").filter((f) => !/settings|opencode|rules\/|^hooks\.json$/.test(f)))
   // The hook derives its markers from the host table (tests/unit/hook_gates.test.mjs writes the
   // four out), so the list is read from the module; the guard's stays a literal in its one file.
-  const { GATE_CONFIG_MARKERS } = await import("../../js/hosts/hooks.mjs")
+  const { GATE_CONFIG_MARKERS } = await import("../../js/hosts/hooks-rule.mjs")
   assert.deepEqual([...list(guardSrc, "GATE_CONFIG_MARKERS")].sort(), GATE_CONFIG_MARKERS.filter((m) => m !== ".opencode").sort())
   // agy's alias roots (Gemini review F8) are the same three names in both files.
   const hostsSrc = await fs.readFile(path.join(process.cwd(), "js/hosts/hosts.mjs"), "utf8")
@@ -808,7 +808,7 @@ test("apply_patch: resolves against ctx.directory, not the wider ctx.worktree", 
 })
 
 // ---- root scan (Commands Must Return) -------------------------------------------
-// The twin of js/hosts/hooks.mjs's `rootScan`: a recursive scan whose argument is a whole
+// The twin of js/hosts/hooks-shell.mjs's `rootScan`: a recursive scan whose argument is a whole
 // filesystem root is blocked (no ask tier here), the same scan of a deeper path passes. The rows
 // are Ritus/guards/root_scan.py's 9 refuse / 8 pass self-check, as they are, plus the PowerShell
 // rows that pin the tightened recursion flag (`-Force`/`-Filter` contain an `r` but do not recurse).
@@ -887,7 +887,7 @@ test("a root-scan block names Commands Must Return and a directory to search ins
     /\(Commands Must Return\)[\s\S]*search a named directory, e\.g\. find \.\/src -name x/)
 })
 
-test("the root-scan constants stay in parity with js/hosts/hooks.mjs's rootScan", async () => {
+test("the root-scan constants stay in parity with js/hosts/hooks-shell.mjs's rootScan", async () => {
   // Hand-mirrored, not shared (this plugin is copied whole into an install), so the cheap guard
   // against the two drifting is that every constant reads the same in both files once quotes
   // are folded: a regex literal byte for byte, a Set by its members.
@@ -943,7 +943,7 @@ test("a refusal is the builder's text, whole", async () => {
 
 // C2 on OpenCode. The reader is a byte twin of the hook's, and hook_gates.test.mjs holds its table;
 // here the guard refuses a shell write through the real tool hook, and leaves a read alone.
-test("the shell-write twin block is byte-identical to js/hosts/hooks.mjs", async () => {
+test("the shell-write twin block is byte-identical to js/hosts/hooks-shell.mjs", async () => {
   const cut = (s) => {
     const b = s.indexOf("// ---- shell-write twin: BEGIN"), e = s.indexOf("// ---- shell-write twin: END")
     assert.ok(b >= 0 && e > b, "twin markers missing")
@@ -951,11 +951,11 @@ test("the shell-write twin block is byte-identical to js/hosts/hooks.mjs", async
   }
   const hookSrc = await fs.readFile(path.join(process.cwd(), "js/hosts/hooks-shell.mjs"), "utf8")
   const guardSrc = await fs.readFile(path.join(process.cwd(), "adapters/opencode/plugins/geneseed-guard.js"), "utf8")
-  assert.equal(cut(guardSrc), cut(hookSrc), "the guard's shell-write block drifted from js/hosts/hooks.mjs")
+  assert.equal(cut(guardSrc), cut(hookSrc), "the guard's shell-write block drifted from js/hosts/hooks-shell.mjs")
 })
 
 // Which Context Mode `language` is a shell, and which one: one block, carried by both gates.
-test("the shell-language twin block is byte-identical to js/hosts/hooks.mjs", async () => {
+test("the shell-language twin block is byte-identical to js/hosts/hooks-shell.mjs", async () => {
   const cut = (s, file) => {
     const b = s.indexOf("// ---- shell-language twin: BEGIN"), e = s.indexOf("// ---- shell-language twin: END")
     assert.ok(b >= 0 && e > b, `twin markers missing in ${file}`)
@@ -963,7 +963,7 @@ test("the shell-language twin block is byte-identical to js/hosts/hooks.mjs", as
   }
   const hookSrc = await fs.readFile(path.join(process.cwd(), "js/hosts/hooks-shell.mjs"), "utf8")
   const guardSrc = await fs.readFile(path.join(process.cwd(), "adapters/opencode/plugins/geneseed-guard.js"), "utf8")
-  assert.equal(cut(guardSrc, "the guard"), cut(hookSrc, "hooks.mjs"), "the guard's shell-language block drifted from js/hosts/hooks.mjs")
+  assert.equal(cut(guardSrc, "the guard"), cut(hookSrc, "hooks-shell.mjs"), "the guard's shell-language block drifted from js/hosts/hooks-shell.mjs")
 })
 
 test("a shell write to a protected check is refused; a read of it passes", async () => {

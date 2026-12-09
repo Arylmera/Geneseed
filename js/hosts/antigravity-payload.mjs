@@ -148,7 +148,7 @@ function withBodies(input, args, known, pathKeys = new Set(), rest = {}) {
     if (every.length > MAX_STRINGS) throw malformed('tool', `carries more than ${MAX_STRINGS} strings`);
     if (every.length) out.content = every.join('\n');
     // Always set, so a value the args carried under this key is never what the gate reads. Which of
-    // them can name a file is the gate's to say (`nameable`, js/hosts/hooks.mjs): this module has no `path`.
+    // them can name a file is the gate's to say (`nameable`, js/hosts/hooks-rule.mjs): this module has no `path`.
     out.agy_candidates = [...new Set(every)].filter(Boolean);
     const all = [...new Set([...(out.file_path === undefined ? [] : [out.file_path]), ...paths].filter(Boolean))];
     if (all.length) {
@@ -188,7 +188,7 @@ function mcpArguments(args) {
   return raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : undefined;
 }
 /**
- * The keys `shellCallsOf` (js/hosts/hooks.mjs) reads a shell call by, as the MCP tool got them, with
+ * The keys `shellCallsOf` (js/hosts/hooks-shell.mjs) reads a shell call by, as the MCP tool got them, with
  * `CommandLine` as `command`: a Context Mode `ctx_execute` behind `call_mcp_tool` is the shell its
  * direct `mcp_context-mode_ctx_execute` name is. A `Cwd` stays inside: a shell call is judged in
  * the folder the host names, never one an MCP argument does.
@@ -211,7 +211,7 @@ const NEEDS_PATH = new Set(['write_file', 'write_to_file', 'edit_file', 'replace
  * @param {string} name  `toolCall.name`
  * @param {object} args  `toolCall.args`
  * @param {string} [platform]  picks `PowerShell` or `Bash` for a shell call
- * @param {string[]} [ruleKeys]  the rule gate's path keys (`RULE_PATH_KEYS`, js/hosts/hooks.mjs):
+ * @param {string[]} [ruleKeys]  the rule gate's path keys (`RULE_PATH_KEYS`, js/hosts/hooks-gate.mjs):
  *   any case or spelling of one names a file of an unknown tool. This module imports nothing, so
  *   the gate passes its own list in (`readPayload`); a caller that judges writes must pass it too.
  * @param {object} [rest]  `toolCall`'s keys but `name`, `id` and `args`, read with an unknown tool's args
@@ -358,7 +358,7 @@ export function fromAntigravity(p, platform = process.platform, ruleKeys = []) {
   if (typeof tool_input.command === 'string' && typeof tool_input.cwd === 'string') {
     const ws = typeof p.cwd === 'string' ? p.cwd : '';
     // The workspace the host sent stays apart: the exclusion list is matched against it, never
-    // against a folder the agent chose (`sessionDir` in ./hooks.mjs).
+    // against a folder the agent chose (`sessionDir` in ./hooks-gate.mjs).
     if (ws) out.workspace_cwd = ws;
     out.cwd = isAbs(tool_input.cwd) || !ws ? tool_input.cwd : under(ws, tool_input.cwd);
     // The shell reader joins `tool_input.cwd` to `payload.cwd` again: one join, here (Gemini review F3).

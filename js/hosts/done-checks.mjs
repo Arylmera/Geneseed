@@ -4,7 +4,7 @@
  *
  * Its own module because two verbs read it — `learn` on Stop and `context` at SessionStart — and
  * `context` is in the CLI's closure (`js/inspect/cost.mjs`), which may not reach a spawn:
- * `./hooks-done.mjs` imports `./hooks.mjs`, which does. Nothing here may spawn either.
+ * `./hooks-done.mjs` imported the unsplit hook module, which did. Nothing here may spawn either.
  */
 import { existsSync } from 'node:fs';
 import path from 'node:path';

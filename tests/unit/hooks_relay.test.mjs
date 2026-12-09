@@ -10,7 +10,7 @@ import { ROOT, CONTEXT_WINDOWS, DEFAULT_CONTEXT_WINDOW } from '../../js/build/so
 import {
   RELAY_CEILINGS, RELAY_DEFAULT_WINDOW, TAIL_BYTES, agentTranscript, lastContext, relayDue, windowOfRoot,
 } from '../../js/hosts/hooks-relay.mjs';
-import { relayMayRun } from '../../js/hosts/hooks.mjs';
+import { relayMayRun } from '../../js/hosts/hooks-git.mjs';
 import { makeSandbox, homeOverrides } from '../helpers/sandbox.mjs';
 import { spawnHook } from '../helpers/hook_run.mjs';
 

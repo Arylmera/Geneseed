@@ -96,8 +96,7 @@ user co-owns, and the hook verbs those emitted configs then run.
 | module | owns |
 |---|---|
 | `hosts.mjs` | The five host config dirs (opencode/claude/bob/openclaude/antigravity), their `family` (`CLAUDE_STYLE`), plus `resolvePath`/`expanduser` |
-| `hooks.mjs` | A barrel, kept for one version (RF10): re-exports the gate modules below, so an old import still works. New code imports the module that owns the symbol |
-| `hooks-gate.mjs` | What the gate verbs share: `ask`/`deny`, the gate ledger (`recordGate`), `guardGate`, `BLOCK_RULES`, the payload read, and the ONE home of the process state (`HOST`, `PRINTED`, the judged call, the Antigravity lift). `--host` picks the verdict dialect |
+| `hooks-gate.mjs` | What the gate verbs share: `ask`/`deny`, the gate ledger (`recordGate`), `guardGate`, `BLOCK_RULES`, the payload read, and the ONE home of the process state (`HOST`, `PRINTED`, the judged call, the Antigravity lift). `--host` picks the verdict dialect. Its docblock holds the contract every hook verb holds |
 | `hooks-git.mjs` | The `git-gate` verb: Law IV, the relay ceiling, the root scan, the shell-write checks and Consent Before Push with its exemptions (`ownBranchExempt`, `loopExempt`, `worktreeExempt`); holds the `relay segments` twin region |
 | `hooks-rule.mjs` | The `rule-gate` verb: Law I's secret scan, External Gate (protected checks, the gates' own config), the rule store, the ownership first-write gate, the test-weakening note |
 | `hooks-shell.mjs` | The shell-command readers the gates share: `rootScan`, `shellWriteTargets`, `shellReading`, `outboundAct`, `shellCallsOf`. Pure; holds the `shell-write` and `shell-language` twin regions |
