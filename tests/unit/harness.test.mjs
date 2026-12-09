@@ -1143,6 +1143,41 @@ test('the LEAN gate walks the laws too, not only the packs', () => {
     `the law was not named in ${JSON.stringify(problems)}`);
 });
 
+// The agent-watch rule (a missing result is a failure, how to resume an agent per host, the
+// 15-minute stall, a lead never ends with a member unresolved) has ONE home: the "Watch what you
+// launch" section of parallel-agents. It was written out three times — parallel-agents, the
+// pipeline crew and foreman, plus crew-lead — and the copies had begun to differ (one named the
+// OpenCode resume call, one did not). Each phrase below is a term of the rule that no other
+// sentence in `src/` needs; a second file holding one is a second copy. The others point at
+// the section by its title.
+const WATCH_HOME = 'skills/parallel-agents.md';
+const WATCH_PHRASES = [
+  'not grown for 15 minutes',
+  'never wait for a notification',
+  'returns nothing has failed',
+  '`task` with `task_id`',
+  'nothing wakes it',
+];
+const srcMarkdown = (dir = SRC, acc = []) => {
+  for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+    const p = path.join(dir, e.name);
+    if (e.isDirectory()) srcMarkdown(p, acc);
+    else if (e.name.endsWith('.md')) acc.push(p);
+  }
+  return acc;
+};
+test('the agent-watch rule is written once, in parallel-agents, and pointed at elsewhere', () => {
+  const files = srcMarkdown().map((f) => [relPosix(SRC, f), fs.readFileSync(f, 'utf8').replace(/\s+/g, ' ').toLowerCase()]);
+  for (const phrase of WATCH_PHRASES) {
+    assert.deepEqual(files.filter(([, t]) => t.includes(phrase.toLowerCase())).map(([f]) => f), [WATCH_HOME], phrase);
+  }
+  const home = files.find(([f]) => f === WATCH_HOME)[1];
+  assert.match(home, /## watch what you launch/);
+  for (const pointer of ['modes/foreman.md', 'agents/crew-lead.md']) {
+    assert.match(files.find(([f]) => f === pointer)[1], /watch what you launch/, `${pointer} does not point at the rule`);
+  }
+});
+
 // Deletion Is Deliberate lets `reset --hard` over a dirty tree run unasked. That is a user
 // decision (2026-10-18: what is in progress may break, what exists must be protected), and NOT
 // a case of "what git restores": git keeps no copy of uncommitted changes, so a reset over them
