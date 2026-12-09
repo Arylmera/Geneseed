@@ -1,8 +1,11 @@
 {
   // Type-checks the shipped JavaScript (`npm run typecheck`, a blocking CI step). Nothing is
   // emitted and nothing changes at run time: types come from inference plus JSDoc, and a fix is
-  // an annotation, never a rewrite into TypeScript. `strict` is OFF on purpose — on 2026-10-09
-  // `checkJs` reported 57 errors and `strict` 2 228; the 57 are fixed, strict is a later step.
+  // an annotation, never a rewrite into TypeScript. `strict` as a whole is OFF; its members are
+  // turned on one at a time, each once it costs nothing. Measured 2026-12-09 by adding one flag at a
+  // time to `npx tsc --noEmit -p .` and counting `error TS` lines: `--strict` 5 740,
+  // `--noImplicitAny` 5 547, `--strictNullChecks` 385, `--useUnknownInCatchVariables` 149; the four
+  // flags set below 0 each. Re-measure the same way before turning another one on.
   "compilerOptions": {
     "allowJs": true,
     "checkJs": true,
@@ -11,6 +14,10 @@
     "module": "nodenext",
     "moduleResolution": "nodenext",
     "skipLibCheck": true,
+    "strictFunctionTypes": true,
+    "noImplicitThis": true,
+    "strictBindCallApply": true,
+    "alwaysStrict": true,
     "types": ["node"]
   },
   "include": ["js/**/*.mjs", "bin/*.mjs"]
