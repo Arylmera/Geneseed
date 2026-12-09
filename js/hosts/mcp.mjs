@@ -24,7 +24,8 @@ import { installState, installTargets } from './installs.mjs';
 import { printOut, printErr } from '../lib/fs.mjs';
 import { dget, isDict } from '../lib/json.mjs';
 import { padEndToWidth } from '../lib/text.mjs';
-import { loadJsonObject, opencodeTarget } from './settings.mjs';
+import { loadJsonObject } from './settings-core.mjs';
+import { opencodeTarget } from './settings-opencode.mjs';
 
 
 /** The hosts whose MCP config is strict JSON under `mcpServers`, with no `enabled` flag. */

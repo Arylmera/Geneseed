@@ -4,7 +4,7 @@
  *
  * ONE DEFINITION OF WHERE IT IS, for the writer (`./managed-block-file.mjs`) and for every reader
  * on the hook path (`js/hosts/hosts.mjs`, `js/hosts/ownership-gate.mjs`). They used to be five
- * copies of one regex, because the hook path may not import `settings.mjs`, and when the writer
+ * copies of one regex, because the hook path may not import the `settings-*.mjs` modules, and when the writer
  * learnt to read a marker only as a whole line the readers went on matching it anywhere. No
  * imports at all, so the hook path pays nothing for it.
  *

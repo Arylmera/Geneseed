@@ -417,7 +417,7 @@ const p = (...s) => path.join('<H>', ...s);
 // for Claude Code and OpenClaude (SessionStart ×1 — one matcher-less group covers every
 // source, Claude verdict I4 — PreToolUse ×2, Stop, SubagentStop, PreCompact), three for Bob,
 // whose contract has no SubagentStop/PreCompact and takes one PreToolUse group for both gates
-// (`claudeHookGroups`).
+// (`hookGroups`).
 // Claude-family hosts wire 7 hook groups since the usage counter's Skill|Agent|Task matcher
 // joined PreToolUse; Bob keeps 3 (its matcher-less tool-gate already counts). Then the activity
 // view added UserPromptSubmit everywhere and SessionEnd on the two hosts that have it: 9 and 4.

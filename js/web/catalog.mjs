@@ -31,7 +31,7 @@ import { dget } from '../lib/json.mjs';
 import { WIKI_NAMES, sharedPaths } from '../lib/machine-dir.mjs';
 import { comparePaths, normcase, within } from '../lib/paths.mjs';
 import { stripWhitespace } from '../lib/text.mjs';
-import { readJsonc } from '../hosts/settings.mjs';
+import { readJsonc } from '../lib/json.mjs';
 import {
   SRC, knownSkillIds, linkedSkillIds, loadKits, makeCfg, ruleCanon, ruleSummaries, skillDescriptions,
 } from '../build/source.mjs';

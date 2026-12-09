@@ -227,7 +227,7 @@ export function indexOfDeepEqual(arr, value) {
  * `dict.get(key)` / `k in d` / `isinstance(x, dict)` \u2014 Python dict semantics, OWN properties
  * only, for a value that came out of `parseJson`.
  *
- * SINGLE OWNER of three helpers that had accumulated private copies in `js/hosts/settings.mjs`,
+ * SINGLE OWNER of three helpers that had accumulated private copies in the settings wiring module,
  * `js/build/emit-common.mjs`, `js/inspect/scan.mjs` (`has` only) and `js/hosts/excludes.mjs`.
  * They live beside `parseJson` rather than beside `js/lib/fs.mjs`'s filesystem primitives
  * because every caller is reading a manifest, a theme or an overrides file \u2014 `obj['constructor']`
@@ -319,7 +319,7 @@ export function jsonDumpsIndent(value, { ensureAscii = true } = {}) {
 /**
  * `json.dumps(obj)` and `json.dumps(obj, sort_keys=True)` — the COMPACT container form.
  *
- * `js/hosts/settings.mjs` is the code that needs it: bare containers and `sort_keys`
+ * The `js/hosts/settings-*.mjs` modules are the code that needs it: bare containers and `sort_keys`
  * output, none of them `ensure_ascii=False`.
  *
  * It cannot delegate to `JSON.stringify` the way `jsonDumpsIndent` does. Without an indent

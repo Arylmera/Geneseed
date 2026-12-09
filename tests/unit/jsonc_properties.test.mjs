@@ -17,7 +17,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import fc from 'fast-check';
 
-import { readJsonc } from '../../js/hosts/settings.mjs';
+import { readJsonc } from '../../js/lib/json.mjs';
 import { jsonDumpsCompact, parseJson } from '../../js/lib/json.mjs';
 
 // What a value reads as, through the writer every merge uses — so `1.0` and `1` stay distinct,

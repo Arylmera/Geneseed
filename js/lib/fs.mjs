@@ -291,7 +291,7 @@ export function withDiscardableStderr(fn) {
  * answer to newlines it cannot gate cell by cell.
  *
  * WHY THE DRIVER NEEDS A FUNNEL WHERE EVERY OTHER CALLER NEEDS `printOut`. The generator
- * prints from ~25 sites across `bin/build-driver.mjs`, `js/build/bundle.mjs`, `js/hosts/settings.mjs`,
+ * prints from ~25 sites across `bin/build-driver.mjs`, `js/build/bundle.mjs`, `js/hosts/settings-*.mjs`,
  * `js/hosts/opencode.mjs`, `js/hosts/native.mjs` and `js/build/render.mjs`. Converting those
  * sites to `printOut` would translate once per layer that re-prints the output, and a second
  * translation turns `\r\n` into `\r\r\n` on every line. So the translation belongs to
@@ -367,7 +367,7 @@ export function isDir(p) {
 /**
  * `except OSError` — an fs failure carries a `code`; anything else is a bug, so rethrow.
  *
- * SINGLE OWNER of a one-line predicate `js/hosts/settings.mjs`, `js/maintain/uninstall.mjs`
+ * SINGLE OWNER of a one-line predicate the settings wiring module, `js/maintain/uninstall.mjs`
  * and `js/hosts/excludes.mjs` each declared privately, byte-identically.
  */
 export function isOsError(e) {

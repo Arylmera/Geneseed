@@ -22,7 +22,8 @@ import { existsSync, mkdirSync, readdirSync, renameSync, rmdirSync, unlinkSync }
 import path from 'node:path';
 import { EXCLUDES_FILE, EXCLUDES_STUB, BOB_RULES_STUB, BOB_RULES_STUBS_RETIRED } from '../build/stubs.mjs';
 import { archiveStore } from './memory-files.mjs';
-import { loadJsonObject, wireClaudeExcludes, unwireClaudeExcludes } from './settings.mjs';
+import { loadJsonObject } from './settings-core.mjs';
+import { wireClaudeExcludes, unwireClaudeExcludes } from './settings-claude.mjs';
 import { GLOBAL_MANIFEST, HOSTS, resolvePath } from './hosts.mjs';
 import { readText, writeText, printOut, printErr, isDir, isFile, isOsError } from '../lib/fs.mjs';
 import { parseJson, jsonDumpsIndent, get, isDict } from '../lib/json.mjs';
@@ -345,7 +346,7 @@ export function excludeRemove(target) {
         // No cell can reach this branch (`unlink` on a file that
         // `isFile` just confirmed, `rmdir` on a directory just measured empty), so a
         // translation table here would be an unobservable guess.
-        // `js/hosts/settings.mjs`'s `asOsError` is the same stub for the same reason.
+        // `js/hosts/settings-opencode.mjs` inlines the same stub for the same reason.
         messages.push(`${host}: could not remove ${stub} (${e.message})`);
       }
     }

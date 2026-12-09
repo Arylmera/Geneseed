@@ -24,7 +24,7 @@ import test from 'node:test';
 import { ROOT } from '../../js/build/source.mjs';
 import { shapeOf, tapPayload } from '../../js/hosts/hook-tap.mjs';
 import { HOSTS } from '../../js/hosts/hosts.mjs';
-import { claudeHookGroups } from '../../js/hosts/settings.mjs';
+import { hookGroups } from '../../js/hosts/settings-groups.mjs';
 import { hookRunnerEntry } from '../../js/hosts/shim.mjs';
 import { homeOverrides, withGeneseedHome, withSandbox } from '../helpers/sandbox.mjs';
 
@@ -202,11 +202,11 @@ test('nothing is written inside a git worktree, into a relative directory, or fr
 test('no emit bakes the variable into a settings file', () => {
   withGeneseedHome((home) => {
     for (const { host } of HOSTS.filter((h) => h.family === 'claude')) {
-      const groups = claudeHookGroups(path.join(home, host), hookRunnerEntry(), null, [], host);
+      const groups = hookGroups(path.join(home, host), hookRunnerEntry(), null, [], host);
       assert.ok(!JSON.stringify(groups).includes('HOOK_TAP'), `${host}'s hook groups name the tap`);
     }
   });
-  for (const rel of ['js/hosts/settings.mjs', 'js/hosts/settings-core.mjs', 'js/hosts/settings-opencode.mjs',
+  for (const rel of ['js/hosts/settings-core.mjs', 'js/hosts/settings-opencode.mjs',
     'js/hosts/settings-groups.mjs', 'js/hosts/settings-claude.mjs', 'js/hosts/settings-antigravity.mjs', 'js/hosts/shim.mjs', 'js/build/emit-claude.mjs', 'js/build/emit-opencode.mjs']) {
     assert.ok(!readFileSync(path.join(ROOT, ...rel.split('/')), 'utf8').includes('GENESEED_HOOK_TAP'),
       `${rel} names GENESEED_HOOK_TAP — the tap is set by a person, in the host's environment, for one capture`);

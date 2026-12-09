@@ -35,7 +35,8 @@ import { DENY_SKIP, deny } from '../helpers/deny.mjs';
 import {
   writePrimaryAgent, writeCommandLayer, ensureAgentOverridesStub, sourceReleaseVersion,
 } from '../../js/hosts/opencode.mjs';
-import { mergeOpencodeJson, opencodeEditAsks, opencodeTarget, readJsonc } from '../../js/hosts/settings.mjs';
+import { mergeOpencodeJson, opencodeEditAsks, opencodeTarget } from '../../js/hosts/settings-opencode.mjs';
+import { readJsonc } from '../../js/lib/json.mjs';
 import { unmergeOpencodeJson } from '../../js/maintain/uninstall.mjs';
 import {
   doctrinesOfDir, excludedRulesOfDir, renderedTier, themeFiles,
@@ -1321,7 +1322,7 @@ test('a merge returns the resolved target, not the path it was asked about', () 
 // decided to throw, where this proves it catches the one the operating system actually raises.
 //
 // ONE ASSERTION CANNOT CROSS, and getting it wrong is what the first draft of this pair did.
-// `js/hosts/settings.mjs`'s own `asOsError` docblock already records that Python renders `[Errno 13]
+// `js/hosts/settings-opencode.mjs`'s own `[Errno 13]` note already records that Python renders `[Errno 13]
 // Permission denied: '...'` where Node renders its own message, and that the two cannot be made
 // to agree — so the reference's literal "Permission denied" was rewritten as a case-insensitive
 // match on the same words. It still failed: a denied ACL on Windows raises EPERM, "operation not
@@ -2565,7 +2566,7 @@ test('narrowing the packs removes their rules from AGENT.md but not from the bun
 
 test('with process off, every surviving Consent Before Push citation resolves and the ask survives', () => {
   // ⚠ THIS PINS A DECISION, NOT A MECHANISM, because the comment that used to stand in for it
-  // was FALSE: `claudeHookGroups` justified dropping the git-gate on the grounds that "with the
+  // was FALSE: `hookGroups` justified dropping the git-gate on the grounds that "with the
   // process pack off, that rule is not in the emitted AGENT.md". Measured, 18 files in a
   // `--doctrines craft` bundle still say `process 5`, AGENT.md among them — craft's own body
   // cites it, and so does the dispatch paragraph. What is actually gone is the pack's RULE
@@ -2586,7 +2587,7 @@ test('with process off, every surviving Consent Before Push citation resolves an
       "the pack's rule BODY is what narrowing removes, and it did not");
 
     // 2. The commit skill keeps its operative main-branch step, deliberately. The BOUNDARY
-    //    follows the pack (see `claudeHookGroups`); the skill's refusal to commit on the main
+    //    follows the pack (see `hookGroups`); the skill's refusal to commit on the main
     //    branch does not have to, because a skill that keeps work off main when nothing compelled
     //    it is never unsafe, while the reverse — a skill that commits there — is. Asymmetric
     //    risk, asymmetric answer (the own-branch rework of 2026-11-13 moved the step from "ask

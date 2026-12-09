@@ -1378,7 +1378,7 @@ ${r.stderr}`);
 
 test('the gate flags a hook-gated rule moving out from under its hook', () => {
   // ⚠ THE HOOKS ARE THE ONE PLACE A NUMBER IS STILL A KEY. The hook path cannot read the canon on
-  // every tool call, so its ledger keys (`process-5`), `settings.mjs`'s CONSENT_RULE and the
+  // every tool call, so its ledger keys (`process-5`), `settings-core.mjs`'s CONSENT_RULE and the
   // console's HOOK_GATED name addresses. A reorder that moved the consent rule would re-point the
   // TOOL BOUNDARY at whichever rule inherited `process 5` — so HOOK_PINNED holds each gated id to
   // its address, and moving one is a doctor failure rather than a silent swap.

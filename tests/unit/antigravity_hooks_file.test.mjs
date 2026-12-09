@@ -29,11 +29,14 @@ import path from 'node:path';
 import test, { after } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
-import { cellEnv, homeOverrides, makeSandbox, restoreProcessHome, sandboxProcessHome } from '../helpers/sandbox.mjs';
 import {
-  claudeHookGroups, mergeAntigravityHooks, settingsIntegrityCheck, toAntigravityHooks,
-  unwireAntigravityHooks,
-} from '../../js/hosts/settings.mjs';
+  cellEnv, homeOverrides, makeSandbox, restoreProcessHome, sandboxProcessHome,
+} from '../helpers/sandbox.mjs';
+import { hookGroups } from '../../js/hosts/settings-groups.mjs';
+import {
+  mergeAntigravityHooks, toAntigravityHooks, unwireAntigravityHooks,
+} from '../../js/hosts/settings-antigravity.mjs';
+import { settingsIntegrityCheck } from '../../js/hosts/settings-core.mjs';
 import { GLOBAL_MANIFEST, liveRecordedHooks } from '../../js/hosts/hosts.mjs';
 import { installState } from '../../js/hosts/installs.mjs';
 import { hookRunnerEntry } from '../../js/hosts/shim.mjs';
@@ -58,7 +61,7 @@ const fresh = (name) => {
 };
 const readJson = (p) => JSON.parse(readFileSync(p, 'utf8'));
 const deepEq = (a, b) => JSON.stringify(a) === JSON.stringify(b);
-const groupsFor = (cfg) => claudeHookGroups(cfg, hookRunnerEntry(), null, [], 'antigravity');
+const groupsFor = (cfg) => hookGroups(cfg, hookRunnerEntry(), null, [], 'antigravity');
 
 /** `fn()` with stderr captured: `[result, text]`. */
 function captureErr(fn) {
@@ -98,7 +101,7 @@ test('the antigravity groups: SessionStart, one fused PreToolUse tool-gate and S
 
 test('toAntigravityHooks groups the tool events, flattens the rest and drops SubagentStop and PreCompact', () => {
   // Claude's whole set, so the dropping is tested on events the antigravity branch never emits.
-  const claude = claudeHookGroups(path.join(fresh('conv'), '.claude'), hookRunnerEntry());
+  const claude = hookGroups(path.join(fresh('conv'), '.claude'), hookRunnerEntry());
   const agy = toAntigravityHooks(claude);
   assert.deepEqual(Object.keys(agy).sort(), ['PreToolUse', 'SessionStart', 'Stop']);
   for (const g of agy.PreToolUse) {
@@ -332,7 +335,7 @@ for (const [first, second] of [['bob', 'antigravity'], ['antigravity', 'bob']]) 
 
 test('the agy Stop carries --learn-model when one is set, and none when learning is off', () => {
   const cfg = path.join(fresh('lm'), '.agents');
-  const stop = (gates) => claudeHookGroups(cfg, hookRunnerEntry(), null, [], 'antigravity', gates).Stop[0].hooks[0].command;
+  const stop = (gates) => hookGroups(cfg, hookRunnerEntry(), null, [], 'antigravity', gates).Stop[0].hooks[0].command;
   assert.match(stop({ learnModel: 'gemini-4-neon-high' }), / learn --memory "[^"]+" --host antigravity --learn-model gemini-4-neon-high /);
   assert.match(stop({ learnModel: 'session' }), / --learn-model session /);
   assert.doesNotMatch(stop({}), /--learn-model/);

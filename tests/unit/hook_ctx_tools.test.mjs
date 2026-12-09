@@ -10,7 +10,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { makeSandbox } from '../helpers/sandbox.mjs';
 import { spawnHook } from '../helpers/hook_run.mjs';
-import { claudeHookGroups } from '../../js/hosts/settings.mjs';
+import { hookGroups } from '../../js/hosts/settings-groups.mjs';
 import { hookRunnerEntry } from '../../js/hosts/shim.mjs';
 
 const EXEC = 'mcp__context-mode__ctx_execute';
@@ -91,7 +91,7 @@ test('Context Mode code is read in the dialect its shell runs', () => {
 
 test("Claude's shell-gate matcher routes Context Mode's shell tools and nothing else new", () => {
   for (const host of ['claude', 'openclaude']) {
-    const { matcher } = claudeHookGroups(path.join('x', 'dotclaude'), hookRunnerEntry(), null, [], host).PreToolUse[0];
+    const { matcher } = hookGroups(path.join('x', 'dotclaude'), hookRunnerEntry(), null, [], host).PreToolUse[0];
     const re = new RegExp(`^(?:${matcher})$`);
     for (const name of ['Bash', 'PowerShell', 'Monitor', EXEC, BATCH, 'mcp__context-mode__ctx_batch_execute',
       'mcp__context-mode__ctx_execute_file']) {

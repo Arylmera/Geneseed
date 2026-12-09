@@ -10,13 +10,13 @@
  *   * GROWING `bin/geneseed-hook.mjs` weakens the gate the design now rests on.
  *     'the hook entry carries exactly the verbs the emitter wires' (`tests/unit/hook_cli.test.mjs`)
  *     asserts EQUALITY between
- *     that file's table and the hooks `js/hosts/settings.mjs` wires, and P5b made it load-bearing:
+ *     that file's table and the hooks `js/hosts/settings-groups.mjs` wires, and P5b made it load-bearing:
  *     the shim is machine-wide (`~/.geneseed/bin/geneseed-hook[.cmd]`, no per-install
  *     component) and last-writer-wins, so a Node emit owns the hooks of installs Python
  *     wrote, and the verb sets matching is what makes that safe. Relaxing it to a subset
  *     relation to admit `exclude` would be the single most damaging edit available here.
  *     Two more reasons point the same way, and the second is not in that file's own
- *     argument: `exclude`'s writer imports `js/hosts/settings.mjs` and `the emit modules`, ~2,100 lines
+ *     argument: `exclude`'s writer imports the `js/hosts/settings-*.mjs` modules and `the emit modules`, ~2,100 lines
  *     that would then load on EVERY PreToolUse call — the spec's hook-latency budget says
  *     the shim must exec a minimal entry, not the CLI. And the entry's refusal list, which
  *     names every verb it does not carry, is what makes "silently accepted `doctor` and did

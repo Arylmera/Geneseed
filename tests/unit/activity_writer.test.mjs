@@ -676,7 +676,7 @@ test('a Bob SessionStart is recorded only for a compaction', () => withBox((root
   assert.ok(fs.existsSync(path.join(root, 'activity', 'c.json')));
 }));
 
-// SubagentStart reaches the `context` verb (settings.mjs, since the agent loadout) and is still
+// SubagentStart reaches the `context` verb (settings-groups.mjs, since the agent loadout) and is still
 // recorded as a branch: `trackActivity` runs after every verb. No rules in the box: no stdout.
 test('a SubagentStart through context is recorded as a branch', () => withBox((root) => {
   const r = hook(root, ['context', '--root', root],

@@ -44,7 +44,7 @@
 //
 // The PUSH half is recovered differently (user decision, 2026-10-10): pushing a `loop/*`
 // branch is not pushing `main`/`master`, so it is allowed STATICALLY rather than dynamically —
-// js/hosts/settings.mjs's `LOOP_PUSH_ALLOW` wires an unconditional `permission.bash` allow for
+// js/hosts/settings-opencode.mjs's `LOOP_PUSH_ALLOW` wires an unconditional `permission.bash` allow for
 // the loop engine's own refspec shapes (`git push [-u] <remote> HEAD:loop/*` and its
 // `refs/heads/` spelling), ordered so a force push, a `+refspec`, or a `--delete`/bare-`:`
 // push to `loop/*` still asks (`LAW_IV_BASH` comes after it, and `findLast` wins on the last
@@ -258,7 +258,7 @@ const OWNERSHIP_GATE_OFF = gateOff("Ownership gate")
 const EXTERNAL_GATE_OFF = gateOff("External gate")
 // A rule whose hook goes with its text (owner decision, 2026-11-08), read off the same carrier's
 // `Active packs:` and `Excluded rules:` lines, the state the hook hosts get as `--no-rule-store` /
-// `--no-root-scan` (`ruleOn`, js/hosts/settings.mjs). Twin of `doctrinesOfDir` / `excludedRulesOfDir`
+// `--no-root-scan` (`ruleOn`, js/hosts/settings-core.mjs). Twin of `doctrinesOfDir` / `excludedRulesOfDir`
 // (js/hosts/installs.mjs), fail closed both ways: a missing or unreadable pack line is every pack, a
 // malformed exclusion line excludes nothing. `PACKS` is js/build/source.mjs's PACK_ORDER.
 const PACKS = ["craft", "rigor", "ops", "process", "comms"]
@@ -411,7 +411,7 @@ const SHELL_BLOCK_RE = [
 ]
 // Deletion Is Deliberate, calibrated to REAL loss — the twin of js/hosts/loss.mjs (the plugin is
 // copied whole into an OpenCode install, so it cannot import it). The static `permission.bash`
-// globs (js/hosts/settings.mjs `LAW_IV_BASH`) keep only what loses data in EVERY state
+// globs (js/hosts/settings-opencode.mjs `LAW_IV_BASH`) keep only what loses data in EVERY state
 // (`reflog expire`, `gc --prune`); a glob cannot read a work tree, so everything that depends
 // on state is decided here. `tool.execute.before` has no ask tier, so a real loss is BLOCKED —
 // the Bob behaviour — and `GENESEED_GUARD=warn` downgrades it to a log line.
@@ -2005,7 +2005,7 @@ async function protectedPrefixes() {
 // This was a speed bump: the first write was refused and any re-issue passed, so an agent could release itself by claiming the user's
 // authorization, and one did (2026-11). `tool.execute.before` can only allow or throw, so the
 // prompt comes from what runs AFTER it, inside the host's own edit tools:
-//   - V1: `permission.edit` "ask" keys (`opencodeEditAsks`, js/hosts/settings.mjs). V1 calls no
+//   - V1: `permission.edit` "ask" keys (`opencodeEditAsks`, js/hosts/settings-opencode.mjs). V1 calls no
 //     plugin hook on an ask, so the guard passes a native edit only when the merged config really
 //     asks for that path and no "always" has switched that off (`hostPrompts`), and refuses it otherwise.
 //   - V2: the same keys, and `permission.hook("evaluate")` (`setupV2`), which also asks over a saved
@@ -2273,7 +2273,7 @@ function repoRel(p) {
 // agent can switch off. Every host's shared config — `opencode.json(c)`, the hook `settings.json`
 // files — and this install's own files (its `AGENT.md`, `excludes.json`, manifest,
 // `plugins/geneseed-*.js`) and the hook shim dir get a native `permission.edit` "ask" written into
-// opencode.json by the emit (`opencodeEditAsks`, js/hosts/settings.mjs), so the user can approve
+// opencode.json by the emit (`opencodeEditAsks`, js/hosts/settings-opencode.mjs), so the user can approve
 // the edit: this guard must not deny those, or the ask never shows. What stays a deny here is
 // Geneseed-only state of the OTHER hosts, which no user edits through OpenCode — their
 // `excludes.json`, `AGENT.md` and manifests, found by the parent's folder name — and an `AGENT.md`
@@ -2353,7 +2353,7 @@ function carrierBlockChange(file, tool, args) {
 }
 
 // The files `gateConfig` leaves to OpenCode's native `permission.edit` ask (`opencodeEditAsks` in
-// js/hosts/settings.mjs). That ask covers edit tools only: a shell command never reaches it, and
+// js/hosts/settings-opencode.mjs). That ask covers edit tools only: a shell command never reaches it, and
 // this tool hook has no ask tier, so for a SHELL write these are refused. The agent can still
 // make the edit through an edit tool, where the user gets the prompt. The key shapes are the emit's,
 // matched as a path tail; tests/plugins/guard.test.mjs walks `opencodeEditAsks`'s own output.
@@ -2723,7 +2723,7 @@ const noProgramWord = (command) => scanSegments(command).some((seg) => seg.inclu
 // the config the host really runs does not: V2 raises the host's prompt back to an ask (`evaluate`), V1,
 // which cannot ask, refuses it (the S9 precedent). A user's own key decides as it always did, and a
 // user's own broad key (`"*": "ask"`) is never taken up, so a repo cannot turn it into a lockout.
-// The keys `js/hosts/settings.mjs` writes (its `OWNED_BASH`), by hand: a plugin cannot import it.
+// The keys `js/hosts/settings-opencode.mjs` writes (its `OWNED_BASH`), by hand: a plugin cannot import it.
 // tests/plugins/guard.test.mjs ("OC2") holds every key there to a command this guard must judge.
 const PROTECTED_BASH = ["main", "master"].flatMap((b) => [
   `git push --force* ${b}`, `git push * --force* ${b}`, `git push -f* ${b}`, `git push * -f* ${b}`,

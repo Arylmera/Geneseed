@@ -199,7 +199,7 @@ function protectedIn(target) {
  * Read twice like `protectedCheck`, so a link into one of these never loosens the gate. On Bob
  * the ask is a block, except for a hook-settings file (`bobSettingsChange` below). The OpenCode
  * guard holds these lists minus the hook settings and OpenCode's own files, which OpenCode asks about natively
- * (`opencodeEditAsks` in ./settings.mjs; tests/plugins/guard.test.mjs pins the difference). The CLI
+ * (`opencodeEditAsks` in ./settings-opencode.mjs; tests/plugins/guard.test.mjs pins the difference). The CLI
  * (`geneseed exclude`, an emit) writes these with `fs`, never through a write tool, so it is
  * not gated. Reached from a shell command too, with the same limit as `protectedCheck`.
  */

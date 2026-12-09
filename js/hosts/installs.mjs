@@ -47,7 +47,7 @@ import { printErr, readText, readJsonMaybe, isFile, isDir } from '../lib/fs.mjs'
 import { formatRepr, isDict } from '../lib/json.mjs';
 import { comparePaths } from '../lib/paths.mjs';
 import { bundleLeftovers, ownedWithin, recordedGates } from './owned.mjs';
-import { prunableGates } from './settings.mjs';
+import { prunableGates } from './settings-opencode.mjs';
 import { claudeHookShell, hookShimPath } from './shim.mjs';
 
 export { carriersFor };

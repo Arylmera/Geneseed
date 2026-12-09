@@ -8,7 +8,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 
-import { wireClaudeEnv, unwireClaudeEnv } from '../../js/hosts/settings.mjs';
+import { wireClaudeEnv, unwireClaudeEnv } from '../../js/hosts/settings-claude.mjs';
 import { learnModelArg } from '../../js/build/emit-claude.mjs';
 import { cliOf, learnCommandFor } from '../../js/hosts/learn-command.mjs';
 import { splitWords } from '../../js/hosts/hooks-prims.mjs';

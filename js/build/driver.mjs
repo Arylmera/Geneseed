@@ -38,7 +38,7 @@ import path from 'node:path';
 import { build, phaseLog } from './bundle.mjs';
 import { emitClaudeRender } from './emit-claude.mjs';
 import { emitOpencodeRender, emitOpencodeGlobalRender } from './emit-opencode.mjs';
-import { loadJsonObject, settingsIntegrityCheck } from '../hosts/settings.mjs';
+import { loadJsonObject, settingsIntegrityCheck } from '../hosts/settings-core.mjs';
 import { hookRunnerEntry } from '../hosts/shim.mjs';
 import { writeText, writeTextAtomic, withPlatformNewlines, isFile, withWriteRecord } from '../lib/fs.mjs';
 import { parseJson, jsonDumpsIndent } from '../lib/json.mjs';

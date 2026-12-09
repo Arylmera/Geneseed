@@ -10,7 +10,7 @@
  * RENDER* -> WIRE* -> PRUNE -> MANIFEST -> VERIFY (see `_build_global._emit_claude_core`
  * and tests/unit/emit_phase_order.test.mjs). RENDER produces files Geneseed owns wholesale;
  * WIRE reconciles files the user co-owns (settings.json, opencode.json, the CLAUDE.md
- * managed block) and lives in `js/hosts/settings.mjs`, driven from the two emit modules.
+ * managed block) and lives in the `js/hosts/settings-*.mjs` modules, driven from the two emit modules.
  * THIS module is only RENDER
  * because it is the only stage whose output is a pure function of the source tree.
  *

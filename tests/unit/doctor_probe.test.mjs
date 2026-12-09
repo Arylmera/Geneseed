@@ -7,7 +7,7 @@
 // every sound fixture below has a broken twin, and each twin names the direction it broke in:
 // "not refusing" (allows everything), "refuses everything", "does not run".
 //
-// The fixtures are real installs: settings and manifest written by `claudeHookGroups`, the
+// The fixtures are real installs: settings and manifest written by `hookGroups`, the
 // shim written by `hookPrefix` under a sandboxed `GENESEED_HOME`, the hook binary this
 // checkout's own. The broken twins swap one recorded command for a fixture script whose path
 // carries `geneseed-hook`, so the probe's own-command check lets them through on purpose.
@@ -19,7 +19,7 @@ import test from 'node:test';
 
 import { ROOT } from '../../js/build/source.mjs';
 import { GLOBAL_MANIFEST } from '../../js/hosts/hosts.mjs';
-import { claudeHookGroups } from '../../js/hosts/settings.mjs';
+import { hookGroups } from '../../js/hosts/settings-groups.mjs';
 import { claudeGitBashPath, hookRunnerEntry } from '../../js/hosts/shim.mjs';
 import {
   BAD_COMMAND, GOOD_COMMAND, gateProbe, guardPluginPath, guardProbe, isOurGate, probeVerdict, probesFor,
@@ -36,7 +36,7 @@ const NO_SHELL = process.platform === 'win32' && !claudeGitBashPath()
 /** A live install at `cfg` exactly as an emit for `host` writes it: settings + manifest. */
 function writeInstall(cfg, host, edit = (g) => g) {
   mkdirSync(cfg, { recursive: true });
-  const groups = edit(claudeHookGroups(cfg, hookRunnerEntry(), null, [], host));
+  const groups = edit(hookGroups(cfg, hookRunnerEntry(), null, [], host));
   const recorded = Object.entries(groups).flatMap(([event, gs]) => gs.map((group) => ({ event, group })));
   writeFileSync(path.join(cfg, 'settings.json'), JSON.stringify({ hooks: groups }));
   writeFileSync(path.join(cfg, GLOBAL_MANIFEST), JSON.stringify({ managed: { settings_hooks: recorded } }));

@@ -212,7 +212,7 @@ errors (the guard blocks by renaming the call, not by throwing).
 
 **Uninstall never needs a backup, by construction.** A user's root file gets a delimited
 `<!-- BEGIN/END GENESEED -->` block (`managedBlockWrite`/`managedBlockRemove`,
-`js/hosts/settings.mjs`); settings and `opencode.json(c)` are merged key by key and refused when
+`js/lib/managed-block-file.mjs`); settings and `opencode.json(c)` are merged key by key and refused when
 commented; skills, agents and `.gitignore` are claim-on-create (`claimer`, `js/hosts/native.mjs`)
 and uninstall deletes only manifest-owned paths. The user decided (2026-10) that this is enough —
 do not add a snapshot/restore layer.
