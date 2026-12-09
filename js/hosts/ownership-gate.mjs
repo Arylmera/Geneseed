@@ -12,7 +12,7 @@
  * `ownershipLine` turns the same line into a SessionStart reminder.
  *
  * ON THE HOOK PATH, so builtins plus modules `./hooks.mjs` already loads: `normcase`, the
- * `./gitref.mjs` readers and `withoutBlocks` from `../lib/managed-block.mjs`, the import-free half
+ * `../core/gitref.mjs` readers and `withoutBlocks` from `../lib/managed-block.mjs`, the import-free half
  * of the managed block. Its on-disk half (`../lib/managed-block-file.mjs`) and `settings.mjs`
  * stay off the gate path. NEVER THROWS: a throw would reach `guardGate`
  * and become a gate-error ask on every write in every repo; any surprise is a defer.
@@ -27,7 +27,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { withoutBlocks } from '../lib/managed-block.mjs';
 import { normcase } from '../lib/paths.mjs';
-import { gitRootOf, mainWorktreeOf } from './gitref.mjs';
+import { gitRootOf, mainWorktreeOf } from '../core/gitref.mjs';
 
 // ---- ownership shape twin: BEGIN — adapters/opencode/plugins/geneseed-guard.js and
 // geneseed-context.js carry everything down to the END marker verbatim (node tests/twins.mjs

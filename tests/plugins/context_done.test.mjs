@@ -11,7 +11,7 @@ import * as path from "node:path"
 import { makeSandbox } from "../helpers/sandbox.mjs"
 import { groupPasses as nodeGroupPasses, runsUnpiped as nodeRunsUnpiped } from "../../js/hosts/hooks-done.mjs"
 import { doneLine as nodeDoneLine, inferDoneChecks as nodeInfer } from "../../js/hosts/done-checks.mjs"
-import { gitRootOf as nodeGitRootOf } from "../../js/hosts/gitref.mjs"
+import { gitRootOf as nodeGitRootOf } from "../../js/core/gitref.mjs"
 import contextPlugin, { GeneseedContext } from "../../adapters/opencode/plugins/geneseed-context.js"
 
 let tmp, repo

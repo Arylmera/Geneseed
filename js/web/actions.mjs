@@ -41,7 +41,7 @@ import { diffCollect, drifted, renderMemo, withStdoutSwallowed } from '../inspec
 import { SESSION_FILES } from '../hosts/hooks-context.mjs';
 import { excludeAdd, excludeRemove } from '../inspect/excludes.mjs';
 import { installProfile, setupBuildArgs } from '../build/generate.mjs';
-import { DEFAULT_PRESET, PRESETS } from '../loop/score.mjs';
+import { DEFAULT_PRESET, PRESETS } from '../core/score.mjs';
 import { activeLoops, setLoopPreset } from '../loop/registry.mjs';
 import { HOSTS, resolvePath } from '../hosts/hosts.mjs';
 import {

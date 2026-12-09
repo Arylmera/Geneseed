@@ -45,7 +45,7 @@ import { SHIM_MARK, claudeHookShell, hookPrefix, shimHome } from './shim.mjs';
 import {
   AGY_ALIAS_MARKERS, ANTIGRAVITY_HOOK_ENTRY, ANTIGRAVITY_HOOKS_FILE, GLOBAL_MANIFEST, hooksOnFile, ownHookVerb,
 } from './hosts.mjs';
-import { gitRootOf } from './gitref.mjs';
+import { gitRootOf } from '../core/gitref.mjs';
 import { askDecision } from './hooks-prims.mjs';
 import { LEARN_MODEL_RE, LEARN_SESSION } from './learn-command.mjs';
 

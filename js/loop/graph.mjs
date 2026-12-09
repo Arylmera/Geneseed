@@ -19,7 +19,7 @@
  * declared inner loop would hit that "max of 0" path by construction, not by a model's mistake.
  * The static check has to refuse that graph, not just the ones the runtime would loop forever on.
  */
-import { WEIGHTS } from './score.mjs';
+import { WEIGHTS } from '../core/score.mjs';
 
 const TERMINALS = new Set(['$close', '$stop']);
 export const ENGINE_MAX_ITERATIONS = 20;

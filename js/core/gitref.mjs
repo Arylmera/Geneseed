@@ -1,5 +1,5 @@
 /**
- * js/hosts/gitref.mjs — "what branch, and is a loop running here", read straight off the
+ * js/core/gitref.mjs — "what branch, and is a loop running here", read straight off the
  * filesystem. Never spawns git.
  *
  * ONE OWNER, fs/path ONLY, NOTHING ELSE. Before this module, `currentBranch` and the

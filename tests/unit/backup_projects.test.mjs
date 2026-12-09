@@ -8,7 +8,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 import { ROOT } from '../../js/build/source.mjs';
-import { trackedFiles } from '../../js/hosts/gitref.mjs';
+import { trackedFiles } from '../../js/core/gitref.mjs';
 import { cmdRestore, collectBackup } from '../../js/maintain/backup.mjs';
 import { HOSTS } from '../../js/hosts/hosts.mjs';
 import { writeZip } from '../../js/lib/zip.mjs';

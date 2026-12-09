@@ -19,7 +19,7 @@
 import { lstatSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { INFERRED_FROM } from './done-checks.mjs';
-import { gitRootOf } from './gitref.mjs';
+import { gitRootOf } from '../core/gitref.mjs';
 
 /**
  * The `.geneseed/.gitignore` every writer creates: personal by default, the team paths allowed

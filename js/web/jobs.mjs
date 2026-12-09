@@ -91,7 +91,7 @@ import path from 'node:path';
 
 import { ROOT, PACK_ORDER } from '../build/source.mjs';
 import { setupBuildArgs } from '../build/generate.mjs';
-import { DEFAULT_PRESET } from '../loop/score.mjs';
+import { DEFAULT_PRESET } from '../core/score.mjs';
 import { isDict } from '../hosts/mcp.mjs';
 import { readText, writeText, isFile } from '../lib/fs.mjs';
 import { which } from '../lib/paths.mjs';

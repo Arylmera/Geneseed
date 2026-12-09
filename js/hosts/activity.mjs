@@ -56,7 +56,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { parseIntStrict, stripWhitespace } from '../lib/text.mjs';
 // Neither is a new module on the hook path: `hosts.mjs` already imports both.
-import { gitRootOf, mainWorktreeOf } from './gitref.mjs';
+import { gitRootOf, mainWorktreeOf } from '../core/gitref.mjs';
 import { SECRET_RE } from './hooks-prims.mjs';
 import { sovereignBypass } from './hosts.mjs';
 

@@ -44,7 +44,7 @@
  */
 import { renameSync, unlinkSync } from 'node:fs';
 import { writeText } from '../lib/fs.mjs';
-import { declaredRisk, actualRisk, decide, worst, PRESETS, DEFAULT_PRESET } from './score.mjs';
+import { declaredRisk, actualRisk, decide, worst, PRESETS, DEFAULT_PRESET } from '../core/score.mjs';
 import { iterationLoop, ENGINE_MAX_ITERATIONS } from './graph.mjs';
 
 const BEGIN = '<!-- loop-state:begin -->';

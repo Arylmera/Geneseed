@@ -35,7 +35,7 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 
-import { gitRootOf } from './gitref.mjs';
+import { gitRootOf } from '../core/gitref.mjs';
 import { SECRET_RE } from './hooks-prims.mjs';
 
 /** The top-level strings kept as written: which event, which tool, and how it was triggered. */

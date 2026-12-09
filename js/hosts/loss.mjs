@@ -43,7 +43,7 @@
  * destructive-looking form and the parse below found one in program position: an ordinary
  * command never gets here (`js/hosts/hooks.mjs` tests the regex first), so the per-call hook
  * budget (`AGENTS.md`) is untouched for everything else. Refs, the remote default branch and the stash are
- * still read off disk (`./gitref.mjs`), which costs nothing. One ordinary form does pay: a plain
+ * still read off disk (`../core/gitref.mjs`), which costs nothing. One ordinary form does pay: a plain
  * `git checkout <x>` while a protected branch is checked out runs `git rev-parse` to tell a
  * branch switch from a path discard (the branch is read off disk first, so a feature branch
  * never pays it).
@@ -55,7 +55,7 @@
 import { spawnSync } from 'node:child_process';
 import { lstatSync } from 'node:fs';
 import path from 'node:path';
-import { currentBranch, gitRootOf, protectedBranches, stashExists } from './gitref.mjs';
+import { currentBranch, gitRootOf, protectedBranches, stashExists } from '../core/gitref.mjs';
 
 // ---- loss twin: BEGIN — adapters/opencode/plugins/geneseed-guard.js carries everything down to
 // the END marker verbatim, with `export ` dropped (tests/plugins/guard.test.mjs diffs the two).

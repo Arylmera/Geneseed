@@ -16,7 +16,7 @@ import {
   AGY_CHUNK_RE, SHARED_TIER_RE, agyChunkFiles, carriersFor, gateCarrierText, globalHookStandingDown, hookProjectDir, isGlobalInstall, resolvePath, sovereignBypass,
 } from './hosts.mjs';
 import { isFile, isDir, sortPaths, listDir } from './hooks-prims.mjs';
-import { gitRootOf } from './gitref.mjs';
+import { gitRootOf } from '../core/gitref.mjs';
 import { doneLine } from './done-checks.mjs';
 import { ownershipLine } from './ownership-gate.mjs';
 

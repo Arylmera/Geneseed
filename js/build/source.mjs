@@ -26,7 +26,7 @@
  */
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
-import { DEFAULT_PRESET } from '../loop/score.mjs';
+import { DEFAULT_PRESET } from '../core/score.mjs';
 import { blankCodeSpans } from '../lib/text.mjs';
 
 /**

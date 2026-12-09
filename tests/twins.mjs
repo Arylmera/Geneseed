@@ -82,7 +82,7 @@ export const TWINS = [
   ['decl', 'allowedFrontmatter', 'js/hosts/memory-files.mjs', plugin('learn')],
   ['block', 'done-check tables', 'js/hosts/done-checks.mjs', plugin('context')],
   // Direct mode's re-score: the loop's arithmetic, then the card's verdict and its words.
-  ['block', 'risk score', 'js/loop/score.mjs', plugin('context')],
+  ['block', 'risk score', 'js/core/score.mjs', plugin('context')],
   ['block', 'risk card', 'js/hosts/risk-card.mjs', plugin('context')],
   // The write record the card's owner is read from (the plugin keeps its rows in memory).
   ['decl', 'contentKey', 'js/hosts/risk-touch.mjs', plugin('context')],
@@ -102,9 +102,9 @@ export const TWINS = [
   ['line', 'GENESEED_GITIGNORE', 'js/hosts/geneseed-dir.mjs', 'adapters/opencode/workflows/_runtime.js'],
   // The fs-only git readers: a plugin can no more spawn git than import gitref.mjs.
   ...['gitRootOf', 'gitDirOf', 'gitCommonDirOf', 'currentBranch', 'protectedBranches', 'stashExists']
-    .map((name) => ['decl', name, 'js/hosts/gitref.mjs', plugin('guard')]),
+    .map((name) => ['decl', name, 'js/core/gitref.mjs', plugin('guard')]),
   ...['gitRootOf', 'gitDirOf', 'mainWorktreeOf']
-    .map((name) => ['decl', name, 'js/hosts/gitref.mjs', plugin('activity')]),
+    .map((name) => ['decl', name, 'js/core/gitref.mjs', plugin('activity')]),
   // ---- a plugin is the original -----------------------------------------------------------
   ...Object.entries(PLUGIN_HELPERS)
     .flatMap(([name, into]) => into.map((p) => ['decl', name, plugin('guard'), plugin(p)])),

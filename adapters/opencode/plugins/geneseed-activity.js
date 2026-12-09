@@ -204,7 +204,7 @@ function ownRowsDeduped(turns, launchedIn) {
     d.by != null || !since.has(d.raw) || order(key) < since.get(d.raw)))
 }
 
-// The fs-only readers below are js/hosts/gitref.mjs's (gitRootOf, gitDirOf, mainWorktreeOf),
+// The fs-only readers below are js/core/gitref.mjs's (gitRootOf, gitDirOf, mainWorktreeOf),
 // verbatim: a plugin is copied whole into an install and cannot import js/. Edit the original;
 // `node tests/twins.mjs --write` copies it here, house style included.
 function gitRootOf(cwd) {
