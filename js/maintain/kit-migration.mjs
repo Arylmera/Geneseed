@@ -81,6 +81,7 @@ export const MOVED_INTO_KITS = [
   { kit: 'council', action: 'on', keeps: 'the council' },
   { kit: 'react', action: 'notice', moved: ['react-view-transitions'] },
   { kit: 'visuals', action: 'on', keeps: 'deck and diagram-design' },
+  { kit: 'wiki', action: 'on', keeps: 'daydream' },
 ];
 
 /**

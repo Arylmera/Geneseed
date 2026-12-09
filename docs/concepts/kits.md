@@ -87,6 +87,14 @@ The eighth kit is `visuals`, for pictures made as offline HTML. It adds two skil
 
 Both shipped in every install before the kit; `diagram-design` alone was about 1 MB. Its rules keep every output offline, send a request that names a file format to a tool for that format, and draw nothing the source does not say. `deck` is first-party; `diagram-design` is vendored from [cathrynlavery/diagram-design](https://github.com/cathrynlavery/diagram-design) by Cathryn Lavery (MIT). An install built before the kit keeps it, as an install built before the council kit keeps the council: a rebuild turns the kit on while the install still owns `deck` or `diagram-design`, and prints one notice line.
 
+The ninth kit is `wiki`, extras for the knowledge base declared in `geneseed-wiki.jsonc`. The core `wiki` skill, which reads and grows that knowledge base, stays in every install. The kit adds one skill:
+
+| Member | Kind | What it is for |
+|---|---|---|
+| `daydream` | folder skill | On `/daydream`: mine an Obsidian vault for non-obvious connections between notes, with parallel synthesis and a critic pass |
+
+It needs an Obsidian vault, so most installs never run it. Its rules hold the vault's conventions, protected folders and inbox, and write a found connection as a proposal. `daydream` is vendored from [glebis/claude-skills](https://github.com/glebis/claude-skills) by Gleb Kalinin (MIT). An install built before the kit keeps it on the same terms as the visuals kit: while the install still owns `daydream`, a rebuild turns the kit on and prints one notice line.
+
 ### A kit that a plugin can replace
 
 A kit manifest may carry `replacedBy`. It is the only home of the member to plugin-skill mapping and of how each host spells a plugin skill:
@@ -111,6 +119,7 @@ geneseed build --emit claude-global --kits react,spring-boot
 geneseed build --emit claude-global --kits ci-pipelines,docker
 geneseed build --emit claude-global --kits terminal-tools
 geneseed build --emit claude-global --kits council
+geneseed build --emit claude-global --kits visuals,wiki
 geneseed build --emit claude-global --kits none
 ```
 

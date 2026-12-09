@@ -1,0 +1,12 @@
+{
+  "description": "Extras for the knowledge base declared in geneseed-wiki.jsonc (§8): daydream, which mines an Obsidian vault for non-obvious links between notes. The core wiki skill stays in every install. Turn it on when you keep an Obsidian vault and want connections found for you.",
+  "skills": ["daydream"],
+  "agents": [],
+  "rules": "kits/wiki/rules.md",
+  "rulesWordBudget": 300,
+  "catalogue": {
+    "skills": [
+      "| [daydream]({{DIR_SKILLS}}/daydream/SKILL.md) | mining the `geneseed-wiki.jsonc` vault (§8) for non-obvious connections between notes via parallel synthesis + critique |"
+    ]
+  }
+}
