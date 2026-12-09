@@ -237,8 +237,17 @@ try {
   const home = path.join(sb.path, 'home');
   const out = path.join(sb.path, 'out');
   fs.mkdirSync(home);
+  // A kit skill (`debug`, `deck`, `council`…) ships only when its kit is on, and the default
+  // build turns no kit on. So the build turns on every kit that holds a skill under test, read
+  // from `src/kits/*.json`: a skill that moves into a kit later is still emitted, with no list
+  // here to update. (Lot E moved `deck` into a kit, and the probe threw on it until this.)
+  const kitsDir = path.join(ROOT, 'src', 'kits');
+  const kits = fs.readdirSync(kitsDir).filter((f) => f.endsWith('.json'))
+    .filter((f) => (JSON.parse(fs.readFileSync(path.join(kitsDir, f), 'utf8')).skills ?? []).some((s) => skills.includes(s)))
+    .map((f) => f.slice(0, -'.json'.length));
   const emit = spawnSync(process.execPath, [path.join(ROOT, 'bin/build-driver.mjs'),
-    '--theme', 'neutral', '--emit', opt.host, '--footprint', opt.footprint, '--out', out],
+    '--theme', 'neutral', '--emit', opt.host, '--footprint', opt.footprint, '--out', out,
+    ...(kits.length ? ['--kits', kits.join(',')] : [])],
   { env: cellEnv(home), encoding: 'utf8' });
   if (emit.status !== 0) throw new Error(`emit failed:\n${emit.stderr}`);
   // A project, not a bare folder: the bundle's session-start ritual reads `context.json` and
