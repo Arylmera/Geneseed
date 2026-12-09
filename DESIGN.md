@@ -214,23 +214,23 @@ theme file defines a `DIR_*` key, so `laws/` is `laws/` in all fourteen voices.
 - Unknown tokens are left visible (debugging aid); `doctor` flags them.
 - Node built-ins only; no third-party dependencies, ever. (`package.json` carries neither a
   `dependencies` nor a `devDependencies` key, and a test asserts it.)
-- **`js/hosts/settings.mjs` is the half of the emit that edits files you co-own** — the
+- **`js/hosts/settings*.mjs` is the half of the emit that edits files you co-own** — the
   `settings.json` / `opencode.json` merges, JSONC parsing, the hook shim and the managed
-  CLAUDE.md block. It is a separate module because every function in it reconciles
+  CLAUDE.md block. It is a separate layer because every function in it reconciles
   Geneseed's claim with content Geneseed did not write, and because eleven of its names are
   driven by the *runtime* as well as by an emit (`js/hosts/mcp.mjs` uses ten of them
   for deactivate, remerge, reactivate and uninstall; `exclude` and `doctor` use the rest).
   Its dependency closure points one way only: nothing in it calls into `js/build/render.mjs` or
   `js/build/bundle.mjs`. Keep it that way — that closure is what makes it a unit.
 - **Every emit runs five stages in one order: `RENDER* → WIRE* → PRUNE → MANIFEST →
-  VERIFY`.** RENDER writes files Geneseed owns wholesale; WIRE is `js/hosts/settings.mjs`
+  VERIFY`.** RENDER writes files Geneseed owns wholesale; WIRE is `js/hosts/settings*.mjs`
   reconciling files you co-own; PRUNE removes what the previous manifest owned and this
   emit no longer produces; MANIFEST records both; VERIFY re-reads the merge to confirm it
   stuck. WIRE must precede MANIFEST because wiring is what fills the `managed` record the
   manifest stores, and no RENDER may follow a WIRE because a render writes wholesale a file
   a wire has just reconciled. `tests/unit/emit_phase_order.test.mjs` fails the build if any of
   the eleven emits drifts out of that order, or if a new file-mutating routine in
-  `js/hosts/settings.mjs` is called from an emit without being classified. RENDER and WIRE now run
+  `js/hosts/settings*.mjs` is called from an emit without being classified. RENDER and WIRE now run
   in the *same process* — the seam that once spawned a second runtime per emit is gone — so
   the render and wire dispatchers stay two separate functions and two separate statements on
   purpose: that shape is the only thing left for the walker to check, and a gate refuses an

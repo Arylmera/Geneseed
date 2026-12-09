@@ -206,7 +206,8 @@ test('no emit bakes the variable into a settings file', () => {
       assert.ok(!JSON.stringify(groups).includes('HOOK_TAP'), `${host}'s hook groups name the tap`);
     }
   });
-  for (const rel of ['js/hosts/settings.mjs', 'js/hosts/shim.mjs', 'js/build/emit-claude.mjs', 'js/build/emit-opencode.mjs']) {
+  for (const rel of ['js/hosts/settings.mjs', 'js/hosts/settings-core.mjs', 'js/hosts/settings-opencode.mjs',
+    'js/hosts/settings-groups.mjs', 'js/hosts/settings-claude.mjs', 'js/hosts/settings-antigravity.mjs', 'js/hosts/shim.mjs', 'js/build/emit-claude.mjs', 'js/build/emit-opencode.mjs']) {
     assert.ok(!readFileSync(path.join(ROOT, ...rel.split('/')), 'utf8').includes('GENESEED_HOOK_TAP'),
       `${rel} names GENESEED_HOOK_TAP — the tap is set by a person, in the host's environment, for one capture`);
   }

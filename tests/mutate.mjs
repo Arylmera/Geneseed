@@ -107,7 +107,7 @@ export const MUTATIONS = [
   {
     id: 'M4',
     name: 'drop `|| exit 0` from a non-gate hook command',
-    file: 'js/hosts/settings.mjs',
+    file: 'js/hosts/settings-groups.mjs',
     find: 'const context = `${run} context --root "${cfg}"${h} || exit 0`;',
     replace: 'const context = `${run} context --root "${cfg}"${h}`;',
     gate: UNIT_HOOK_FORM,
@@ -554,7 +554,7 @@ export const MUTATIONS = [
   {
     id: 'M32',
     name: 'key the consent gate on the pack instead of the rule',
-    file: 'js/hosts/settings.mjs',
+    file: 'js/hosts/settings-core.mjs',
     find: '  processPackOn(d) && !(Array.isArray(excluded) && excluded.includes(CONSENT_RULE));',
     replace: '  processPackOn(d);',
     gate: UNIT,
