@@ -11,8 +11,9 @@
 import path from 'node:path';
 import {
   ALIASES_RE, CREDIT_RE, DESCRIPTION_LIMIT, PLUGIN_SRC, RETIRED_SKILL_IDS, ROOT, SRC, THEMES,
-  WORKFLOW_SRC, aliasesOf, knownSkillIds, skillDescriptions, upstreams,
+  WORKFLOW_SRC, aliasRemovalOf, aliasesOf, knownSkillIds, skillDescriptions, upstreams,
 } from '../build/source.mjs';
+import { versionIsNewer } from '../build/version.mjs';
 import { HOSTS } from '../hosts/hosts.mjs';
 import { installTargets, installsReferencingShim } from '../hosts/installs.mjs';
 import { VENDORED_SKILL_DIRS } from '../hosts/native.mjs';
@@ -379,8 +380,14 @@ export function catalogueLineProblems(src = SRC, lines = skillDescriptions(src))
  * refused as an alias AND as a live skill — `RETIRED_SKILL_IDS` is the list of names that
  * already meant something on someone's machine. The emit trusts all of this; this is where
  * it is checked.
+ *
+ * AN ALIAS ENDS. Every marker names the release that removes its names (`aliasRemovalOf`), and
+ * the release that reaches that version must not ship them: the doctor refuses a marker with no
+ * version, a version that is no X.Y.Z, and one `version` has reached. `version` is the package's
+ * own (package.json beside `src`), an argument so a test can pin it; with no package.json to
+ * read, only the first two checks run.
  */
-export function aliasProblems(src = SRC) {
+export function aliasProblems(src = SRC, version = packageVersionBeside(src)) {
   const problems = [];
   const known = knownSkillIds(src);
   const reserved = new Set([...Object.keys(COMMAND_SET), 'ponytail']);
@@ -408,8 +415,27 @@ export function aliasProblems(src = SRC) {
         problems.push(`[authoring] ${where} is already declared by skills/${owner.get(alias)}.md`);
       } else owner.set(alias, id);
     }
+    const names = aliasesOf(text);
+    if (!names.length) continue;
+    const removal = aliasRemovalOf(text);
+    if (removal === null) {
+      problems.push(`[authoring] skills/${id}.md aliases carry no removal version — end the marker with '; removed in X.Y.Z'`);
+    } else if (!SEMVER_RE.test(removal)) {
+      problems.push(`[authoring] skills/${id}.md aliases name removal version '${removal}', which is no X.Y.Z version`);
+    } else if (version && versionIsNewer(removal, version) === false) {
+      problems.push(`[authoring] skills/${id}.md aliases ${names.join(', ')} were due for removal in ${removal}, `
+        + `and this is ${version} — delete them and add them to RETIRED_ALIASES`);
+    }
   }
   return problems;
+}
+
+/** `version` from the package.json beside a `src` tree, or null when there is none to read. */
+function packageVersionBeside(src) {
+  try {
+    const v = JSON.parse(readText(path.join(src, '..', 'package.json'))).version;
+    return typeof v === 'string' && v ? v : null;
+  } catch { return null; }
 }
 
 /**

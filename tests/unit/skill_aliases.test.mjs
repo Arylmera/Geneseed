@@ -8,8 +8,9 @@
  *   3. the emit: the Claude dialect (Claude Code, OpenClaude and Bob all route through
  *      `writeNativeLayer` with `host: 'claude'`) writes a user-only alias skill; OpenCode
  *      writes no alias skill but an unconditional `command/<alias>.md`; neither counts it
- *   4. the doctor's `aliasProblems` refuses every collision an alias could cause on disk, and a
- *      second marker line that `aliasesOf` would silently ignore
+ *   4. the doctor's `aliasProblems` refuses every collision an alias could cause on disk, a
+ *      second marker line that `aliasesOf` would silently ignore, a marker with no removal
+ *      version, and an alias whose removal version this package has reached
  *
  * EVERY INPUT IS SYNTHETIC but four. `src/skills/` is the content tree and changes with every
  * skill merge, so the resolver gets its tables as arguments, the writers get literal items, and
@@ -23,7 +24,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { test } from 'node:test';
 
-import { RETIRED_ALIASES, RETIRED_SKILL_IDS, SRC, aliasesOf, resolveSkillNames, skillAliases } from '../../js/build/source.mjs';
+import {
+  RETIRED_ALIASES, RETIRED_SKILL_IDS, SRC, aliasRemovalOf, aliasesOf, resolveSkillNames, skillAliases,
+} from '../../js/build/source.mjs';
 import { parseDriverArgs } from '../../js/build/driver.mjs';
 import { excludedSkillsOfDir } from '../../js/hosts/installs.mjs';
 import * as generate from '../../js/build/generate.mjs';
@@ -43,6 +46,22 @@ test('the aliases marker parses as a line of its own, and only then', () => {
   // A skill that QUOTES the syntax in prose declares nothing.
   assert.deepEqual(aliasesOf('Write `<!-- aliases: x -->` under the blockquote.'), []);
   assert.deepEqual(aliasesOf('# s\n\n> Purpose.\n'), []);
+});
+
+// An alias is a deprecated name, so it carries the version that removes it (review C6: the
+// aliases had shipped for months with no end announced). It rides on the same marker line, after
+// a semicolon, so one line still declares everything about the old names and no second marker
+// can drift from the first. The names before the semicolon are unchanged by it.
+test('the aliases marker carries its removal version after a semicolon', () => {
+  const marker = '# s\n\n> Purpose.\n<!-- aliases: deps-audit, migrate; removed in 6.8.0 -->\n';
+  assert.deepEqual(aliasesOf(marker), ['deps-audit', 'migrate']);
+  assert.equal(aliasRemovalOf(marker), '6.8.0');
+  assert.equal(aliasRemovalOf('<!--aliases: ci-fix ;  removed in  6.9.0  -->\r\nbody'), '6.9.0');
+  // No version written: null, which the doctor refuses (below).
+  assert.equal(aliasRemovalOf('<!-- aliases: ci-fix -->\n'), null);
+  assert.equal(aliasRemovalOf('# s\n'), null);
+  // Whatever follows "removed in" is returned as written, so the doctor can name a bad one.
+  assert.equal(aliasRemovalOf('<!-- aliases: ci-fix; removed in soon -->\n'), 'soon');
 });
 
 test('exclude-skills resolution maps old names instead of refusing them', () => {
@@ -138,7 +157,7 @@ test('--exclude-skills maps an alias to its target and says so on stderr', () =>
 });
 
 const SKILL = '# Skill: bruno\n\n> Write Bruno collections and tests.\n'
-  + '<!-- aliases: bruno-test-writer, bruno-collection-generator -->\n\n**Trigger:** bruno\n';
+  + '<!-- aliases: bruno-test-writer, bruno-collection-generator; removed in 6.8.0 -->\n\n**Trigger:** bruno\n';
 const items = (src) => [{ rel: 'skills/bruno.md', text: SKILL, src: path.join(src, 'skills', 'bruno.md') }];
 
 test('the Claude dialect writes one user-only alias skill per old name, uncounted', async () => {
@@ -149,10 +168,10 @@ test('the Claude dialect writes one user-only alias skill per old name, uncounte
     assert.equal(r.nSkills, 1, 'an alias was counted as a skill');
     assert.equal(r.written.length, 3);
     assert.equal(read(path.join(skills, 'bruno-test-writer', 'SKILL.md')),
-      '---\nname: bruno-test-writer\ndescription: "Alias of bruno."\n'
+      '---\nname: bruno-test-writer\ndescription: "Alias of bruno, removed in 6.8.0."\n'
       + 'disable-model-invocation: true\n---\n\n' + SKILL);
     assert.equal(read(path.join(skills, 'bruno-collection-generator', 'SKILL.md')),
-      '---\nname: bruno-collection-generator\ndescription: "Alias of bruno."\n'
+      '---\nname: bruno-collection-generator\ndescription: "Alias of bruno, removed in 6.8.0."\n'
       + 'disable-model-invocation: true\n---\n\n' + SKILL);
   });
 });
@@ -187,7 +206,7 @@ test('OpenCode gets no alias skill, but an unconditional alias command', async (
       assert.deepEqual(written.map((p) => path.basename(p)),
         ['bruno-test-writer.md', 'bruno-collection-generator.md']);
       assert.equal(read(path.join(cmd, 'bruno-test-writer.md')),
-        '---\ndescription: "Alias of bruno."\n---\n\n' + SKILL);
+        '---\ndescription: "Alias of bruno, removed in 6.8.0."\n---\n\n' + SKILL);
       // An excluded target is absent from the filtered items, so its aliases go with it.
       assert.deepEqual(writeAliasCommands({ src }, [], path.join(d, 'none')), []);
       // claim() refuses a user's own file: nothing is written over it.
@@ -224,12 +243,12 @@ test('the doctor refuses every alias that would collide on disk', async () => {
     const dir = path.join(d, 'skills');
     fs.mkdirSync(dir, { recursive: true });
     const spec = (name, aliases) => fs.writeFileSync(path.join(dir, `${name}.md`),
-      `# Skill: ${name}\n\n> Purpose.\n<!-- aliases: ${aliases} -->\n`);
+      `# Skill: ${name}\n\n> Purpose.\n<!-- aliases: ${aliases}; removed in 9.0.0 -->\n`);
     spec('alpha', 'old-alpha, Bad_Name, beta, tickets, code-review, ponytail');
     spec('beta', 'old-alpha, old-beta');
     fs.writeFileSync(path.join(dir, 'tickets.md'), '# Skill: tickets\n\n> Purpose.\n');
     fs.writeFileSync(path.join(dir, '_template.md'), '<!-- aliases: ignored -->\n');
-    assert.deepEqual(aliasProblems(d), [
+    assert.deepEqual(aliasProblems(d, '6.6.0'), [
       "[authoring] skill 'tickets' reuses a retired skill id (RETIRED_SKILL_IDS)",
       "[authoring] skills/alpha.md alias 'Bad_Name' is not [a-z0-9-]+",
       "[authoring] skills/alpha.md alias 'beta' is already a skill",
@@ -241,17 +260,57 @@ test('the doctor refuses every alias that would collide on disk', async () => {
     fs.rmSync(path.join(dir, 'tickets.md'));
     spec('alpha', 'tickets');
     spec('beta', 'old-beta');
-    assert.deepEqual(aliasProblems(d), [
+    assert.deepEqual(aliasProblems(d, '6.6.0'), [
       "[authoring] skills/alpha.md alias 'tickets' is a retired skill id (RETIRED_SKILL_IDS)",
     ]);
     // A second marker line would be ignored by `aliasesOf` (first line wins), so its names
     // would silently stop working: the doctor names the file instead.
     fs.writeFileSync(path.join(dir, 'alpha.md'),
-      '# Skill: alpha\n\n> Purpose.\n<!-- aliases: old-alpha -->\n<!-- aliases: older-alpha -->\n');
-    assert.deepEqual(aliasProblems(d), [
+      '# Skill: alpha\n\n> Purpose.\n<!-- aliases: old-alpha; removed in 9.0.0 -->\n'
+      + '<!-- aliases: older-alpha; removed in 9.0.0 -->\n');
+    assert.deepEqual(aliasProblems(d, '6.6.0'), [
       '[authoring] skills/alpha.md declares aliases on more than one line — merge them',
     ]);
     spec('alpha', 'old-alpha');
-    assert.deepEqual(aliasProblems(d), [], 'a clean tree reported a problem');
+    assert.deepEqual(aliasProblems(d, '6.6.0'), [], 'a clean tree reported a problem');
   });
+});
+
+// The removal version, both ways. A marker with none is refused, so no alias ships without an
+// announced end again. A version this package has reached is refused, so the release that was
+// announced cannot go out with the alias still in it. A later version passes. The package
+// version is an argument here; the doctor reads package.json beside src/.
+test('the doctor refuses an alias with no removal version, or one this version has reached', async () => {
+  await withSandbox('gsalias-', (d) => {
+    const dir = path.join(d, 'skills');
+    fs.mkdirSync(dir, { recursive: true });
+    const spec = (marker) => fs.writeFileSync(path.join(dir, 'alpha.md'),
+      `# Skill: alpha\n\n> Purpose.\n<!-- aliases: ${marker} -->\n`);
+    spec('old-alpha, older-alpha');
+    assert.deepEqual(aliasProblems(d, '6.6.0'), [
+      "[authoring] skills/alpha.md aliases carry no removal version — end the marker with '; removed in X.Y.Z'",
+    ]);
+    spec('old-alpha; removed in soon');
+    assert.deepEqual(aliasProblems(d, '6.6.0'), [
+      "[authoring] skills/alpha.md aliases name removal version 'soon', which is no X.Y.Z version",
+    ]);
+    const due = (v) => [`[authoring] skills/alpha.md aliases old-alpha, older-alpha were due for removal in ${v}, `
+      + 'and this is 6.8.0 — delete them and add them to RETIRED_ALIASES'];
+    spec('old-alpha, older-alpha; removed in 6.8.0');
+    assert.deepEqual(aliasProblems(d, '6.8.0'), due('6.8.0'), 'the announced release still ships them');
+    spec('old-alpha, older-alpha; removed in 6.7.0');
+    assert.deepEqual(aliasProblems(d, '6.8.0'), due('6.7.0'), 'a release past the date still ships them');
+    spec('old-alpha, older-alpha; removed in 6.9.0');
+    assert.deepEqual(aliasProblems(d, '6.8.0'), [], 'a future removal version was refused');
+    assert.deepEqual(aliasProblems(d, '6.8.99'), [], 'a patch release before the date was refused');
+  });
+});
+
+// The live tree: every shipped alias carries its removal version, and none is due yet.
+test('every live alias names a removal version this package has not reached', () => {
+  assert.deepEqual(aliasProblems(), []);
+  for (const f of fs.readdirSync(path.join(SRC, 'skills')).filter((n) => n.endsWith('.md') && !n.startsWith('_'))) {
+    const text = read(path.join(SRC, 'skills', f));
+    if (aliasesOf(text).length) assert.match(aliasRemovalOf(text) ?? '', /^\d+\.\d+\.\d+$/, f);
+  }
 });

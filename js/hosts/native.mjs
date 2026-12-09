@@ -32,7 +32,7 @@ import path from 'node:path';
 import { writeText, copyFile, readText } from '../lib/fs.mjs';
 import { jsonDumps, parseJson, formatValue, formatRepr, isTruthy, isDict } from '../lib/json.mjs';
 import { relPosix } from '../lib/text.mjs';
-import { DEFAULT_LEARN, LEARN_CHOICES, aliasesOf, skillDescriptions } from '../build/source.mjs';
+import { DEFAULT_LEARN, LEARN_CHOICES, aliasDescription, aliasesOf, skillDescriptions } from '../build/source.mjs';
 import { resolvePath } from './hosts.mjs';
 import { claimLeaf, ownedState } from './owned.mjs';
 // `lstripNewlines` on spec bodies is a no-op on every input the generator produces today
@@ -1152,7 +1152,7 @@ export function writeNativeLayer(items, agentsDir, skillsDir, overrides = null, 
       for (const alias of aliasesOf(text)) {
         const aliasDest = path.join(skillsDir, alias, 'SKILL.md');
         if (!claim(aliasDest)) continue;
-        write(aliasDest, `---\nname: ${alias}\ndescription: ${jsonDumps(`Alias of ${stem}.`)}\n`
+        write(aliasDest, `---\nname: ${alias}\ndescription: ${jsonDumps(aliasDescription(stem, text))}\n`
           + `disable-model-invocation: true\n---\n\n${aliasBody}`);
       }
     }

@@ -46,7 +46,8 @@ Every skill ends with one beat of reflection: if a step misled or a step was mis
 
 ### Old names keep working
 
-When two skills merge, the old name still works as a slash command: `/deps-audit` runs `dependencies`, and `/ci-fix` runs `debug` (a skill of the [superpowers kit](superpowers-kit.md), so that alias exists only with the kit on). The old names are user-only, so the agent's list shows each skill once. An Antigravity install has no old names, for the same reason it has no user-only skills. If you had left out a skill that was later merged, a rebuild leaves out the merged skill instead. A skill removed with no replacement is dropped from that list, with a note.
+When two skills merge, the old name still works as a slash command: `/deps-audit` runs `dependencies`, and `/ci-fix` runs `debug` (a skill of the [superpowers kit](superpowers-kit.md), so that alias exists only with the kit on). The old names are user-only, so the agent's list shows each skill once. Each old name is
+deprecated: its description names the release that removes it. An Antigravity install has no old names, for the same reason it has no user-only skills. If you had left out a skill that was later merged, a rebuild leaves out the merged skill instead. A skill removed with no replacement is dropped from that list, with a note.
 
 ### What they cost
 

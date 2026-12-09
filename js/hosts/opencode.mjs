@@ -27,7 +27,7 @@ import { writeText, readText, copyFile } from '../lib/fs.mjs';
 import { jsonDumps, jsonDumpsIndent, parseJson } from '../lib/json.mjs';
 import { comparePaths } from '../lib/paths.mjs';
 import { sourceReleaseVersion } from '../build/version.mjs';
-import { aliasesOf, kitMembers, loadKits } from '../build/source.mjs';
+import { aliasDescription, aliasesOf, kitMembers, loadKits } from '../build/source.mjs';
 import { lstripNewlines } from '../lib/managed-block-file.mjs';
 import {
   firstBlockquote, isUserInvokedOnly, skillDescription, stripSkillBodyLinks, pointSideFiles,
@@ -387,7 +387,7 @@ export function writeAliasCommands(cfg, items, commandDir, claim = (_dest) => tr
     for (const name of names) {
       const dest = path.join(commandDir, `${name}.md`);
       if (!claim(dest)) continue;
-      writeCommandFile(dest, name === stem ? skillDescription(text, stem, cfg.src) : `Alias of ${stem}.`, body);
+      writeCommandFile(dest, name === stem ? skillDescription(text, stem, cfg.src) : aliasDescription(stem, text), body);
       written.push(dest);
     }
   }

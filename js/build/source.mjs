@@ -652,7 +652,31 @@ export function splitEffort(text) {
 }
 export function aliasesOf(text) {
   const m = ALIASES_RE.exec(text);
-  return m ? m[1].split(',').map((s) => s.trim()).filter(Boolean) : [];
+  return m ? m[1].split(';')[0].split(',').map((s) => s.trim()).filter(Boolean) : [];
+}
+
+/**
+ * The release that removes a spec's aliases, as written after a semicolon on the same marker
+ * line: `<!-- aliases: deps-audit, migrate; removed in 6.8.0 -->`. An alias is a deprecated name,
+ * and one with no announced end ships forever (review C6). On the marker line, not a second
+ * marker, so the names and their end cannot drift apart. Returned as written, unvalidated, so
+ * the doctor (`aliasProblems`) can name a malformed one; null when none is written.
+ */
+export function aliasRemovalOf(text) {
+  const m = ALIASES_RE.exec(text);
+  const tail = m ? /;[ \t]*removed in[ \t]+(\S+)/.exec(m[1]) : null;
+  return tail ? tail[1] : null;
+}
+
+/**
+ * The `description:` of an alias stub (a user-only SKILL.md on Claude Code, a command on
+ * OpenCode and Bob): the target, and the release that removes the name, so the user sees the
+ * end in the slash menu before it comes. Starts `Alias of ` either way: `js/web/catalog.mjs`
+ * reads that prefix to keep alias folders out of the console's skill list.
+ */
+export function aliasDescription(stem, text) {
+  const removal = aliasRemovalOf(text);
+  return removal ? `Alias of ${stem}, removed in ${removal}.` : `Alias of ${stem}.`;
 }
 
 /**

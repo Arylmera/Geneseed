@@ -1,7 +1,7 @@
 # {{SKILL}}: document-project
 
 > {{DESC_DOCUMENT_PROJECT}}
-<!-- aliases: repo-map -->
+<!-- aliases: repo-map; removed in 6.8.0 -->
 
 **Trigger:** the project's docs are missing or have drifted from the code, or it needs a PRD, a design system, an architecture document or an AGENTS.md. Existing codebases only — every document is extracted from the code, never written ahead of it. Also when orienting in an unfamiliar repo, or refreshing `ARCHITECTURE.md` after a structural change — then step 4 alone is the whole run.
 

@@ -3,7 +3,7 @@
 > {{DESC_TEACH}}
 
 <!-- invocation: user -->
-<!-- aliases: quiz -->
+<!-- aliases: quiz; removed in 6.8.0 -->
 
 **Trigger:** the user asks to be taught something, or to have what they know tested. Phrases:
 "teach me X", "get me up to speed on X", "this is confusing, break it down", "explain this passage", "how do I get to X in N days"; "test me on X", "quiz me until it
