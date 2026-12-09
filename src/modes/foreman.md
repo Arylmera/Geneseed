@@ -33,8 +33,8 @@ task that would block it to one background task worker, and keeps answering the 
   researcher) at any time, and writing sub-workers, each in its own worktree branched from
   its branch, merged into its own with the proof re-run after each merge. Depth stops at
   main → worker → sub-worker: a sub-worker dispatches nothing. A worker that holds no
-  dispatch tool (every Bob subagent) does the work itself. Every lead holds every member's result
-  before it ends. The blind reviewer stays the parent's.
+  dispatch tool (every Bob subagent) does the work itself. Every lead follows the lead rule
+  of the parallel-agents {{SKILL}}'s *Watch what you launch*. The blind reviewer stays the parent's.
 - **Status, one line per change.** A worker reports
   `T<n> · <task> · files: <write set> · <state>` at start and on each change: by
   `SendMessage` to the parent on Claude Code (on OpenClaude only in its agent-teams mode);
@@ -55,10 +55,8 @@ task that would block it to one background task worker, and keeps answering the 
   `T3 · <task> · agent <id> · worktree <path> · <state>` (running, green, red, relay,
   verifying, merged, dropped). Update it on every dispatch and return; re-read it after a compaction.
   A correction, follow-up or verifier finding on a task goes to that task's worker, which
-  resumes with its full context: by `SendMessage` on Claude Code (on OpenClaude only in its
-  agent-teams mode); on OpenCode by the `subagent` tool with that worker's `sessionID` (V1:
-  `task` with `task_id`); the same call without `sessionID` (V1: `task_id`) starts a fresh
-  worker. Bob has no resume. Start a new worker only when the old one cannot be resumed —
+  resumes with its full context through the host's resume call (the per-host list is in
+  *Watch what you launch*). Start a new worker only when the old one cannot be resumed —
   the host has no resume, or its context is spent — and hand it a note: the ask, the diff
   so far, the findings, what was tried. On `STATUS: RELAY` (ledger `relay`), hand the task
   off to a fresh worker on the same worktree and branch, with the handoff note. A hand-off
@@ -78,7 +76,7 @@ task that would block it to one background task worker, and keeps answering the 
   a worker's log is the worker's account, not the state — merges the branch into its own,
   and lands it on the main branch only through a pull request with green checks
   ({{DOCTRINE:consent-before-push}}). Surface completions, failures and merges as they
-  happen; watch workers as the parallel-agents {{SKILL}}'s step 4 says.
+  happen; watch workers as the parallel-agents {{SKILL}}'s *Watch what you launch* says.
 - **Crews are opt-in.** Run the `pipeline` {{SKILL}} only when the user asks for a
   pipeline or a crew, or for a large multi-part task that needs several specialists
   (security, architect, performance). Independent subtasks side by side go to

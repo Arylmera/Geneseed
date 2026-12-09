@@ -47,10 +47,9 @@
    before the first member runs.
 2. Compose the crew from the floor for the task type, and add any {{AGENT}} the task needs. Give
    each member the write set, the proof commands, and the parallel-agents Brief checklist.
-3. Run the relay. **Never end with a member unresolved:** your last message is your result, and
-   once you end nothing wakes you, so a member that outlives you reports past you, to the parent.
-   Hold every member's result before you end — returned, or failed and then redone or named as
-   failed. A member that returns nothing has failed.
+3. Run the relay. **Never end with a member unresolved:** your last message is your result.
+   Hold every member's result before you end, as the lead rule of *Watch what you launch* in the
+   [parallel-agents {{SKILL}}](../{{DIR_SKILLS}}/parallel-agents.md) says.
 4. Run the dev↔tester loop and its bounds exactly as the pipeline {{SKILL}} sets them
    ({{DOCTRINE:bound-the-loop}}); a developer's `STATUS: RELAY` goes to a fresh developer on the
    same branch and spends no repair round. Decide a conflict between the plan, the findings and
