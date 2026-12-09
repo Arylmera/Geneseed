@@ -14,7 +14,7 @@ import { consentRuleOn, ruleFlags } from './settings-core.mjs';
 /**
  * What an OpenClaude gate prints when it could not start: the ask the gates themselves print
  * (`askDecision`), with a fixed reason. It is written into a hook command between single quotes
- * (`claudeHookGroups`), so the text may hold no `'`, and no `$` or backtick either, which a
+ * (`hookGroups`), so the text may hold no `'`, and no `$` or backtick either, which a
  * later edit to double quotes would expand. `tests/unit/hook_form.test.mjs` holds it to that.
  */
 export const GATE_DOWN = askDecision('Geneseed gate error: the gate did not start, so nothing judged this call.\n'
@@ -92,7 +92,7 @@ function toolGateFlags(gates, doctrines, excluded) {
     + ruleFlags('tool-gate', doctrines, excluded);
 }
 
-export function claudeHookGroups(cfg, hookOpts, doctrines = null, excluded = [], host = 'claude',
+export function hookGroups(cfg, hookOpts, doctrines = null, excluded = [], host = 'claude',
   gates = {}) {
   // One object keyed as `GATE_SWITCHES` keys it; only an explicit `false` disarms a gate.
   const { secretsGate = true, doneGate = true, deletionGate = true, ownershipGate = true,
@@ -328,7 +328,7 @@ export function claudeHookGroups(cfg, hookOpts, doctrines = null, excluded = [],
  * and the never-block tail `|| exit 0` becomes `; exit 0`, valid in pwsh 7 and Windows
  * PowerShell 5.1 alike (both measured byte-identical to the bash form's output). The gates stay
  * bare on the exit-code side (no verb exits 2), but since Task 1 they carry `onFailure: "block"`
- * (Claude only — `claudeHookGroups`'s `onFailureBlock`), so a launch failure — e.g. the bash-form
+ * (Claude only — `hookGroups`'s `onFailureBlock`), so a launch failure — e.g. the bash-form
  * command run under a Git-Bash-less PowerShell, a parse error — now BLOCKS instead of sliding
  * through. `context`/`learn` carry no such field and stay non-blocking on a launch failure,
  * in either shell.

@@ -17,7 +17,7 @@ import { ANTIGRAVITY_HOOKS_FILE, ownHookVerb } from './hosts.mjs';
 import {
   atomicWriteJson, handlersOf, loadJsonObject, ownHandler, readSettingsForMerge, shimMarked,
 } from './settings-core.mjs';
-import { claudeHookGroups } from './settings-groups.mjs';
+import { hookGroups } from './settings-groups.mjs';
 import { antigravityClaims, mergeAntigravityHooks, unwireAntigravityHooks } from './settings-antigravity.mjs';
 
 /**
@@ -114,13 +114,13 @@ export function mergeClaudeSettings(p, priorHooks = null, hookOpts = {},
   // Antigravity's carrier is not a settings file: `mergeAntigravityHooks` owns one entry of it.
   // Routed here so reactivate, which re-merges through this function, reaches it too.
   if (host === 'antigravity' || path.basename(p) === ANTIGRAVITY_HOOKS_FILE) {
-    const canonical = claudeHookGroups(cfgDir, hookOpts, doctrines, excluded, 'antigravity', gates);
+    const canonical = hookGroups(cfgDir, hookOpts, doctrines, excluded, 'antigravity', gates);
     return [p, mergeAntigravityHooks(p, canonical) ? antigravityClaims(canonical) : prior];
   }
   const loaded = readSettingsForMerge(p, 'Hooks were not wired.');
   if (!loaded) return [p, prior];
   const [config, hadComments] = loaded;
-  const canonical = claudeHookGroups(cfgDir, hookOpts, doctrines, excluded, host, gates);
+  const canonical = hookGroups(cfgDir, hookOpts, doctrines, excluded, host, gates);
   const refuse = (what) => {
     process.stderr.write(`[geneseed] ${what} in ${path.basename(p)} — NOT rewriting it `
       + '(fix the file, then re-run). Hooks were not wired.\n');
@@ -131,7 +131,7 @@ export function mergeClaudeSettings(p, priorHooks = null, hookOpts = {},
   const bad = Object.keys(canonical).find((e) => has(hooks, e) && !Array.isArray(hooks[e]));
   if (bad) return refuse(`"hooks.${bad}" is not an array`);
 
-  // One slot per canonical group: `claudeHookGroups` puts exactly one handler in each.
+  // One slot per canonical group: `hookGroups` puts exactly one handler in each.
   const slots = [];
   const canonFlat = [];
   for (const [event, groups] of Object.entries(canonical)) {

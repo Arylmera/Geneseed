@@ -329,7 +329,7 @@ function tierFile(rel) {
 
 /**
  * The `host` a caller outside the hook passes for an install of `host`: what its emitted command
- * says, and Claude's carries no `--host` (`claudeHookGroups`).
+ * says, and Claude's carries no `--host` (`hookGroups`).
  */
 export const emittedHost = (host) => (host === 'claude' ? null : host);
 

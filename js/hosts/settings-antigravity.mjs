@@ -16,7 +16,7 @@ import {
 const ANTIGRAVITY_EVENTS = Object.freeze({ PreToolUse: 'grouped', PostToolUse: 'grouped', SessionStart: 'flat', Stop: 'flat' });
 
 /**
- * Claude-shaped hook groups (`claudeHookGroups`) in Antigravity's `hooks.json` form. A tool event
+ * Claude-shaped hook groups (`hookGroups`) in Antigravity's `hooks.json` form. A tool event
  * becomes `{matcher: "*", hooks}`, every other event a flat handler list. An event outside
  * `ANTIGRAVITY_EVENTS` is dropped: SubagentStop (a subagent fires its own Stop), PreCompact (there
  * is no compaction event), and any event Antigravity was not measured to fire.

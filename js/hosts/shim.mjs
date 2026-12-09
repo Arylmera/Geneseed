@@ -273,7 +273,7 @@ const GIT_BASH_NAMES = new Set(['bash.exe', 'sh.exe', 'bash', 'sh']);
  *
  * hooks.md (`shell` field; "Shell form"): Git Bash on Windows, or PowerShell when Git Bash isn't
  * installed — never cmd.exe. Under PowerShell the bash-form `"<shim>.cmd" verb … || exit 0` is a
- * parse error, so every hook fails OPEN; `claudeHookGroups` emits the PowerShell form instead.
+ * parse error, so every hook fails OPEN; `hookGroups` emits the PowerShell form instead.
  *
  * THE RULE, filesystem and env only (the generator never spawns):
  *   1. `CLAUDE_CODE_GIT_BASH_PATH` naming an existing bash.exe/sh.exe/bash/sh (env-vars.md; an

@@ -52,9 +52,9 @@ function block(text, start, end, where) {
  */
 function wiredHookVerbs() {
   // One emitter for every hook host — Claude's matcher groups and Bob's all come out
-  // of `claudeHookGroups`, each baking `${run} <verb>`.
+  // of `hookGroups`, each baking `${run} <verb>`.
   const src = read('js', 'hosts', 'settings-groups.mjs');
-  const body = block(src, 'export function claudeHookGroups', '\n}\n', 'js/hosts/settings-groups.mjs');
+  const body = block(src, 'export function hookGroups', '\n}\n', 'js/hosts/settings-groups.mjs');
   return new Set([...body.matchAll(/\$\{run\}\s+([a-z][a-z-]*)/g)].map((m) => m[1]));
 }
 

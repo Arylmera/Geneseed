@@ -657,7 +657,7 @@ No `registry.json` row, no `package.json` edit — `files[]` ships `adapters/` w
 ### 4b — A hook verb (claude + bob)
 
 The mechanical part: implement `cmd<Verb>` in its own `js/hosts/hooks-<verb>.mjs` (a gate shares `js/hosts/hooks-gate.mjs`); wire the command string in
-`claudeHookGroups` (`js/hosts/settings-groups.mjs`, spelled `` `${run} <verb> …` `` — the gate scrapes that
+`hookGroups` (`js/hosts/settings-groups.mjs`, spelled `` `${run} <verb> …` `` — the gate scrapes that
 shape); add the entry to `VERBS` in `bin/geneseed-hook.mjs` with **exactly two-space indent**; add
 a row to `js/cli-table.json` with a help string over 20 characters. Then give the verb an absolute
 unit gate, or name it in `NATIVE` (`tests/unit/hook_cli.test.mjs`), which holds a verb to the
@@ -719,7 +719,7 @@ larger change than this list.
 2. `EMITS` in `js/build/args.mjs` *(pinned)*: `<host>` and `<host>-global`.
 3. `CLAUDE_SHAPED` and the two dispatch tables under it in `js/build/driver.mjs`: one row per
    scope, with the summary line the emit prints. Name the settings file by its real path.
-4. `claudeHookGroups` in `js/hosts/settings-groups.mjs`: the hook groups in the host's own events and
+4. `hookGroups` in `js/hosts/settings-groups.mjs`: the hook groups in the host's own events and
    verdict dialect, and `--host <id>` on each command. A host that cannot ask (Bob) needs its
    block set decided in `BLOCK_RULES` (`js/hosts/hooks-gate.mjs`).
 5. `js/hosts/native.mjs`: the agent and skill frontmatter dialect, and how a user-only skill

@@ -41,7 +41,7 @@ import { NOTE, withTempDir, withTempDirAsync } from './scan.mjs';
 import { spawnSync } from 'node:child_process';
 
 /**
- * The gate that refuses Law IV on each host (`claudeHookGroups`, `js/hosts/settings.mjs`). On
+ * The gate that refuses Law IV on each host (`hookGroups`, `js/hosts/settings-groups.mjs`). On
  * Claude and OpenClaude it is `git-gate`; `tool-gate` there only counts Skill/Agent calls. Bob
  * runs everything through `tool-gate --host bob`. OpenCode's guard is an in-process plugin with
  * no command: `guardProbe` below imports it instead.
