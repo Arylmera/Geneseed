@@ -78,6 +78,15 @@ Three seats stay core: `skeptic`, `steward` and `user-advocate`. The shipped fac
 
 An install built before the kit existed keeps the council: while its manifest still owns a council member and its `Active kits:` line does not name the kit, a rebuild turns the kit on and prints one notice line. A build with the kit off prunes the members, so the kit stays off after that. A new install has the kit off.
 
+The eighth kit is `visuals`, for pictures made as offline HTML. It adds two skills:
+
+| Member | Kind | What it is for |
+|---|---|---|
+| `deck` | skill | A presentation, slides or a deck with no file format named: one offline HTML file. `/slides` and `/presentation` open it too, with the kit on |
+| `diagram-design` | folder skill | Diagrams and charts (architecture, flowchart, sequence, ER, Gantt) as offline HTML/SVG, with about 1 MB of reference files |
+
+Both shipped in every install before the kit; `diagram-design` alone was about 1 MB. Its rules keep every output offline, send a request that names a file format to a tool for that format, and draw nothing the source does not say. `deck` is first-party; `diagram-design` is vendored from [cathrynlavery/diagram-design](https://github.com/cathrynlavery/diagram-design) by Cathryn Lavery (MIT). An install built before the kit keeps it, as an install built before the council kit keeps the council: a rebuild turns the kit on while the install still owns `deck` or `diagram-design`, and prints one notice line.
+
 ### A kit that a plugin can replace
 
 A kit manifest may carry `replacedBy`. It is the only home of the member to plugin-skill mapping and of how each host spells a plugin skill:

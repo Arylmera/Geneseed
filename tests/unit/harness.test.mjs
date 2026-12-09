@@ -2572,7 +2572,10 @@ test('the in-memory bundle row renders what the full sweep writes to disk', () =
     assert.equal(agent.text, fs.readFileSync(path.join(out, 'AGENT.md'), 'utf8').split('\r\n').join('\n'));
     const missing = items.map((i) => i.rel).filter((r) => !files.has(r));
     assert.deepEqual(missing, []);
-    assert.ok(items.length > 200, `only ${items.length} items rendered`);
+    // Non-vacuity floor: the default bundle renders about 170 items (2026-12, after the visuals
+    // kit took diagram-design out of it). A fixture that lost the bundle row renders a handful,
+    // and the `missing` check above would then pass on nothing.
+    assert.ok(items.length > 150, `only ${items.length} items rendered`);
   } finally { sb.cleanup(); }
 });
 

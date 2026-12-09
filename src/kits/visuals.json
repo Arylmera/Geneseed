@@ -1,0 +1,13 @@
+{
+  "description": "Visual output as offline HTML: slide decks (deck) and branded HTML/SVG diagrams and charts (diagram-design, vendored, about 1 MB of references). Turn it on when you want presentations or diagrams drawn for you.",
+  "skills": ["deck", "diagram-design"],
+  "agents": [],
+  "rules": "kits/visuals/rules.md",
+  "rulesWordBudget": 300,
+  "catalogue": {
+    "skills": [
+      "| [deck]({{DIR_SKILLS}}/deck.md) | a presentation, slides or a deck with no file format named — one offline HTML file |",
+      "| [diagram-design]({{DIR_SKILLS}}/diagram-design/SKILL.md) | a diagram or chart — architecture, flowchart, sequence, ER, Gantt — drawn as offline HTML/SVG |"
+    ]
+  }
+}

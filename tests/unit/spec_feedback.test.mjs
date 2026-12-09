@@ -924,12 +924,13 @@ test('learn hook binary: machine lines to the tier, project lines to <proj>/note
 
 // The render writes each skill's own id into its include ({{SKILL_NAME}}), so the notes path and
 // the tag are literal and the capture's `liveSkill` can read them back; the include rendered on its
-// own keeps the `<name>` placeholder. Both footprints, every skill that carries the include.
+// own keeps the `<name>` placeholder. Both footprints, every skill that carries the include, with every
+// kit on so a kit skill is held too.
 test('render: every skill names its own notes file and tag, the include alone keeps <name>', async () => {
   const { renderAll } = await import('../../js/build/render.mjs');
-  const { makeCfg } = await import('../../js/build/source.mjs');
+  const { loadKits, makeCfg } = await import('../../js/build/source.mjs');
   for (const footprint of ['full', 'lean']) {
-    const { items } = renderAll(makeCfg(), 'neutral', { footprint });
+    const { items } = renderAll(makeCfg({ kits: [...loadKits().keys()] }), 'neutral', { footprint });
     const skills = items.filter((i) => /^skills\/[a-z][a-z0-9-]*\.md$/.test(i.rel) && i.text.includes('spec-feedback:'));
     assert.ok(skills.length >= 40, `${footprint}: only ${skills.length} skills carry the include`);
     for (const { rel, text } of skills) {
