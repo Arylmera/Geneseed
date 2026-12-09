@@ -96,7 +96,7 @@
   ],
   "rule": [
     { "query": "From now on, always run the linter before committing", "should_trigger": true },
-    { "query": "Remember that the staging database is read-only", "should_trigger": true },
+    { "query": "Remember: never push to main without a pull request", "should_trigger": true },
     { "query": "What rules does ESLint enforce by default?", "should_trigger": false },
     { "query": "Add a validation rule to the signup form", "should_trigger": false },
     { "query": "À partir de maintenant, toujours lancer le lint avant de commiter", "should_trigger": true },
