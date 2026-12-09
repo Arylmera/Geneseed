@@ -141,7 +141,7 @@ export function installProfile(host, scope, root, notify = null) {
   // A rebuild that defaulted the pack selection would re-emit an install into a constitution
   // its owner did not choose — and in one direction that is not merely surprising: dropping
   // the process pack takes the commit/push consent RULES out of AGENT.md while
-  // `claudeHookGroups` keeps the gate wired, or the reverse. ⚠ AND THE FALLBACK IS NOT
+  // `hookGroups` keeps the gate wired, or the reverse. ⚠ AND THE FALLBACK IS NOT
   // `harness.config.json`: a pre-migration carrier has no marker, and resolving that silence
   // out of a machine-wide config narrows every such install on its first upgrade.
   // `doctrinesForBuild` resolves unknown to ALL packs — see its docblock.

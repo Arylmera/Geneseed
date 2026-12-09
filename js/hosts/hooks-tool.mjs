@@ -45,7 +45,7 @@ export function normaliseBobPayload(payload) {
  * Bob's PreToolUse entry carries no matcher, deliberately (host-compat O1, revisited): Bob's
  * tool list drifts (already stale against the 2.1.0+ changelog — `web_fetch`, the Office/
  * IBM-docs tools) and its "regex on the tool name" dialect is otherwise unverified, so
- * `claudeHookGroups` (settings.mjs) does not build one — an allow-list would fail OPEN on a
+ * `hookGroups` (settings-groups.mjs) does not build one — an allow-list would fail OPEN on a
  * tool it has not seen yet, and a deny-list needs lookahead the regex dialect may not have.
  * So this verb cannot name `git-gate` for one tool and `rule-gate` for another the way
  * Claude's two separate `PreToolUse` matchers do; it is the two fused, dispatched on the

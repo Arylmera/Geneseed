@@ -86,7 +86,7 @@ export const STAND_DOWN_VERBS = ['context', 'git-gate', 'learn'];
 
 /**
  * Which global hook verb carries each gate switch, per host: the `--no-*` flag of a switch rides
- * these commands (`claudeHookGroups`, js/hosts/settings.mjs). `null`: the host has no hook verbs —
+ * these commands (`hookGroups`, js/hosts/settings-groups.mjs). `null`: the host has no hook verbs —
  * OpenCode's gates live in its plugins, which do not stand down for a project install
  * (docs/concepts/exclusions.md: "Bob's `tool-gate` and the OpenCode guard do not stand down").
  * `ownBranchPass` is no gate of its own: it tunes the consent ask of `git-gate`/`tool-gate`.

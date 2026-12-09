@@ -24,7 +24,7 @@ const OPENCODE_SCHEMA = 'https://opencode.ai/config.json';
  * pack off, that rule is no longer binding — its text is not rendered into the carrier's
  * doctrine section — and a boundary that keeps asking for a rule the install did not adopt is
  * the one disagreement the tiering is not allowed to produce. (It does NOT follow that the
- * string is gone from the bundle; see `claudeHookGroups` for what D5 ships anyway and why.)
+ * string is gone from the bundle; see `hookGroups` for what D5 ships anyway and why.)
  * The Law IV keys stay in EVERY build: they are Law IV's territory — an always-on invariant —
  * not the process pack's.
  *

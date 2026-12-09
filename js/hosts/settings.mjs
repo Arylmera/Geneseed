@@ -25,7 +25,10 @@ export {
   OWNED_VERDICT, mergeOpencodeJson, opencodeEditAsks, opencodeTarget, prunableGates,
 } from './settings-opencode.mjs';
 export {
-  CLAUDE_SHELL_MATCHER, CLAUDE_WRITE_MATCHER, GATE_DOWN, claudeHookGroups,
+  CLAUDE_SHELL_MATCHER, CLAUDE_WRITE_MATCHER, GATE_DOWN, hookGroups,
+  // The name before RF8b, when the function served four hosts under one host's name. Removed with
+  // this barrel in 6.7.0.
+  hookGroups as claudeHookGroups,
 } from './settings-groups.mjs';
 export {
   CLAUDE_ENV, CLAUDE_MEMORY, mergeClaudeSettings, unwireClaudeEnv, unwireClaudeExcludes, unwireClaudeListing,

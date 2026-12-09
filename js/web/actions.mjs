@@ -709,7 +709,7 @@ export function apiRestore(state, files) {
       // THE PACK SELECTION IS THE FIFTH, and it is the one that makes this verb a BOUNDARY
       // question rather than a cosmetic one. `expected` rendered at all four packs, and this
       // verb COPIES OUT OF IT: restoring AGENT.md onto an install built `--doctrines craft`
-      // wrote a carrier stating doctrine process 5 while `claudeHookGroups` had wired no gate
+      // wrote a carrier stating doctrine process 5 while `hookGroups` had wired no gate
       // behind it — prompt and boundary disagreeing by a WRITE, the write-side twin of the
       // read-side hole `diffCollect` had (and the reason the panel offered the file at all).
       doctrines: doctrinesForBuild(target),
