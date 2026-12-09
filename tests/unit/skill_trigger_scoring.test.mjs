@@ -71,6 +71,17 @@ test('opencode: an error event is an error; a skill part is a hit', () => {
   assert.deepEqual(run(opencodeScorer(WANT, 4), [part]), { hit: true, other: null });
 });
 
+// OpenCode 2 names the loaded skill in `input.id`, where V1 used `input.name` (observed on 2.4.3,
+// 2026-12-09: a `tool_use` event, `part.tool: "skill"`, `state.input: { id: "commit" }`). Read
+// only `name`, every V2 hit scored as a miss: 0/3 on all 41 positives of a 72-case run, while the
+// model had loaded the right skill on its first step.
+test('opencode 2: a skill part naming the skill in input.id is a hit; another id is reported', () => {
+  const v2 = (id) => ({ type: 'tool_use', part: { type: 'tool', tool: 'skill', state: { status: 'completed', input: { id } } } });
+  assert.deepEqual(run(opencodeScorer(WANT, 4), [v2('release')]), { hit: true, other: null });
+  const stop = { type: 'step_finish', part: { type: 'step-finish', reason: 'stop' } };
+  assert.deepEqual(run(opencodeScorer(WANT, 1), [v2('commit'), stop]), { hit: false, other: 'commit' });
+});
+
 const hit = { hit: true, other: null };
 const miss = { hit: false, other: null };
 const err = { error: 'usage_limit_reached' };

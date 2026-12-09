@@ -38,7 +38,8 @@ export function claudeScorer(want) {
 }
 
 /**
- * OpenCode `run --format json`: fired = a `skill` tool part; an `error` event is an errored run;
+ * OpenCode `run --format json`: fired = a `skill` tool part (the skill in `input.name` on V1,
+ * `input.id` on V2); an `error` event is an errored run;
  * the run ends after `turns` finished steps.
  */
 export function opencodeScorer(want, turns) {
@@ -49,7 +50,8 @@ export function opencodeScorer(want, turns) {
     if (ev.type === 'step_finish' && ++steps >= Number(turns)) return { hit: false, other };
     const p = ev.part;
     if (p?.type !== 'tool' || p.tool !== 'skill') return null;
-    const name = p.state?.input?.name ?? '';
+    // V1 names the skill in `input.name`, V2 in `input.id` (observed on 2.4.3).
+    const name = p.state?.input?.name ?? p.state?.input?.id ?? '';
     if (want.test(name)) return { hit: true, other: null };
     other ??= name;
     return null;
