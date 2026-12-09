@@ -43,7 +43,7 @@ flowchart TB
   end
 ```
 
-Sources: `bin/geneseed-hook.mjs`, `js/hosts/settings.mjs`, `js/web/update-check.mjs`,
+Sources: `bin/geneseed-hook.mjs`, `js/hosts/settings-claude.mjs`, `js/web/update-check.mjs`,
 `js/maintain/update.mjs`, `js/hosts/hooks-learn.mjs`.
 <!-- geneseed:doc:end -->
 
