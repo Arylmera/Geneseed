@@ -120,7 +120,7 @@ import path from 'node:path';
 import { printOut as out, printErr as err } from '../lib/fs.mjs';
 import { within } from '../lib/paths.mjs';
 import { gitRootOf } from '../core/gitref.mjs';
-import { recordGate } from './hooks.mjs';
+import { recordGate } from './hooks-gate.mjs';
 import { ADVISORY_VERB, DONE_GATE_DIR } from './hosts.mjs';
 import { DONE_LIST, editPairs, isTestPath, splitLines, tailReader, weakenedBy } from './hooks-prims.mjs';
 import { doneChecksOf, listsAny, sectionOf } from './done-checks.mjs';

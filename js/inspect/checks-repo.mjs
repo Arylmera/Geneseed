@@ -688,14 +688,14 @@ function tableRows(text) {
 
 /**
  * The Bob column of `docs/concepts/enforcement-table.md` says "block" exactly for the rules in
- * `BLOCK_RULES` (`js/hosts/hooks.mjs`).
+ * `BLOCK_RULES` (`js/hosts/hooks-gate.mjs`).
  *
  * WHY. Eight pages restated that set in prose, and when `process-1` joined it (2026-11) one
  * was updated. The pages now point at the table, so the table is the one copy left to hold to
  * the code. A rule's Bob cell that STARTS with `block` is a block; anything else (`log only`,
  * `not judged`) is not. The rows are the `HOOK_PINNED` ids, whose labels give the ledger key.
  *
- * `BLOCK_RULES` is read by a regex over the source, never imported: `hooks.mjs` reaches
+ * `BLOCK_RULES` is read by a regex over the source, never imported: the gate modules reach
  * `loss.mjs`, which starts a process, and the doctor runs inside the CLI, which may not
  * (`tests/unit/hook_cli.test.mjs`). A source line the regex no longer finds is its own problem,
  * so a refactor cannot turn this arm into one that checks nothing.
@@ -705,13 +705,13 @@ export function bobBlockProblems(root = ROOT) {
   let table; let hooks;
   try {
     table = readText(path.join(root, ...rel.split('/')));
-    hooks = readText(path.join(root, 'js', 'hosts', 'hooks.mjs'));
+    hooks = readText(path.join(root, 'js', 'hosts', 'hooks-gate.mjs'));
   } catch (e) {
     return [`[authoring] the Bob block check cannot read its inputs: ${e.message}`];
   }
   const blocked = blockRulesOf(hooks);
   if (!blocked) {
-    return ['[authoring] js/hosts/hooks.mjs no longer declares `const BLOCK_RULES = new Set([…])` '
+    return ['[authoring] js/hosts/hooks-gate.mjs no longer declares `const BLOCK_RULES = new Set([…])` '
       + 'on one line — the Bob block check (js/inspect/checks-repo.mjs) reads that line'];
   }
   const rows = tableRows(table);
@@ -726,7 +726,7 @@ export function bobBlockProblems(root = ROOT) {
     const does = blocked.has(ledgerKey(label));
     if (says !== does) {
       problems.push(`[authoring] ${rel}: the Bob cell of \`${id}\` ${says ? 'says' : 'does not say'} `
-        + `"block", but BLOCK_RULES (js/hosts/hooks.mjs) ${does ? 'has' : 'does not have'} `
+        + `"block", but BLOCK_RULES (js/hosts/hooks-gate.mjs) ${does ? 'has' : 'does not have'} `
         + `${ledgerKey(label)} — the table is the one statement of what Bob refuses`);
     }
   }

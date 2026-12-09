@@ -656,7 +656,7 @@ No `registry.json` row, no `package.json` edit — `files[]` ships `adapters/` w
 
 ### 4b — A hook verb (claude + bob)
 
-The mechanical part: implement `cmd<Verb>` in `js/hosts/hooks.mjs`; wire the command string in
+The mechanical part: implement `cmd<Verb>` in its own `js/hosts/hooks-<verb>.mjs` (a gate shares `js/hosts/hooks-gate.mjs`); wire the command string in
 `claudeHookGroups` (`js/hosts/settings.mjs`, spelled `` `${run} <verb> …` `` — the gate scrapes that
 shape); add the entry to `VERBS` in `bin/geneseed-hook.mjs` with **exactly two-space indent**; add
 a row to `js/cli-table.json` with a help string over 20 characters. Then give the verb an absolute
@@ -721,10 +721,10 @@ larger change than this list.
    scope, with the summary line the emit prints. Name the settings file by its real path.
 4. `claudeHookGroups` in `js/hosts/settings.mjs`: the hook groups in the host's own events and
    verdict dialect, and `--host <id>` on each command. A host that cannot ask (Bob) needs its
-   block set decided in `BLOCK_RULES` (`js/hosts/hooks.mjs`).
+   block set decided in `BLOCK_RULES` (`js/hosts/hooks-gate.mjs`).
 5. `js/hosts/native.mjs`: the agent and skill frontmatter dialect, and how a user-only skill
    is hidden from the model.
-6. The gate-config markers: `GATE_CONFIG_MARKERS` in `js/hosts/hooks.mjs` *(pinned)* and its
+6. The gate-config markers: `GATE_CONFIG_MARKERS` in `js/hosts/hooks-rule.mjs` *(pinned)* and its
    hand copy in `adapters/opencode/plugins/geneseed-guard.js`, which leaves out `.opencode`.
    A write under the new host's project layer can switch a gate off.
 7. `NATIVE_ROOT` in `js/hosts/hooks-context.mjs` *(pinned)*: the root file the host loads by

@@ -48,7 +48,7 @@ const FIVE = ['law-1', 'law-4', 'rigor-5', 'ops-2', 'process-1'];
 test('the real table agrees with a BLOCK_RULES of exactly today\'s five ids', async () => {
   await withSandbox('bob-block-', (tmp) => {
     put(tmp, TABLE, realTable());
-    put(tmp, 'js/hosts/hooks.mjs', hooksWith(FIVE));
+    put(tmp, 'js/hosts/hooks-gate.mjs', hooksWith(FIVE));
     assert.deepEqual(bobBlockProblems(tmp), []);
   });
 });
@@ -56,10 +56,10 @@ test('the real table agrees with a BLOCK_RULES of exactly today\'s five ids', as
 test('a rule dropped from BLOCK_RULES while its cell still says block is named', async () => {
   await withSandbox('bob-block-', (tmp) => {
     put(tmp, TABLE, realTable());
-    put(tmp, 'js/hosts/hooks.mjs', hooksWith(['law-1', 'law-4', 'rigor-5', 'ops-2']));
+    put(tmp, 'js/hosts/hooks-gate.mjs', hooksWith(['law-1', 'law-4', 'rigor-5', 'ops-2']));
     assert.deepEqual(bobBlockProblems(tmp), [
       '[authoring] docs/concepts/enforcement-table.md: the Bob cell of `persist-insight` says '
-      + '"block", but BLOCK_RULES (js/hosts/hooks.mjs) does not have process-1 — the table is the '
+      + '"block", but BLOCK_RULES (js/hosts/hooks-gate.mjs) does not have process-1 — the table is the '
       + 'one statement of what Bob refuses',
     ]);
   });
@@ -68,10 +68,10 @@ test('a rule dropped from BLOCK_RULES while its cell still says block is named',
 test('a rule added to BLOCK_RULES while its cell says something else is named', async () => {
   await withSandbox('bob-block-', (tmp) => {
     put(tmp, TABLE, realTable());
-    put(tmp, 'js/hosts/hooks.mjs', hooksWith([...FIVE, 'process-5']));
+    put(tmp, 'js/hosts/hooks-gate.mjs', hooksWith([...FIVE, 'process-5']));
     assert.deepEqual(bobBlockProblems(tmp), [
       '[authoring] docs/concepts/enforcement-table.md: the Bob cell of `consent-before-push` does '
-      + 'not say "block", but BLOCK_RULES (js/hosts/hooks.mjs) has process-5 — the table is the '
+      + 'not say "block", but BLOCK_RULES (js/hosts/hooks-gate.mjs) has process-5 — the table is the '
       + 'one statement of what Bob refuses',
     ]);
   });
@@ -80,9 +80,9 @@ test('a rule added to BLOCK_RULES while its cell says something else is named', 
 test('a hooks.mjs without the one-line BLOCK_RULES declaration is its own problem', async () => {
   await withSandbox('bob-block-', (tmp) => {
     put(tmp, TABLE, realTable());
-    put(tmp, 'js/hosts/hooks.mjs', 'const BLOCKED = new Set();\n');
+    put(tmp, 'js/hosts/hooks-gate.mjs', 'const BLOCKED = new Set();\n');
     assert.deepEqual(bobBlockProblems(tmp), [
-      '[authoring] js/hosts/hooks.mjs no longer declares `const BLOCK_RULES = new Set([…])` on one '
+      '[authoring] js/hosts/hooks-gate.mjs no longer declares `const BLOCK_RULES = new Set([…])` on one '
       + 'line — the Bob block check (js/inspect/checks-repo.mjs) reads that line',
     ]);
   });

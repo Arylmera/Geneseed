@@ -96,7 +96,12 @@ user co-owns, and the hook verbs those emitted configs then run.
 | module | owns |
 |---|---|
 | `hosts.mjs` | The five host config dirs (opencode/claude/bob/openclaude/antigravity), their `family` (`CLAUDE_STYLE`), plus `resolvePath`/`expanduser` |
-| `hooks.mjs` | The gate verbs, run on every tool call: `git-gate`, `rule-gate`, `tool-gate` (the two gates fused, for Bob), plus `ask`/the gate ledger/`guardGate`. `--host` picks the verdict dialect |
+| `hooks.mjs` | A barrel, kept for one version (RF10): re-exports the gate modules below, so an old import still works. New code imports the module that owns the symbol |
+| `hooks-gate.mjs` | What the gate verbs share: `ask`/`deny`, the gate ledger (`recordGate`), `guardGate`, `BLOCK_RULES`, the payload read, and the ONE home of the process state (`HOST`, `PRINTED`, the judged call, the Antigravity lift). `--host` picks the verdict dialect |
+| `hooks-git.mjs` | The `git-gate` verb: Law IV, the relay ceiling, the root scan, the shell-write checks and Consent Before Push with its exemptions (`ownBranchExempt`, `loopExempt`, `worktreeExempt`); holds the `relay segments` twin region |
+| `hooks-rule.mjs` | The `rule-gate` verb: Law I's secret scan, External Gate (protected checks, the gates' own config), the rule store, the ownership first-write gate, the test-weakening note |
+| `hooks-shell.mjs` | The shell-command readers the gates share: `rootScan`, `shellWriteTargets`, `shellReading`, `outboundAct`, `shellCallsOf`. Pure; holds the `shell-write` and `shell-language` twin regions |
+| `hooks-tool.mjs` | The `tool-gate` verb: `git-gate` and `rule-gate` fused, dispatched on the payload, for a host with one command per event (Bob, Antigravity); counts skill and subagent calls |
 | `hooks-context.mjs` | The `context` verb — SessionStart: session files (shared tier first on a global install, wiki rendered) plus the repo's context docs; `sessionStartSize`, the console's read of the same payload |
 | `ownership-gate.mjs` | The ownership first-write gate, last in `rule-gate`: in an application repo (git root + build manifest) whose root `AGENTS.md` has no `## Ownership` section, denies the session's first write once (a tmpdir marker per session). Builtins + `gitRootOf` only. Twin: the OpenCode guard plugin |
 | `hooks-done.mjs` | The done gate (#289): on Stop and SubagentStop, inside `learn` and before its spawn, judges a turn (a sub-agent's own, at SubagentStop, against each git root it wrote under) that edited files against the project's checks — blocks until `.geneseed/done-checks.txt`'s checks passed after the last edit; without that file, the inferred checks are advisory (a `systemMessage`, never a block) |
@@ -134,8 +139,8 @@ user co-owns, and the hook verbs those emitted configs then run.
 
 **Before editing:** `hooks*.mjs` **are the hook path** — the verdict travels as JSON on stdout and
 every arm exits 0, so one stray printed byte turns a blocking gate silently permissive, and anything
-`hooks.mjs` or `hooks-prims.mjs` imports is paid on every tool call. `bin/geneseed-hook.mjs` loads
-one verb's module per process, so keep context and learn code out of the gate module. `hosts.mjs` is shared by the generator, the CLI and the
+`hooks-gate.mjs`, a gate module or `hooks-prims.mjs` imports is paid on every tool call. `bin/geneseed-hook.mjs` loads
+one verb's module per process, so keep context and learn code out of the gate modules. `hosts.mjs` is shared by the generator, the CLI and the
 hook path, so it must stay free of `child_process`. `installs.mjs` reads through `readMaybe`, which
 folds CRLF — a bare `readFileSync` here is a bug. `registry.mjs` swallows its own errors on purpose: a registry
 hiccup must never fail a build.
@@ -207,10 +212,10 @@ build driver and the CLI may all load it without pulling a domain in.
 | module | owns |
 |---|---|
 | `score.mjs` | The risk arithmetic: `WEIGHTS`, `PRESETS`, `declaredRisk`/`actualRisk`/`decide`, `parseNumstat`. Pure — no import but node builtins |
-| `gitref.mjs` | fs/path-only: `gitRootOf`, `gitDirOf`, `gitCommonDirOf`, `currentBranch`, `protectedBranches`, `stashExists`, `loopLaunched`, `headCommit` — read straight off `.git`, never spawn git. Shared by `hooks.mjs`'s git-gate, `loss.mjs` and `js/loop/cli.mjs`'s commit-message writer; `headCommit` by `js/factory/cli.mjs` (R2) |
+| `gitref.mjs` | fs/path-only: `gitRootOf`, `gitDirOf`, `gitCommonDirOf`, `currentBranch`, `protectedBranches`, `stashExists`, `loopLaunched`, `headCommit` — read straight off `.git`, never spawn git. Shared by `hooks-git.mjs`'s git-gate, `loss.mjs` and `js/loop/cli.mjs`'s commit-message writer; `headCommit` by `js/factory/cli.mjs` (R2) |
 
 **Before editing:** `score.mjs` is imported by the build driver (the `--trust` choices), so it must
-stay free of every import but node builtins. `gitref.mjs` is on the hook path (`hooks.mjs`,
+stay free of every import but node builtins. `gitref.mjs` is on the hook path (the gate modules,
 `loss.mjs`, `hook-tap.mjs`) and its readers are copied into two OpenCode plugins by
 `tests/twins.mjs`: after an edit, `node tests/twins.mjs --write`.
 
@@ -346,7 +351,7 @@ and inline lists are held against a surface list written out in
 | a doctor check | `js/inspect/checks-{build,repo,authoring,constitution,counts}.mjs`; `checks-probe.mjs` for a check that runs a live install's gates | wire it in one of two ways. Give it its own `ran(...)` group in `doctor.mjs`, as the module map and the host tables have. Or append it to `authoringProblems`, which is how the constitution and count checks run. Then add a PLANTED FAULT in `tests/unit/harness.test.mjs` (`tests/unit/doctor_probe.test.mjs` for the probe) |
 | a web endpoint | GET → `js/web/api.mjs`; POST → `js/web/actions.mjs` | declare it in `js/web/routes.mjs`; the partition test probes the real handler |
 | a CLI verb | `js/cli-table.json` — the table IS the parser | the `VERBS` row in `bin/geneseed-cli.mjs`, the row count in `cli_table.test.mjs`, and, for a Node-native verb with no recorded cell, `NATIVE` in `tests/unit/hook_cli.test.mjs` |
-| a hook verb | `js/hosts/hooks.mjs` (a gate) or its own `js/hosts/hooks-<verb>.mjs` | `claudeHookGroups` in `settings.mjs`, the `VERBS` row (with its `load`) in `bin/geneseed-hook.mjs`. Keep the import graph tiny |
+| a hook verb | its own `js/hosts/hooks-<verb>.mjs` (a gate: `hooks-git`, `hooks-rule`, `hooks-tool`; their shared plumbing in `hooks-gate.mjs`) | `claudeHookGroups` in `settings.mjs`, the `VERBS` row (with its `load`) in `bin/geneseed-hook.mjs`. Keep the import graph tiny |
 | a console doc page | `docs/<understand|guides|concepts|reference>/<id>.md` — the stem is the id | `docs/extending.md` §4c. Only `kind: "concept"` gets `{N_*}` substitution |
 | an OpenCode plugin | `adapters/opencode/plugins/geneseed-<name>.js` | `docs/extending.md` §4a — the `geneseed-` prefix is mechanically load-bearing |
 | to change a `js/lib/` primitive | `tests/unit/lib_primitives.test.mjs` **first** | the docblock says which Node default it deliberately departs from — change that sentence too, or the next reader restores the default |

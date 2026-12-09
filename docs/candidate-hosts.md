@@ -57,7 +57,7 @@ current host gets. Skills are the largest surface by file count and they cost no
 - **Cursor — a third verdict dialect.** `AGENTS.md` and `.agents/skills` are free; hooks
   are `hooks.json` with a `{command}` list per event and a `permission: allow|deny`
   verdict, `additional_context` in snake_case for `sessionStart`. Same block-or-warn stance
-  as Bob, one more output spelling in `js/hosts/hooks.mjs`, one more carrier writer.
+  as Bob, one more output spelling in `js/hosts/hooks-gate.mjs`, one more carrier writer.
   Cursor also reads `.claude/skills/`, so a Claude project install already gives a Cursor
   user the skills.
 
@@ -67,7 +67,7 @@ If a fifth host is wanted, Codex first: it reuses the most and it is the only ca
 where the gates can *ask* rather than block. Before any of them, a `--emit agents` for
 the shared `.agents/skills/` folder would give Codex, Cursor and Gemini users the whole
 skill catalogue for the price of one directory name, with no host-specific code at all.
-A Gemini host would be the third verdict spelling in `js/hosts/hooks.mjs` (after Claude's
+A Gemini host would be the third verdict spelling in `js/hosts/hooks-gate.mjs` (after Claude's
 ask and Bob's exit code 2), plus a resolver and a carrier.
 
 ## Not verified

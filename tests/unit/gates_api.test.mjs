@@ -114,7 +114,7 @@ test('every verb the ledger writers record has a class', () => {
   const src = (rel) => fs.readFileSync(path.join(REPO, rel), 'utf8');
   const verbs = new Set();
   const add = (text, re) => { for (const m of text.matchAll(re)) verbs.add(m[1]); };
-  for (const rel of ['js/hosts/hooks.mjs', 'js/hosts/hooks-done.mjs', 'js/hosts/risk-card.mjs']) {
+  for (const rel of ['js/hosts/hooks-git.mjs', 'js/hosts/hooks-rule.mjs', 'js/hosts/hooks-done.mjs', 'js/hosts/risk-card.mjs']) {
     const text = src(rel);
     add(text, /recordGate\(\s*[\w.]+\s*,\s*'([\w-]+)'/g);
     add(text, /\b(?:ask|deny)\(\s*args\s*,\s*'([\w-]+)'/g);

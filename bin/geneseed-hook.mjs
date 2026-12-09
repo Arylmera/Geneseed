@@ -65,7 +65,6 @@ import path from 'node:path';
 // run on every tool call and must not pay for `context`'s discovery or `learn`'s spawn. The
 // specifiers stay literal strings — `tests/unit/hook_cli.test.mjs`'s import walk reads them.
 const HOSTED = { '--root': 'root', '--host': 'host' };
-const gates = () => import('../js/hosts/hooks.mjs');
 // Verbs PreToolUse/PostToolUse actually gate a tool call with. The machine-wide, last-writer-wins
 // shim (this file's header) means a stale checkout can be handed a flag only a newer install
 // knows (e.g. `--no-consent`); on Claude Code, exit 2 from one of THESE verbs blocks the tool
@@ -77,7 +76,7 @@ const GATE_VERBS = new Set(['git-gate', 'rule-gate', 'tool-gate']);
 const VERBS = {
   context: { load: () => import('../js/hosts/hooks-context.mjs'), fn: 'cmdContext', flags: HOSTED },
   'git-gate': {
-    load: gates,
+    load: () => import('../js/hosts/hooks-git.mjs'),
     fn: 'cmdGitGate',
     flags: HOSTED,
     switches: {
@@ -86,7 +85,7 @@ const VERBS = {
     },
   },
   'rule-gate': {
-    load: gates,
+    load: () => import('../js/hosts/hooks-rule.mjs'),
     fn: 'cmdRuleGate',
     flags: HOSTED,
     switches: {
@@ -95,7 +94,7 @@ const VERBS = {
     },
   },
   'tool-gate': {
-    load: gates,
+    load: () => import('../js/hosts/hooks-tool.mjs'),
     fn: 'cmdToolGate',
     flags: HOSTED,
     switches: {
