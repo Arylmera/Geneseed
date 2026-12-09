@@ -16,7 +16,7 @@ import {
 import { installState, themeOfDir, installTargets } from '../../js/hosts/installs.mjs';
 import { installDeactivate, installReactivate } from '../../js/maintain/deactivate.mjs';
 import { installUninstall } from '../../js/maintain/uninstall.mjs';
-import { registryRecord, registryRoots } from '../../js/inspect/registry.mjs';
+import { registryRecord, registryRoots } from '../../js/hosts/registry.mjs';
 import { parseOrigin, originDisplay } from '../../js/maintain/update.mjs';
 import { mcpConfigFor } from '../../js/hosts/mcp.mjs';
 import {

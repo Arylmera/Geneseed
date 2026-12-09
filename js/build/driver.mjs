@@ -64,8 +64,8 @@ import {
 
 // P5f moved these, for the same arithmetic a third time: `harness rebuild-all` reads the
 // registry to find every install it must re-emit, and a CLI verb may not reach into a driver
-// for a reader. See js/inspect/registry.mjs.
-import { registryRecord, registryRoots } from '../inspect/registry.mjs';
+// for a reader. See js/hosts/registry.mjs.
+import { registryRecord, registryRoots } from '../hosts/registry.mjs';
 import { installedDefaults, kitsOfDir } from '../hosts/installs.mjs';
 import { migrateCouncilKit } from '../maintain/kit-migration.mjs';
 

@@ -42,7 +42,7 @@ import {
   CARRIERS, CLAUDE_STYLE, DISABLED_STASH, GLOBAL_MANIFEST, HOSTS, SHARED_TIER_RE, agyChunkFiles, carriersFor, gateCarrierText, isHostGlobalDir,
   isSharedCarrier, liveRecordedHooks, resolvePath,
 } from './hosts.mjs';
-import { registryRoots } from '../inspect/registry.mjs';
+import { registryRoots } from './registry.mjs';
 import { printErr, readText, readJsonMaybe, isFile, isDir } from '../lib/fs.mjs';
 import { formatRepr, isDict } from '../lib/json.mjs';
 import { comparePaths } from '../lib/paths.mjs';

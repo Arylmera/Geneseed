@@ -32,7 +32,7 @@ import { OUTPUT_BUDGET, cmdContext, sessionFiles, sessionStartSize } from '../..
 import { GLOBAL_MANIFEST } from '../../js/hosts/hosts.mjs';
 import { appendAgentLesson } from '../../js/hosts/memory-files.mjs';
 import { sharedTierOfDir } from '../../js/hosts/installs.mjs';
-import { excludeAdd, foldExcludes } from '../../js/inspect/excludes.mjs';
+import { excludeAdd, foldExcludes } from '../../js/hosts/excludes.mjs';
 import { memoryDir, tierOf } from '../../js/web/catalog.mjs';
 import { sharedPaths } from '../../js/lib/machine-dir.mjs';
 import { makeSandbox, restoreProcessHome, sandboxProcessHome } from '../helpers/sandbox.mjs';

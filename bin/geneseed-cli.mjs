@@ -85,7 +85,7 @@ import { printErr, printOut } from '../js/lib/fs.mjs';
  * literal string `const VERBS = {` and the key order neither changed.
  */
 const VERBS = {
-  exclude: () => import('../js/inspect/excludes.mjs').then((m) => m.cmdExclude),
+  exclude: () => import('../js/hosts/excludes.mjs').then((m) => m.cmdExclude),
   status: () => import('../js/inspect/status.mjs').then((m) => m.cmdStatus),
   version: () => import('../js/inspect/status.mjs').then((m) => m.cmdVersion),
   build: () => import('../js/build/generate.mjs').then((m) => m.cmdBuild),
@@ -134,7 +134,7 @@ const VERBS = {
   // ABSOLUTE — `tests/unit/hook_cli.test.mjs`'s `NATIVE` list splits the two populations by
   // name and refuses a verb that falls into neither, and each has its own unit gate stating
   // what it does rather than that it agrees.
-  catalog: () => import('../js/build/catalog.mjs').then((m) => m.cmdCatalog),
+  catalog: () => import('../js/inspect/catalog.mjs').then((m) => m.cmdCatalog),
   cost: () => import('../js/inspect/cost.mjs').then((m) => m.cmdCost),
   mcp: () => import('../js/hosts/mcp.mjs').then((m) => m.cmdMcp),
   memory: () => import('../js/maintain/memory.mjs').then((m) => m.cmdMemory),

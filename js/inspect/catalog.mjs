@@ -24,7 +24,7 @@
  * and stops, exactly as `status` does. That is what keeps the dropped panel dropped.
  */
 import { helpWidth } from '../ui/cli.mjs';
-import { tuiInventory } from '../inspect/inventory.mjs';
+import { tuiInventory } from './inventory.mjs';
 import { defaultTheme, installedDefaults } from '../hosts/installs.mjs';
 import { printErr, printOut } from '../lib/fs.mjs';
 import { dwidth, fit, icon, truncd, tuiEntries } from '../ui/tui.mjs';
@@ -127,7 +127,7 @@ export function cmdCatalog(args) {
       printErr(`[catalog] --scores reads agent runs: use \`geneseed catalog agents --scores\`.\n`);
       return 2;
     }
-    return import('../inspect/agent-scores.mjs').then((m) => m.cmdAgentScores());
+    return import('./agent-scores.mjs').then((m) => m.cmdAgentScores());
   }
   const inst = installedDefaults();
   const theme = args.theme || inst.theme || defaultTheme();

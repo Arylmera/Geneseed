@@ -28,7 +28,7 @@ import { fileURLToPath } from 'node:url';
 const ROOT = path.dirname(path.dirname(path.dirname(fileURLToPath(import.meta.url))));
 
 process.env.GENESEED_TUI_ASCII = '1';
-const { catalogLines, CATALOG_KINDS } = await import('../../js/build/catalog.mjs');
+const { catalogLines, CATALOG_KINDS } = await import('../../js/inspect/catalog.mjs');
 const { tuiInventory } = await import('../../js/inspect/inventory.mjs');
 const { dwidth } = await import('../../js/ui/tui.mjs');
 
@@ -139,7 +139,7 @@ test('the section names are the endpoint\'s, and the entry dispatches at this mo
   // The row is a lazy loader since the CLI slim pass (`catalog: cmdCatalog,` after Task 5
   // flattened the table, `catalog: { fn: cmdCatalog, },` before that) — the claim is
   // unchanged: the verb routes to THIS module's cmdCatalog and no other.
-  assert.match(src, /\n {2}catalog: \(\) => import\('\.\.\/js\/build\/catalog\.mjs'\)\.then\(\(m\) => m\.cmdCatalog\),/,
+  assert.match(src, /\n {2}catalog: \(\) => import\('\.\.\/js\/inspect\/catalog\.mjs'\)\.then\(\(m\) => m\.cmdCatalog\),/,
     "bin/geneseed-cli.mjs's VERBS table no longer routes `catalog` to cmdCatalog");
 });
 
@@ -166,10 +166,10 @@ test('the verb runs against the real render and prints one row per entry', () =>
 
 test('the listing paints nothing', () => {
   // The dropped panel stays dropped. `tests/unit/no_panel.test.mjs` makes this claim for the
-  // modules that once had screens; `js/build/catalog.mjs` is the new consumer of the panel's own
+  // modules that once had screens; `js/inspect/catalog.mjs` is the new consumer of the panel's own
   // layout helpers, so it is the obvious place for one to come back through.
-  const src = readFileSync(path.join(ROOT, 'js', 'build', 'catalog.mjs'), 'utf8');
+  const src = readFileSync(path.join(ROOT, 'js', 'inspect', 'catalog.mjs'), 'utf8');
   for (const seq of ['\\x1b', '\\u001b', '\\033', '\\e[']) {
-    assert.ok(!src.includes(seq), `js/build/catalog.mjs contains ${seq} — it has grown a panel`);
+    assert.ok(!src.includes(seq), `js/inspect/catalog.mjs contains ${seq} — it has grown a panel`);
   }
 });

@@ -26,7 +26,7 @@ import {
   doctrineOptions, hostTools, userInstall, javaMajorOk, lspPrereqs, setupSummaryLines,
 } from '../../js/maintain/setup.mjs';
 import { tuiEntries, detailLines } from '../../js/ui/tui.mjs';
-import { catalogLines } from '../../js/build/catalog.mjs';
+import { catalogLines } from '../../js/inspect/catalog.mjs';
 import { tuiInventory } from '../../js/inspect/inventory.mjs';
 import { doctrinesForBuild, doctrinesOfDir, themeFiles } from '../../js/hosts/installs.mjs';
 import { ROOT, SRC, PACK_ORDER, discoverNames, kitMembers, loadKits } from '../../js/build/source.mjs';

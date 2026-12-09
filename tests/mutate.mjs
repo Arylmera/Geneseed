@@ -283,7 +283,7 @@ export const MUTATIONS = [
   {
     id: 'M14',
     name: 'drop the registry prune-on-read write',
-    file: 'js/inspect/registry.mjs',
+    file: 'js/hosts/registry.mjs',
     find: '  if (prune && (kept.length !== original.length || kept.some((v, i) => v !== original[i]))) {',
     replace: '  if (false) {',
     gate: UNIT,

@@ -249,7 +249,7 @@ export function copyFile(src, dest) {
  * universal newlines, folding both shapes to `\n` before anything compares them. So the gate
  * for it is `tests/unit/hook_cli.test.mjs`'s `every newline the entry points write is the
  * platform's`, which counts raw bytes. It lives here, not in `js/hosts/hooks.mjs`,
- * because `js/inspect/excludes.mjs` is a second caller: a translation
+ * because `js/hosts/excludes.mjs` is a second caller: a translation
  * that exists twice is a translation that can be fixed once.
  */
 const xlate = (s) => (EOL === '\n' ? s : s.replaceAll('\n', EOL));
@@ -368,7 +368,7 @@ export function isDir(p) {
  * `except OSError` — an fs failure carries a `code`; anything else is a bug, so rethrow.
  *
  * SINGLE OWNER of a one-line predicate `js/hosts/settings.mjs`, `js/maintain/uninstall.mjs`
- * and `js/inspect/excludes.mjs` each declared privately, byte-identically.
+ * and `js/hosts/excludes.mjs` each declared privately, byte-identically.
  */
 export function isOsError(e) {
   return Boolean(e) && typeof e.code === 'string';

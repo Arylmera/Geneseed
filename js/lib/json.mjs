@@ -228,7 +228,7 @@ export function indexOfDeepEqual(arr, value) {
  * only, for a value that came out of `parseJson`.
  *
  * SINGLE OWNER of three helpers that had accumulated private copies in `js/hosts/settings.mjs`,
- * `js/build/emit-common.mjs`, `js/inspect/scan.mjs` (`has` only) and `js/inspect/excludes.mjs`.
+ * `js/build/emit-common.mjs`, `js/inspect/scan.mjs` (`has` only) and `js/hosts/excludes.mjs`.
  * They live beside `parseJson` rather than beside `js/lib/fs.mjs`'s filesystem primitives
  * because every caller is reading a manifest, a theme or an overrides file \u2014 `obj['constructor']`
  * or `obj['toString']` answering `Object.prototype`'s member instead of `undefined` is the same

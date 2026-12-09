@@ -62,7 +62,7 @@ import { lastStoreReport } from '../hosts/store-watch.mjs';
 import { hookShimPath, shimDead } from '../hosts/shim.mjs';
 import { GATE_CLASSES, gateClass, ledgerEntries, ruleName, zeroClasses } from './gates.mjs';
 import { printErr, printOut } from '../lib/fs.mjs';
-import { hostGlobalInstalls as globalInstalls } from './excludes.mjs';
+import { hostGlobalInstalls as globalInstalls } from '../hosts/excludes.mjs';
 import { readDefaultInstall, sharedPaths } from '../lib/machine-dir.mjs';
 import { normcase } from '../lib/paths.mjs';
 import { renamedFilesIn } from '../build/stubs.mjs';

@@ -40,7 +40,7 @@ import { archiveStore } from '../../js/hosts/memory-files.mjs';
 import {
   emitHostScopeOf, installState, installTargets, openclaudeDualHarnessRoot,
 } from '../../js/hosts/installs.mjs';
-import { isScratchRoot, registryRecord, registryRoots } from '../../js/inspect/registry.mjs';
+import { isScratchRoot, registryRecord, registryRoots } from '../../js/hosts/registry.mjs';
 import {
   VERSION_MARKER, GLOBAL_MANIFEST, opencodeConfigDir, opencodeShadowedInstall,
 } from '../../js/hosts/hosts.mjs';
@@ -1786,7 +1786,7 @@ test('uninstalling one host reports the other still installed here', () => {
 
 test('uninstalling one host does not erase the shared root marker a sibling install still '
   + 'needs (host-compat B2)', () => {
-  // `registryRoots` (`js/inspect/registry.mjs`) keeps a registered root only while
+  // `registryRoots` (`js/hosts/registry.mjs`) keeps a registered root only while
   // `.geneseed-emit` exists there — ONE marker per shared project root, last deploy wins
   // (`profile.mjs`'s "THE MARKER IS TRUSTED ONLY FOR ITS OWN HOST"). Installing opencode then
   // claude leaves the marker naming claude; uninstalling opencode (which qualifies through its

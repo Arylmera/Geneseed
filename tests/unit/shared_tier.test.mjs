@@ -401,7 +401,7 @@ test('concurrent registry records lose no root', async () => {
   // Each child loads the list, adds its root and renames over the file. Without the lock the later
   // rename drops the earlier root, and `rebuild-all` never reaches that install again.
   await withDir(async (d) => {
-    const url = pathToFileURL(path.join(ROOT, 'js', 'inspect', 'registry.mjs')).href;
+    const url = pathToFileURL(path.join(ROOT, 'js', 'hosts', 'registry.mjs')).href;
     const start = Date.now() + 1500;
     const dirs = Array.from({ length: 6 }, (_, i) => path.join(d, `root-${i}`));
     for (const dir of dirs) fs.mkdirSync(dir);

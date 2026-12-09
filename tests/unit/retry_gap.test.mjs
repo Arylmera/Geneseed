@@ -31,7 +31,7 @@ import { spawnSync } from 'node:child_process';
 
 import { installUninstall, cmdUninstall } from '../../js/maintain/uninstall.mjs';
 import { leftoversOf } from '../../js/hosts/installs.mjs';
-import { registryRecord, registryRoots } from '../../js/inspect/registry.mjs';
+import { registryRecord, registryRoots } from '../../js/hosts/registry.mjs';
 import { GLOBAL_MANIFEST } from '../../js/hosts/hosts.mjs';
 import { ROOT } from '../../js/build/source.mjs';
 import {
