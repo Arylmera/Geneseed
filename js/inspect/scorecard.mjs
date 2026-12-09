@@ -42,11 +42,13 @@ import path from 'node:path';
 import { gitRootOf, trackedFiles } from '../core/gitref.mjs';
 import { isDir, isFile, printErr, printOut, readText, writeText } from '../lib/fs.mjs';
 import { ALL_CHECKS } from './scorecard-checks.mjs';
+import { computeGrade, round1 } from './scorecard-grade.mjs';
 import { badgeUrl, renderSvg } from './scorecard-svg.mjs';
 import {
   cmpCodePoints, parseYamlSubset, pyStr, pyStrip, pyTruthy,
 } from './scorecard-yaml.mjs';
 
+export { computeGrade, round1 } from './scorecard-grade.mjs';
 export {
   FlowMap, PY_WS, cmpCodePoints, parseYamlSubset, pySplitlines, pyStr, pyStrip, pyTruthy,
 } from './scorecard-yaml.mjs';
@@ -486,9 +488,6 @@ const CATEGORY_CONFIG = {
   ai_safeguards: ['AI-Specific Safeguards', 0.15],
 };
 
-/** @type {[string, number][]} */
-const GRADES = [['A', 85], ['B', 70], ['C', 55], ['D', 40]];
-
 const GRADE_DESCRIPTIONS = {
   A: 'Strong harness. AI-generated code has robust mechanical safeguards.',
   B: 'Good foundation. Some gaps in enforcement or feedback loops.',
@@ -496,10 +495,6 @@ const GRADE_DESCRIPTIONS = {
   D: 'Significant gaps. AI code likely accumulating undetected debt.',
   F: 'No meaningful harness. AI output is essentially unaudited.',
 };
-
-export function computeGrade(score) {
-  return GRADES.find(([, t]) => score >= t)?.[0] ?? 'F';
-}
 
 /**
  * `assess_repo` — every check over `dir`. Scores stay unrounded here, summed in upstream's
@@ -535,20 +530,6 @@ export function assessRepo(dir, opts = {}) {
   // assessment, and its shape stays upstream's, key for key, for the weekly parity step.
   Object.defineProperty(a, 'scope', { value: ctx.scope, enumerable: false });
   return /** @type {typeof a & { scope: { tracked: boolean, why: string | null } }} */ (a);
-}
-
-/**
- * Python's `round(x, 1)`: the nearest double's decimal value decides, and an exact tie goes to
- * the even digit. `toFixed` already rounds the exact binary value, which settles every case
- * but the exact tie (x.x5 representable exactly, e.g. 0.25), where it rounds away from zero.
- */
-export function round1(x) {
-  // `toFixed(30)` spells the double's exact decimal expansion, so an exact tie shows as one.
-  if (/\.\d50*$/.test(Math.abs(x).toFixed(30))) {
-    const down = Math.trunc(Math.abs(x) * 10);
-    return (Math.sign(x) * (down % 2 === 0 ? down : down + 1)) / 10;
-  }
-  return Number(x.toFixed(1));
 }
 
 /** The JSON payload: upstream's reporter shape, keys renamed to this module's camelCase. */

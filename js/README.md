@@ -164,6 +164,7 @@ Everything that inspects an already-built or already-deployed harness and report
 | `scorecard.mjs` | `geneseed scorecard` — a port of the AI Harness Scorecard (upstream pinned in its docblock): the repo walk, the CI-YAML parsing, `assessRepo`, the text/JSON renderers. Pure: no spawn, no network |
 | `scorecard-yaml.mjs` | The YAML 1.1 subset the scorecard reads CI configs with, plus Python's `str()`/`bool()` over its values; `scorecard.mjs` re-exports it. Its ceiling is in its `ponytail:` note |
 | `scorecard-svg.mjs` | The scorecard as an SVG card for a README (`geneseed scorecard --svg`): grade plus one bar per pillar, deterministic so doctor can compare the committed card byte for byte |
+| `scorecard-grade.mjs` | The two number rules the reporters and the SVG card share: the grade thresholds (`computeGrade`) and Python's `round(x, 1)` (`round1`). A leaf, so the card no longer imports `scorecard.mjs`, which imports it; `scorecard.mjs` re-exports both |
 | `scorecard-checks.mjs` | The scorecard's 32 checks in five pillars, ported line for line — ids, points, partial scores, evidence and fixes as upstream writes them |
 
 **Before editing:** every check returns an array of problem strings, empty when clean — and since
