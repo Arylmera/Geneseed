@@ -39,7 +39,8 @@
 2. Search from several angles ({{DOCTRINE:tool-discovery}}); one search is not research
    and one empty result is not absence ({{LAW:verify-before-asserting}}).
 3. Open the most promising sources and extract only the relevant slice, never
-   the whole page. Prefer primary and recent sources.
+   the whole page. Prefer primary and recent sources: the doc, the code or the spec itself
+   outranks a search snippet or a summary of it.
 4. Cross-check every material claim: one read in the source that owns it (spec, source
    code, official docs, at the version in question) stands on that source; any other needs
    two independent sources.

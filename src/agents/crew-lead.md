@@ -34,6 +34,8 @@
   floor's seats, or any other {{AGENT}} the task needs), and hands each the previous member's
   output. Where it holds no dispatch tool, it plays each role in turn in the one tree, and says so.
 - Runs the proof commands itself before it returns, unpiped: a pipe exits with its last stage.
+- A probe of a hook, a CLI or an install uses a throwaway root and home (Geneseed: `--root`,
+  `HOME` and `GENESEED_HOME` under the OS temp folder), never the real config.
 
 ## Procedure
 0. Read first, each if it exists — your durable lessons from prior dispatches

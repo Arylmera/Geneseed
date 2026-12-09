@@ -2967,3 +2967,28 @@ test('the loop catalogue gate sees a shipped template whose graph no longer term
   assert.ok(problems.includes('loops/bugfix: node test: no edge for outcome fail'),
     `the missing-edge fault went unreported: ${JSON.stringify(problems)}`);
 });
+
+// Two lessons from the 2026-12 probes, one line in each agent spec that needs it:
+// - a seat that can run commands (a writer, or a read-only seat with the bash marker) says a probe
+//   of a hook, a CLI or an install uses a throwaway root and home. A wave-1 probe wrote to the real
+//   machine tier and lost its history. Exempt, by name and reason: memory-curator runs the real
+//   `geneseed memory` on the real store on purpose; security and spring-security run scanners only;
+//   explorer, empiricist and historian run grep and git only.
+// - a research seat (researcher, explorer, empiricist, historian) ranks a primary source (the doc,
+//   the code, the spec) over a search snippet or a summary.
+const PROBE_EXEMPT = ['memory-curator', 'security', 'spring-security', 'explorer', 'empiricist', 'historian'];
+const RESEARCH_SEATS = ['researcher', 'explorer', 'empiricist', 'historian'];
+test('every seat that runs commands carries the throwaway-probe line; research seats rank primary sources first', () => {
+  const dir = path.join(SRC, 'agents');
+  const specs = fs.readdirSync(dir).filter((f) => f.endsWith('.md') && !f.startsWith('_'));
+  const runs = specs.map((f) => [f.slice(0, -3), fs.readFileSync(path.join(dir, f), 'utf8')])
+    .filter(([, t]) => !t.includes('Read-only') || t.includes('<!-- bash: allow -->'));
+  assert.ok(runs.length >= 15, `only ${runs.length} seats run commands`);
+  const missing = runs.filter(([n, t]) => !PROBE_EXEMPT.includes(n)
+    && !/throwaway root and home[\s\S]{0,120}GENESEED_HOME/.test(t)).map(([n]) => n);
+  assert.deepEqual(missing, []);
+  for (const n of RESEARCH_SEATS) {
+    const t = fs.readFileSync(path.join(dir, `${n}.md`), 'utf8').replace(/\s+/g, ' ');
+    assert.match(t, /outranks a search snippet or a summary/, n);
+  }
+});
