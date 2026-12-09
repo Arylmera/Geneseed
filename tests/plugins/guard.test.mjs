@@ -691,7 +691,7 @@ test("the AGENT.md under $GENESEED_HARNESS is gate configuration", async () => {
 // chunks are matched by a pattern beside the list in both files, not by an entry in it.
 test("the guard's gate-config lists are js/hosts/hooks.mjs's minus OpenCode's own", async () => {
   const guardSrc = await fs.readFile(path.join(process.cwd(), "adapters/opencode/plugins/geneseed-guard.js"), "utf8")
-  const hookSrc = await fs.readFile(path.join(process.cwd(), "js/hosts/hooks.mjs"), "utf8")
+  const hookSrc = await fs.readFile(path.join(process.cwd(), "js/hosts/hooks-rule.mjs"), "utf8")
   const pick = (src, name) => src.match(new RegExp(`const ${name} = (.*?);?\\r?\\n`))?.[1]
   const list = (src, name) => JSON.parse(pick(src, name).replace(/'/g, '"'))
   assert.deepEqual(list(guardSrc, "GATE_CONFIG_FILES"),
@@ -893,7 +893,7 @@ test("the root-scan constants stay in parity with js/hosts/hooks.mjs's rootScan"
   // are folded: a regex literal byte for byte, a Set by its members.
   const guardSrc = await fs.readFile(
     path.join(process.cwd(), "adapters/opencode/plugins/geneseed-guard.js"), "utf8")
-  const hookSrc = await fs.readFile(path.join(process.cwd(), "js/hosts/hooks.mjs"), "utf8")
+  const hookSrc = await fs.readFile(path.join(process.cwd(), "js/hosts/hooks-shell.mjs"), "utf8")
   const names = ["SCAN_ALWAYS", "SCAN_GREP_R", "SCAN_LS_R", "SCAN_PS_R", "GREP_RECURSE_RE",
     "LS_RECURSE_RE", "PS_RECURSE_RE",
     "FS_ROOT_RE", "SCAN_WORD_RE", "SCAN_TOKEN_RE", "SCAN_WRAPPERS", "SCAN_SPLIT_RE"]
@@ -949,7 +949,7 @@ test("the shell-write twin block is byte-identical to js/hosts/hooks.mjs", async
     assert.ok(b >= 0 && e > b, "twin markers missing")
     return s.slice(b, e).replace(/^export /gm, "")
   }
-  const hookSrc = await fs.readFile(path.join(process.cwd(), "js/hosts/hooks.mjs"), "utf8")
+  const hookSrc = await fs.readFile(path.join(process.cwd(), "js/hosts/hooks-shell.mjs"), "utf8")
   const guardSrc = await fs.readFile(path.join(process.cwd(), "adapters/opencode/plugins/geneseed-guard.js"), "utf8")
   assert.equal(cut(guardSrc), cut(hookSrc), "the guard's shell-write block drifted from js/hosts/hooks.mjs")
 })
@@ -961,7 +961,7 @@ test("the shell-language twin block is byte-identical to js/hosts/hooks.mjs", as
     assert.ok(b >= 0 && e > b, `twin markers missing in ${file}`)
     return s.slice(b, e)
   }
-  const hookSrc = await fs.readFile(path.join(process.cwd(), "js/hosts/hooks.mjs"), "utf8")
+  const hookSrc = await fs.readFile(path.join(process.cwd(), "js/hosts/hooks-shell.mjs"), "utf8")
   const guardSrc = await fs.readFile(path.join(process.cwd(), "adapters/opencode/plugins/geneseed-guard.js"), "utf8")
   assert.equal(cut(guardSrc, "the guard"), cut(hookSrc, "hooks.mjs"), "the guard's shell-language block drifted from js/hosts/hooks.mjs")
 })

@@ -729,8 +729,8 @@ test('the spawns in the hook entry are the model CLI and its one detached worker
     'the Law IV spawn must run git itself, never through a shell');
   // The `--no-deletion-gate` switch may sit in FRONT of the prefilter (a conjunct that can only
   // skip the spawn), never replace it.
-  assert.match(read('js', 'hosts', 'hooks.mjs'), /if \((?:!args\.noDeletionGate && )?LOSS_CANDIDATE_RE\.test\(command\)\) \{\s*(?:\/\/[^\n]*\s*)*const loss = lossReason\(/,
-    'hooks.mjs must reach lossReason (and its spawn) only behind the LOSS_CANDIDATE_RE prefilter');
+  assert.match(read('js', 'hosts', 'hooks-git.mjs'), /if \((?:!args\.noDeletionGate && )?LOSS_CANDIDATE_RE\.test\(command\)\) \{\s*(?:\/\/[^\n]*\s*)*const loss = lossReason\(/,
+    'hooks-git.mjs must reach lossReason (and its spawn) only behind the LOSS_CANDIDATE_RE prefilter');
 });
 
 // THE TAP (js/hosts/hook-tap.mjs) is the one hook-path module no verb needs. THE RULE: the
@@ -1256,15 +1256,24 @@ function brokenRun(argv, broken, input) {
   } finally { sb.cleanup(); }
 }
 
+// Each gate verb loads its own module (RF10), so a break is tried at each place it can land: the
+// plumbing every gate loads, the module of each verb, and `loss.mjs`, which the git gate (and the
+// tool gate through it) still loads. Every one of them must ask, never pass in silence.
+const BROKEN_GATES = [
+  ['git-gate', 'hooks-gate'], ['rule-gate', 'hooks-gate'], ['tool-gate', 'hooks-gate'],
+  ['git-gate', 'hooks-git'], ['rule-gate', 'hooks-rule'], ['tool-gate', 'hooks-tool'],
+  ['git-gate', 'loss'], ['tool-gate', 'loss'],
+];
 test('a gate whose module fails to load asks; any other verb exits 0 and says so on stderr', () => {
   const payload = JSON.stringify({ tool_name: 'Bash', tool_input: { command: 'git push' } });
-  for (const verb of ['git-gate', 'rule-gate', 'tool-gate']) {
-    const r = brokenRun([verb], 'loss\\.mjs$', payload);
+  for (const [verb, mod] of BROKEN_GATES) {
+    const r = brokenRun([verb], `${mod}\\.mjs$`, payload);
     assert.equal(r.status, 0, `${verb}: ${r.stderr.slice(0, 300)}`);
     const dec = JSON.parse(r.stdout).hookSpecificOutput;
-    assert.equal(dec.permissionDecision, 'ask', verb);
-    assert.match(dec.permissionDecisionReason, /gate error: the check failed with "broken module path: .*loss\.mjs"/, verb);
-    const bob = brokenRun([verb, '--host', 'bob'], 'loss\\.mjs$', payload);
+    assert.equal(dec.permissionDecision, 'ask', `${verb} / ${mod}`);
+    assert.match(dec.permissionDecisionReason,
+      new RegExp(`gate error: the check failed with "broken module path: .*${mod}\\.mjs"`), `${verb} / ${mod}`);
+    const bob = brokenRun([verb, '--host', 'bob'], `${mod}\\.mjs$`, payload);
     assert.equal(bob.status, 0, `${verb} on bob`);
     assert.equal(bob.stdout, '', `${verb} on bob`);
     assert.match(bob.stderr, /\[geneseed\] Geneseed gate error/, `${verb} on bob`);

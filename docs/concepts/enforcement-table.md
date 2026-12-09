@@ -11,8 +11,8 @@ full cross-reference: every rule id, its pack, and what each host does at the to
 few rules are enforced; the rest are asked on every host, through the root rules file
 (`CLAUDE.md`, `AGENT.md`, `AGENTS.md`).
 
-Derived from the code, not from this project's own planning notes: `js/hosts/hooks.mjs`'s
-`BLOCK_RULES` and gate functions, `HOOK_PINNED` in `js/inspect/checks-constitution.mjs`,
+Derived from the code, not from this project's own planning notes: `BLOCK_RULES` in `js/hosts/hooks-gate.mjs`
+and the gate functions of `js/hosts/hooks-git.mjs` and `js/hosts/hooks-rule.mjs`, `HOOK_PINNED` in `js/inspect/checks-constitution.mjs`,
 `LAW_IV_BASH` and `CONSENT_RULE` in `js/hosts/settings.mjs`, `js/hosts/hooks-done.mjs`, and
 `adapters/opencode/plugins/geneseed-guard.js` and `geneseed-context.js`. `HOOK_PINNED` is what keeps this table from
 silently guarding the wrong rule after a renumber. See [ADR 0005](../adr/0005-stable-rule-ids.md).

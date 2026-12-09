@@ -629,7 +629,7 @@ export const MUTATIONS = [
   {
     id: 'M38',
     name: 'the rule gate stops matching the rule draft',
-    file: 'js/hosts/hooks.mjs',
+    file: 'js/hosts/hooks-rule.mjs',
     find: "    if (name === 'user-rules.draft.md') return 'the rule draft';",
     replace: '',
     gate: ['--test', 'tests/unit/gate_verdicts.test.mjs'],

@@ -56,7 +56,7 @@ import { printOut as out, printErr as err } from '../lib/fs.mjs';
 import { NO_WINDOW } from '../lib/proc.mjs';
 import { actualRisk, declaredRisk, decide, DEFAULT_PRESET, parseNumstat, PRESETS } from '../core/score.mjs';
 import { gitDirOf, gitRootOf, headCommit } from '../core/gitref.mjs';
-import { recordGate } from './hooks.mjs';
+import { recordGate } from './hooks-gate.mjs';
 import { carriersFor, CARRIERS, DONE_GATE_DIR, HOSTS } from './hosts.mjs';
 import { contentKey, readTouches, samePath, sidKey, writtenSinceByOther } from './risk-touch.mjs';
 
