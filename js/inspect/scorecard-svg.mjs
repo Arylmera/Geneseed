@@ -12,7 +12,7 @@
  * on every machine, which is what lets doctor compare them. Colours follow the viewer's theme
  * through a `prefers-color-scheme` block, which GitHub honours inside an `<img>` SVG.
  */
-import { computeGrade, round1 } from './scorecard.mjs';
+import { computeGrade, round1 } from './scorecard-grade.mjs';
 
 /** The grade band a percentage falls in — the overall grade's own thresholds, never a copy. */
 const band = (pct) => computeGrade(pct).toLowerCase();
