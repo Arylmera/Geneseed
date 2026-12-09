@@ -70,7 +70,7 @@
 
 ## Pipeline role
 
-*(optional — only for a specialist the pipeline {{SKILL}} can recruit into a
+*(optional — only for a specialist a pipeline crew (parallel-agents {{SKILL}}) can recruit into a
 crew. Ignored outside pipelines — this section only
 tells pipeline orchestration who to recruit; it changes nothing about how this
 {{AGENT}} behaves when dispatched independently.)*

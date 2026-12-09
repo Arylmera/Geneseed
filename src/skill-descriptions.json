@@ -32,8 +32,7 @@
   "loop": "\"Run a loop\", small validated iterations each committed: work a requirement.",
   "opencode-cli": "Drive OpenCode V2 from a script or session: opencode run, sessions, server, MCP.",
   "ownership": "\"Ownership\": production code the developer must answer for; agent proposes.",
-  "parallel-agents": "Two or more independent subtasks, no shared state: fan out to parallel agents.",
-  "pipeline": "User asks for a crew or an agent pipeline: specialists take turns, isolated.",
+  "parallel-agents": "Independent subtasks fanned out, a crew or agent pipeline, a workflow script.",
   "plan": "Task with several steps or files: write a plan file first, track each step.",
   "ponytail": "\"Ponytail\", \"be lazy\", \"yagni\", \"do less\", over-engineering: laziest fix.",
   "profile": "User wants the agent to know who they are, PROFILE.md a stub: interview, draft.",
@@ -58,6 +57,5 @@
   "token-report": "Token or context usage, \"how full is the context\", what eats it: tables report.",
   "wayfinder": "Work too big for one session, route unclear: map it as decision tickets.",
   "wiki": "Needs the user's machine-wide knowledge base, or a cross-project fact to save.",
-  "workflow": "Deterministic multi-agent orchestration, host has a workflow tool: run a script.",
   "worktree": "\"Worktree\", \"isolate this\", work must not share the checkout: own git worktree."
 }

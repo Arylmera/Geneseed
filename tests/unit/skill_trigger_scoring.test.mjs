@@ -117,7 +117,7 @@ test('fixture: every case is well formed, and the six routing-sibling skills hav
       assert.deepEqual(Object.keys(c).sort(), ['query', 'should_trigger'], skill);
     }
   }
-  for (const skill of ['release', 'pipeline', 'parallel-agents', 'workflow', 'refactor', 'deck']) {
+  for (const skill of ['release', 'parallel-agents', 'refactor', 'deck']) {
     const cases = f[skill] ?? [];
     assert.ok(cases.filter((c) => c.should_trigger).length >= 2, `${skill}: fewer than 2 positives`);
     assert.ok(cases.filter((c) => !c.should_trigger).length >= 1, `${skill}: no near-miss negative`);

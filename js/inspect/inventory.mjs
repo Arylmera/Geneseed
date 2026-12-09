@@ -86,7 +86,7 @@ export const LAW_CLASSES = ['security', 'process', 'verify', 'craft', 'context',
 /** Each skill's category, keyed by file stem. */
 export const SKILL_CLASS = {
   brainstorm: 'design', plan: 'design', council: 'design',
-  workflow: 'design', 'parallel-agents': 'design', pipeline: 'design',
+  'parallel-agents': 'design',
   loop: 'design', factory: 'design', 'brick-forge': 'design', 'factory-forge': 'design',
   'codebase-design': 'design', wayfinder: 'design',
   develop: 'build', refactor: 'build', debug: 'build', dependencies: 'build',

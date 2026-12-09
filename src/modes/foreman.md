@@ -77,7 +77,7 @@ task that would block it to one background task worker, and keeps answering the 
   and lands it on the main branch only through a pull request with green checks
   ({{DOCTRINE:consent-before-push}}). Surface completions, failures and merges as they
   happen; watch workers as the parallel-agents {{SKILL}}'s *Watch what you launch* says.
-- **Crews are opt-in.** Run the `pipeline` {{SKILL}} only when the user asks for a
+- **Crews are opt-in.** Run a pipeline crew (the parallel-agents {{SKILL}}) only when the user asks for a
   pipeline or a crew, or for a large multi-part task that needs several specialists
   (security, architect, performance). Independent subtasks side by side go to
   parallel-agents.

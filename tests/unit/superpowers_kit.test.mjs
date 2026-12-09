@@ -38,13 +38,13 @@ const MEMBERS = ['brainstorm', 'debug', 'geneseed-code-review', 'plan', 'review-
 const OPENCODE_OFF = ['adhd', 'brick-forge', 'bruno', 'codebase-design', 'commit',
   'dependencies', 'develop', 'document-project', 'explain-changes', 'factory', 'factory-forge',
   'forge-mcp', 'fresh-eyes', 'frontend-design', 'geneseed', 'git-history', 'handoff', 'ingest', 'learn-mode', 'loop',
-  'ownership', 'parallel-agents', 'pipeline', 'ponytail', 'profile', 'prose', 'prototype',
+  'ownership', 'parallel-agents', 'ponytail', 'profile', 'prose', 'prototype',
   'refactor', 'release', 'research', 'roast-me', 'rule', 'security-audit', 'ship', 'skill-forge', 'teach',
-  'token-report', 'wayfinder', 'wiki', 'workflow', 'worktree'];
+  'token-report', 'wayfinder', 'wiki', 'worktree'];
 // Claude Code adds the user-only alias folders of its merged skills.
 const CLAUDE_OFF = [...OPENCODE_OFF, 'bruno-collection-generator', 'bruno-test-writer', 'consolidate-memory',
   'deps-audit', 'domain-modeling', 'git-archaeology', 'git-rescue', 'migrate', 'opencode-theme',
-  'quiz', 'repo-map'].sort();
+  'pipeline', 'quiz', 'repo-map', 'workflow'].sort();
 const OPENCODE_ON = [...OPENCODE_OFF, ...MEMBERS].sort();
 const CLAUDE_ON = [...CLAUDE_OFF, ...MEMBERS, 'ci-fix'].sort();
 
@@ -183,7 +183,7 @@ test('kit off writes no member and no licence beside a removed skill; credited c
     for (const m of MEMBERS) {
       assert.equal(fs.existsSync(path.join(off, 'skills', m)), false, `${m} shipped with the kit off`);
     }
-    for (const core of ['parallel-agents', 'pipeline']) {
+    for (const core of ['parallel-agents']) {
       assert.ok(fs.existsSync(path.join(off, 'skills', core, 'LICENSE-superpowers.txt')), `${core} lost its credit`);
     }
     const on = emit(d, 'claude', ['superpowers'], 'c-on');
