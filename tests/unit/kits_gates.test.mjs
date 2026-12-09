@@ -12,7 +12,9 @@
 //      row in AGENT.md.tmpl) claimed by a kit (spec R3); a core file, or another kit's file,
 //      linking a kit member (R4: links run kit → core only; under `kits/`, only `<kit>.json`
 //      and `<kit>/**` are a kit's, so a stray `kits/README.md` counts as core);
-//      a member whose spec does not exist; a member with no registry.json row; a catalogue row
+//      a member whose spec does not exist (a skill member may be a folder `<m>/SKILL.md` instead,
+//      whose row must link that path, and a flat one's row its `<m>.md`); a core folder skill (a
+//      template bullet) claimed by a kit; a member with no registry.json row; a catalogue row
 //      naming something that is not the kit's own member (spec A6); a manifest that
 //      does not parse; and a `rules.md` over its `rulesWordBudget` (default 300, spec B7)
 //   3. the word budget is counted on the RENDERED rules: `{{VOICE}}` is one word in the source
@@ -84,6 +86,14 @@ const REPLACED = {
 };
 const PROVIDERS = { 'kits/fx/provider.md': '### Provider\n\nThe plugin provides it.\n', 'kits/fx/missing.md': '### Missing\n\nNone.\n' };
 
+const FOLDER_ROW = '| [fx-folder]({{DIR_SKILLS}}/fx-folder/SKILL.md) | the fixture folder skill |';
+/** The clean kit plus `fx-folder`, a folder skill member, catalogued by `row`. */
+const FOLDER = (row) => ({
+  manifest: { skills: ['fx-skill', 'fx-folder'], catalogue: { ...MANIFEST.catalogue, skills: [...MANIFEST.catalogue.skills, row] } },
+  files: { 'skills/fx-folder/SKILL.md': '---\nname: fx-folder\ndescription: "The fixture folder skill."\n---\n\n# fx-folder\n' },
+  registry: { 'skills/fx-folder': ROW },
+});
+
 const commitMd = () => fs.readFileSync(path.join(SRC, 'skills', 'commit.md'), 'utf8');
 
 /** [what the row proves, the fault, the exact problems kitProblems must return]. */
@@ -129,11 +139,24 @@ const ROWS = [
   ['a catalogue row for a skill the kit does not own (A6)', { manifest: { catalogue: {
     skills: [...MANIFEST.catalogue.skills, '| [commit]({{DIR_SKILLS}}/commit.md) | x |'], agents: MANIFEST.catalogue.agents,
   } } }, ["[authoring] src/kits/fx.json catalogue lists skills/commit, which is not a member of kit 'fx'"]],
-  ['a member that is a vendored folder skill', {
-    manifest: { skills: ['fx-skill', 'token-report'], catalogue: { ...MANIFEST.catalogue, skills: [...MANIFEST.catalogue.skills, skillRow('token-report')] } },
+  // A folder skill (`skills/<m>/SKILL.md`, no flat spec) may be a member; its row links `<m>/SKILL.md`.
+  ['a folder skill member with its folder row', FOLDER(FOLDER_ROW), []],
+  ['a folder skill member with a flat row', FOLDER(skillRow('fx-folder')), [
+    `[authoring] src/kits/fx.json catalogue row for skills/fx-folder must link fx-folder/SKILL.md, a folder skill: ${skillRow('fx-folder')}`,
+    '[authoring] src/kits/fx.json catalogue.skills has 0 rows for fx-folder, want exactly one']],
+  ['a flat member with a folder row', { manifest: { catalogue: { ...MANIFEST.catalogue,
+    skills: ['| [fx-skill]({{DIR_SKILLS}}/fx-skill/SKILL.md) | text |'] } } }, [
+    '[authoring] src/kits/fx.json catalogue row for skills/fx-skill must link fx-skill.md, a flat spec: | [fx-skill]({{DIR_SKILLS}}/fx-skill/SKILL.md) | text |',
+    '[authoring] src/kits/fx.json catalogue.skills has 0 rows for fx-skill, want exactly one']],
+  ['a skill member with neither a flat spec nor a folder SKILL.md', {
+    manifest: { skills: ['fx-skill', 'fx-none'], catalogue: { ...MANIFEST.catalogue, skills: [...MANIFEST.catalogue.skills, '| [fx-none]({{DIR_SKILLS}}/fx-none/SKILL.md) | a row |'] } },
+    registry: { 'skills/fx-none': ROW },
+  }, ["[authoring] kit 'fx' lists skills/fx-none, but neither src/skills/fx-none.md nor src/skills/fx-none/SKILL.md exists"]],
+  // The template's folder bullets are core, as its table rows are (R3).
+  ['a core folder skill (a template bullet) in a kit (R3)', {
+    manifest: { skills: ['fx-skill', 'token-report'], catalogue: { ...MANIFEST.catalogue, skills: [...MANIFEST.catalogue.skills, '| [token-report]({{DIR_SKILLS}}/token-report/SKILL.md) | a row |'] } },
     registry: { 'skills/token-report': ROW },
-  }, [
-    "[authoring] kit 'fx' lists token-report, a vendored folder skill; kit members must be flat specs"]],
+  }, ["[authoring] skills/token-report is core (AGENT.md.tmpl lists it), but kit 'fx' claims it"]],
   ['a catalogue row with a link target that is not the member name', { manifest: { catalogue: { ...MANIFEST.catalogue,
     skills: ['| [fx-skill]({{DIR_SKILLS}}/other.md) | text |'] } } }, [
     "[authoring] src/kits/fx.json catalogue lists skills/other, which is not a member of kit 'fx'",

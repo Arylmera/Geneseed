@@ -68,35 +68,64 @@ export function migrateSuperpowersKit({ host, scope, root, kits, notify = null, 
 }
 
 /**
- * `kits`, plus `council` when this install still owns a council member. Before the kit, the council
- * skill and seven of its seats shipped in every install, so an install whose `Active kits:` line
- * does not name the kit would lose them on its next rebuild.
+ * The kits whose members shipped in every install before the kit existed, and what an install that
+ * still owns one gets when its `Active kits:` line does not name the kit. `on`: the kit turns on, as
+ * the members were core and the install never chose to drop them. `notice`: the kit stays off and
+ * one line names it, because turning it on would add members the install never had (a kit that
+ * already had skills and agents of its own when a core skill moved into it).
+ * `moved` lists the skills that were core before; absent, every member counts (skill, agent, workflow).
+ * `keeps` closes the `on` notice line.
+ * @type {Array<{ kit: string, action: 'on' | 'notice', moved?: string[], keeps?: string }>}
+ */
+export const MOVED_INTO_KITS = [
+  { kit: 'council', action: 'on', keeps: 'the council' },
+];
+
+/**
+ * `kits`, plus each kit of `MOVED_INTO_KITS` with `action: 'on'` whose member this install still owns.
+ * Before such a kit, its members shipped in every install, so an install whose `Active kits:` line
+ * does not name the kit would lose them on its next rebuild. A `notice` row adds nothing and says
+ * which kit to turn on.
  *
  * Read off what the install OWNS (its manifest's `owned`), never off a release number: a build made
  * after the kit but before the release that names it still stamps the older release, and a version
  * gate would turn the kit back on at every rebuild after the user turned it off. A build after the
  * kit settles it either way: with the kit on it names it, with the kit off it prunes the members, so
  * the next read owns none. Any member counts (the skill, a seat, the OpenCode workflow), so an
- * install that excluded the skill alone still keeps its seats.
- * @param {{ host: string, scope: string, root: string, kits: string[], notify?: ((line: string) => void) | null, knownKits?: string[] }} a
+ * install that excluded the council skill alone still keeps its seats.
+ * @param {{ host: string, scope: string, root: string, kits: string[], notify?: ((line: string) => void) | null, knownKits?: string[],
+ *   table?: typeof MOVED_INTO_KITS }} a
  */
-export function migrateCouncilKit({ host, scope, root, kits, notify = null, knownKits = [] }) {
-  if (kits.includes('council') || !knownKits.includes('council')) return kits;
-  const kit = loadKits().get('council');
-  if (!kit) return kits;
-  const m = kitMembers(new Map([['council', kit]]));
+export function migrateCouncilKit({ host, scope, root, kits, notify = null, knownKits = [], table = MOVED_INTO_KITS }) {
+  const rows = table.filter((r) => !kits.includes(r.kit) && knownKits.includes(r.kit));
+  if (!rows.length) return kits;
   const owned = claudeReadManifest(claudeCfg(root, scope, host || 'claude')).owned;
   if (!Array.isArray(owned)) return kits;
-  const hit = owned.find((r) => {
-    if (typeof r !== 'string') return false;
-    const sp = r.split('/');
-    const name = (sp[1] ?? '').replace(/\.(md|js)$/, '');
-    return (sp[0] === 'agents' && m.agents.has(name)) || (sp[0] === 'workflows' && m.workflows.has(name))
-      || (sp[0] === 'skills' && m.skills.has(name));
-  });
-  if (!hit) return kits;
-  notify?.(`council kit: on — this install still holds ${hit} from before the kit existed, so it keeps the council`);
-  return [...kits, 'council'].sort();
+  const all = loadKits();
+  let out = kits;
+  for (const row of rows) {
+    const kit = all.get(row.kit);
+    if (!kit) continue;
+    const m = row.moved
+      ? { skills: new Set(row.moved), agents: new Set(), workflows: new Set() }
+      : kitMembers(new Map([[row.kit, kit]]));
+    const hit = owned.find((r) => {
+      if (typeof r !== 'string') return false;
+      const sp = r.split('/');
+      const name = (sp[1] ?? '').replace(/\.(md|js)$/, '');
+      return (sp[0] === 'agents' && m.agents.has(name)) || (sp[0] === 'workflows' && m.workflows.has(name))
+        || (sp[0] === 'skills' && m.skills.has(name));
+    });
+    if (!hit) continue;
+    if (row.action === 'notice') {
+      notify?.(`${row.kit} kit: off — this install holds ${hit} from before it moved into the kit; `
+        + `a rebuild removes it — pass --kits ${row.kit} to keep it`);
+      continue;
+    }
+    notify?.(`${row.kit} kit: on — this install still holds ${hit} from before the kit existed, so it keeps ${row.keeps}`);
+    out = [...out, row.kit].sort();
+  }
+  return out;
 }
 
 /**
