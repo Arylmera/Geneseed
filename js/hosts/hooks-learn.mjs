@@ -713,40 +713,55 @@ export function cmdLearn(args) {
   // Checked before anything else — a child never gets as far as reading its own stdin, let
   // alone deciding whether there is a store to write to.
   if (process.env.GENESEED_LEARN_CHILD) return 0;
+  if (args.consolidate) return consolidateStore(args);
+  const call = learnCall(args);
+  if (!call) return 0;
+  const turn = judgeTurn(call);
+  if (turn.verdict === 'block') return 0;
+  endTurn(call, turn);
+  return distilFor(call, turn.read);
+}
 
-  if (args.consolidate) {
-    const memDir = resolveMemoryDir(args.memory);
-    if (!memDir) {
-      err('[learn] no memory store found \u2014 nothing to consolidate.\n');
-      return 0;
-    }
-    if (args.merge) {
-      // The cleanup by the model (./memory-consolidate.mjs): a person's run, or the console's job.
-      const llm = process.env.GENESEED_LLM || learnCommandFor(args.host, args.learnModel);
-      if (!llm) {
-        err('[learn] no learn model (--learn off, and $GENESEED_LLM unset) \u2014 nothing can judge the facts.\n');
-        return 1;
-      }
-      cleanStore(memDir, llm, { all: !!args.all, dryRun: !!args.dryRun });
-      return 0;
-    }
-    const report = recordOwnWrites(path.dirname(memDir), () => consolidateMemory(memDir));
-    err(`[learn] consolidated ${memDir}: +${report.added.length} indexed, `
-      + `-${report.pruned.length} pruned, `
-      + `${report.duplicates.length} duplicate description(s)\n`);
-    for (const [a, b] of report.duplicates) err(`  duplicate: ${a} <-> ${b}\n`);
+/** `learn --consolidate`: the store's index rebuilt, or with `--merge` the model's cleanup. */
+function consolidateStore(args) {
+  const memDir = resolveMemoryDir(args.memory);
+  if (!memDir) {
+    err('[learn] no memory store found \u2014 nothing to consolidate.\n');
     return 0;
   }
+  if (args.merge) {
+    // The cleanup by the model (./memory-consolidate.mjs): a person's run, or the console's job.
+    const llm = process.env.GENESEED_LLM || learnCommandFor(args.host, args.learnModel);
+    if (!llm) {
+      err('[learn] no learn model (--learn off, and $GENESEED_LLM unset) \u2014 nothing can judge the facts.\n');
+      return 1;
+    }
+    cleanStore(memDir, llm, { all: !!args.all, dryRun: !!args.dryRun });
+    return 0;
+  }
+  const report = recordOwnWrites(path.dirname(memDir), () => consolidateMemory(memDir));
+  err(`[learn] consolidated ${memDir}: +${report.added.length} indexed, `
+    + `-${report.pruned.length} pruned, `
+    + `${report.duplicates.length} duplicate description(s)\n`);
+  for (const [a, b] of report.duplicates) err(`  duplicate: ${a} <-> ${b}\n`);
+  return 0;
+}
 
+/**
+ * The call `learn` answers: the install, the payload and its event, with the memory store a hook
+ * call writes to. null when the install stands down (an excluded folder, or a project install of
+ * this host beside a global one).
+ */
+function learnCall(args) {
   // The Stop/SubagentStop hook always passes `--memory <cfg>/memory`; inside an excluded
   // folder the global install must not learn. The done gate's ledger lives in the same root.
   const install = args.memory ? path.dirname(toPlatformPath(args.memory)) : null;
-  if (install && sovereignBypass(install)) return 0;
+  if (install && sovereignBypass(install)) return null;
   // Same install root, and a project install of this host beside it learns on its own Stop: a
   // second LLM call, and the global store learning facts the project owns (Claude B4).
   // Antigravity runs a hook in the folder of its hooks.json, so its project is the payload's `cwd`, read below.
   const agy = args.host === 'antigravity';
-  if (install && !agy && globalHookStandingDown(install, hookProjectDir(), args.host, 'learn')) return 0;
+  if (install && !agy && globalHookStandingDown(install, hookProjectDir(), args.host, 'learn')) return null;
 
   const raw = args.file ? readText(args.file) : readStdin();
   let meta = hookMeta(raw);
@@ -757,8 +772,8 @@ export function cmdLearn(args) {
   // CLAUDE_PROJECT_DIR, which names another project. `hookProjectDir` only when the payload names no absolute cwd.
   const agyProject = typeof meta.cwd === 'string' && path.isAbsolute(meta.cwd) ? meta.cwd : hookProjectDir();
   // The exclusion is judged by that same payload cwd: the hook's process cwd is the folder of hooks.json.
-  if (install && agy && sovereignBypass(install, agyProject)) return 0;
-  if (install && agy && globalHookStandingDown(install, agyProject, args.host, 'learn')) return 0;
+  if (install && agy && sovereignBypass(install, agyProject)) return null;
+  if (install && agy && globalHookStandingDown(install, agyProject, args.host, 'learn')) return null;
   // A genuine lifecycle-hook call names its own event — `hook_event_name` (Claude/OpenClaude)
   // or `event` (Bob, whose docs give the Stop payload as `{"event":"Stop","session_id":...}`).
   // A MANUAL invocation (plain notes text, a `--file`, or a hand-typed JSON note such as
@@ -774,7 +789,15 @@ export function cmdLearn(args) {
   if (hookEvent || typeof meta.transcript_path === 'string') {
     args = { ...args, memory: sharedStoreFor(install, args) };
   }
+  return { args, install, agy, raw, meta, hookEvent };
+}
 
+/**
+ * The turn's judges, before anything spawns: the risk re-score and the done gate, and the feedback
+ * lines kept at every stop. `verdict` is `block` when the turn must go on; `advised` is the done
+ * gate's advisory, held for `endTurn`; `read` is the one transcript reader this Stop shares.
+ */
+function judgeTurn({ args, install, meta, hookEvent }) {
   // The done gate (#289) judges the turn BEFORE anything here spawns, on Stop and on SubagentStop
   // (the sub-agent's own turn). A block means the turn goes on, so there is nothing to distil
   // yet, and no agent lesson either: the next Stop will.
@@ -802,8 +825,11 @@ export function cmdLearn(args) {
     try { reply = turnReply(meta, read); } catch { /* no reply: nothing to capture */ }
     if (reply) captureFeedback(null, reply, args, install, meta);
   }
-  if (verdict === 'block') return 0;
+  return { verdict, advised, sub, read };
+}
 
+/** A turn that ended: the sub-agent's outcome line, then the one stdout document (advisory and change report). */
+function endTurn({ args, install, meta, hookEvent }, { advised, sub, read }) {
   // The sub-agent's turn is over: its outcome line is written. A blocked turn returned above, so a
   // ledger line is one finished turn.
   if (sub) subagentEnded(meta, args, read, install, sub);
@@ -821,7 +847,13 @@ export function cmdLearn(args) {
   }
   const message = [advised, said].filter(Boolean).join(' ');
   if (message) out(`${JSON.stringify({ systemMessage: message })}\n`);
+}
 
+/**
+ * What the model does with the call: a hook event starts or queues the distil (never on a plain Stop
+ * off Antigravity), and a person's run distils its notes now. The return is `learn`'s exit code.
+ */
+function distilFor({ args, install, agy, raw, meta, hookEvent }, read) {
   // I2 (Bob): its Stop payload never carries `transcript_path`, so there is never a transcript
   // to distil — and the bare envelope itself is not notes text (that would waste a model call
   // on `{"event":"Stop","session_id":"s"}`). Scoped to `--host bob`: every other host's Stop/
