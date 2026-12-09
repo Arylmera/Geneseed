@@ -17,7 +17,7 @@
 import { readdirSync, realpathSync } from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
-import { printErr, withDiscardableStderr, isDir, isFile, readText } from '../lib/fs.mjs';
+import { printErr, withDiscardableStderr, isDir, isFile, readJsonMaybe, readText } from '../lib/fs.mjs';
 import { toPlatformPath, normcase } from '../lib/paths.mjs';
 import { sharedPaths, machineDir } from '../lib/machine-dir.mjs';
 import { blockOf } from '../lib/managed-block.mjs';
@@ -319,15 +319,14 @@ export function ownHookVerb(command, cfg) {
  * so a field the user set on our handler (`timeout`) does not make it read as gone.
  */
 export function liveRecordedHooks(cfg) {
-  const readJson = (p) => { try { return JSON.parse(readText(p)); } catch { return null; } };
-  const managed = readJson(path.join(cfg, GLOBAL_MANIFEST))?.managed;
+  const managed = readJsonMaybe(path.join(cfg, GLOBAL_MANIFEST))?.managed;
   const recorded = Array.isArray(managed?.settings_hooks) ? managed.settings_hooks : [];
   const wanted = recorded.flatMap((r) => (Array.isArray(r?.group?.hooks) ? r.group.hooks : [])
     .filter((h) => typeof h?.command === 'string' && RUNS_HOOK_VERB.test(h.command))
     .map((h) => [r.event, h]));
   if (!wanted.length) return [];
   const file = settingsFile(cfg, managed);
-  const hooks = hooksOnFile(file, readJson(file));
+  const hooks = hooksOnFile(file, readJsonMaybe(file));
   const live = (event, command) => Array.isArray(hooks?.[event]) && hooks[event]
     .some((g) => Array.isArray(g?.hooks) && g.hooks.some((h) => h?.command === command));
   return wanted.filter(([event, h]) => live(event, h.command));

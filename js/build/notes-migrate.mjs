@@ -17,17 +17,17 @@
  * a second emit finds nothing to move.
  */
 import { isUtf8 } from 'node:buffer';
-import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmdirSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { NOTES_DIRS } from '../lib/machine-dir.mjs';
 import { normcase } from '../lib/paths.mjs';
 import { relPosix } from '../lib/text.mjs';
+import { isFile } from '../hosts/hooks-prims.mjs';
 import { archiveStore } from '../hosts/memory-files.mjs';
 import {
   excludeProjectNotes, mergeNotesText, projectNotesDir, withLock,
 } from '../hosts/spec-feedback.mjs';
 
-const isFile = (p) => { try { return statSync(p).isFile(); } catch { return false; } };
 const readUtf8 = (p) => {
   const raw = readFileSync(p);
   if (!isUtf8(raw)) throw new Error('not UTF-8');

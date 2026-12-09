@@ -50,6 +50,7 @@ function asOsError(e, filename) {
  * `fnmatch.fnmatch(name, pattern)` — case-folded on Windows on BOTH sides, and `*` matches
  * a separator (it is shell-glob semantics, not path-glob: `docs/*.md` really does select
  * `docs/nested/deep.md`, in both implementations).
+ * Not shared with `js/inspect/scorecard.mjs`'s `fnmatch`, which lowercases on every OS and has no `[...]` class.
  */
 function fnmatch(name, pattern) {
   return fnTranslate(normcase(pattern)).test(normcase(name));

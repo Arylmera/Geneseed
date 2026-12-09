@@ -22,7 +22,10 @@ import { isFactName } from '../maintain/memory.mjs';
 import { apiMemoryDelete, bget, strOr } from './actions.mjs';
 import { BadRequest, NotFound, memoryDir, tierOf } from './catalog.mjs';
 
-/** Splits on runs of `WHITESPACE` (not `\s`), dropping empty strings. */
+/**
+ * Splits on runs of `WHITESPACE` (not `\s`), dropping empty strings.
+ * Not shared with `js/hosts/hooks-prims.mjs`'s `splitWords`, which splits on `\s` (U+FEFF yes, U+001C-001F and U+0085 no).
+ */
 const splitWords = (s) => s.split(new RegExp(`[${WHITESPACE}]+`)).filter(Boolean);
 
 /** Today's date, LOCAL (not UTC) — this is a user-facing date, not a wire timestamp. */

@@ -108,7 +108,10 @@ const fmGet = (fm, key) => (fm.has(key) ? fm.get(key) : '');
 /** `Path.stem` for a filename. */
 const stem = (name) => path.basename(name, path.extname(name));
 
-/** `mem_dir.glob("*.md")` — case-INSENSITIVE on Windows, as pathlib's glob is. */
+/**
+ * `mem_dir.glob("*.md")` — case-INSENSITIVE on Windows, as pathlib's glob is.
+ * Not shared with `js/web/catalog.mjs`'s `globMd`, which sorts and rethrows a stat error other than "not there".
+ */
 function globMd(dir) {
   return listDir(dir).filter((n) => normcase(n).endsWith('.md')
     && isFile(path.join(dir, n)));

@@ -104,7 +104,10 @@ export function tailReader(bytes = TAIL_BYTES) {
   };
 }
 
-/** `str.split()` with no argument — runs of whitespace, ends stripped, no empties. */
+/**
+ * `str.split()` with no argument — runs of whitespace, ends stripped, no empties.
+ * Not shared with `js/web/user-files.mjs`'s `splitWords`, which splits on `lib/text.mjs`'s `WHITESPACE` (U+001C-001F and U+0085 yes, U+FEFF no).
+ */
 export function splitWords(s) {
   return s.split(/\s+/).filter(Boolean);
 }

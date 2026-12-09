@@ -36,11 +36,12 @@ import { factoryCatalogProblems, loopOf } from '../factory/graph.mjs';
 import { EMIT_OPTIONS, themeOptions } from '../maintain/setup-options.mjs';
 import { accentFor, keptKitFiles, statusData } from '../inspect/status.mjs';
 import { writeTextAtomic } from '../lib/fs.mjs';
+import { dget } from '../lib/json.mjs';
 import { sharedPaths } from '../lib/machine-dir.mjs';
 import { comparePaths } from '../lib/paths.mjs';
 import { pinCountOf } from './model-catalog.mjs';
 import {
-  configItems, deployed, dget, fleetCounts, installCounts, memoryDir, memoryItems, notebookItems, orSkip, tierOf, wikiItems,
+  configItems, deployed, fleetCounts, installCounts, memoryDir, memoryItems, notebookItems, orSkip, tierOf, wikiItems,
 } from './catalog.mjs';
 import { defaultView, samePath, stampMinute, viewCfg, warmDoctor } from './state.mjs';
 import { statLine } from './stat-key.mjs';

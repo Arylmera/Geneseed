@@ -22,13 +22,10 @@ import path from 'node:path';
 import { CLAUDE_STYLE, antigravityConfigDir, bobConfigDir, resolvePath } from './hosts.mjs';
 import { installState, installTargets } from './installs.mjs';
 import { printOut, printErr } from '../lib/fs.mjs';
-import { isDict } from '../lib/json.mjs';
+import { dget, isDict } from '../lib/json.mjs';
 import { padEndToWidth } from '../lib/text.mjs';
 import { loadJsonObject, opencodeTarget } from './settings.mjs';
 
-
-/** `dict.get(key, default)`. */
-const dget = (obj, key, dflt) => (isDict(obj) && Object.hasOwn(obj, key) ? obj[key] : dflt);
 
 /** The hosts whose MCP config is strict JSON under `mcpServers`, with no `enabled` flag. */
 const FLAGLESS = CLAUDE_STYLE;

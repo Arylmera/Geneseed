@@ -39,6 +39,7 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 
+import { readJsonMaybe as readJson } from '../lib/fs.mjs';
 import { machineDir } from '../lib/machine-dir.mjs';
 import { gitRootOf } from '../core/gitref.mjs';
 import { normcase } from '../lib/paths.mjs';
@@ -87,7 +88,6 @@ function projectRules(cwd, found) {
 }
 const scanAll = (root, cwd = null) => projectRules(cwd, homesOf(root).reduce((found, h) => storeScan(h, found), {}));
 const stateFile = (root, sid) => path.join(root, STATE_DIR, `${String(sid).replace(/[^\w.-]/g, '_').slice(0, 120)}.json`);
-const readJson = (f) => { try { return JSON.parse(readFileSync(f, 'utf8')); } catch { return null; } };
 
 function saveBaseline(root, sid, stamps) {
   const f = stateFile(root, sid);

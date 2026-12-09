@@ -253,6 +253,7 @@ const FNMATCH_CACHE = new Map();
  *
  * ponytail: no `[...]` classes — none of the checks' file patterns uses one. Add the class branch
  * of `fnmatch.translate` when a pattern needs it.
+ * Not shared with `js/hosts/hooks-context.mjs`'s `fnmatch`, which case-folds on Windows only and reads `[...]` classes.
  */
 function fnmatch(name, pattern) {
   let re = FNMATCH_CACHE.get(pattern);
