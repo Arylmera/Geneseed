@@ -3,7 +3,8 @@
     { "query": "I'm done with the refactor, commit it", "should_trigger": true },
     { "query": "Stage only the files for the login fix and write the commit message", "should_trigger": true },
     { "query": "Explain what a git commit hash is", "should_trigger": false },
-    { "query": "Summarise the last five commits in the log", "should_trigger": false }
+    { "query": "Summarise the last five commits in the log", "should_trigger": false },
+    { "query": "Commite les changements que j'ai faits dans le parser", "should_trigger": true }
   ],
   "debug": [
     { "query": "The parser test fails with 'unexpected token' since yesterday, find out why", "should_trigger": true },
@@ -19,7 +20,8 @@
     { "query": "The GitHub Actions run on my PR is red, fix it", "should_trigger": true },
     { "query": "CI is failing on main since the last merge", "should_trigger": true },
     { "query": "Add a CI workflow that runs the linter", "should_trigger": false },
-    { "query": "What does a CI pipeline do?", "should_trigger": false }
+    { "query": "What does a CI pipeline do?", "should_trigger": false },
+    { "query": "La CI est rouge depuis mon dernier push, les tests unitaires plantent sur Windows seulement", "should_trigger": true }
   ],
   "geneseed": [
     { "query": "Which theme and footprint is my Geneseed install using?", "should_trigger": true },
@@ -77,7 +79,8 @@
     { "query": "My context is almost full, snapshot where we are so a fresh session can resume", "should_trigger": true },
     { "query": "I'm stopping for today mid-task, write up the state for tomorrow", "should_trigger": true },
     { "query": "Write the README for this project", "should_trigger": false },
-    { "query": "Summarise this article", "should_trigger": false }
+    { "query": "Summarise this article", "should_trigger": false },
+    { "query": "Je dois couper, note l'état du travail pour la prochaine session", "should_trigger": true }
   ],
   "fresh-eyes": [
     { "query": "You say it's done; get an independent sign-off that it meets the original spec", "should_trigger": true },
@@ -95,7 +98,9 @@
     { "query": "From now on, always run the linter before committing", "should_trigger": true },
     { "query": "Remember that the staging database is read-only", "should_trigger": true },
     { "query": "What rules does ESLint enforce by default?", "should_trigger": false },
-    { "query": "Add a validation rule to the signup form", "should_trigger": false }
+    { "query": "Add a validation rule to the signup form", "should_trigger": false },
+    { "query": "À partir de maintenant, toujours lancer le lint avant de commiter", "should_trigger": true },
+    { "query": "Do you always run the linter before a commit?", "should_trigger": false }
   ],
   "ponytail": [
     { "query": "This is over-engineered, give me the simplest solution that works", "should_trigger": true },
@@ -174,5 +179,70 @@
     { "query": "Build a pitch deck for the migration proposal, about ten slides", "should_trigger": true },
     { "query": "Create a .pptx file of the quarterly sales report", "should_trigger": false },
     { "query": "Write a README section that describes the architecture", "should_trigger": false }
+  ],
+  "develop": [
+    { "query": "Add an optional email field to the signup form, validated on submit", "should_trigger": true },
+    { "query": "Ajoute un export CSV à la page des commandes", "should_trigger": true },
+    { "query": "Extract the retry logic in src/http.js into its own function, nothing may change", "should_trigger": false },
+    { "query": "La CI est rouge depuis mon dernier push, les tests unitaires plantent sur Windows seulement", "should_trigger": false }
+  ],
+  "geneseed-code-review": [
+    { "query": "Review my pull request before I merge it, the diff is on feat/csv-export", "should_trigger": true },
+    { "query": "Roast my code in src/parser.js before I open the PR", "should_trigger": true },
+    { "query": "Roast my plan: rewrite the whole backend in Rust over one weekend", "should_trigger": false },
+    { "query": "The reviewer left five comments on my PR, deal with each one", "should_trigger": false }
+  ],
+  "roast-me": [
+    { "query": "Roast my plan: I want to rewrite our whole backend in Rust over one weekend", "should_trigger": true },
+    { "query": "Démolis mon idée : remplacer tous nos tests par des captures d'écran", "should_trigger": true },
+    { "query": "Review my pull request before I merge it", "should_trigger": false }
+  ],
+  "ship": [
+    { "query": "The change is committed and the tests pass, open the pull request", "should_trigger": true },
+    { "query": "Everything is green on the branch, merge it", "should_trigger": true },
+    { "query": "Commit the changes I just made to the parser", "should_trigger": false },
+    { "query": "Cut the 6.7.0 release", "should_trigger": false }
+  ],
+  "prose": [
+    { "query": "Write the body of the pull request description for this change", "should_trigger": true },
+    { "query": "Draft the reply to the issue reporter explaining why we closed it", "should_trigger": true },
+    { "query": "Should a pull request description repeat what the commit messages already say?", "should_trigger": false },
+    { "query": "The architecture doc is out of date with the code, bring it back in line", "should_trigger": false }
+  ],
+  "explain-changes": [
+    { "query": "Walk me through what changed on this branch since main, so I can read it before the review", "should_trigger": true },
+    { "query": "Show me the diff of this PR as something I can read", "should_trigger": true },
+    { "query": "What does git diff --stat print?", "should_trigger": false }
+  ],
+  "wiki": [
+    { "query": "Save this fact for all my projects: the NAS backups run at 3 am", "should_trigger": true },
+    { "query": "Look up in my knowledge base how I set up the reverse proxy", "should_trigger": true },
+    { "query": "From now on, never force-push to any branch", "should_trigger": false }
+  ],
+  "profile": [
+    { "query": "Learn who I am so you can adapt how you talk to me", "should_trigger": true },
+    { "query": "My PROFILE.md is still the empty stub, fill it in with me", "should_trigger": true },
+    { "query": "From now on, answer in French", "should_trigger": false }
+  ],
+  "diagram-design": [
+    { "query": "Draw a sequence diagram of the login flow", "should_trigger": true },
+    { "query": "Make an architecture diagram of the services and how they talk", "should_trigger": true },
+    { "query": "Make me five slides on our Q3 results", "should_trigger": false },
+    { "query": "Which chart library does this project already use?", "should_trigger": false }
+  ],
+  "frontend-design": [
+    { "query": "Redesign the landing page, it looks like every template out there", "should_trigger": true },
+    { "query": "Build a new settings screen with a real visual point of view", "should_trigger": true },
+    { "query": "Fix the button that does not submit the form", "should_trigger": false }
+  ],
+  "prototype": [
+    { "query": "Does this onboarding flow feel right? I need to try it, not read about it", "should_trigger": true },
+    { "query": "Build me something runnable to decide between a wizard and a single long form", "should_trigger": true },
+    { "query": "Redesign the landing page, it looks like every template out there", "should_trigger": false }
+  ],
+  "wayfinder": [
+    { "query": "This migration is too big for one session and I do not know where to start, map it out", "should_trigger": true },
+    { "query": "We need to move from REST to GraphQL, the route is unclear, break it into decisions", "should_trigger": true },
+    { "query": "Add pagination to the list endpoint", "should_trigger": false }
   ]
 }
