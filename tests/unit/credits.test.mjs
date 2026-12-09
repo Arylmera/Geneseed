@@ -209,9 +209,13 @@ const VENDOR_LINES = {
     + '(https://github.com/cathrynlavery/diagram-design) (`skills/diagram-design`) '
     + 'by Cathryn Lavery — MIT, modified.*',
 };
+/** The vendored folders that are kit members, and their kit: they ship only with it on. */
+const VENDOR_KIT = { 'skills/react-view-transitions/VENDOR.md': 'react' };
+const VENDOR_KITS = [...new Set(Object.values(VENDOR_KIT))].sort();
 
 /**
- * Property 6: the files the retro-credit list gives a token, by key, in a default build. The five
+ * Property 6: the files the retro-credit list gives a token, by key, in a default build.
+ * A vendored folder that is a kit member (`VENDOR_KIT`) is checked in a build with its kit on. The five
  * superpowers-kit skills carry credits too (`SP`, and `MP` for debug and plan) and ship only with the kit on:
  * `superpowers_kit.test.mjs` holds their credit lines and licence copies.
  */
@@ -241,9 +245,11 @@ test('the shipped render credits the vendored VENDOR.md files and the retro-cred
   const { items } = renderAll(makeCfg(), 'neutral');
   const credited = items.filter((i) => i.text?.includes('*Adapted from ['));
   assert.deepEqual(credited.map((i) => i.rel).sort(),
-    [...Object.keys(VENDOR_LINES), ...Object.keys(RETRO_CREDITED)].sort());
+    [...Object.keys(VENDOR_LINES).filter((r) => !VENDOR_KIT[r]), ...Object.keys(RETRO_CREDITED)].sort());
+  // A kit member's VENDOR.md is credited in a build with its kit on.
+  const withKits = renderAll(makeCfg({ kits: VENDOR_KITS }), 'neutral').items;
   for (const rel of Object.keys(VENDOR_LINES)) {
-    assert.ok(credited.find((i) => i.rel === rel).text.includes(VENDOR_LINES[rel]), rel);
+    assert.ok((VENDOR_KIT[rel] ? withKits : credited).find((i) => i.rel === rel)?.text.includes(VENDOR_LINES[rel]), rel);
   }
   // One copy per (skill, key): a skill's side file adds none, an agent gets none (its line
   // carries the URL), and a vendored stem gets none though daydream's entry has a licenseFile.
@@ -264,7 +270,7 @@ test('a Claude emit installs the vendored VENDOR.md with its rendered credit lin
     const o = process.stdout.write;
     process.stdout.write = () => true;
     try {
-      emitClaudeRender(makeCfg(), {
+      emitClaudeRender(makeCfg({ kits: VENDOR_KITS }), {
         theme: 'neutral', cfgDir, claudeMd: path.join(cfgDir, 'CLAUDE.md'), scope: 'global',
         host: 'claude', out: cfgDir, footprint: 'full', nativeCatalog: true, oldOwned: [],
         hookOpts: hookRunnerEntry(),

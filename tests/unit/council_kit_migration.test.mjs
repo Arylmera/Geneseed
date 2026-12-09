@@ -23,14 +23,15 @@ import { restoreProcessHome, sandboxProcessHome, withSandbox } from '../helpers/
 sandboxProcessHome();
 test.after(() => { restoreProcessHome(); });
 
-const { migrateCouncilKit, migratedKitsOfDir } = await import('../../js/maintain/kit-migration.mjs');
+const { MOVED_INTO_KITS, migrateCouncilKit, migratedKitsOfDir } = await import('../../js/maintain/kit-migration.mjs');
 const { installProfile } = await import('../../js/build/generate.mjs');
 const { claudeConfigDir } = await import('../../js/hosts/hosts.mjs');
 const { emitGlobalInto, emitProjectInto } = await import('../../js/build/driver.mjs');
 
 /**
  * The sandbox's global Claude install, built with `kits`. With `preKit`, its carrier's kit line
- * drops `council`, as a build made before the kit wrote it: the members are owned, the line is silent.
+ * drops `council` (or the kit `preKit` names), as a build made before the kit wrote it: the members
+ * are owned, the line is silent.
  */
 function install(home, kits, preKit) {
   const cfgDir = claudeConfigDir();
@@ -44,7 +45,8 @@ function install(home, kits, preKit) {
   } finally { process.stdout.write = w; process.stderr.write = e; }
   if (preKit) {
     const carrier = path.join(cfgDir, 'CLAUDE.md');
-    const rest = kits.filter((k) => k !== 'council');
+    const gone = preKit === true ? 'council' : preKit;
+    const rest = kits.filter((k) => k !== gone);
     fs.writeFileSync(carrier, fs.readFileSync(carrier, 'utf8').replace(/^Active kits:.*$/m, () => (rest.length ? `Active kits: ${rest.join(', ')}` : '')));
   }
   return cfgDir;
@@ -168,3 +170,31 @@ test('rule 7: moved narrows the members that count', async () => {
     assert.deepEqual(run(undefined), ['council'], 'absent, a seat counts');
   });
 });
+
+// 8. EACH SHIPPED MOVE, by kit: the action, and the one line an install built before the move gets
+//    from `installProfile` (the read-back rebuild-all, update and migrate share), with the kits it
+//    rebuilds with. A build with the kit off owns no moved member and gets no line.
+const MOVES = [
+  ['council', 'on', ['council'], /^council kit: on — this install still holds (skills|agents)\/\S+ from before the kit existed, so it keeps the council$/],
+  ['react', 'notice', [], /^react kit: off — this install holds skills\/react-view-transitions\/\S+ from before it moved into the kit; a rebuild removes it — pass --kits react to keep it$/],
+];
+
+test('rule 8: the table holds exactly the shipped moves', () => {
+  assert.deepEqual(MOVED_INTO_KITS.map((r) => [r.kit, r.action]), MOVES.map(([k, a]) => [k, a]));
+});
+
+for (const [kit, action, kits, line] of MOVES) {
+  test(`rule 8: ${kit} (${action}) — an install built before the move`, async () => {
+    await withSandbox(`gs-moved-${kit}-`, (d) => {
+      const cfg = install(d, [kit], kit);
+      const notes = [];
+      assert.deepEqual(installProfile('claude', 'global', cfg, (n) => notes.push(n)).kits, kits);
+      assert.equal(notes.length, 1, notes.join(' | '));
+      assert.match(notes[0], line);
+      const off = install(d, [], false);
+      const quiet = [];
+      assert.deepEqual(installProfile('claude', 'global', off, (n) => quiet.push(n)).kits, []);
+      assert.deepEqual(quiet, []);
+    });
+  });
+}
