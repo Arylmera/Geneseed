@@ -1,7 +1,7 @@
 /**
  * GET /api/gates — gate events per rule per day over the last 30 days, across every installed
  * harness: the Overview's "Gates" sparklines and the Activity page's gates card. The ledger
- * (`notebook/gates.jsonl`, and its rotated `gates.1.jsonl`, written by js/hosts/hooks.mjs and
+ * (`notebook/gates.jsonl`, and its rotated `gates.1.jsonl`, written by js/hosts/hooks-gate.mjs and
  * the OpenCode guard plugin) already stamps each record with an ISO `ts` and a `rule`
  * (`law-1`, `process-1`, `wiki`…); this only reads it, through `js/inspect/gates.mjs`, which
  * also classes each record (asked you, sent the agent back, blocked, turn ended unproven).

@@ -3,10 +3,10 @@
  * filesystem. Never spawns git.
  *
  * ONE OWNER, fs/path ONLY, NOTHING ELSE. Before this module, `currentBranch` and the
- * launched-loop evidence reader were duplicated in `js/hosts/hooks.mjs` (the hook's
+ * launched-loop evidence reader were duplicated in the unsplit hook module (the hook's
  * `loopExempt`) and `js/loop/cli.mjs` (the CLI's commit-message writer) — two copies of the
  * same worktree-following walk that could silently drift apart. Both now import this one.
- * `js/hosts/hooks.mjs` is NOT a safe shared home for it: it pulls in `child_process`
+ * The hook module was NOT a safe shared home for it: it pulled in `child_process`
  * (`spawnSync`, for the destructive-act guard's own concerns) and the hook-dispatch
  * machinery (`jsonDumpsCompact`, the ledger), none of which `js/loop/cli.mjs` — under a hard
  * `child_process` ban like every other closure that feeds `bin/geneseed-cli.mjs` — may ever

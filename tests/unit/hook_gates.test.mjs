@@ -291,7 +291,7 @@ test('a ledger that cannot be written never changes the decision', () => {
 });
 
 test('guardGate: a throwing gate asks with the message and still exits 0', async () => {
-  const { guardGate } = await import('../../js/hosts/hooks.mjs');
+  const { guardGate } = await import('../../js/hosts/hooks-gate.mjs');
   const chunks = [];
   const realWrite = process.stdout.write;
   process.stdout.write = (s) => { chunks.push(String(s)); return true; };
@@ -310,7 +310,7 @@ test('guardGate: a throwing gate asks with the message and still exits 0', async
 // `guardGate` calls `ask` from its catch, so a throw while building the words would leave as a bad
 // exit, and Claude lets that call through. An error nothing can read is the worst the catch can meet.
 test('guardGate: an error that cannot be read still asks, with the fixed sentence', async () => {
-  const { guardGate } = await import('../../js/hosts/hooks.mjs');
+  const { guardGate } = await import('../../js/hosts/hooks-gate.mjs');
   const unreadable = [{ message: { toString() { throw new Error('no words'); } } }, Object.create(null),
     Object.create(null, { message: { get() { throw new Error('no message'); } } })];
   for (const thrown of unreadable) {
@@ -336,7 +336,7 @@ test('guardGate: an error that cannot be read still asks, with the fixed sentenc
 // two surrogate halves), and `\n`/`\t`/`"`/`\` in their short escapes. Every gate reason carries
 // an em dash, so the non-ASCII rows are the ones that ship.
 test('askDecision is byte-identical to the compact json.dumps it replaced', async () => {
-  const { askDecision: render } = await import('../../js/hosts/hooks.mjs');
+  const { askDecision: render } = await import('../../js/hosts/hooks-gate.mjs');
   const { jsonDumpsCompact } = await import('../../js/lib/json.mjs');
   for (const reason of ['plain', 'Geneseed (Consent Before Push) — every git commit',
     'café à l’école', 'astral \u{1F600} pair', 'quote " slash \\ nl \n tab \t',
@@ -353,7 +353,7 @@ test('askDecision is byte-identical to the compact json.dumps it replaced', asyn
 // The deny twin (the ownership gate) shares the template; only the decision word differs. Claude
 // Code shows a deny's reason to the model, an ask's to the user.
 test('denyDecision is byte-identical to the compact json.dumps of a deny', async () => {
-  const { denyDecision: render } = await import('../../js/hosts/hooks.mjs');
+  const { denyDecision: render } = await import('../../js/hosts/hooks-gate.mjs');
   const { jsonDumpsCompact } = await import('../../js/lib/json.mjs');
   for (const reason of ['plain', 'Geneseed (Ownership) — this application has no `AGENTS.md`',
     'astral \u{1F600} pair', 'quote " slash \\ nl \n', '']) {
@@ -558,7 +558,10 @@ function decideLossRow(hooks, ws, cmd, { claudeArgs, bobArgs }) {
 }
 
 test('Law IV asks exactly on real loss, per the shared policy table, on Claude and Bob', async () => {
-  const hooks = await import('../../js/hosts/hooks.mjs');
+  const hooks = { // the three modules `decideLossRow` reads: guardGate, gitDecide, normaliseBobPayload
+    ...(await import('../../js/hosts/hooks-gate.mjs')), ...(await import('../../js/hosts/hooks-git.mjs')),
+    ...(await import('../../js/hosts/hooks-tool.mjs')),
+  };
   const ws = makeLossWorkspace();
   try {
     for (const row of LOSS_ROWS) {
@@ -627,7 +630,7 @@ test('Law IV reads a path-qualified or escaped rm the way it reads rm', () => {
 // a loaded Windows runner is noise next to 200 ms.
 const repeated = (unit, n) => unit.repeat(Math.ceil(n / unit.length)).slice(0, n);
 function decideInProcess(command, host = null) {
-  return import('../../js/hosts/hooks.mjs').then(({ gitDecide }) => {
+  return import('../../js/hosts/hooks-git.mjs').then(({ gitDecide }) => {
     const chunks = [];
     const realWrite = process.stdout.write;
     process.stdout.write = (s) => { chunks.push(String(s)); return true; };
@@ -840,7 +843,10 @@ const SPAWNED_DISARMED_ROWS = [
 ];
 
 test('--no-deletion-gate passes every real-loss row on Claude and Bob', async () => {
-  const hooks = await import('../../js/hosts/hooks.mjs');
+  const hooks = { // the three modules `decideLossRow` reads: guardGate, gitDecide, normaliseBobPayload
+    ...(await import('../../js/hosts/hooks-gate.mjs')), ...(await import('../../js/hosts/hooks-git.mjs')),
+    ...(await import('../../js/hosts/hooks-tool.mjs')),
+  };
   const assertPasses = (what, { claude, bob }) => {
     assertDefers(claude, what);
     assert.equal(bob.rc, 0, `bob: ${what}: ${bob.err}`);
@@ -1506,7 +1512,7 @@ test('a text too big, or written by the agent as a diff, shows no count and stil
 // Past the bound the rule gate asks with the `unverified` text (law-4, so Bob refuses it too).
 // Timed in process; the binary row checks the same ask reaches stdout.
 test('a 256 KB pathological apply_diff asks within 200 ms, in process and through the real entry', async () => {
-  const { ruleDecide } = await import('../../js/hosts/hooks.mjs');
+  const { ruleDecide } = await import('../../js/hosts/hooks-rule.mjs');
   const diff = repeated('<<<<<<< SEARCH\na\n=======\n', 256 * 1024);
   const call = { tool_name: 'apply_diff', tool_input: { path: 'tests/a.test.js', diff }, cwd: PLAIN };
   const chunks = [];
@@ -1904,7 +1910,7 @@ test('bob: a tool that carries text is a write, whatever its name', () => {
 // table's order: OpenCode, Claude, Bob, OpenClaude. The list is derived from that table, so it is
 // written out here: a host added without its marker landing in this list fails this row.
 test('the gate-config markers are the five host project dirs', async () => {
-  const { GATE_CONFIG_MARKERS } = await import('../../js/hosts/hooks.mjs');
+  const { GATE_CONFIG_MARKERS } = await import('../../js/hosts/hooks-rule.mjs');
   assert.deepEqual(GATE_CONFIG_MARKERS, ['.opencode', '.claude', '.bob', '.openclaude', '.agents']);
 });
 
@@ -2016,7 +2022,7 @@ const FIX_CASES = [
 ];
 
 test('rootScan: ls -r is reverse, quoted "a:" is data, .exe and -Path: are still the scan', async () => {
-  const { rootScan } = await import('../../js/hosts/hooks.mjs');
+  const { rootScan } = await import('../../js/hosts/hooks-shell.mjs');
   for (const [c, refused] of FIX_CASES) assert.equal(Boolean(rootScan(c)), refused, c);
 });
 
@@ -2044,7 +2050,7 @@ const REVIEW_CASES = [
 ];
 
 test('rootScan: quoted tokens are data, ls -r is reverse, comments are cut, ssh per segment', async () => {
-  const { rootScan } = await import('../../js/hosts/hooks.mjs');
+  const { rootScan } = await import('../../js/hosts/hooks-shell.mjs');
   for (const [c, refused] of REVIEW_CASES) assert.equal(Boolean(rootScan(c)), refused, JSON.stringify(c));
 });
 
@@ -2062,7 +2068,7 @@ const STRUCTURE_SCAN_CASES = [
 ];
 
 test('rootScan: a lone & and a subshell or group do not hide the scan', async () => {
-  const { rootScan } = await import('../../js/hosts/hooks.mjs');
+  const { rootScan } = await import('../../js/hosts/hooks-shell.mjs');
   for (const [c, refused] of STRUCTURE_SCAN_CASES) assert.equal(Boolean(rootScan(c)), refused, c);
 });
 
@@ -2081,7 +2087,7 @@ test('lossReason: deeply nested substitutions ask, quickly and without throwing'
 test('rootScan never throws on random input', async () => {
   // A crash here is a gate error — an ask on every call. Cheap fuzz over the characters the
   // splitter and tokenizer treat specially.
-  const { rootScan } = await import('../../js/hosts/hooks.mjs');
+  const { rootScan } = await import('../../js/hosts/hooks-shell.mjs');
   const alphabet = ['find', 'ls', 'gci', 'ssh', ' ', '/', 'C:\\', '"', "'", '#', ';', '|', '&&', '\n',
     '<<', 'EOF', '-r', '-R', '-Recurse', '*', 'x', '\t', '-Path:'];
   let seed = 7;
@@ -2120,14 +2126,14 @@ const QUOTE_HEREDOC_CASES = [
 ];
 
 test('rootScan: quoted separators and heredoc bodies are data, real separators still cut', async () => {
-  const { rootScan } = await import('../../js/hosts/hooks.mjs');
+  const { rootScan } = await import('../../js/hosts/hooks-shell.mjs');
   for (const [c, refused] of QUOTE_HEREDOC_CASES) assert.equal(Boolean(rootScan(c)), refused, c);
 });
 
 test('rootScan: never throws and stays linear on pathological input', async () => {
   // A throw becomes a gate-error ask (a warning on Bob); a backtracking blow-up becomes a hook
   // timeout, which `onFailure: "block"` turns into a refused call. Neither is acceptable.
-  const { rootScan } = await import('../../js/hosts/hooks.mjs');
+  const { rootScan } = await import('../../js/hosts/hooks-shell.mjs');
   for (const c of ['find / <<', 'find <<EOF\n'.repeat(100000), 'find / '.concat('<<'.repeat(200000)),
     '"\''.repeat(500000) + ' find /', 'find / "'.repeat(100000), 'find <<-\t'.repeat(100000),
     'ls; '.repeat(250000) + 'find / -name x', 'find \0 / \uD800 <<', 'find <<A\r\n'.repeat(100000)]) {
@@ -2138,26 +2144,26 @@ test('rootScan: never throws and stays linear on pathological input', async () =
 });
 
 test('rootScan: the reference self-check — 9 refused, 8 passed', async () => {
-  const { rootScan } = await import('../../js/hosts/hooks.mjs');
+  const { rootScan } = await import('../../js/hosts/hooks-shell.mjs');
   for (const c of REF_REFUSE) assert.ok(rootScan(c), `should refuse: ${c}`);
   for (const c of REF_PASS) assert.equal(rootScan(c), null, `should pass: ${c}`);
 });
 
 test('rootScan: POSIX wrappers and paths refuse; deeper directories pass', async () => {
-  const { rootScan } = await import('../../js/hosts/hooks.mjs');
+  const { rootScan } = await import('../../js/hosts/hooks-shell.mjs');
   for (const c of POSIX_REFUSE) assert.ok(rootScan(c), `should refuse: ${c}`);
   for (const c of POSIX_PASS) assert.equal(rootScan(c), null, `should pass: ${c}`);
 });
 
 test('rootScan: only a real recursion flag makes a PowerShell listing a scan', async () => {
-  const { rootScan } = await import('../../js/hosts/hooks.mjs');
+  const { rootScan } = await import('../../js/hosts/hooks-shell.mjs');
   for (const [c, refused] of PS_CASES) assert.equal(Boolean(rootScan(c)), refused, c);
 });
 
 test('rootScan: names the offending segment, and keeps C:\\ apart from the next token', async () => {
   // A POSIX lexer would read `C:\ -Recurse` as ONE token (`C: -Recurse`), and the root would never
   // be seen — the Windows trap the reference's `posix=False` exists for.
-  const { rootScan } = await import('../../js/hosts/hooks.mjs');
+  const { rootScan } = await import('../../js/hosts/hooks-shell.mjs');
   assert.equal(rootScan('cd x && find /c -name foo'), 'find /c -name foo');
   assert.equal(rootScan('Get-ChildItem C:\\ -Recurse'), 'Get-ChildItem C:\\ -Recurse');
 });
@@ -2334,7 +2340,7 @@ const HOME_WRITE_ROWS = [
 ];
 
 test('shellWriteTargets: what each command form writes, and what it does not', async () => {
-  const { shellWriteTargets } = await import('../../js/hosts/hooks.mjs');
+  const { shellWriteTargets } = await import('../../js/hosts/hooks-shell.mjs');
   const cwd = path.resolve('/proj');
   for (const [command, want, ps] of [...SHELL_WRITE_ROWS, ...PS_WRITE_ROWS]) {
     const got = shellWriteTargets(command, cwd, ps).map((p) => path.relative(cwd, p).replace(/\\/g, '/'));
@@ -2350,7 +2356,7 @@ test('shellWriteTargets: what each command form writes, and what it does not', a
 // The bound, with no clock: a quote kind with no closer is searched for once, at any input length.
 // A regex here searched once per opener, and 120 KB of openers took 1.8 s on the hook path.
 test('shellWriteTargets: closer searches do not grow with the openers', async () => {
-  const { shellWriteTargets } = await import('../../js/hosts/hooks.mjs');
+  const { shellWriteTargets } = await import('../../js/hosts/hooks-shell.mjs');
   const searches = (n) => {
     const { indexOf } = String.prototype;
     let count = 0;
@@ -2489,13 +2495,13 @@ test('rule-gate: an ask on the same write keeps stdout to one document', () => {
 });
 
 // ---------------------------------------------------------------------------------------------
-// THE ONE READING OF A COMMAND (`shellReading`, js/hosts/hooks.mjs). The gates' lexers treat a
+// THE ONE READING OF A COMMAND (`shellReading`, js/hosts/hooks-shell.mjs). The gates' lexers treat a
 // backslash as an ordinary character, which is PowerShell's rule; in bash a backslash-newline
 // joins two lines and `\'` / `\"` outside single quotes are literal quotes. Each row is a bash
 // command and the reading every gate is handed: continuations joined, an escaped quote or
 // separator made inert (`_`), everything else character for character. A heredoc body is copied
 // as it is, and so is the whole of a PowerShell command apart from its backtick continuation.
-const { shellReading } = await import('../../js/hosts/hooks.mjs');
+const { shellReading } = await import('../../js/hosts/hooks-shell.mjs');
 const READINGS = [
   ['no backslash at all', 'git status && ls', 'bash', 'git status && ls'],
   ['a continuation', 'rm -rf \\\n  /', 'bash', 'rm -rf   /'],
@@ -3068,7 +3074,7 @@ const OUTBOUND_ROWS = [
 ];
 
 test('outboundAct names a publish, a release and an admin merge, and nothing else (S9)', async () => {
-  const { outboundAct } = await import('../../js/hosts/hooks.mjs');
+  const { outboundAct } = await import('../../js/hosts/hooks-shell.mjs');
   assert.ok(OUTBOUND_ROWS.length >= 29, 'the table lost rows');
   for (const [cmd, act, direct] of OUTBOUND_ROWS) {
     const got = outboundAct(cmd);

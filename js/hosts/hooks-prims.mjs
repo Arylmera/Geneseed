@@ -1,5 +1,5 @@
 /**
- * The primitives the hook verbs share — `js/hosts/hooks.mjs` (the gates), `hooks-context.mjs`,
+ * The primitives the hook verbs share — the gates (`hooks-gate.mjs` and its verb modules), `hooks-context.mjs`,
  * `hooks-learn.mjs` and `memory-files.mjs` — plus the activity writer's off switch and its
  * do-nothing `activity` verb, which `bin/geneseed-hook.mjs` reaches without loading the writer.
  *
@@ -39,7 +39,7 @@ import { readTail } from '../lib/fs.mjs';
 // an adjudicated product decision (`TheTildeUserFormIsADeliberateDivergence`) that the hook
 // was quietly exempt from because it had a private copy. It now imports the owner. The
 // refusal throws, so `sovereignBypass` and `cmdContext` contain it per entry / per
-// call. For the GATES that containment is not enough, and `guardGate` (`./hooks.mjs`) is the
+// call. For the GATES that containment is not enough, and `guardGate` (`./hooks-gate.mjs`) is the
 // contract: these verbs exit 0 and signal on stdout, so "the gate blew up" and "the gate
 // found nothing" would be the SAME observation to Claude — a crash would be a silent allow.
 // A gate that cannot evaluate a call therefore asks, and says why. `resolvePath` comes from
@@ -129,12 +129,12 @@ export function readStdin() {
   return stdinText;
 }
 
-// The done gate's own list (#289): `./done-checks.mjs` reads it, `./hooks.mjs`'s rule-gate
+// The done gate's own list (#289): `./done-checks.mjs` reads it, `./hooks-rule.mjs`'s rule-gate
 // protects it. Here because both need it and only this module is in both closures.
 export const DONE_LIST = '.geneseed/done-checks.txt';
 
 // Law I's boundary half — rule-gate's credential scan, and the activity writer's redaction of
-// every snippet it puts on disk. Here, not in `./hooks.mjs`, so the writer reads the one copy
+// every snippet it puts on disk. Here, not in a gate module, so the writer reads the one copy
 // without loading the gates. High-precision vendor prefixes only — a generic "looks like
 // entropy" scan would fire on every hash and lockfile, and a gate that cries wolf gets
 // allow-listed. `sk-ant-` takes `_`: Anthropic keys are base64url, and a key whose first `_`
@@ -156,7 +156,7 @@ export const SECRET_CONTENT_RE =
 export const SECRET_RE = SECRET_CONTENT_RE;
 
 /**
- * ONE GATE LEDGER RECORD, the one home of its shape: `ledger()` in `./hooks.mjs` and the OpenCode
+ * ONE GATE LEDGER RECORD, the one home of its shape: `ledger()` in `./hooks-gate.mjs` and the OpenCode
  * guard's `ledger()` both build every line through this (the guard's copy is a `decl` twin,
  * tests/twins.mjs), so the two hosts write the same record for the same verdict.
  *
@@ -447,7 +447,7 @@ const GATE_RUN_IT = 'You can run this command yourself, outside the agent.';
 const GATE_EXTERNAL = { rule: 'External Gate', safe: 'Deny, unless you asked for this change.',
   tail: 'do not write this file another way', can: GATE_DO_IT };
 const GATE_LOSS = { rule: 'Deletion Is Deliberate', quote: true, can: GATE_RUN_IT };
-// What each act `outboundAct` (./hooks.mjs) names does, for the `outbound` text.
+// What each act `outboundAct` (./hooks-shell.mjs) names does, for the `outbound` text.
 const GATE_OUTBOUND = {
   publish: 'publishes a package to a registry',
   release: 'creates a release',
@@ -512,7 +512,7 @@ const GATE_ASKS = {
     safe: 'Deny; search one directory.', why: 'a whole root spans every drive',
     impact: 'the scan can run for hours', tail: 'search a named directory, e.g. find ./src -name x',
     can: 'You can name the directory to search, e.g. Get-ChildItem ./src -Recurse.' }),
-  // An outward-facing act (`outboundAct`, ./hooks.mjs): `name` is the act's key.
+  // An outward-facing act (`outboundAct`, ./hooks-shell.mjs): `name` is the act's key.
   outbound: (f) => ({ ...GATE_LOSS, line: `This command ${GATE_OUTBOUND[f.name] ?? GATE_OUTBOUND.publish}, which cannot be taken back.`,
     safe: 'Deny, unless you asked for exactly this.', why: 'an act that reaches other people is your decision',
     impact: 'it happens at once, and nothing here can undo it' }),
@@ -639,7 +639,7 @@ export const asciiJson = (s) => JSON.stringify(s)
  * so Claude's `hookSpecificOutput` is no verdict there. Measured on `agy` 1.5.20: `deny` is a hard
  * block whose reason the model sees verbatim; `force_ask` prompts, and auto-denies in headless
  * `-p`; a plain `ask` was LET THROUGH in `-p`, so it is refused here rather than ever written.
- * Here, beside `askDecision`, so the entry can answer in this dialect when `./hooks.mjs` fails to load.
+ * Here, beside `askDecision`, so the entry can answer in this dialect when `./hooks-gate.mjs` fails to load.
  * @param {'force_ask' | 'deny'} decision
  */
 export function agDecision(decision, reason) {

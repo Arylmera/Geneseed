@@ -41,7 +41,7 @@ function requireRoot() {
 /**
  * When `score --diff`/`decide` closes a unit (`commit: true`), write the commit message to
  * `<gitdir>/LOOP_COMMIT_MSG` — never tracked, never part of any diff — so the loop's own
- * automation never has to quote a message on a command line (`js/hosts/hooks.mjs`'s
+ * automation never has to quote a message on a command line (`js/hosts/hooks-git.mjs`'s
  * `loopExempt` only whitelists `git commit -F <path>`).
  *
  * `gitdir` is RESOLVED BY THE CALLER, before `withState` ran the state change (X6, fix round

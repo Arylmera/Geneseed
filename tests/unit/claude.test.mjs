@@ -2686,7 +2686,7 @@ test('both copies of the seed hashes are the stubs, and the two file lists agree
   const expected = Object.values(SESSION_SEEDS)
     .map((s) => createHash('sha256').update(s.replace(/\r\n/g, '\n')).digest('hex'))
     .concat(LEGACY_WIKI_SEED).sort();
-  assert.deepEqual([...SEED_SHA256].sort(), expected, 'hooks.mjs SEED_SHA256 is stale');
+  assert.deepEqual([...SEED_SHA256].sort(), expected, 'hooks-context.mjs SEED_SHA256 is stale');
   const plugin = fs.readFileSync(path.join(ROOT, 'adapters', 'opencode', 'plugins',
     'geneseed-context.js'), 'utf8');
   const block = plugin.match(/const SEED_SHA256 = new Set\(\[([\s\S]*?)\]\)/);

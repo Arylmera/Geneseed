@@ -67,7 +67,7 @@ export function redactUrlCreds(text) {
 }
 
 // `_NO_WINDOW` was defined here and PRIVATE to this module, which is how `js/inspect/doctor.mjs`
-// and `js/hosts/hooks.mjs` came to spawn without it — see `js/lib/proc.mjs` for the flag, the
+// and the hook module came to spawn without it — see `js/lib/proc.mjs` for the flag, the
 // capturing-only rule behind it, and why a miss here is invisible to every byte gate.
 
 /** `subprocess.run(..., capture_output=True, encoding="utf-8")` reads in UNIVERSAL NEWLINES. */

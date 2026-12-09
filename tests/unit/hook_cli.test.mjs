@@ -465,7 +465,7 @@ test('the vacuity check reports each kind of broken expectation', () => {
 // this file catches in three other places. Dropping it changes no assertion: the CLI walk already
 // compared against all seven. The hook entry's own single spawn is gated by name below.
 //
-// ⚠ THE HOOK MODULE'S ROW IS GONE, AND THAT IS THE POINT. `js/hosts/hooks.mjs` sat here because
+// ⚠ THE HOOK MODULE'S ROW IS GONE, AND THAT IS THE POINT. The hook module (since split into `js/hosts/hooks-*.mjs`) sat here because
 // the CLI reached it — `js/web/api.mjs`, `js/web/actions.mjs`, `js/maintain/memory.mjs` and
 // `js/loop/catalog.mjs` imported it for `frontmatter`/`memoryDropIndex` alone — not because the
 // CLI ever spawned the model. Those helpers now live in `js/hosts/memory-files.mjs`, which does
@@ -626,7 +626,7 @@ const importsChildProcess = (text) => /^\s*import\s.*'node:child_process'/m.test
 
 test('the generator driver still reaches no child-process module', () => {
   // `bin/build-driver.mjs` is banned from spawning AT ALL, and a source grep on the driver alone
-  // cannot see an import one module deep: a single `import` of `js/hosts/hooks.mjs` would put
+  // cannot see an import one module deep: a single `import` of `js/hosts/hooks-learn.mjs` would put
   // child_process in the driver's process with its own source still clean. So the walk is
   // transitive, which is the same assertion one level out.
   const closure = importClosure(path.join(ROOT, 'bin', 'build-driver.mjs'));
@@ -697,7 +697,7 @@ test('the spawns in the hook entry are the model CLI and its one detached worker
   // whether a branch's commits live elsewhere cannot be read off disk at a sane cost, so `git`
   // answers — but only after `LOSS_CANDIDATE_RE` matched a destructive-looking form, never on an
   // ordinary tool call. Pinned below the same way as learn's: one binding, one call site,
-  // `shell: false`, and the prefilter guarding the call in `hooks.mjs`.
+  // `shell: false`, and the prefilter guarding the call in `hooks-git.mjs`.
   const spawners = [...importClosure(path.join(ROOT, ...HOOK.split('/')))]
     .filter((f) => importsChildProcess(readFileSync(f, 'utf8')))
     .map((f) => path.relative(ROOT, f).replaceAll('\\', '/'))
@@ -745,7 +745,8 @@ test('the hook tap is in the hook entry\'s closure, and brings two modules the g
   assert.deepEqual([...text.matchAll(/from\s+'(\.[^']+)'/g)].map((m) => m[1]).sort(),
     ['../core/gitref.mjs', './hooks-prims.mjs']);
   assert.deepEqual([...text.matchAll(/import\(\s*'([^']+)'\s*\)/g)].map((m) => m[1]), [], 'the tap loads a module lazily');
-  const gates = importClosure(path.join(ROOT, 'js', 'hosts', 'hooks.mjs'));
+  const gates = new Set(['hooks-gate', 'hooks-shell', 'hooks-git', 'hooks-rule', 'hooks-tool']
+    .flatMap((m) => [...importClosure(path.join(ROOT, 'js', 'hosts', `${m}.mjs`))]));
   for (const f of importClosure(tap)) {
     if (f !== tap) assert.ok(gates.has(f), `${path.relative(ROOT, f)} is on the hook path only because of the tap`);
     assert.ok(!importsChildProcess(readFileSync(f, 'utf8')), `${path.relative(ROOT, f)} can start a process`);
@@ -1327,7 +1328,7 @@ test('every newline the entry points write is the platform\'s', () => {
   //
   // The equality dies with the reference. The absolute residue is that the port writes the
   // PLATFORM's line ending, which is what the reference did through `sys.stdout` and what
-  // `js/hosts/hooks.mjs`'s translating funnels and `withPlatformNewlines` were added to reproduce.
+  // the hook's translating funnels and `withPlatformNewlines` were added to reproduce.
   //
   // THE SAME THREE ROWS, for the reasons the reference's docstring gives. `context` covers the
   // hooks. `prompt` is ~400 KB of rendered tree through a CLI module that could reach
@@ -1575,13 +1576,13 @@ test('an emitted hook command shape runs through the shell', () => {
 // as `ruleName` (js/inspect/gates.mjs) names it, as the doctor demands of every other citation:
 // numbers move when a rule is added. Two tables are read, never copied:
 //   - each hook verb's `--host` help names the rules Bob blocks: exactly the names of
-//     `BLOCK_RULES` (js/hosts/hooks.mjs), so a rule added there and not here, or named here and
+//     `BLOCK_RULES` (js/hosts/hooks-gate.mjs), so a rule added there and not here, or named here and
 //     not blocked there, is red;
 //   - each law gate's build-flag help names its law (`GATE_SWITCHES`, js/build/source.mjs).
 // Neither may hold a `Law I`, a `law-4` or a `rigor 5` spelling.
 const NUMBERED = /\bLaws? [IVX]+\b|\b(?:law|rigor|process|ops|craft|comms)[- ]\d+\b/;
 test('hook and build-flag help cite rules by principle name, never by number', async () => {
-  const { BLOCK_RULES } = await import('../../js/hosts/hooks.mjs');
+  const { BLOCK_RULES } = await import('../../js/hosts/hooks-gate.mjs');
   const { ruleName } = await import('../../js/inspect/gates.mjs');
   const { GATE_SWITCHES } = await import('../../js/build/source.mjs');
   const t = JSON.parse(read('js', 'cli-table.json'));

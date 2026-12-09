@@ -79,7 +79,7 @@ describe('HOOK_GATED', () => {
   })
 
   // The set is transcribed from the doctor's HOOK_PINNED, the one list of every hook-gated
-  // rule — the tool-boundary `ask()` gates in js/hosts/hooks.mjs and the done gate in
+  // rule — the tool-boundary `ask()` gates in js/hosts/hooks-gate.mjs and the done gate in
   // js/hosts/hooks-done.mjs alike. Its labels (`process 5`) become addresses (`process.5`): a
   // rule pinned or unpinned there fails here until the Constitution's "Enforced by" column agrees.
   it('matches the doctor HOOK_PINNED in js/inspect/checks-constitution.mjs', () => {

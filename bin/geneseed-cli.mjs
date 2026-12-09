@@ -194,7 +194,7 @@ function nearestVerb(typed, verbs) {
 }
 
 function die(code, msg) {
-  // CRLF on Windows, for the same reason `js/hosts/hooks.mjs`'s funnels translate: argparse writes
+  // CRLF on Windows, for the same reason the hook entry's funnels translate: argparse writes
   // this line through `sys.stderr`, which does. `printErr` owns the `\n`-to-`os.linesep` rule.
   printErr(`geneseed: error: ${msg}\n`);
   return code;

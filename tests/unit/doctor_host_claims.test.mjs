@@ -2,7 +2,7 @@
 // (`js/inspect/checks-repo.mjs`, beside `hostMatrixProblems`):
 //
 //   bobBlockProblems    the Bob column of docs/concepts/enforcement-table.md says "block" exactly
-//                       for the rules in `BLOCK_RULES` (js/hosts/hooks.mjs).
+//                       for the rules in `BLOCK_RULES` (js/hosts/hooks-gate.mjs).
 //   strayClaimProblems  a verified/unverified claim sits only under `## What is verified` in
 //                       docs/concepts/host-matrix.md.
 //   localNoteProblems   no file cites docs/reviews/, which is gitignored.
@@ -77,7 +77,7 @@ test('a rule added to BLOCK_RULES while its cell says something else is named', 
   });
 });
 
-test('a hooks.mjs without the one-line BLOCK_RULES declaration is its own problem', async () => {
+test('a hooks-gate.mjs without the one-line BLOCK_RULES declaration is its own problem', async () => {
   await withSandbox('bob-block-', (tmp) => {
     put(tmp, TABLE, realTable());
     put(tmp, 'js/hosts/hooks-gate.mjs', 'const BLOCKED = new Set();\n');

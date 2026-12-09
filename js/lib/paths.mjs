@@ -40,7 +40,7 @@ const { X_OK } = constants;
  * `s.replace('/', '\\').lower()`, so slashes fold to the native separator. Every sort call
  * site feeds it `path.join` output or a bare `readdir`
  * name, which is why no emitted byte ever moved; `fnTranslate(normcase(pattern))` in
- * `js/hosts/hooks.mjs` is where it was reachable, because an exclude pattern is USER-WRITTEN and
+ * `js/hosts/hooks-context.mjs` is where it was reachable, because an exclude pattern is USER-WRITTEN and
  * `memory/*` never matched a native `memory\x` the way `fnmatch` does.
  */
 export const normcase = process.platform === 'win32'
@@ -151,7 +151,7 @@ export function toPlatformPath(s) {
  * assumed to be copies. Three cannot reach the divergence — `js/inspect/doctor.mjs` and
  * `bin/build-driver.mjs` test the output of `path.relative`, which is never rootless-absolute,
  * and `js/build/bundle.mjs`'s `safePriorDirName` is `&&`-guarded by `basename(p) === p` immediately
- * after. The two in `js/hosts/hooks.mjs` (a context entry's `path`) DO carry the same hazard and
+ * after. The two in `js/hosts/hooks-context.mjs` (a context entry's `path`) DO carry the same hazard and
  * are deliberately not repointed here: that is the hook entry's shipped behaviour, no
  * `context` cell varies it, and changing it would be an ungated edit to a shipped verb.
  *

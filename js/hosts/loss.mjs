@@ -41,7 +41,7 @@
  * a timeout, no optional locks (`git status` must never take `index.lock` under the user), no
  * fsmonitor, no terminal prompt. It is reached ONLY after `LOSS_CANDIDATE_RE` matched a
  * destructive-looking form and the parse below found one in program position: an ordinary
- * command never gets here (`js/hosts/hooks.mjs` tests the regex first), so the per-call hook
+ * command never gets here (`js/hosts/hooks-git.mjs` tests the regex first), so the per-call hook
  * budget (`AGENTS.md`) is untouched for everything else. Refs, the remote default branch and the stash are
  * still read off disk (`../core/gitref.mjs`), which costs nothing. One ordinary form does pay: a plain
  * `git checkout <x>` while a protected branch is checked out runs `git rev-parse` to tell a
@@ -682,7 +682,7 @@ function pastWrapper(name, w) {
 
 /**
  * The verdict for a whole command, given its segments as RAW token arrays (quotes still on —
- * `js/hosts/hooks.mjs` cuts and tokenises with the same lexer `rootScan` uses, so a quoted
+ * `js/hosts/hooks-shell.mjs` cuts and tokenises with the same lexer `rootScan` uses, so a quoted
  * `;` or a heredoc body is never a segment). Returns the reason it would lose data, or null
  * when it provably would not. What it cannot settle — a glob, a git that fails — is a "could not
  * verify" reason, never a throw. A BUG still throws, on purpose: `guardGate` turns it into a

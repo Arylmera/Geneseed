@@ -15,7 +15,7 @@
  * concurrent pair loses one edit rather than tearing the file.
  *
  * Every path a hook takes on this file is READ-only, so nothing here is on the PreToolUse
- * latency budget — which is why it lives beside the CLI and not in `js/hosts/hooks.mjs`.
+ * latency budget — which is why it lives beside the CLI and not in the `js/hosts/hooks-*.mjs` modules.
  */
 import { existsSync, mkdirSync, readdirSync, renameSync, rmdirSync, unlinkSync }
   from 'node:fs';

@@ -27,7 +27,7 @@
  * PATH without the shell's tools) can still break a gate that passes here.
  *
  * `GENESEED_GATE_PROBE=1` keeps the probe's asks out of the gate ledger (`ledger()` in
- * `js/hosts/hooks.mjs`), so `status` never counts a doctor run as a refusal.
+ * `js/hosts/hooks-gate.mjs`), so `status` never counts a doctor run as a refusal.
  */
 import { existsSync } from 'node:fs';
 import path from 'node:path';

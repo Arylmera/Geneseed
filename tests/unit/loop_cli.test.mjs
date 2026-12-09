@@ -73,7 +73,7 @@ test('init -> next -> score -> record on the shipped bugfix template', () => {
     const scored = run(sb.path, ['score', '--diff'], '12\t0\ttest/r.test.js\n').out;
     assert.equal(scored.commit, true);
     assert.match(readFileSync(path.join(sb.path, 'LOOP.md'), 'utf8'), /"iteration": 1/);
-    // The commit message never has to be quoted on a command line (`js/hosts/hooks.mjs`'s
+    // The commit message never has to be quoted on a command line (`js/hosts/hooks-git.mjs`'s
     // `loopExempt` only whitelists `git commit -F <path>`): the CLI writes it to a file beside
     // LOOP.md's own gitdir and names that file in the result.
     const msgFile = path.join(sb.path, '.git', 'LOOP_COMMIT_MSG');

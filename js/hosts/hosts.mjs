@@ -4,7 +4,7 @@
  * EXTRACTED IN P5c, and the reason is arithmetic rather than taste. `bin/build-driver.mjs`
  * owned these; `bin/geneseed-cli.mjs` needs the same four to find a global install, and a
  * resolver that decides WHERE a driver writes is the last thing that should exist twice.
- * `js/hosts/hooks.mjs` USED to carry a third copy of `opencodeConfigDir`, on the rule that the
+ * The unsplit hook module USED to carry a third copy of `opencodeConfigDir`, on the rule that the
  * hook path stays dependency-free; P5d deleted it when `resolveMemoryDir` moved here and the
  * hook became an importer instead. This module is now the single owner for both drivers AND
  * for the hook.
@@ -52,11 +52,11 @@ export const ADVISORY_VERB = 'done-gate-advisory';
  * takes effect without a re-emit. Every failure mode degrades to false: a hook must never
  * fail or block on a file the user owns.
  *
- * LIVES HERE, NOT IN `hooks.mjs`, because two readers need it and only one of them may pay
+ * LIVES HERE, NOT IN a hook module, because two readers need it and only one of them may pay
  * for the other: the hook (hot path, already imports this module) and `status` (the CLI,
- * under the transitive `child_process` ban that `hooks.mjs`'s `learn` verb breaks). A
+ * under the transitive `child_process` ban that the `learn` verb (`hooks-learn.mjs`) breaks). A
  * second copy in `js/inspect/` was the alternative, and a copy is what let the `~user`
- * refusal diverge between the two CLIs once already (see `hooks.mjs`'s header).
+ * refusal diverge between the two CLIs once already (see `hooks-gate.mjs`'s header).
  *
  * SHARED LIST: a global install also honours `excludes.json` in the machine tier (B8: the lists
  * drifted across hosts). The OpenCode plugins carry the same union in their twins.
@@ -68,7 +68,7 @@ export const ADVISORY_VERB = 'done-gate-advisory';
  *
  * `cwd` is the session's folder, the process cwd by default. A host whose hooks run elsewhere
  * passes it: Antigravity runs a hook in the folder of its `hooks.json` (`~/.gemini/config` for a
- * global install), so its gates pass the payload's workspace `cwd` (`sessionDir` in ./hooks.mjs).
+ * global install), so its gates pass the payload's workspace `cwd` (`sessionDir` in ./hooks-gate.mjs).
  */
 export function sovereignBypass(root, cwd = process.cwd()) {
   if (!root) return false;
@@ -797,7 +797,7 @@ export const gateCarrierText = (file, text) => (isSharedCarrier(file) ? carrierB
  * The other names agy reads its workspace customizations from, besides `.agents` (its own
  * agy-customizations skill: "`.agents/` (or `.agent/`, `_agents/`, `_agent/`)"). No host's project
  * dir, so not in the host table. The gates treat each as a host marker for gate config (`gateConfig`
- * in ./hooks.mjs), the OpenCode emit asks natively on each one's `hooks.json` (`opencodeEditAsks`),
+ * in ./hooks-rule.mjs), the OpenCode emit asks natively on each one's `hooks.json` (`opencodeEditAsks`),
  * and the OpenCode guard holds the same list (Gemini review F8).
  */
 export const AGY_ALIAS_MARKERS = ['.agent', '_agents', '_agent'];
@@ -916,7 +916,7 @@ function projectStores(root) {
  * `Anamnesis/` vault by Windows case folding (B3) and `learn` wrote facts into it. The alias is
  * read only where it is copied forward (`globalMemory`, `migrateStrayBundle`).
  *
- * HERE rather than in `js/hosts/hooks.mjs`, where it was written, because P5d gave it a second
+ * HERE rather than in the hook module, where it was written, because P5d gave it a second
  * caller that cannot import that file: `bin/geneseed-cli.mjs` is under a transitive
  * `child_process` ban and `learn` spawns the model CLI. This module is the one both can
  * reach, and it already owns the `opencodeConfigDir` the last fallback needs — so the move

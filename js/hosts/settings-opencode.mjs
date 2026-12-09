@@ -70,7 +70,7 @@ const LAW_IV_BASH = ['git reflog expire*', 'git gc --prune*', 'git gc * --prune*
 /**
  * User decision (2026-10-10): a loop runs on its own `loop/*` branch, never `main`/`master`, so
  * pushing it is fine — only the COMMIT still asks. OpenCode has no dynamic equivalent of
- * `js/hosts/hooks.mjs`'s `loopExempt` (Task 6: its `permission.ask` plugin hook is declared but
+ * `js/hosts/hooks-git.mjs`'s `loopExempt` (Task 6: its `permission.ask` plugin hook is declared but
  * never called), so this is a STATIC allow for the exact refspec shapes the loop engine itself
  * pushes — `pushSegmentOk`'s `[-u|--set-upstream] <remote> HEAD:<branch>` and
  * `HEAD:refs/heads/<branch>` forms, with `<branch>` fixed to `loop/*` here since a static glob

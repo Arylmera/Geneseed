@@ -154,7 +154,7 @@ anything it does not recognise. Bob has **no "ask the user" tier**, so the rules
 that admit no judgement call are refused outright, and the commit/push consent becomes a
 warning. Which rules those are is written in one place, the Bob column of the
 [enforcement table](../../docs/concepts/enforcement-table.md); `geneseed doctor` holds that
-column to `BLOCK_RULES` in `js/hosts/hooks.mjs`. A build without the `process` pack carries
+column to `BLOCK_RULES` in `js/hosts/hooks-gate.mjs`. A build without the `process` pack carries
 `--no-rule-store`, which drops the standing-rule block, and `--no-consent` (also when process 5
 alone is excluded): the commit/push warning stops, as Claude's ask does. Nothing else in the
 group changes.

@@ -234,7 +234,7 @@ export function authoringProblems() {
       }
     }
   }
-  // The learn plugin is the single source of the distil prompt: `js/hosts/hooks.mjs` extracts
+  // The learn plugin is the single source of the distil prompt: `js/hosts/hooks-learn.mjs` extracts
   // it at load time rather than carrying a copy, and falls back to a stub when it cannot — so
   // the literal must stay extractable.
   let learn = '';
