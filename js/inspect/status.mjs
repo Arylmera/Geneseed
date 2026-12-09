@@ -136,7 +136,7 @@ export function inventoryCounts(themeName, doctrines = null, cfg = makeCfg()) {
   const key = JSON.stringify([themeName, doctrines, readMaybe(cfg.config)]);
   const known = generation.counts.get(key);
   if (known) return known;
-  const inv = tuiInventory(themeName, doctrines);
+  const inv = tuiInventory(themeName, doctrines, [], cfg);
   const on = inv.doctrines.filter((p) => p.active);
   const counts = {
     agents: inv.agents.length,
