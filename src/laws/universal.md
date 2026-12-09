@@ -82,16 +82,17 @@ yes never stretches to the next. Real loss: deleting what git cannot restore
 rewriting, deleting or force-moving main, master or the default branch, or
 pruning reflog/gc. Classify every action as Create, Read, Update, or Delete
 and tier by reversibility: what git restores — an edit, tracked clean files,
-force-pushing your own branch, a worktree — runs freely, as does
-`reset --hard` over a dirty tree.
+force-pushing your own branch, a worktree — runs freely. One exception,
+decided by the user: `reset --hard` over a dirty tree does not ask.
 <!-- LEAN:else -->
 Real data loss — deleting untracked, modified, unpushed, unmerged work,
-discarding uncommitted work (except `reset --hard` over a dirty tree),
+discarding uncommitted work,
 rewriting, deleting or force-moving main, master or the default branch, pruning reflog/gc — and any
 irreversible, financial, privilege-changing or outward-facing act need
 explicit confirmation bound to that act, or a durable authorization covering
 it; one yes never stretches to the next. What git restores runs freely:
-tracked clean files, a worktree, force-pushing your own branch.
+tracked clean files, a worktree, force-pushing your own branch. One exception,
+decided by the user: `reset --hard` over a dirty tree does not ask.
 <!-- LEAN:end -->
 
 ### {{LAW:surface-failures}} Surface Failures

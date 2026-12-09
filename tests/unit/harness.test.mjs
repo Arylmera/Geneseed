@@ -1143,6 +1143,29 @@ test('the LEAN gate walks the laws too, not only the packs', () => {
     `the law was not named in ${JSON.stringify(problems)}`);
 });
 
+// Deletion Is Deliberate lets `reset --hard` over a dirty tree run unasked. That is a user
+// decision (2026-10-18: what is in progress may break, what exists must be protected), and NOT
+// a case of "what git restores": git keeps no copy of uncommitted changes, so a reset over them
+// loses them for good. The text once listed the carve-out inside the "what git restores runs
+// freely" sentence, which taught the agent a false fact. Both halves must name it as the user's
+// decision, in the same words, and no sentence about what git restores may name it.
+test('Deletion Is Deliberate names the reset --hard carve-out as a user decision, in both halves', () => {
+  const laws = fs.readFileSync(path.join(SRC, 'laws', 'universal.md'), 'utf8');
+  const law = laws.slice(laws.indexOf('### {{LAW:deletion-is-deliberate}}'));
+  const block = [...law.matchAll(LEAN_BLOCK_G)][0];
+  assert.ok(block, 'no LEAN block under Deletion Is Deliberate');
+  for (const [half, text] of [['full', block[1]], ['lean', block[2]]]) {
+    const flat = text.replace(/\s+/g, ' ');
+    assert.match(flat, /decided by the user: `reset --hard` over a dirty tree does not ask/,
+      `the ${half} half does not name the carve-out as the user's decision`);
+    for (const sentence of flat.split(/(?<=[.;:])\s/)) {
+      if (/git restores/.test(sentence)) {
+        assert.doesNotMatch(sentence, /reset --hard/, `the ${half} half files reset --hard under what git restores`);
+      }
+    }
+  }
+});
+
 test('the LEAN gate is green on the tree as it stands', () => {
   // The control the three rows above rest on — a planted fault proves nothing about a gate that
   // was already red, and this arm walks two directories that are edited by hand.
