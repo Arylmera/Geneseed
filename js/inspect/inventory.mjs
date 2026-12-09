@@ -232,12 +232,15 @@ export function entityStatus(registry, key) {
  * `status` and the graph do — means "no install to ask", and every pack reads active, matching
  * `makeCfg()`'s own default and `doctrinesForBuild`'s resolution of unknown.
  *
+ * `cfg` is a default `makeCfg()` unless a caller already holds one: `status` passes its own, so
+ * one run walks the source tree for its generation stamp once, not once per cfg object.
+ *
  * `laws` KEEPS ITS NAME and means the invariants. Renaming it to `invariants` would churn
  * `status`, `catalog`, `tui`, the web API, its `SECTIONS` id, three test fixtures and two
  * recorded corpora to say the same thing in a different word.
  */
-export function tuiInventory(themeName, doctrines = null, excluded = []) {
-  const { items } = renderAll(makeCfg(), themeName);
+export function tuiInventory(themeName, doctrines = null, excluded = [], cfg = makeCfg()) {
+  const { items } = renderAll(cfg, themeName);
   const registry = loadRegistry();
   const agents = [];
   const skills = [];
