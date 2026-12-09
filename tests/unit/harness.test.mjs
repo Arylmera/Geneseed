@@ -764,12 +764,17 @@ test('every skill has one catalogue line of at most 80 characters, and no line i
 //   each part" / "design each part" made ownership and learn-mode read alike; a bare "big task"
 //   was pipeline's and wayfinder's ("too big"). A phrase that is merely CLOSE in meaning is out
 //   of reach of a text rule: that is the live routing eval's job (review E2), not this one's.
+// pipeline and workflow folded into parallel-agents (review E4): its line keeps the phrases that
+// routed to them, "crew", "agent pipeline" and "workflow script", so a host with no slash
+// command for the old names (Antigravity) still routes those asks.
 const ROUTED_PHRASES = [
   ['fix a bug', 'debug'],
   ['roast my code', 'geneseed-code-review'],
   ['roast me', 'roast-me'],
   ['worktree', 'worktree'],
-  ['crew', 'pipeline'],
+  ['crew', 'parallel-agents'],
+  ['agent pipeline', 'parallel-agents'],
+  ['workflow script', 'parallel-agents'],
   ['learn mode', 'learn-mode'],
   ['ownership', 'ownership'],
   ['big', 'wayfinder'],

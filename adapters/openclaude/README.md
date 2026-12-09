@@ -84,8 +84,8 @@ activity is filed under OpenClaude, not Claude.
 
 ## Not supported
 
-- **Workflows.** OpenClaude ships its `WorkflowTool` disabled, so the `workflow`
-  skill falls back to parallel agents, as on Bob.
+- **Workflows.** OpenClaude ships its `WorkflowTool` disabled, so the workflow page
+  of `parallel-agents` falls back to its fan-out, as on Bob.
 - **Hooks that need a model turn** are checked on no host. What was checked against
   OpenClaude itself, how and when, is in one place:
   [What is verified](../../docs/concepts/host-matrix.md#what-is-verified).

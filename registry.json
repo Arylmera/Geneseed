@@ -407,13 +407,6 @@
       "added": "2026-06-03",
       "last_verified": "2026-09-06"
     },
-    "skills/pipeline": {
-      "status": "approved",
-      "version": "1.0.0",
-      "owner": "Guillaume Lemer",
-      "added": "2026-07-13",
-      "last_verified": "2026-09-06"
-    },
     "skills/plan": {
       "status": "approved",
       "version": "1.0.0",
@@ -580,13 +573,6 @@
       "version": "1.0.0",
       "owner": "Guillaume Lemer",
       "added": "2026-06-11",
-      "last_verified": "2026-09-06"
-    },
-    "skills/workflow": {
-      "status": "approved",
-      "version": "1.0.0",
-      "owner": "Guillaume Lemer",
-      "added": "2026-06-09",
       "last_verified": "2026-09-06"
     },
     "skills/worktree": {

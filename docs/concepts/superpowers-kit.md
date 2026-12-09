@@ -16,7 +16,7 @@ Five of Geneseed's skills are **vendored, modified copies of the skills in [obra
 | `geneseed-code-review` | `requesting-code-review` |
 | `review-response` | `receiving-code-review` |
 
-`parallel-agents`, `pipeline` and the `reviewer` agent are core in every install. Foreman's Brief checklist, the worktree rule and the blind reviewer live in them, and they credit superpowers in both states.
+`parallel-agents` (with its pipeline page) and the `reviewer` agent are core in every install. Foreman's Brief checklist, the worktree rule and the blind reviewer live in them, and they credit superpowers in both states.
 
 ## Kit on
 

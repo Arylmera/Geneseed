@@ -231,7 +231,6 @@ const RETRO_CREDITED = {
   'skills/learn-mode.md': ['vibe-wise'],
   'skills/ownership.md': ['vibe-wise'],
   'skills/parallel-agents.md': [SP, MP],
-  'skills/pipeline.md': [SP],
   'skills/prototype.md': [MP],
   'skills/research.md': [MP],
   'skills/rule.md': ['mattpocock-skills-2509'],

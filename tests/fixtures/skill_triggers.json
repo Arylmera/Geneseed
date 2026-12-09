@@ -148,25 +148,18 @@
     { "query": "The export feature is done and merged, nice work", "should_trigger": false },
     { "query": "What version is this package at right now, and what was the last tag?", "should_trigger": false }
   ],
-  "pipeline": [
-    { "query": "Run a pipeline on this task: add rate limiting to the public API", "should_trigger": true },
-    { "query": "Spin up a crew, an analyst then a developer then a tester, to build the CSV export", "should_trigger": true },
-    { "query": "This is a big task that needs a security review, an architect and a developer in turn, use a crew", "should_trigger": true },
-    { "query": "Why is the GitHub Actions deploy pipeline failing on the build step?", "should_trigger": false },
-    { "query": "Fix the lint errors in package a, the doc typos in package b and the flaky test in package c, each independent, side by side", "should_trigger": false }
-  ],
   "parallel-agents": [
     { "query": "Three independent jobs: fix the lint errors in api, correct the doc typos, and de-flake the cli test. Fan them out to parallel agents", "should_trigger": true },
     { "query": "Update the copyright year in each of these eight packages, they don't touch each other, run them side by side with separate agents", "should_trigger": true },
     { "query": "Add input validation to the signup, billing and profile handlers; they share no files, so give each its own agent and run them at once", "should_trigger": true },
-    { "query": "Have an analyst scope this, then a developer implement it, then a tester verify it, each handed the previous one's output", "should_trigger": false },
-    { "query": "Rename the variable tmp to buffer in utils.js", "should_trigger": false }
-  ],
-  "workflow": [
+    { "query": "Run a pipeline on this task: add rate limiting to the public API", "should_trigger": true },
+    { "query": "Spin up a crew, an analyst then a developer then a tester, to build the CSV export", "should_trigger": true },
+    { "query": "This is a big task that needs a security review, an architect and a developer in turn, use a crew", "should_trigger": true },
     { "query": "Write a workflow script that fans the lint check out across all twelve packages and verifies each result in code", "should_trigger": true },
     { "query": "Use a workflow to run a find stage then a verify stage over every module, the control flow must be exact and repeatable", "should_trigger": true },
-    { "query": "Run these three independent fixes in parallel with separate agents, no script needed", "should_trigger": false },
-    { "query": "Spin up a crew, an analyst then a developer then a tester, to build the CSV export", "should_trigger": false }
+    { "query": "Have an analyst scope this, then a developer implement it, then a tester verify it, each handed the previous one's output", "should_trigger": true },
+    { "query": "Why is the GitHub Actions deploy pipeline failing on the build step?", "should_trigger": false },
+    { "query": "Rename the variable tmp to buffer in utils.js", "should_trigger": false }
   ],
   "refactor": [
     { "query": "Extract the validation logic in handleSubmit into its own function, behaviour must not change", "should_trigger": true },

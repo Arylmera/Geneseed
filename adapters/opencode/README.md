@@ -261,8 +261,8 @@ the script, not the model, drives the control flow.
   existing one is left as is. Failures are reported, never thrown into
   the session. `GENESEED_DEBUG=1` enables stderr logging.
 
-The matching `workflow` **skill** (in the rendered bundle) teaches the agent when
-to reach for the tool; the plugin is what actually executes the scripts.
+The workflow page of the `parallel-agents` **skill** (in the rendered bundle) teaches the
+agent when to reach for the tool; the plugin is what actually executes the scripts.
 
 ## Desktop notifications — the `notify` plugin
 

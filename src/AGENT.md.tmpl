@@ -161,8 +161,8 @@ Active packs: {{DOCTRINES_LIST}}{{EXCLUDED_RULES_LINE}}{{GATE_LINES}}
 | --- | --- |
 | [reviewer]({{DIR_AGENTS}}/reviewer.md) | a change is ready and needs a correctness + quality pass before merge |
 | [tester]({{DIR_AGENTS}}/tester.md) | you need tests written, run, or a failure diagnosed |
-| [developer]({{DIR_AGENTS}}/developer.md) | a [pipeline]({{DIR_SKILLS}}/pipeline.md) crew needs an implementer seat, or a ready design must become working code in an isolated worktree |
-| [crew-lead]({{DIR_AGENTS}}/crew-lead.md) | a [pipeline]({{DIR_SKILLS}}/pipeline.md) crew needs its lead |
+| [developer]({{DIR_AGENTS}}/developer.md) | a pipeline crew ([parallel-agents]({{DIR_SKILLS}}/parallel-agents.md)) needs an implementer seat, or a ready design must become working code in an isolated worktree |
+| [crew-lead]({{DIR_AGENTS}}/crew-lead.md) | a pipeline crew ([parallel-agents]({{DIR_SKILLS}}/parallel-agents.md)) needs its lead |
 | [architect]({{DIR_AGENTS}}/architect.md) | a task needs a design/plan before any code is written |
 | [docs]({{DIR_AGENTS}}/docs.md) | code is done and user-facing docs/READMEs must follow |
 | [security]({{DIR_AGENTS}}/security.md) | a change touches auth, input handling, secrets, or dependencies — or anything outward-facing is about to ship |
@@ -189,14 +189,14 @@ above, and converge the results yourself. Every handoff carries an **envelope** 
 the subtask goal, the inputs the {{AGENT}} needs, and its output contract — and the
 constraints travel with it: dispatched {{AGENTS}} commit only in their own worktree, never
 push, and never merge outside their own branch, so the push stays with you ({{DOCTRINE:consent-before-push}}), and an unfulfilled contract returns as a stated gap, never invented
-content. Where the host exposes a `workflow` tool, prefer the saved `dispatch`
-workflow ([workflow {{SKILL}}]({{DIR_SKILLS}}/workflow.md)); where it does not, run
-the same shape model-driven via the [parallel-agents {{SKILL}}]({{DIR_SKILLS}}/parallel-agents.md).
+content. Both shapes are in the [parallel-agents {{SKILL}}]({{DIR_SKILLS}}/parallel-agents.md):
+where the host exposes a `workflow` tool, prefer the saved `dispatch` workflow script;
+where it does not, run the same shape model-driven.
 <!-- LEAN:else -->
 Dispatched {{AGENTS}} commit only in their worktree, never push, never merge outside
 their own branch, so the push stays with you ({{DOCTRINE:consent-before-push}}), and an unfulfilled contract returns as a stated gap, never invented content. A
 multi-part goal goes through the [parallel-agents {{SKILL}}]({{DIR_SKILLS}}/parallel-agents.md)
-(or the [workflow {{SKILL}}]({{DIR_SKILLS}}/workflow.md) where the host has a workflow tool).
+(a workflow script where the host has a workflow tool).
 <!-- LEAN:end -->
 
 ---
@@ -212,7 +212,7 @@ multi-part goal goes through the [parallel-agents {{SKILL}}]({{DIR_SKILLS}}/para
 | --- | --- |
 | [codebase-design]({{DIR_SKILLS}}/codebase-design.md) | designing a module's interface, placing a seam, or needing the deep-module vocabulary; pinning domain terms in GLOSSARY.md or recording a hard-to-reverse decision as an ADR; auditing the repo for modules to deepen |
 | [wayfinder]({{DIR_SKILLS}}/wayfinder.md) | a chunk of work too big for one session, still in the fog — chart decision tickets before building |
-| [parallel-agents]({{DIR_SKILLS}}/parallel-agents.md) | several independent subtasks and a tool that runs subagents |
+| [parallel-agents]({{DIR_SKILLS}}/parallel-agents.md) | several independent subtasks and a tool that runs subagents; a crew of specialists in turn (pipeline); a deterministic workflow script |
 | [develop]({{DIR_SKILLS}}/develop.md) | implementing a feature, fixing a bug whose cause is known, or changing behaviour — failing test first, affected suite green, one committed slice at a time |
 | [worktree]({{DIR_SKILLS}}/worktree.md) | work must not share a tree with what is in flight — a crew, a second task, another session in this checkout |
 | [prototype]({{DIR_SKILLS}}/prototype.md) | a design question needs a runnable answer before real implementation |
@@ -238,8 +238,6 @@ multi-part goal goes through the [parallel-agents {{SKILL}}]({{DIR_SKILLS}}/para
 | [frontend-design]({{DIR_SKILLS}}/frontend-design.md) | building or reshaping a UI that should carry a deliberate point of view, not a templated default |
 | [handoff]({{DIR_SKILLS}}/handoff.md) | context filling, or passing work to another agent or session |
 | [roast-me]({{DIR_SKILLS}}/roast-me.md) | you want your own ask, plan or idea torn apart, brutally and actionably (code goes to code review) |
-| [workflow]({{DIR_SKILLS}}/workflow.md) | deterministic, code-driven orchestration of subagents (fan-out, find→verify, phased handoff) and the host exposes a workflow tool |
-| [pipeline]({{DIR_SKILLS}}/pipeline.md) | the user asks for a crew, or foreman mode needs several specialists (analyst → developer → tester) on one, isolated in its own worktree and merged on mechanical proof |
 | [loop]({{DIR_SKILLS}}/loop.md) | the user asks to run a loop |
 | [factory]({{DIR_SKILLS}}/factory.md) | carry one work item to an open PR through a factory |
 | [brick-forge]({{DIR_SKILLS}}/brick-forge.md) | a new or adapted loop brick |

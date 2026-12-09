@@ -1,12 +1,16 @@
 # {{SKILL}}: parallel-agents
 
 > {{DESC_PARALLEL_AGENTS}}
+<!-- aliases: pipeline, workflow; removed in 6.9.0 -->
 
 {{CREDIT:superpowers:skills/subagent-driven-development/SKILL.md}}
 
 {{CREDIT:mattpocock-skills:skills/engineering/implement-spec/SKILL.md}}
 
-**Trigger:** two or more independent subtasks with no shared state or ordering between them — and a tool that can run subagents. The units run side by side and never see each other's work; when one agent must build on what the previous one produced, that is a relay — use [pipeline](pipeline.md).
+**Trigger:** work for more than one agent, and a tool that can run subagents. Three shapes, each with its own page:
+- **A fan-out** — two or more independent subtasks with no shared state or ordering between them. The units run side by side and never see each other's work. This page.
+- **A pipeline crew** — the user asks for a pipeline or a crew, runs `/pipeline`, or foreman mode needs several specialists in turn: each agent builds on what the previous one produced, a relay in its own worktree → read [parallel-agents/pipeline.md](parallel-agents/pipeline.md).
+- **A workflow script** — deterministic, code-driven orchestration (fan-out, find→verify, phased handoff) on a host with a workflow tool, or the user runs `/workflow` → read [parallel-agents/workflow.md](parallel-agents/workflow.md).
 
 ## Procedure
 1. Confirm independence: the subtasks must not depend on each other's output or write the same files ({{DOCTRINE:one-writer-per-file}}). Write down each unit's **write set** — the files or globs it may change — and intersect them; an overlap runs in sequence or goes to one owner, and shared append files (registries, index tables, lockfiles, generated bundles) stay with you. If they're sequential or share state, use [plan](plan.md) instead.
