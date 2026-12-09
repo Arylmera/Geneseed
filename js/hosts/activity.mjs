@@ -49,11 +49,12 @@
  * deleting or moving anything itself.
  */
 import {
-  closeSync, fstatSync, lstatSync, mkdirSync, openSync, readFileSync, readdirSync, readSync,
+  closeSync, fstatSync, lstatSync, mkdirSync, openSync, readdirSync, readSync,
   renameSync, statSync, unlinkSync, writeFileSync,
 } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { readJsonObject as readJson } from '../lib/fs.mjs';
 import { parseIntStrict, stripWhitespace } from '../lib/text.mjs';
 // Neither is a new module on the hook path: `hosts.mjs` already imports both.
 import { gitRootOf, mainWorktreeOf } from '../core/gitref.mjs';
@@ -144,15 +145,6 @@ export function isLive(entry, now) {
   return pid === null || pidAlive(pid);
 }
 
-/** A JSON object from `p`, or `null` for a missing, garbage or non-object file. */
-function readJson(p) {
-  try {
-    const v = JSON.parse(readFileSync(p, 'utf8'));
-    return v && typeof v === 'object' && !Array.isArray(v) ? v : null;
-  } catch {
-    return null;
-  }
-}
 
 /** tmp + rename, so a reader never sees half a file; last writer wins. */
 function writeAtomic(file, obj) {

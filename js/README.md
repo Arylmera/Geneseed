@@ -180,8 +180,8 @@ into files users have committed, so change the test that states it in the same c
 
 | module | owns |
 |---|---|
-| `fs.mjs` | All disk and stdout/stderr writes. The single owner of the `\n` → `os.linesep` translation |
-| `json.mjs` | The int/float-preserving parser (`JsonNumber`) plus every dumps/repr renderer |
+| `fs.mjs` | All disk and stdout/stderr writes. The single owner of the `\n` → `os.linesep` translation. Also the null-on-failure JSON file readers, `readJsonMaybe` and `readJsonObject` |
+| `json.mjs` | The int/float-preserving parser (`JsonNumber`) plus every dumps/repr renderer, and `dget` (`dict.get`) |
 | `paths.mjs` | Case folding, ordering, containment, spelling, PATH lookup — the platform-shaped rules |
 | `text.mjs` | String primitives: `codePointLength`, `WHITESPACE`, `parseIntStrict`, `percentDecode` |
 | `udiff.mjs` | `geneseed diff`'s own difflib clone — the alignment IS the printed hunks — plus `splitLines` |

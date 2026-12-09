@@ -23,7 +23,7 @@
 import os from 'node:os';
 import path from 'node:path';
 
-import { isFile, readText } from '../lib/fs.mjs';
+import { isFile, readJsonObject as readJson } from '../lib/fs.mjs';
 import { isDict, isTruthy } from '../lib/json.mjs';
 import { loadJsonObject } from '../hosts/settings.mjs';
 import { loadAgentOverrides } from '../hosts/native.mjs';
@@ -79,9 +79,6 @@ function enrich(r, cat) {
   return r;
 }
 
-function readJson(p) {
-  try { const d = JSON.parse(readText(p)); return isDict(d) ? d : null; } catch { return null; }
-}
 
 /** `GET url` on loopback, no header at all, `PROBE_MS`; the parsed body or null. */
 async function probe(fetchFn, url) {

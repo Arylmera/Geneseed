@@ -43,7 +43,7 @@ import {
   isSharedCarrier, liveRecordedHooks, resolvePath,
 } from './hosts.mjs';
 import { registryRoots } from '../inspect/registry.mjs';
-import { printErr, readText, isFile, isDir } from '../lib/fs.mjs';
+import { printErr, readText, readJsonMaybe, isFile, isDir } from '../lib/fs.mjs';
 import { formatRepr, isDict } from '../lib/json.mjs';
 import { comparePaths } from '../lib/paths.mjs';
 import { bundleLeftovers, ownedWithin, recordedGates } from './owned.mjs';
@@ -70,12 +70,8 @@ export function readMaybe(p) {
   try { return readText(p); } catch { return null; }
 }
 
-/** `json.loads(...)` of a file, or null — Python catches JSONDecodeError and OSError alike. */
-export function readJsonMaybe(p) {
-  const txt = readMaybe(p);
-  if (txt === null) return null;
-  try { return JSON.parse(txt); } catch { return null; }
-}
+/** `json.loads(...)` of a file, or null. Its home is `js/lib/fs.mjs`; re-exported for its readers here. */
+export { readJsonMaybe } from '../lib/fs.mjs';
 
 // ---- the configured defaults ---------------------------------------------------------
 

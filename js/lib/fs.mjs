@@ -162,6 +162,21 @@ export function readText(path) {
 }
 
 /**
+ * `json.loads(...)` of a file, or null. `JSON.parse(readFileSync(...))` is the Node default, and
+ * it throws; Python's readers here catch JSONDecodeError and OSError alike, so a missing,
+ * unreadable or garbage file is "no value", never an exception. Any JSON value comes back.
+ */
+export function readJsonMaybe(p) {
+  try { return JSON.parse(readText(p)); } catch { return null; }
+}
+
+/** `readJsonMaybe`, narrowed to a JSON object: an array, a scalar or `null` in the file is null too. */
+export function readJsonObject(p) {
+  const v = readJsonMaybe(p);
+  return v && typeof v === 'object' && !Array.isArray(v) ? v : null;
+}
+
+/**
  * The last `bytes` of a file, decoded as `readText` decodes it, and the byte offset the window
  * began at (0: the whole file). A window that starts mid-line drops that partial line, cut at a
  * newline BYTE before decoding — so a multibyte character the window split falls in the dropped

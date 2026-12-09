@@ -257,6 +257,12 @@ export function isDict(v) {
 }
 
 /**
+ * Python's `dict.get(key, default)`. `obj.key ?? dflt` is the JS default, and it is wrong here: it
+ * also swallows an explicit `null` the file declared. A non-dict answers `dflt`, as a guard.
+ */
+export const dget = (obj, key, dflt) => (isDict(obj) && Object.hasOwn(obj, key) ? obj[key] : dflt);
+
+/**
  * `json.dumps(s)` for a STRING, with Python's default `ensure_ascii=True`.
  *
  * Every emitted `description:` line is built this way, and 44-50 of them per theme carry

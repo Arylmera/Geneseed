@@ -27,6 +27,7 @@ import {
 } from '../inspect/inventory.mjs';
 import { firstBlockquote } from '../hosts/native.mjs';
 import { readText, withDiscardableStderr, isDir, isFile } from '../lib/fs.mjs';
+import { dget } from '../lib/json.mjs';
 import { WIKI_NAMES, sharedPaths } from '../lib/machine-dir.mjs';
 import { comparePaths, normcase, within } from '../lib/paths.mjs';
 import { stripWhitespace } from '../lib/text.mjs';
@@ -42,9 +43,6 @@ export class NotFound extends Error {}
 
 /** A request body the route refuses on its content (a 400, not a 500): the caller can fix it. */
 export class BadRequest extends Error {}
-
-/** `??` would also swallow an explicit `null` the file declared; this does not. */
-export const dget = (obj, key, dflt) => (Object.hasOwn(obj, key) ? obj[key] : dflt);
 
 /**
  * The dir holding the viewed install's manifest — its host layer — or null when none is deployed.
@@ -199,6 +197,7 @@ const notebookDir = (state) => path.join(state.target, 'notebook');
  * code units, so `M` (0x4D) sorts before `a` (0x61) and the whole catalog comes back in a
  * different order. The `normcase` in the filter beside it only fixes matching, not
  * ordering — this is the other half.
+ * Not shared with `js/hosts/memory-files.mjs`'s `globMd`, which keeps readdir order and swallows every stat error.
  */
 function globMd(dir) {
   if (!isDir(dir)) return [];
@@ -323,14 +322,14 @@ function wikiPath(p) {
  * harness's generic JSONC loader.
  *
  * `resolvePath`, not merely `expanduser`: harmless here because `p` is consumed by `isFile`
- * and `mcpLoad` and never reaches a response body, and both of those follow symlinks and
+ * and `readJsoncObject` and never reaches a response body, and both of those follow symlinks and
  * resolve a relative path against the same cwd anyway.
  */
 function wikiManifest(state) {
   const cand = process.env.GENESEED_WIKI;
   const p = cand ? wikiPath(cand) : wikiFile(state);
   if (!p || !isFile(p)) return [];
-  const cfg = mcpLoad(p);
+  const cfg = readJsoncObject(p);
   const wikis = cfg.wikis;
   return Array.isArray(wikis) ? wikis : [];
 }
@@ -345,7 +344,7 @@ function wikiManifest(state) {
  * section listing nothing and the config item's `manifest` coming back empty, with no
  * error surfaced anywhere.
  */
-function mcpLoad(p) {
+function readJsoncObject(p) {
   if (!isFile(p)) return {};
   let text;
   try { text = readText(p); } catch { return {}; }
@@ -481,7 +480,7 @@ export function resolveLinks(state, body) {
  * caller falls back to the raw body.
  */
 function configManifest(name, p) {
-  const cfg = mcpLoad(p);
+  const cfg = readJsoncObject(p);
   if (WIKI_NAMES.includes(name)) {
     const wikis = cfg.wikis;
     return { kind: 'wiki', wikis: Array.isArray(wikis) ? wikis : [] };
