@@ -754,6 +754,48 @@ test('every skill has one catalogue line of at most 80 characters, and no line i
     ["[authoring] src/skill-descriptions.json has a line for 'no-such-skill', which is no skill"]);
 });
 
+// A catalogue line is the only text the host routes on, so a trigger phrase found in two lines
+// sends the request to either skill. Two rules, both on the literal text, case-insensitive and
+// at word boundaries (so "bug" does not match "bug-report"):
+// - every phrase a line QUOTES (the user's own words) appears in no other skill's line;
+// - each phrase below, one the user types and that once named two skills, appears in its
+//   owner's line and in no other. "fix a bug" was develop's and debug's; "roast" was
+//   geneseed-code-review's and roast-me's; "worktree" was pipeline's and worktree's; "decide
+//   each part" / "design each part" made ownership and learn-mode read alike; a bare "big task"
+//   was pipeline's and wayfinder's ("too big"). A phrase that is merely CLOSE in meaning is out
+//   of reach of a text rule: that is the live routing eval's job (review E2), not this one's.
+const ROUTED_PHRASES = [
+  ['fix a bug', 'debug'],
+  ['roast my code', 'geneseed-code-review'],
+  ['roast me', 'roast-me'],
+  ['worktree', 'worktree'],
+  ['crew', 'pipeline'],
+  ['learn mode', 'learn-mode'],
+  ['ownership', 'ownership'],
+  ['big', 'wayfinder'],
+];
+const linesHolding = (lines, phrase) => {
+  const re = new RegExp(`(?<![\\w-])${phrase.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\w-])`, 'i');
+  return Object.keys(lines).filter((id) => re.test(lines[id])).sort();
+};
+test('a quoted trigger phrase appears in one catalogue line only', () => {
+  const lines = skillDescriptions();
+  const shared = [];
+  for (const [id, line] of Object.entries(lines)) {
+    for (const [, phrase] of line.matchAll(/"([^"]+)"/g)) {
+      const holders = linesHolding(lines, phrase);
+      if (holders.length !== 1) shared.push(`"${phrase}" (${id}): ${holders.join(', ')}`);
+    }
+  }
+  assert.deepEqual(shared, []);
+  assert.ok(Object.values(lines).join('').split('"').length > 20, 'no quoted phrase was read');
+});
+for (const [phrase, owner] of ROUTED_PHRASES) {
+  test(`the trigger phrase "${phrase}" routes to ${owner} alone`, () => {
+    assert.deepEqual(linesHolding(skillDescriptions(), phrase), [owner]);
+  });
+}
+
 // A catalogued skill gets its line on every host; an uncatalogued one (a fixture, a skill not
 // listed yet) keeps the purpose + trigger composition. A vendored SKILL.md gets the line in
 // its frontmatter and keeps the upstream description as the first body line.

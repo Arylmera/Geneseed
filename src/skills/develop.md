@@ -4,10 +4,11 @@
 
 {{CREDIT:mattpocock-skills:skills/engineering/tdd/SKILL.md}}
 
-**Trigger:** implementing a feature, fixing a bug, or changing code behaviour in a
-repo that has (or should have) a test suite — before writing implementation code.
-Covers both the test-first cycle (red → green → refactor) and the cover-alongside
-case where the seam is only known once the change is made.
+**Trigger:** implementing a feature, fixing a bug whose cause is already known, or changing
+code behaviour in a repo that has (or should have) a test suite — before writing
+implementation code. A bug whose cause is not yet known goes to the
+[debug {{SKILL}}](debug.md) first. Covers both the test-first cycle (red → green → refactor)
+and the cover-alongside case where the seam is only known once the change is made.
 
 ## Procedure
 1. Orient on the project's own documentation for what you are about to touch
