@@ -50,7 +50,7 @@
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { readText, isFile, printOut } from '../lib/fs.mjs';
-import { gitRootOf, headCommit, currentBranch } from '../hosts/gitref.mjs';
+import { gitRootOf, headCommit, currentBranch } from '../core/gitref.mjs';
 import { loadCatalog } from '../loop/catalog.mjs';
 import { LOOP_FILE, parseLoopFile } from '../loop/state.mjs';
 import { loopInitAt } from '../loop/registry.mjs';

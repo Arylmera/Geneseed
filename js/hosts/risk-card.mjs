@@ -21,7 +21,7 @@
  * WHY ONLY ON STOP. The hook path is paid on every tool call (AGENTS.md); a turn ends once. Spawning git there
  * costs one diff per turn, and only when the session wrote a file in the repository.
  *
- * THE SCORE CAN ONLY RISE (`actualRisk`, js/loop/score.mjs): a file outside the write set, more
+ * THE SCORE CAN ONLY RISE (`actualRisk`, js/core/score.mjs): a file outside the write set, more
  * than 20 deleted lines, a `contracts` file. The gate speaks only when that rise makes the change
  * BLOCKING under the card's preset while the declaration was not: the session then owes the user
  * an approval. A declaration that was already blocking was the session's to get approved, and is
@@ -54,8 +54,8 @@ import { closeSync, existsSync, mkdirSync, openSync, readFileSync, readSync, sta
 import path from 'node:path';
 import { printOut as out, printErr as err } from '../lib/fs.mjs';
 import { NO_WINDOW } from '../lib/proc.mjs';
-import { actualRisk, declaredRisk, decide, DEFAULT_PRESET, parseNumstat, PRESETS } from '../loop/score.mjs';
-import { gitDirOf, gitRootOf, headCommit } from './gitref.mjs';
+import { actualRisk, declaredRisk, decide, DEFAULT_PRESET, parseNumstat, PRESETS } from '../core/score.mjs';
+import { gitDirOf, gitRootOf, headCommit } from '../core/gitref.mjs';
 import { recordGate } from './hooks.mjs';
 import { carriersFor, CARRIERS, DONE_GATE_DIR, HOSTS } from './hosts.mjs';
 import { contentKey, readTouches, samePath, sidKey, writtenSinceByOther } from './risk-touch.mjs';

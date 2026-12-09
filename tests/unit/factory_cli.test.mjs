@@ -12,7 +12,7 @@ import { spawnSync } from 'node:child_process';
 import { closeSync, copyFileSync, existsSync, mkdirSync, openSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { makeSandbox } from '../helpers/sandbox.mjs';
-import { headCommit } from '../../js/hosts/gitref.mjs';
+import { headCommit } from '../../js/core/gitref.mjs';
 
 const CLI = path.resolve(import.meta.dirname, '../../bin/geneseed-cli.mjs');
 const FIXTURES = path.resolve(import.meta.dirname, '../fixtures/factories');

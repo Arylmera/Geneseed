@@ -520,7 +520,7 @@ test('learn on Stop: no start in the transcript\'s head keeps the content-only r
 test('installMode and installPreset read what modeOfDir and trustOfDir read', async () => {
   const { modeOfDir, trustOfDir } = await import('../../js/hosts/installs.mjs');
   const { discoverNames } = await import('../../js/build/source.mjs');
-  const { PRESETS } = await import('../../js/loop/score.mjs');
+  const { PRESETS } = await import('../../js/core/score.mjs');
   const { installMode, installPreset } = await import('../../js/hosts/risk-card.mjs');
   assert.deepEqual(discoverNames('modes', 'direct'), ['direct', 'foreman'], 'a new mode: teach the hand copies to read it');
   assert.deepEqual(Object.keys(PRESETS).sort(), ['aggressive', 'balanced', 'prudent'], 'a new preset: teach the hand copies to read it');

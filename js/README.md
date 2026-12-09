@@ -1,6 +1,6 @@
 # `js/` — the module map
 
-Every module under `js/`, in eight folders. For how to prove a change, read the repo guide, [`AGENTS.md`](../AGENTS.md), first. This page is the address book: **what each one owns**, and
+Every module under `js/`, in ten folders. For how to prove a change, read the repo guide, [`AGENTS.md`](../AGENTS.md), first. This page is the address book: **what each one owns**, and
 **which file to open first** for a given task. It is not documentation of behaviour — every module
 has a docblock for that, and the docblock is the thing to read before editing.
 
@@ -20,6 +20,7 @@ js/build/     src/ + themes/  →  rendered text  →  a bundle  →  a per-host
 js/hosts/     where it stops being a renderer and touches the machine
 js/inspect/   the read-only half: doctor, status, diff, validate, catalog
 js/lib/       primitives, every one a deliberate divergence from the Node default
+js/core/      shared leaves that are not primitives: builtins only, read from several domains
 js/loop/      `geneseed loop` — the state machine over LOOP.md, and what it steps through
 js/factory/   `geneseed factory` — the state machine over FACTORY.md, one level above loops
 js/maintain/  lifecycle verbs that change an install that already exists
@@ -28,17 +29,16 @@ js/web/       the `geneseed web` console
 ```
 
 **Dependency direction is only partly one-way, and no test or doctor arm enforces any of it.**
-`lib/` is the one true leaf: it imports only Node builtins and itself, and every other folder
-imports it. A few modules sit just above it and are read from almost everywhere: `build/source.mjs`
-(the source paths, the rule canon, `aliasesOf`), `hosts/hosts.mjs` (the host config dirs) and
-`loop/score.mjs` (builtins only, by its docblock). Above those, the folders are domains, not
+`lib/` and `core/` are the true leaves: each imports only Node builtins and itself, and other
+folders import them. A few modules sit just above them and are read from almost everywhere:
+`build/source.mjs` (the source paths, the rule canon, `aliasesOf`) and `hosts/hosts.mjs` (the host
+config dirs). Above those, the folders are domains, not
 layers. These pairs import each other (relative imports between folders, measured 2026-10):
 
 | pair | edges A→B / B→A | the smaller direction |
 |---|---|---|
 | build ↔ hosts | 24 / 5 | hosts reads `build/source.mjs` (`installs`, `link`, `native`, `opencode`) and `build/version.mjs` (`opencode`) |
 | build ↔ inspect | 2 / 23 | `build/driver.mjs` records deploy roots in `inspect/registry.mjs`; `build/catalog.mjs` reads `inspect/inventory.mjs` |
-| build ↔ loop | 4 / 1 | `loop/catalog.mjs` reads `build/source.mjs` |
 | build ↔ ui | 2 / 2 | `ui/cli.mjs` reads `ROOT` from `build/source.mjs` and the generator's choice lists from `build/args.mjs` |
 | build ↔ web | 1 / 9 | `build/generate.mjs` lazily imports `web/daemon.mjs` to restart a stale console after `rebuild-all` |
 | hosts ↔ inspect | 1 / 36 | `hosts/installs.mjs` reads `inspect/registry.mjs`'s deploy roots |
@@ -103,7 +103,7 @@ user co-owns, and the hook verbs those emitted configs then run.
 | `hooks-done.mjs` | The done gate (#289): on Stop and SubagentStop, inside `learn` and before its spawn, judges a turn (a sub-agent's own, at SubagentStop, against each git root it wrote under) that edited files against the project's checks — blocks until `.geneseed/done-checks.txt`'s checks passed after the last edit; without that file, the inferred checks are advisory (a `systemMessage`, never a block) |
 | `done-checks.mjs` | Where the done gate's checks come from: `.geneseed/done-checks.txt`, else inferred from the git root's manifests (package.json scripts, pom.xml, Gradle, pyproject.toml, Cargo.toml, go.mod), each a group of accepted command forms; plus `doneLine`, the SessionStart line `context` prints. Spawn-free: `context` is in the CLI's closure. Twin: the OpenCode context plugin |
 | `hooks-learn.mjs` | The `learn` verb — Stop/SubagentStop/PreCompact distiller; the hook path's ONE spawn (`$GENESEED_LLM`, else the command of its `--learn-model`) |
-| `risk-card.mjs` | Direct mode's re-score: on Stop, inside `learn` and before the done gate, scores the real diff with the loop's arithmetic (`js/loop/score.mjs`). With no card (the mode text asks for none), it scores the files the session wrote against HEAD, in Direct mode under the install's preset, and blocks once per commit and kind of reason when that is blocking. With a `.geneseed/risk-card.json`, it scores the diff since the card's base and blocks once per card when the diff makes a non-blocking declaration blocking. Judges only a card the stopping session wrote last, and only the files it wrote (`risk-touch.mjs`); a file another agent changed first is asked about. Its verdict, its ownership read and its words are twinned into the OpenCode context plugin |
+| `risk-card.mjs` | Direct mode's re-score: on Stop, inside `learn` and before the done gate, scores the real diff with the loop's arithmetic (`js/core/score.mjs`). With no card (the mode text asks for none), it scores the files the session wrote against HEAD, in Direct mode under the install's preset, and blocks once per commit and kind of reason when that is blocking. With a `.geneseed/risk-card.json`, it scores the diff since the card's base and blocks once per card when the diff makes a non-blocking declaration blocking. Judges only a card the stopping session wrote last, and only the files it wrote (`risk-touch.mjs`); a file another agent changed first is asked about. Its verdict, its ownership read and its words are twinned into the OpenCode context plugin |
 | `risk-touch.mjs` | The risk re-score's write record: `rule-gate` appends each write target, with its content key before the write, to `<install>/notebook/done-gate/touched-<session>.jsonl`; a risk card write first gives `.geneseed/` its `.gitignore`. Another session's record untouched for 30 days is pruned when a Stop reads the folder. Spawn-free, never throws |
 | `opencode-run.mjs` | The learn model on OpenCode: `opencode run` isolated as a plain model call (an empty config and working folder, the user's providers and a tool-less agent passed in `OPENCODE_CONFIG_CONTENT`, `--title`, `--agent`, `--standalone` on V2), and the model an OpenCode install's config names (`small_model`, else `model`). Pure but for reading that config; `hooks-learn.mjs` makes the call |
 | `learn-command.mjs` | Pure, import-free: the learn hook's model command from `--host` and the `--learn-model` the emit bakes into its argv (`<cli> -p [--model <m>]`), and the model-id rule that keeps a shell character out of that command line |
@@ -121,7 +121,6 @@ user co-owns, and the hook verbs those emitted configs then run.
 | `memory-consolidate.mjs` | The store's cleanup: the batches of facts the learn model judges, its prompt, the reply parsed into merge, archive and re-topic actions, the plan (`memory/.consolidate-plan.json`: what was judged, what waits for the user), the backup inside the store, the apply through `writeMemories`, `restoreFact`, and when the automatic pass is due. No spawn: `hooks-learn.mjs` makes the model call, `geneseed memory` decides what waits |
 | `memory-search.mjs` | Pure, dependency-free BM25 over the stored facts: `learn`'s ALREADY STORED list (newest ten, then the best matches for the notes) and its near-duplicate guard on a create. Its block is a twin in the OpenCode learn plugin |
 | `geneseed-dir.mjs` | The Node writers into a project's `<git root>/.geneseed/`: the personal-by-default `.gitignore` (`GENESEED_GITIGNORE`, pinned to the two OpenCode copies), and the protected-checks seed every project emit runs (`seedProtectedChecks`: seed once when absent, then the user's — never recorded, rewritten or uninstalled). Never throws, never writes through a link. Spawn-free |
-| `gitref.mjs` | fs/path-only: `gitRootOf`, `gitDirOf`, `gitCommonDirOf`, `currentBranch`, `protectedBranches`, `stashExists`, `loopLaunched`, `headCommit` — read straight off `.git`, never spawn git. Shared by `hooks.mjs`'s git-gate, `loss.mjs` and `js/loop/cli.mjs`'s commit-message writer; `headCommit` by `js/factory/cli.mjs` (R2) |
 | `loss.mjs` | Law IV calibrated to real loss: `lossReason` decides whether a command would really lose data (protected branch, unpushed branch, dirty tree, stash, reflog, files git cannot restore) and fails closed. The gate path's one `git` spawn, reached only after `LOSS_CANDIDATE_RE` matched. Twin: the OpenCode guard plugin |
 | `settings.mjs` | Merges into user-owned `settings.json`/`opencode.json` (one `loadJsonObject` reader for all of them); the managed blocks live in `js/lib/managed-block-file.mjs` |
 | `shim.mjs` | The machine-wide hook shim: its path, body, liveness (`shimDead`, read on every CLI run), `hookPrefix`/`hookRunnerEntry`; and the web console's login launcher (`autostartState`/`autostartInstall`/`autostartRemove`). Kept cheap to import |
@@ -198,6 +197,22 @@ float `1.0` into one double, and that value gets written into a user's file. Do 
 library for `udiff.mjs`: it is not Myers, ties resolve to the earliest match. Every function in
 `paths.mjs` branches on `process.platform`, so green on one OS proves nothing about the other.
 
+## `js/core/` — the shared leaves
+
+Modules several domains read that are not `js/lib/` primitives: no Node default is wrong here, the
+code is the tool's own logic. Each imports node builtins and nothing else, so the hook path, the
+build driver and the CLI may all load it without pulling a domain in.
+
+| module | owns |
+|---|---|
+| `score.mjs` | The risk arithmetic: `WEIGHTS`, `PRESETS`, `declaredRisk`/`actualRisk`/`decide`, `parseNumstat`. Pure — no import but node builtins |
+| `gitref.mjs` | fs/path-only: `gitRootOf`, `gitDirOf`, `gitCommonDirOf`, `currentBranch`, `protectedBranches`, `stashExists`, `loopLaunched`, `headCommit` — read straight off `.git`, never spawn git. Shared by `hooks.mjs`'s git-gate, `loss.mjs` and `js/loop/cli.mjs`'s commit-message writer; `headCommit` by `js/factory/cli.mjs` (R2) |
+
+**Before editing:** `score.mjs` is imported by the build driver (the `--trust` choices), so it must
+stay free of every import but node builtins. `gitref.mjs` is on the hook path (`hooks.mjs`,
+`loss.mjs`, `hook-tap.mjs`) and its readers are copied into two OpenCode plugins by
+`tests/twins.mjs`: after an edit, `node tests/twins.mjs --write`.
+
 ## `js/loop/` — the loop engine
 
 `geneseed loop` — a state machine over a brick graph, persisted as a JSON block in `LOOP.md` at
@@ -207,14 +222,12 @@ transition, score and stop is computed here.
 | module | owns |
 |---|---|
 | `graph.mjs` | `checkGraph` — the rules a loop graph must satisfy before a node runs: nodes name real bricks, edges cover every outcome, `$close` is reachable, every cycle is inside a declared loop |
-| `score.mjs` | The risk arithmetic: `WEIGHTS`, `PRESETS`, `declaredRisk`/`actualRisk`/`decide`, `parseNumstat`. Pure — no import but node builtins |
 | `catalog.mjs` | `loadCatalog` — bricks, loop templates and factories from shipped/global/project origins, later overrides earlier BY NAME |
 | `state.mjs` | The engine itself: `initState`, `nextStep`, `scoreDeclared`/`scoreDiff`, `recordOutcome`, `decideAwaiting`, `renderLoopFile`/`parseLoopFile` |
 | `cli.mjs` | `geneseed loop check\|init\|next\|score\|record\|decide` — the only face either a model or a human reaches this engine through |
 | `registry.mjs` | `loops.json` under XDG — the launched-loop identity list `loop init` records into and the Active tab's `activeLoops`/`setLoopPreset` read and rewrite |
 
-**Before editing:** `score.mjs` is imported by the build driver (the `--trust` choices), so it must
-stay free of every import but node builtins and `graph.mjs`. `state.mjs` excludes `LOOP.md` itself
+**Before editing:** the risk arithmetic is `js/core/score.mjs`, not a module here. `state.mjs` excludes `LOOP.md` itself
 (and its own atomic-write sibling, `LOOP.md.tmp`) from every score and every read-brick porcelain
 check — it is the engine's own bookkeeping, never part of the work being scored. Every LOOP.md
 write goes through `state.mjs`'s `writeLoopFile`, never a bare `writeText`, so a killed process

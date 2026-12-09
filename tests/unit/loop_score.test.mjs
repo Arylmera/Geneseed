@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   WEIGHTS, PRESETS, declaredRisk, parseNumstat, actualRisk, decide, worst, globMatch,
-} from '../../js/loop/score.mjs';
+} from '../../js/core/score.mjs';
 
 test('the weights are the approved taxonomy', () => {
   assert.deepEqual({ ...WEIGHTS }, {

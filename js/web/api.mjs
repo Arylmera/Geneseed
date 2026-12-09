@@ -28,7 +28,7 @@ import {
   trustOfDir, sharedTierOfDir, contextWindowOfDir, tiersOfDir, strandedGatesOf,
   postureOfDir, readJsonMaybe, readMaybe, themeOfDir,
 } from '../hosts/installs.mjs';
-import { PRESETS } from '../loop/score.mjs';
+import { PRESETS } from '../core/score.mjs';
 import { loadCatalog, catalogProblems } from '../loop/catalog.mjs';
 import { activeLoops, runningLoops, sameRoot } from '../loop/registry.mjs';
 import { listFactories } from '../factory/registry.mjs';

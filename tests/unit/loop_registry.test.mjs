@@ -12,7 +12,7 @@ import path from 'node:path';
 import { makeSandbox } from '../helpers/sandbox.mjs';
 import { registryPath, recordLoop, activeLoops, setLoopPreset, loopInitAt } from '../../js/loop/registry.mjs';
 import { initState, renderLoopFile, parseLoopFile } from '../../js/loop/state.mjs';
-import { PRESETS } from '../../js/loop/score.mjs';
+import { PRESETS } from '../../js/core/score.mjs';
 
 // A minimal but real graph: one node, inside its own declared iteration loop, closing on
 // `pass`. Enough for `initState` to produce a genuine LOOP.md — this test is about the

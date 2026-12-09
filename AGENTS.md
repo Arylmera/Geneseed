@@ -188,7 +188,7 @@ a row of `TWINS` in `tests/twins.mjs` — that table is the list, do not restate
 a block between marker comments (the loss gate, the gate texts, the shell-write reader with
 `shellReading`, the test-weakening rules, the done-check tables, the ownership manifests and
 refusal texts), one named declaration (`runsUnpiped`, the fs-only git readers of
-`js/hosts/gitref.mjs`) and a one-line constant (`.geneseed/.gitignore`'s text, `WIKI_NAMES`).
+`js/core/gitref.mjs`) and a one-line constant (`.geneseed/.gitignore`'s text, `WIKI_NAMES`).
 The original is in `js/`, except for the helpers the plugins share among themselves
 (`resolvePath`, `sovereignBypass`, `readsTier`, …), whose home is `geneseed-guard.js`. After
 changing an original, `node tests/twins.mjs --write`; `--check` names a copy that drifted, and

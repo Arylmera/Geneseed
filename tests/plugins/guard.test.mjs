@@ -404,7 +404,7 @@ test("the gate text twin block is byte-identical to js/hosts/hooks-prims.mjs", a
   assert.equal(cut(guardSrc), cut(hookSrc), "the guard's gate text block drifted from js/hosts/hooks-prims.mjs")
 })
 
-// The guard's fs-only git readers are js/hosts/gitref.mjs's, copied verbatim: twin rows in
+// The guard's fs-only git readers are js/core/gitref.mjs's, copied verbatim: twin rows in
 // tests/twins.mjs, held byte for byte by tests/plugins/helper_parity.test.mjs.
 
 // Not a verb, or not a loss: `--staged` ALONE only unstages, an un-forced `branch --delete`

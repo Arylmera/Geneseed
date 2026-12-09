@@ -13,7 +13,7 @@ import {
 import { spawnHook } from '../helpers/hook_run.mjs';
 import { SECRET_RE, tailReader } from '../../js/hosts/hooks-prims.mjs';
 import { cmdLearn, notesRootsOf } from '../../js/hosts/hooks-learn.mjs';
-import { gitRootOf } from '../../js/hosts/gitref.mjs';
+import { gitRootOf } from '../../js/core/gitref.mjs';
 
 const withDir = async (fn) => {
   const sb = makeSandbox('specfb-');

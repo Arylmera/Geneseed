@@ -40,7 +40,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, unlinkSync,
 import path from 'node:path';
 
 import { machineDir } from '../lib/machine-dir.mjs';
-import { gitRootOf } from './gitref.mjs';
+import { gitRootOf } from '../core/gitref.mjs';
 import { normcase } from '../lib/paths.mjs';
 import { sovereignBypass } from './hosts.mjs';
 

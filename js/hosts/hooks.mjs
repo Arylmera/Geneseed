@@ -68,7 +68,7 @@ import {
 } from './hosts.mjs';
 import {
   currentBranch, gitCommonDirOf, gitRootOf, loopLaunched, mainWorktreeOf, protectedBranches,
-} from './gitref.mjs';
+} from '../core/gitref.mjs';
 import { LOSS_CANDIDATE_RE, catastrophic, lossReason, stripStructure } from './loss.mjs';
 import {
   readStdin, SECRET_RE, SECRET_FILES, DONE_LIST, diffBlocks, isTestPath, weakenedBy, editPairs,
@@ -115,7 +115,7 @@ const MAX_COMMAND_CHARS = 64 * 1024;
 // false allow publishes. So the exemption holds only when the ENTIRE command is built from
 // forms read in full below, on a branch a loop was actually launched on (LOOP.md's state
 // marker, left by `geneseed loop init` — not just a name starting with `loop/`, which anyone
-// can type). `currentBranch`/`gitRootOf`/`loopLaunched` live in `./gitref.mjs` — the one
+// can type). `currentBranch`/`gitRootOf`/`loopLaunched` live in `../core/gitref.mjs` — the one
 // fs-only reader this file shares with `js/loop/cli.mjs`'s commit-message writer.
 
 

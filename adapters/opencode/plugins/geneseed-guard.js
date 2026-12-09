@@ -100,7 +100,7 @@ const norm = (p) => {
   return process.platform === "win32" ? s.toLowerCase() : s
 }
 // A linked git worktree of an excluded repo is excluded too, wherever it sits on disk — twin of
-// js/hosts/gitref.mjs `mainWorktreeOf`: the worktree's `.git` FILE names its gitdir, whose
+// js/core/gitref.mjs `mainWorktreeOf`: the worktree's `.git` FILE names its gitdir, whose
 // `commondir` names the shared `.git`; that directory's parent is the main worktree. null for
 // a main worktree, a submodule, a bare repo's worktree, or anything malformed.
 async function mainWorktreeOf(dir) {
@@ -417,7 +417,7 @@ const SHELL_BLOCK_RE = [
 // on state is decided here. `tool.execute.before` has no ask tier, so a real loss is BLOCKED —
 // the Bob behaviour — and `GENESEED_GUARD=warn` downgrades it to a log line.
 //
-// The fs-only readers below are js/hosts/gitref.mjs's (gitRootOf, gitDirOf, gitCommonDirOf,
+// The fs-only readers below are js/core/gitref.mjs's (gitRootOf, gitDirOf, gitCommonDirOf,
 // currentBranch, protectedBranches, stashExists) and the block between the twin markers is
 // js/hosts/loss.mjs, all verbatim: `node tests/twins.mjs --write` copies them, so edit the
 // original. Their house style (semicolons, single quotes) is the original's.
@@ -2884,7 +2884,7 @@ function ownershipBlock(p, sessionID) {
     let personal = ""
     // In the MAIN worktree (the hook twin's `mainWorktreeOf(root) ?? root`): the shared `.git`'s
     // parent, else this root (a main worktree, a submodule, a bare common dir, a bad link).
-    // Sync equivalent of this plugin's async `mainWorktreeOf` and js/hosts/gitref.mjs
+    // Sync equivalent of this plugin's async `mainWorktreeOf` and js/core/gitref.mjs
     // `mainWorktreeOf`; the parity table in tests/plugins/ownership_guard.test.mjs pins all three.
     let home = root
     try { const c = gitCommonDirOf(root); if (path.basename(c) === ".git") home = path.dirname(c) } catch { /* this root */ }

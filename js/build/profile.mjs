@@ -13,7 +13,7 @@ import path from 'node:path';
 
 import { DEFAULT_CONTEXT_WINDOW, DEFAULT_LEARN, DEFAULT_TIERS, GATE_SWITCHES, PACK_ORDER, loadKits } from './source.mjs';
 import { migrateCouncilKit, migrateSuperpowersKit } from '../maintain/kit-migration.mjs';
-import { DEFAULT_PRESET } from '../loop/score.mjs';
+import { DEFAULT_PRESET } from '../core/score.mjs';
 import { CLAUDE_STYLE, GLOBAL_MANIFEST, HOSTS } from '../hosts/hosts.mjs';
 import {
   EMIT_FOR, EMIT_HOST_SCOPE, contextWindowOfDir, defaultMode, defaultPosture, defaultTheme, doctrinesForBuild,

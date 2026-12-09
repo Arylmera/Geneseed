@@ -30,7 +30,7 @@ import {
   CONTEXT_WINDOWS, DEFAULT_CONTEXT_WINDOW, DEFAULT_LEARN, DEFAULT_TIERS, LEARN_CHOICES, TIERS_CHOICES, discoverNames, GATE_SWITCHES, knownRuleIds, knownSkillIds, linkedSkillIds, loadKits, PACK_ORDER, ROOT,
 } from '../build/source.mjs';
 import { installProfile, setupBuildArgs } from '../build/profile.mjs';
-import { PRESETS } from '../loop/score.mjs';
+import { PRESETS } from '../core/score.mjs';
 import { HOSTS } from '../hosts/hosts.mjs';
 import { installState, themeFiles } from '../hosts/installs.mjs';
 import { isDir, printErr, printOut } from '../lib/fs.mjs';

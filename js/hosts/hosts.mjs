@@ -21,7 +21,7 @@ import { printErr, withDiscardableStderr, isDir, isFile, readText } from '../lib
 import { toPlatformPath, normcase } from '../lib/paths.mjs';
 import { sharedPaths, machineDir } from '../lib/machine-dir.mjs';
 import { blockOf } from '../lib/managed-block.mjs';
-import { gitRootOf, mainWorktreeOf, trackedFiles } from './gitref.mjs';
+import { gitRootOf, mainWorktreeOf, trackedFiles } from '../core/gitref.mjs';
 
 /** The marker a project built `--shared-tier on` carries, and its one reader. The OpenCode context plugin holds a copy. */
 export const SHARED_TIER_LINE = 'Shared tier: on';

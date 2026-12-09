@@ -44,7 +44,7 @@ import { writeText, readText, isDir, isFile } from '../lib/fs.mjs';
 import { parseJson, jsonDumpsIndent } from '../lib/json.mjs';
 import { normcase } from '../lib/paths.mjs';
 import { parseLoopFile, writeLoopFile, renameWithRetry, reviewOf, LOOP_FILE } from './state.mjs';
-import { PRESETS } from './score.mjs';
+import { PRESETS } from '../core/score.mjs';
 
 const SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000;
 

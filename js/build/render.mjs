@@ -42,7 +42,7 @@ import { SHARED_TIER_LINE } from '../hosts/hosts.mjs';
 import { PROJECT_NOTES_DIR } from '../hosts/spec-feedback.mjs';
 import { PORTABLE_MACHINE_DIR } from '../lib/machine-dir.mjs';
 import { VENDORED_SKILL_DIRS, vendoredWithCatalogueLine } from '../hosts/native.mjs';
-import { DEFAULT_PRESET, PRESETS, WEIGHTS } from '../loop/score.mjs';
+import { DEFAULT_PRESET, PRESETS, WEIGHTS } from '../core/score.mjs';
 
 /** Document STRUCTURE is theme-INDEPENDENT — mirrors `_build_render.STRUCTURE`. */
 export const STRUCTURE = {

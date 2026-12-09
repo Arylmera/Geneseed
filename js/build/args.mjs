@@ -16,7 +16,7 @@ import {
 } from './source.mjs';
 // The loop engine's trust presets — the `--trust` choices. `score.mjs` imports nothing, which is
 // what lets it sit inside this module's `child_process` ban.
-import { DEFAULT_PRESET, PRESETS } from '../loop/score.mjs';
+import { DEFAULT_PRESET, PRESETS } from '../core/score.mjs';
 
 /** The nine `--emit` choices: a plain bundle, then a project and a global emit per host. */
 export const EMITS = ['files', 'opencode', 'opencode-global', 'claude', 'claude-global',

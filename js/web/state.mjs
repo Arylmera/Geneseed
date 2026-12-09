@@ -18,7 +18,7 @@ import {
 import { doctorCollect } from '../inspect/doctor.mjs';
 import { isDoctorNote } from '../inspect/scan.mjs';
 import { emitOf, pickedInstall } from '../inspect/status.mjs';
-import { DEFAULT_PRESET } from '../loop/score.mjs';
+import { DEFAULT_PRESET } from '../core/score.mjs';
 import { readText, isFile } from '../lib/fs.mjs';
 import { stripWhitespace } from '../lib/text.mjs';
 import { inventoryFor } from './catalog.mjs';

@@ -24,7 +24,7 @@ import {
 } from 'node:fs';
 import path from 'node:path';
 import { SECRET_RE, splitLines } from './hooks-prims.mjs';
-import { gitCommonDirOf, gitRootOf, mainWorktreeOf } from './gitref.mjs';
+import { gitCommonDirOf, gitRootOf, mainWorktreeOf } from '../core/gitref.mjs';
 
 // ---- spec-feedback twin: BEGIN — adapters/opencode/plugins/geneseed-learn.js carries everything down
 // to the END marker verbatim, with `export ` dropped (`node tests/twins.mjs --write` after a change).

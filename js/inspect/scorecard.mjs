@@ -39,7 +39,7 @@
 import { existsSync, readdirSync, statSync } from 'node:fs';
 import path from 'node:path';
 
-import { gitRootOf, trackedFiles } from '../hosts/gitref.mjs';
+import { gitRootOf, trackedFiles } from '../core/gitref.mjs';
 import { isDir, isFile, printErr, printOut, readText, writeText } from '../lib/fs.mjs';
 import { ALL_CHECKS } from './scorecard-checks.mjs';
 import { badgeUrl, renderSvg } from './scorecard-svg.mjs';

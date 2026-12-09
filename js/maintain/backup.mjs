@@ -38,7 +38,7 @@ import { DONE_GATE_DIR, EXCLUDES_FILE, GATE_LEDGER, GATE_LEDGER_ROTATED, GLOBAL_
 import { consolidateMemory, indexNotes, readFoldState } from '../hosts/memory-files.mjs';
 import { hashesOf, ownedState } from '../hosts/owned.mjs';
 import { EMIT_HOST_SCOPE, installState, installTargets } from '../hosts/installs.mjs';
-import { gitRootOf, trackedFiles } from '../hosts/gitref.mjs';
+import { gitRootOf, trackedFiles } from '../core/gitref.mjs';
 import { STATE_DIR } from '../hosts/store-watch.mjs';
 import { RUNS_LEDGER, USAGE_LEDGER } from '../hosts/usage.mjs';
 import { printErr, printOut, writeBytes, writeTextAtomic } from '../lib/fs.mjs';

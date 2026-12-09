@@ -13,7 +13,7 @@ import { POST_ROUTES, POST_ROUTES_CONVENTION, STATE_ROUTES } from '../../js/web/
 import { recordLoop } from '../../js/loop/registry.mjs';
 import { recordFactory } from '../../js/factory/registry.mjs';
 import { initFactory, renderFactoryFile } from '../../js/factory/state.mjs';
-import { PRESETS } from '../../js/loop/score.mjs';
+import { PRESETS } from '../../js/core/score.mjs';
 import { makeSandbox } from '../helpers/sandbox.mjs';
 import { webFixtureTeardown } from '../helpers/web_fixture.mjs';
 import {

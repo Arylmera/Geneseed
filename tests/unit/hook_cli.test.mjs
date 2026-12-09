@@ -735,7 +735,7 @@ test('the spawns in the hook entry are the model CLI and its one detached worker
 
 // THE TAP (js/hosts/hook-tap.mjs) is the one hook-path module no verb needs. THE RULE: the
 // entry reaches it, by its single dynamic import; it imports exactly two modules of this repo,
-// `./gitref.mjs` and `./hooks-prims.mjs`, both of which every gate already loads; and it brings
+// `../core/gitref.mjs` and `./hooks-prims.mjs`, both of which every gate already loads; and it brings
 // nothing that can start a process. So a tapped hook parses one small file more, and an
 // untapped one parses none (tests/unit/hook_tap.test.mjs holds the guard on the variable).
 test('the hook tap is in the hook entry\'s closure, and brings two modules the gates already load', () => {
@@ -743,7 +743,7 @@ test('the hook tap is in the hook entry\'s closure, and brings two modules the g
   assert.ok(importClosure(path.join(ROOT, ...HOOK.split('/'))).has(tap), 'the hook entry no longer reaches the tap');
   const text = readFileSync(tap, 'utf8');
   assert.deepEqual([...text.matchAll(/from\s+'(\.[^']+)'/g)].map((m) => m[1]).sort(),
-    ['./gitref.mjs', './hooks-prims.mjs']);
+    ['../core/gitref.mjs', './hooks-prims.mjs']);
   assert.deepEqual([...text.matchAll(/import\(\s*'([^']+)'\s*\)/g)].map((m) => m[1]), [], 'the tap loads a module lazily');
   const gates = importClosure(path.join(ROOT, 'js', 'hosts', 'hooks.mjs'));
   for (const f of importClosure(tap)) {

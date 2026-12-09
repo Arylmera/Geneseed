@@ -34,7 +34,7 @@ import {
   existingSlugs, readFacts, writeMemories, consolidateMemory, appendAgentLesson, writeLearnLast, appendGateLog, gateEntries,
 } from './memory-files.mjs';
 import { captureSpecFeedback, projectNotesDir, subagentReport, turnReply } from './spec-feedback.mjs';
-import { gitRootOf } from './gitref.mjs';
+import { gitRootOf } from '../core/gitref.mjs';
 import { pickStored, storedLine } from './memory-search.mjs';
 import { learnCommandFor, llmTimeoutSeconds } from './learn-command.mjs';
 import { opencodeIsolation, opencodeUserConfig } from './opencode-run.mjs';

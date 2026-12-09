@@ -648,12 +648,12 @@ test("event hook: a compaction is counted and keeps the context it cut", async (
 // `root` is the top level of the checkout holding the session's own `directory` (a linked
 // worktree is its own root; none for a directory outside a repository, "/" included). The
 // plugin's factory input is not read for it. `repo` is the main checkout, read the way
-// js/hosts/gitref.mjs mainWorktreeOf reads it, and the root itself on a main checkout. Pinned
+// js/core/gitref.mjs mainWorktreeOf reads it, and the root itself on a main checkout. Pinned
 // against gitref on a fixture tree: a main repo and a linked worktree whose `.git` FILE names
 // `<main>/.git/worktrees/wt`. On Windows the directory may arrive with forward slashes, so that
 // is the form fed in.
-test("root/repo: the session directory's checkout, and the main checkout as js/hosts/gitref.mjs finds them", async () => {
-  const { gitRootOf, mainWorktreeOf } = await import("../../js/hosts/gitref.mjs")
+test("root/repo: the session directory's checkout, and the main checkout as js/core/gitref.mjs finds them", async () => {
+  const { gitRootOf, mainWorktreeOf } = await import("../../js/core/gitref.mjs")
   const box = makeSandbox("gs-act-root-").path
   try {
     const main = path.join(box, "main"), wt = path.join(box, "wt"), sub = path.join(wt, "src")
@@ -691,7 +691,7 @@ test("root/repo: the session directory's checkout, and the main checkout as js/h
 // file carry the same `{repo, path}` (the key /api/activity groups collisions on). The same
 // holds for OpenCode 2 (`setup`), whose instance directory is A or B.
 test("root/repo: each session's own checkout, whichever instance of a shared service writes it", async () => {
-  const { gitRootOf } = await import("../../js/hosts/gitref.mjs")
+  const { gitRootOf } = await import("../../js/core/gitref.mjs")
   const box = makeSandbox("gs-act-svc-").path
   const saved = process.env.OPENCODE_CONFIG_DIR
   process.env.OPENCODE_CONFIG_DIR = path.join(box, "config")
@@ -785,7 +785,7 @@ test("event hook: a path outside the root, or with no root, is null", async () =
   }
 })
 
-// The plugin's fs-only readers are js/hosts/gitref.mjs's, copied verbatim: twin rows in
+// The plugin's fs-only readers are js/core/gitref.mjs's, copied verbatim: twin rows in
 // tests/twins.mjs, held byte for byte by tests/plugins/helper_parity.test.mjs.
 
 // THE WRITE BATCH (P2). A streaming turn fires an event per text delta, and each one rewrote the

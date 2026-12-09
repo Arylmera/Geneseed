@@ -95,7 +95,7 @@ const norm = (p) => {
   return process.platform === "win32" ? s.toLowerCase() : s
 }
 // A linked git worktree of an excluded repo is excluded too, wherever it sits on disk — twin of
-// js/hosts/gitref.mjs `mainWorktreeOf`: the worktree's `.git` FILE names its gitdir, whose
+// js/core/gitref.mjs `mainWorktreeOf`: the worktree's `.git` FILE names its gitdir, whose
 // `commondir` names the shared `.git`; that directory's parent is the main worktree. null for
 // a main worktree, a submodule, a bare repo's worktree, or anything malformed.
 async function mainWorktreeOf(dir) {

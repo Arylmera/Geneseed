@@ -20,8 +20,8 @@ import path from 'node:path';
 import { readText, writeText, isFile, printOut } from '../lib/fs.mjs';
 import { loadCatalog, catalogProblems, parseBrick } from './catalog.mjs';
 import { checkGraph } from './graph.mjs';
-import { parseNumstat, DEFAULT_PRESET } from './score.mjs';
-import { gitRootOf, gitDirOf, currentBranch } from '../hosts/gitref.mjs';
+import { parseNumstat, DEFAULT_PRESET } from '../core/score.mjs';
+import { gitRootOf, gitDirOf, currentBranch } from '../core/gitref.mjs';
 import {
   initState, nextStep, scoreDeclared, scoreDiff, recordOutcome, decideAwaiting,
   writeLoopFile, parseLoopFile, LOOP_FILE,
