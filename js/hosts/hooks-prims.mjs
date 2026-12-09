@@ -724,7 +724,7 @@ export async function cmdActivity(args) {
 
 // The two output funnels, with Python's newline translation reproduced, are `printOut`/`printErr`
 // in `js/lib/fs.mjs` — they moved there in P5c, beside `writeText`, which is the same rule for
-// FILES, when `js/inspect/excludes.mjs` became the second caller; see that docblock for why the
+// FILES, when `js/hosts/excludes.mjs` became the second caller; see that docblock for why the
 // translation exists and which gate can see it. Each verb imports them as `out`/`err`.
 
 /** `Path.glob`/`rglob` order: `sorted()` over paths, which is case-folded on Windows. */

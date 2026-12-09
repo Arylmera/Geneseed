@@ -86,7 +86,7 @@ sequenceDiagram
 | FR-008 | A rule, profile or wiki that needs a decision waits in a draft. | A drafted rule stays in force on its host; only the `rule` skill or the console's Pending section decides | ✅ | `js/build/fold.mjs`, `js/build/rule-decide.mjs`, `src/skills/rule/approve.md` |
 | FR-009 | A project install may opt in to read the tier. | Off by default; read-only and labelled; cost stated | ✅ | `js/inspect/cost.mjs`, `js/hosts/hooks-context.mjs` |
 | FR-010 | The agent's memory is one fact per file, with a two-level index. | `geneseed memory list`, `rm` archive; `learn` updates and does not duplicate | ✅ | `js/hosts/memory-files.mjs`, `js/maintain/memory.mjs` |
-| FR-011 | A folder can silence every global install. | `geneseed exclude add`; effect on the next tool call | ✅ | `js/inspect/excludes.mjs` |
+| FR-011 | A folder can silence every global install. | `geneseed exclude add`; effect on the next tool call | ✅ | `js/hosts/excludes.mjs` |
 | FR-012 | Uninstall removes only what the manifest owns. | User files stay; the tier is never touched | ✅ | `js/maintain/uninstall.mjs` |
 | FR-013 | A clone updates itself with a checked pull; npm installs rebuild after an install. | A failed doctor rolls back; a doctor that cannot finish keeps the pull and rebuilds nothing | ✅ | `js/maintain/update.mjs` |
 | FR-014 | `doctor`, `status`, `diff` and `validate` report state without changing it. | No install write | ✅ | `js/inspect/` |

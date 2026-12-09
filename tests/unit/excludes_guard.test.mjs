@@ -30,7 +30,7 @@ import path from 'node:path';
 
 import {
   excludeAdd, excludeRemove, excludesSnapshot, cmdExclude,
-} from '../../js/inspect/excludes.mjs';
+} from '../../js/hosts/excludes.mjs';
 import { resolvePath, sovereignBypass } from '../../js/hosts/hosts.mjs';
 import { BOB_RULES_STUB } from '../../js/build/stubs.mjs';
 import { makeSandbox, sandboxProcessHome, restoreProcessHome } from '../helpers/sandbox.mjs';

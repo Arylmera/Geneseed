@@ -110,13 +110,13 @@ usually one promoted from a recurring memory. Review it by that date, then
 graduate it (remove the marker) or demote it back to memory.
 `;
 
-// Owned by `js/hosts/hosts.mjs` (the hook reads it there); re-exported for `js/inspect/excludes.mjs`.
+// Owned by `js/hosts/hosts.mjs` (the hook reads it there); re-exported for `js/hosts/excludes.mjs`.
 export { EXCLUDES_FILE };
 
 /**
  * `_build_render.EXCLUDES_STUB` — one long line, exactly as Python spells it.
  *
- * Exported since P5c because `js/inspect/excludes.mjs` reads it as the single source of the shape a
+ * Exported since P5c because `js/hosts/excludes.mjs` reads it as the single source of the shape a
  * missing or corrupt `excludes.json` degrades to, exactly as `_harness_exclude._read_excludes`
  * reads `build.EXCLUDES_STUB` rather than spelling `{"excludes": []}` a second time.
  */

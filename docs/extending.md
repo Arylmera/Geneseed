@@ -740,7 +740,7 @@ larger change than this list.
 12. The setup menu, `js/maintain/setup-options.mjs`: `EMIT_OPTIONS` *(pinned)*, appended after the
     last entry because the menu is answered by number; the host's display name, and its row in
     the "is it installed" detection table (`HOST_TOOLS` in `js/maintain/profile-apply.mjs`).
-13. `js/inspect/cost.mjs` (`userOnlyTest`, `catalogueChars`), `js/inspect/excludes.mjs` and
+13. `js/inspect/cost.mjs` (`userOnlyTest`, `catalogueChars`), `js/hosts/excludes.mjs` and
     `js/inspect/status.mjs`: each branches on the host id. So do `js/lib/node-floor.mjs` (the
     ask a gate prints below the Node floor, in the host's own verdict dialect), `js/inspect/doctor.mjs`
     (`learnCommandNotes`), `js/hosts/activity.mjs` (Bob's path and SessionStart special cases),

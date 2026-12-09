@@ -339,7 +339,7 @@ test('readRuns: a garbage or torn line is skipped', async () => {
 // `--scores` scores agents only, so the command line must name the agents section: none, or any
 // other, is refused with exit 2 and one stderr line, before any install is read.
 test('catalog --scores: refused without the agents section', async () => {
-  const { cmdCatalog } = await import('../../js/build/catalog.mjs');
+  const { cmdCatalog } = await import('../../js/inspect/catalog.mjs');
   const said = [];
   const write = process.stderr.write;
   process.stderr.write = (s) => { said.push(String(s)); return true; };

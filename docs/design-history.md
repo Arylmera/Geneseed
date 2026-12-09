@@ -459,7 +459,7 @@ pointer whatever the prose around it says. Dead **prose paths** are left as writ
   now has one owner for the primitive instead of two.
 - **The first NON-hook verb crosses, and it needed a third binary rather than a row in an
   existing table.** `harness exclude add|remove|list` — the sovereign-repo exclusions —
-  is now [`js/inspect/excludes.mjs`](../js/inspect/excludes.mjs) behind
+  is now [`js/hosts/excludes.mjs`](../js/hosts/excludes.mjs) behind
   [`bin/geneseed-cli.mjs`](../bin/geneseed-cli.mjs). The *reader* had been ported since P5a
   (`sovereignBypass` runs on every hook call); this is the writer, which maintains
   `excludes.json` across every global install and wires each host's native per-repo
@@ -538,7 +538,7 @@ pointer whatever the prose around it says. Dead **prose paths** are left as writ
   what replaces them, so they belong to the publish phase and not to this one.
 - **`diff` and `rebuild-all` cross** as [`js/inspect/diff.mjs`](../js/inspect/diff.mjs) and `cmdRebuildAll` in
   [`js/build/generate.mjs`](../js/build/generate.mjs), with the install detectors extracted to
-  [`js/hosts/installs.mjs`](../js/hosts/installs.mjs) and the registry to [`js/inspect/registry.mjs`](../js/inspect/registry.mjs).
+  [`js/hosts/installs.mjs`](../js/hosts/installs.mjs) and the registry to [`js/hosts/registry.mjs`](../js/hosts/registry.mjs).
   **Twelve of the 24 subcommands are now Node.**
   **A closure walk cannot see through the standard library either.** An `ast` walk puts
   `diff` at 252 LOC of marker and manifest reading, and the verb's *entire* user-visible

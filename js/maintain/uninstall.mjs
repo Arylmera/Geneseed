@@ -74,7 +74,7 @@ import { printOut, printErr, writeText, isFile, isDir } from '../lib/fs.mjs';
 import { isDict, jsonDumps } from '../lib/json.mjs';
 import { sharedPaths } from '../lib/machine-dir.mjs';
 import { archiveStore } from '../hosts/memory-files.mjs';
-import { hostGlobalInstalls } from '../inspect/excludes.mjs';
+import { hostGlobalInstalls } from '../hosts/excludes.mjs';
 import { isAbsolutePath } from '../lib/paths.mjs';
 
 const hostSpec = (host) => HOSTS.find((h) => h.host === host);
@@ -195,7 +195,7 @@ function unlinkOwned(base, owned, label = '', hashes = {}, force = false) {
       // `f"{rel} ({e})"`. `str(OSError)` and an `Error.message` word the same fault
       // differently, and no cell can reach this: it needs a file that exists, is a file, and
       // cannot be unlinked. Recorded rather than papered over — the same standing item
-      // `js/inspect/excludes.mjs` carries for its `could not remove <stub>` branch.
+      // `js/hosts/excludes.mjs` carries for its `could not remove <stub>` branch.
       failed.push(`${label}${rel} (${e && e.message ? e.message : e})`);
     }
   }
@@ -794,7 +794,7 @@ export function uninstallResolve(targetArg) {
 /**
  * `[host, configDir]` for each host's global dir that holds an install (`installState` not
  * absent) — the candidates a bare `uninstall` chooses from. The walk is `hostGlobalInstalls`
- * (`inspect/excludes.mjs`), its one owner; `version` and `diff` call it with their own marker.
+ * (`hosts/excludes.mjs`), its one owner; `version` and `diff` call it with their own marker.
  */
 export function globalInstalls() {
   return hostGlobalInstalls((host, dir) => installState(dir, host, 'global') !== 'absent');

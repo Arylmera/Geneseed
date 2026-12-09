@@ -30,7 +30,7 @@ import {
   archiveStore, consolidateMemory, draftChoiceHead, draftItem, draftRuleHead, existingSlugs, indexNotes, itemKey,
   MEMORY_SEED, parseRules, readFoldState,
 } from '../hosts/memory-files.mjs';
-import { foldExcludes } from '../inspect/excludes.mjs';
+import { foldExcludes } from '../hosts/excludes.mjs';
 import { recordOwnWrites } from '../hosts/store-watch.mjs';
 import { isDir, isFile, printErr, printOut, readText, writeTextAtomic } from '../lib/fs.mjs';
 import { jsonDumpsIndent } from '../lib/json.mjs';

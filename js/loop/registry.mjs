@@ -5,7 +5,7 @@
  * is a factory stage), so the Active tab can discover
  * a loop without scanning every worktree on the machine.
  *
- * WRITER CONVENTIONS, mirrored from `js/inspect/registry.mjs` (`installs.json`'s own registry)
+ * WRITER CONVENTIONS, mirrored from `js/hosts/registry.mjs` (`installs.json`'s own registry)
  * on purpose rather than invented fresh: `jsonDumpsIndent` because these rows are absolute
  * paths and a username carrying an accent writes one here (ensure_ascii matters); a
  * `<file>.tmp` + `renameWithRetry` (LOOP.md's own atomic rename, retried on a transient Windows

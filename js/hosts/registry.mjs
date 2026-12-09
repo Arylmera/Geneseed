@@ -16,7 +16,7 @@ import { existsSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, 
 import path from 'node:path';
 import os from 'node:os';
 
-import { expanduser, resolvePath } from '../hosts/hosts.mjs';
+import { expanduser, resolvePath } from './hosts.mjs';
 import { writeText, isFile, isDir } from '../lib/fs.mjs';
 import { parseJson, jsonDumpsIndent } from '../lib/json.mjs';
 import { toPlatformPath, within } from '../lib/paths.mjs';

@@ -33,17 +33,17 @@ js/web/       the `geneseed web` console
 folders import them. A few modules sit just above them and are read from almost everywhere:
 `build/source.mjs` (the source paths, the rule canon, `aliasesOf`) and `hosts/hosts.mjs` (the host
 config dirs). Above those, the folders are domains, not
-layers. These pairs import each other (relative imports between folders, measured 2026-10):
+layers. These pairs import each other (relative import statements between folders, counted
+2026-12-09 after the `core/` and RF3 moves):
 
 | pair | edges A→B / B→A | the smaller direction |
 |---|---|---|
-| build ↔ hosts | 24 / 5 | hosts reads `build/source.mjs` (`installs`, `link`, `native`, `opencode`) and `build/version.mjs` (`opencode`) |
-| build ↔ inspect | 2 / 23 | `build/driver.mjs` records deploy roots in `inspect/registry.mjs`; `build/catalog.mjs` reads `inspect/inventory.mjs` |
-| build ↔ ui | 2 / 2 | `ui/cli.mjs` reads `ROOT` from `build/source.mjs` and the generator's choice lists from `build/args.mjs` |
-| build ↔ web | 1 / 9 | `build/generate.mjs` lazily imports `web/daemon.mjs` to restart a stale console after `rebuild-all` |
-| hosts ↔ inspect | 1 / 36 | `hosts/installs.mjs` reads `inspect/registry.mjs`'s deploy roots |
+| build ↔ hosts | 52 / 6 | hosts reads `build/source.mjs` (`installs`, `link`, `native`, `opencode`), `build/version.mjs` (`opencode`) and `build/stubs.mjs`'s excludes shape (`excludes`) |
+| build ↔ maintain | 3 / 23 | `build/driver.mjs` and `build/profile.mjs` run `maintain/kit-migration.mjs`; `build/generate.mjs` reads `maintain/update.mjs` |
+| build ↔ web | 1 / 22 | `build/generate.mjs` lazily imports `web/daemon.mjs` to restart a stale console after `rebuild-all` |
+| inspect ↔ maintain | 4 / 6 | `inspect/diff.mjs` and `inspect/status.mjs` read `maintain/kit-migration.mjs`; `inspect/doctor.mjs` reads `kit-migration.mjs` and `maintain/profiles.mjs`. The other way, `maintain/setup.mjs`, `update.mjs`, `profile-apply.mjs` and `profiles.mjs` read `inspect/` |
 | ui ↔ web | 1 / 1 | `ui/menu.mjs` starts the daemon; `web/docs.mjs` renders `ui/cli.mjs`'s CLI reference |
-| maintain ↔ web | 1 / 7 | `maintain/update.mjs` lazily imports `web/daemon.mjs` for the same restart |
+| maintain ↔ web | 3 / 15 | `maintain/update.mjs` lazily imports `web/daemon.mjs` for the same restart; `maintain/setup.mjs` reads `web/state.mjs` |
 
 The only gates over the import graph are the transitive closure walks in
 `tests/unit/hook_cli.test.mjs`. They pin which modules the generator and CLI entries may pull
@@ -76,7 +76,6 @@ as a per-host install at project or global scope.
 | `args.mjs` | The generator's flag surface: `harness.config.json` defaults, the `--emit`/`--theme`/`--footprint` parse tables and choices, `-h`, and `die` (a throw, so `rebuild-all` survives one bad install) |
 | `generate.mjs` | CLI verbs `build`, `prompt`, `theme`, `rebuild-all` — the thin face over `driver.mjs` |
 | `profile.mjs` | An install's profile (`installProfile`, `setupBuildArgs`, `rebuildCommand`: every setting read back, and the argv that re-emits it) and the preserve guard: a build over an existing install refuses to change a setting it was not given, unless `--reset`. A leaf the driver may import; `generate.mjs` re-exports the three |
-| `catalog.mjs` | `geneseed catalog` — prints the shipped roster. Classifies nothing itself |
 | `export.mjs` | `geneseed export` — skills, agents and the constitution as catalogue entities for a shared library (`SKILL.md`/`AGENT.md` + `metadata.yaml`), shaped by a profile kept outside the repo. One way, claim-on-create, not an install |
 | `themes.mjs` | Maintainer-only `--sync-themes`: inserts `_TEMPLATE.json`'s missing keys into the committed themes |
 
@@ -127,6 +126,8 @@ user co-owns, and the hook verbs those emitted configs then run.
 | `native.mjs` | Capability specs → host-native subagents and skills. The impure half of the emit. `claimer`: claim-on-create, what an emit kept (`claim.kept`), and `--force` |
 | `opencode.mjs` | OpenCode-only extras: colour themes, primary agent, `/commands`, plugins, overrides stub |
 | `installs.mjs` | Detects deployed installs and reads back their theme, footprint, posture, mode and loop trust preset; `leftoversOf`, the files an install keeps that are not Geneseed's copy, read off the emit's record for the console |
+| `registry.mjs` | `installs.json` under XDG — the persistent deploy-root list `rebuild-all` re-emits into |
+| `excludes.mjs` | `geneseed exclude add|remove|list` — the WRITER for `excludes.json` and the shared list in the machine tier; `hosts.mjs` `sovereignBypass` reads both |
 | `mcp.mjs` | Reads each host's MCP config (`mcpServers`, or OpenCode's `mcp`) and where it lives — read-only since 2026-10: the user edits the file, Geneseed only shows it |
 | `link.mjs` | `geneseed link`/`unlink` — the PATH shim, and the only Windows USER-Path registry edit |
 | `owned.mjs` | Manifest rel -> path on disk decisions: `ownedWithin`, the containment boundary `uninstall.mjs` and the driver's prune both go through before acting on an `owned` list entry; and `bundleFiles`, the list a bundle keeps of the files it wrote (in `.geneseed-srcdirs.json`), which the build's prune and the OpenCode project uninstall remove by |
@@ -136,7 +137,8 @@ every arm exits 0, so one stray printed byte turns a blocking gate silently perm
 `hooks.mjs` or `hooks-prims.mjs` imports is paid on every tool call. `bin/geneseed-hook.mjs` loads
 one verb's module per process, so keep context and learn code out of the gate module. `hosts.mjs` is shared by the generator, the CLI and the
 hook path, so it must stay free of `child_process`. `installs.mjs` reads through `readMaybe`, which
-folds CRLF — a bare `readFileSync` here is a bug.
+folds CRLF — a bare `readFileSync` here is a bug. `registry.mjs` swallows its own errors on purpose: a registry
+hiccup must never fail a build.
 
 ## `js/inspect/` — the read-only half
 
@@ -154,13 +156,12 @@ Everything that inspects an already-built or already-deployed harness and report
 | `scan.mjs` | The shared walk/sort/strip/test primitives every `checks-*` uses. Owns no judgement itself |
 | `validate.mjs` | The `validate` verb (the generator's old `--validate-only`): renders a sandbox, scans it for tokens and dead links, own exit contract |
 | `inventory.mjs` | The one catalog walk and its taxonomy tables, read by status, the TUI and the web console |
+| `catalog.mjs` | `geneseed catalog` — prints the shipped roster. Classifies nothing itself |
 | `agent-scores.mjs` | `geneseed catalog agents --scores`: the outcome ledger read back, one row per agent and spec hash per active install. Read-only |
 | `status.mjs` | `geneseed status` and `version` — the panel data, counts, accent colour, version verdict |
 | `cost.mjs` | What one install injects every session, by part (root file, skill and agent lists, session files), in characters; owns `CARRIER_CEILING`, which the smoke test gates and the console draws, and `SKILL_LISTING_CEILING`, which the smoke test gates and the console draws on a Claude Code install |
 | `diff.mjs` | `geneseed diff` — what a deployed install has that a fresh render of `src/` does not |
-| `excludes.mjs` | `geneseed exclude add|remove|list` — the WRITER for `excludes.json` and the shared list in the machine tier; `hosts.mjs` `sovereignBypass` reads both |
 | `gates.mjs` | The gate ledger's read side: reads `notebook/gates.jsonl` and its rotated `gates.1.jsonl`, classes each record (asked you, sent the agent back, blocked, turn ended unproven), names its rule by principle, and is `geneseed gates`; `status` and `/api/gates` read through it |
-| `registry.mjs` | `installs.json` under XDG — the persistent deploy-root list `rebuild-all` re-emits into |
 | `scorecard.mjs` | `geneseed scorecard` — a port of the AI Harness Scorecard (upstream pinned in its docblock): the repo walk, the CI-YAML parsing, `assessRepo`, the text/JSON renderers. Pure: no spawn, no network |
 | `scorecard-yaml.mjs` | The YAML 1.1 subset the scorecard reads CI configs with, plus Python's `str()`/`bool()` over its values; `scorecard.mjs` re-exports it. Its ceiling is in its `ponytail:` note |
 | `scorecard-svg.mjs` | The scorecard as an SVG card for a README (`geneseed scorecard --svg`): grade plus one bar per pillar, deterministic so doctor can compare the committed card byte for byte |
@@ -169,8 +170,7 @@ Everything that inspects an already-built or already-deployed harness and report
 
 **Before editing:** every check returns an array of problem strings, empty when clean — and since
 deleting any check leaves a clean run **byte-identical**, each one is gated by a PLANTED FAULT, not
-by a comparison. `scan.mjs`'s `TOKEN_RE` must stay in step with `render.mjs`'s. `registry.mjs`
-swallows its own errors on purpose: a registry hiccup must never fail a build.
+by a comparison. `scan.mjs`'s `TOKEN_RE` must stay in step with `render.mjs`'s.
 
 ## `js/lib/` — the primitives
 
@@ -234,7 +234,7 @@ check — it is the engine's own bookkeeping, never part of the work being score
 write goes through `state.mjs`'s `writeLoopFile`, never a bare `writeText`, so a killed process
 cannot leave a torn file. `cli.mjs` may not spawn: git output is piped in on stdin by the model,
 never read by this entry. `registry.mjs` swallows its own errors on `recordLoop`/`activeLoops` on
-purpose, like `js/inspect/registry.mjs` — a registry hiccup must never fail `loop init` or a
+purpose, like `js/hosts/registry.mjs` — a registry hiccup must never fail `loop init` or a
 read — but `setLoopPreset` does not: a preset change the caller asked for must be reported when it
 fails. `activeLoops` saves the registry back only when the kept set actually changed (a pruned
 root, a loop newly seen finished or seen running again) — a routine poll from the Active tab must

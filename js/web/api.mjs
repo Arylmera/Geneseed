@@ -18,7 +18,7 @@ import { alwaysOnCost } from '../inspect/cost.mjs';
 import { installProfile } from '../build/generate.mjs';
 import { PRIMARY_AGENT_SRC } from '../build/driver.mjs';
 import { diffCollect, renderMemo } from '../inspect/diff.mjs';
-import { excludesSnapshot } from '../inspect/excludes.mjs';
+import { excludesSnapshot } from '../hosts/excludes.mjs';
 import { sessionStartSize } from '../hosts/hooks-context.mjs';
 import { CARRIERS, CLAUDE_STYLE, GLOBAL_MANIFEST, VERSION_MARKER } from '../hosts/hosts.mjs';
 import { factCount } from '../hosts/memory-files.mjs';

@@ -28,7 +28,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import {
   glyphs, GLYPH, dwidth, truncd, fit,
 } from '../../js/ui/tui.mjs';
-import { CATALOG_KINDS } from '../../js/build/catalog.mjs';
+import { CATALOG_KINDS } from '../../js/inspect/catalog.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const TUI_URL = pathToFileURL(path.join(ROOT, 'js', 'ui', 'tui.mjs')).href;

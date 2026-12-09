@@ -46,7 +46,7 @@ import {
   readJsonMaybe, readMaybe, renderedTier, themeOfDir,
 } from '../hosts/installs.mjs';
 import { hashesOf, ownedState, safeLeaf, textHash } from '../hosts/owned.mjs';
-import { hostGlobalInstalls as globalInstalls } from './excludes.mjs';
+import { hostGlobalInstalls as globalInstalls } from '../hosts/excludes.mjs';
 import { unifiedDiff, splitLines } from '../lib/udiff.mjs';
 import { printOut, printErr, readText, writeText, isFile } from '../lib/fs.mjs';
 import { NOTES_DIRS, sharedPaths } from '../lib/machine-dir.mjs';

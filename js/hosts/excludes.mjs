@@ -21,9 +21,9 @@ import { existsSync, mkdirSync, readdirSync, renameSync, rmdirSync, unlinkSync }
   from 'node:fs';
 import path from 'node:path';
 import { EXCLUDES_FILE, EXCLUDES_STUB, BOB_RULES_STUB, BOB_RULES_STUBS_RETIRED } from '../build/stubs.mjs';
-import { archiveStore } from '../hosts/memory-files.mjs';
-import { loadJsonObject, wireClaudeExcludes, unwireClaudeExcludes } from '../hosts/settings.mjs';
-import { GLOBAL_MANIFEST, HOSTS, resolvePath } from '../hosts/hosts.mjs';
+import { archiveStore } from './memory-files.mjs';
+import { loadJsonObject, wireClaudeExcludes, unwireClaudeExcludes } from './settings.mjs';
+import { GLOBAL_MANIFEST, HOSTS, resolvePath } from './hosts.mjs';
 import { readText, writeText, printOut, printErr, isDir, isFile, isOsError } from '../lib/fs.mjs';
 import { parseJson, jsonDumpsIndent, get, isDict } from '../lib/json.mjs';
 import { normcase, toPlatformPath } from '../lib/paths.mjs';
