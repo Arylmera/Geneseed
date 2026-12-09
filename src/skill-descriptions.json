@@ -46,7 +46,7 @@
   "research": "Needs current or external facts, not in the repo or the model: sourced answer.",
   "review-response": "Review feedback arrived, from a human or agent: verify each point, then act.",
   "roast-me": "\"Roast me\": tear apart the user's own ask, plan, idea or writing, not code.",
-  "rule": "\"Always\", \"never\", \"from now on\", \"remember that\", auto-merge on/off: record it.",
+  "rule": "\"Always\", \"never\", \"from now on\", auto-merge on/off: record it.",
   "security-audit": "Security review, threat model, \"is this safe\", auth or input change: audit it.",
   "ship": "Change committed and verified: open the pull request, or merge the branch.",
   "skill-forge": "Task repeats and no skill covers it, or a skill to sharpen, merge or retire.",
