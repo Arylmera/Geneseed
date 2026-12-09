@@ -45,9 +45,13 @@
 // and nothing the bundle's descriptions can fix. On OpenCode it matters more:
 // `OPENCODE_CONFIG_DIR` is ADDITIVE, and with only that set the operator's filesystem MCP server
 // was live and the agent listed a directory outside the sandbox. Isolation there is
-// `XDG_CONFIG_HOME` moved into the sandbox, so the global config is never found; the operator's
-// `provider` block (endpoints and model names, no secrets — keys live in OpenCode's data dir,
-// which stays put) is copied into the sandbox config so the session can still reach a model.
+// `XDG_CONFIG_HOME` moved into the sandbox, so the global config is never found, and
+// `OPENCODE_DISABLE_CLAUDE_CODE` keeps OpenCode 2 from loading `~/.claude/skills` and
+// `~/.claude/CLAUDE.md`. `~/.agents/skills` has no switch: the probe names it, and any skill there
+// with the name of one under test, when it starts. The operator's `provider`
+// block is copied into the sandbox config so the session can still reach a model; a key written
+// inline there is replaced by an `{env:NAME}` reference, and a stored login stays in the data dir,
+// which is not moved.
 // `--ambient` drops the isolation, to answer the other question: does the bundle still route on
 // THIS machine. Each host's built-in skills are present either way.
 //
@@ -149,6 +153,16 @@ function session(cmd, args, { cwd, env }, onEvent) {
   });
 }
 
+/** The installed OpenCode's major version, read once (`opencode --version` prints `v2.4.3` or `1.19.6`). */
+let ocMajor;
+function openCodeMajor() {
+  if (ocMajor === undefined) {
+    const v = spawnSync(resolveBin('opencode'), ['--version'], { encoding: 'utf8' }).stdout ?? '';
+    ocMajor = Number(/(\d+)\.\d+/.exec(v)?.[1] ?? 0);
+  }
+  return ocMajor;
+}
+
 const HOSTS = {
   claude: {
     model: 'sonnet',
@@ -188,8 +202,34 @@ const HOSTS = {
           const provider = JSON.parse(fs.readFileSync(realCfg, 'utf8')).provider;
           if (provider) cfg.provider = provider;
         }
+        // A provider may carry its key inline (`options.apiKey`). Written into the sandbox, that key
+        // outlived a run whose cleanup failed (2026-12-09: an orphan OpenCode 2 service held the
+        // folder open). So the sandbox file names an environment variable, OpenCode's own
+        // `{env:NAME}` form, and the key travels only in the session's environment.
+        let k = 0;
+        for (const p of Object.values(cfg.provider ?? {})) {
+          const key = p?.options?.apiKey;
+          if (typeof key !== 'string' || key.startsWith('{env:')) continue;
+          const name = `GENESEED_PROBE_KEY_${k++}`;
+          env[name] = key;
+          p.options.apiKey = `{env:${name}}`;
+        }
         env.XDG_CONFIG_HOME = path.join(sandbox, 'xdg');
         fs.mkdirSync(env.XDG_CONFIG_HOME);
+        // OpenCode 2 also loads `~/.claude/skills`, and `~/.claude/CLAUDE.md` when it finds no global
+        // AGENTS.md, which the moved config dir guarantees: the operator's own skills and harness
+        // joined the session. It finds the home through the OS, so moving HOME/USERPROFILE does not
+        // help (its log still watched the real folders); its own switch does.
+        env.OPENCODE_DISABLE_CLAUDE_CODE = '1';
+        // `~/.agents/skills` has no switch (none in 2.4.3's binary), so the isolation is partial there.
+        // Say so, and name any skill under test that a same-named skill in that folder could answer.
+        const agentsDir = path.join(os.homedir(), '.agents', 'skills');
+        const theirs = fs.existsSync(agentsDir) ? fs.readdirSync(agentsDir) : [];
+        if (theirs.length) {
+          const clash = skills.filter((s) => theirs.includes(s));
+          process.stderr.write(`[triggers] OpenCode still loads ${theirs.length} skill(s) from ${agentsDir}; ` +
+            `no switch turns that off.${clash.length ? ` Same name as a skill under test: ${clash.join(', ')}; a hit there may be theirs.` : ''}\n`);
+        }
         delete env.OPENCODE_CONFIG;
         delete env.OPENCODE_CONFIG_DIR;
         delete env.OPENCODE_CONFIG_CONTENT;
@@ -205,7 +245,11 @@ const HOSTS = {
       return env;
     },
     fired(query, want, out, env) {
-      return session('opencode', ['run', '--format', 'json', '-m', opt.model, query], { cwd: out, env },
+      // OpenCode 2 runs a session inside a shared background service unless `--standalone`. That
+      // service outlived the probe, kept the sandbox open, and is not this run's environment. V1
+      // has no such flag and refuses it.
+      const own = openCodeMajor() >= 2 ? ['--standalone'] : [];
+      return session('opencode', ['run', ...own, '--format', 'json', '-m', opt.model, query], { cwd: out, env },
         opencodeScorer(want, opt.turns));
     },
   },
