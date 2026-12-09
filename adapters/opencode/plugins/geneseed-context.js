@@ -2088,7 +2088,7 @@ async function projectDirs(dirs, root, cwd) {
 }
 
 // An `apply_patch` call names its targets only in `patchText` markers. Copied from
-// geneseed-guard.js (tests/plugins/helper_parity.test.mjs holds the copies equal); `from` is
+// adapters/opencode/shared/text.js (tests/plugins/helper_parity.test.mjs holds the copies equal); `from` is
 // the pre-move path of an `Update File` + `Move to`, `path` where the file lands.
 function patchSections(patchText) {
   const out = []

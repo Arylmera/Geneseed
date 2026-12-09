@@ -654,6 +654,11 @@ The `geneseed-` prefix and the `.js` suffix are mechanically load-bearing: the b
 
 No `registry.json` row, no `package.json` edit — `files[]` ships `adapters/` whole.
 
+A plugin cannot import a sibling, so a helper it shares with another plugin is a copy. Its home
+is a source file under `adapters/opencode/shared/` (never loaded, never installed: the emitters
+read only `plugins/` and `workflows/`), and its row goes in `PLUGIN_HELPERS` in `tests/twins.mjs`.
+Put a new shared helper there, not in a plugin, then run `node tests/twins.mjs --write`.
+
 ### 4b — A hook verb (claude + bob)
 
 The mechanical part: implement `cmd<Verb>` in its own `js/hosts/hooks-<verb>.mjs` (a gate shares `js/hosts/hooks-gate.mjs`); wire the command string in
