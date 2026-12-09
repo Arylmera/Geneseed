@@ -1,7 +1,7 @@
 # {{SKILL}}: debug
 
 > {{DESC_DEBUG}}
-<!-- aliases: ci-fix -->
+<!-- aliases: ci-fix; removed in 6.8.0 -->
 
 {{CREDIT:superpowers:skills/systematic-debugging/SKILL.md}}
 

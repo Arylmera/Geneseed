@@ -1281,7 +1281,7 @@ test('M6: claude-global moves an unowned old render aside, writes the alias, and
   const [stamp] = fs.readdirSync(path.join(cfg, 'archived-skills', 'repo-map'));
   assert.equal(read(cfg, 'archived-skills', 'repo-map', stamp, 'SKILL.md'), oldRender('repo-map'));
   // The folder freed, the alias claim held in the same emit: the next one has nothing to add.
-  assert.match(read(cfg, 'skills', 'repo-map', 'SKILL.md'), /^description: "Alias of document-project\."/m);
+  assert.match(read(cfg, 'skills', 'repo-map', 'SKILL.md'), /^description: "Alias of document-project, removed in 6\.8\.0\."/m);
   assert.ok(ownedOf(cfg).includes('skills/repo-map/SKILL.md'));
   const r2 = emit(home);
   assert.deepEqual(pruneLines(r2.stdout), [], r2.stdout);

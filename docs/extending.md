@@ -468,10 +468,15 @@ Two traps worth knowing before you write the spec:
   Library (`splitSkills` in `web/src/pages/Library.jsx`) with no warning.
 
 **Merging or removing a skill keeps its old name working.** When a skill absorbs another, put
-`<!-- aliases: old-name, other-old-name -->` on its own line under the surviving skill's purpose
-blockquote. Every host then answers `/old-name` with the merged skill's body. Claude Code,
-OpenClaude and Bob get a user-only `skills/<alias>/SKILL.md`, and OpenCode gets a
-`command/<alias>.md`. Neither form is counted as a skill. An install that excluded the old name
+`<!-- aliases: old-name, other-old-name; removed in X.Y.Z -->` on its own line under the surviving
+skill's purpose blockquote. `X.Y.Z` is the release that removes the old names: the minor after the
+release that ships the alias, so a name lives at least one full minor as an alias. Claude Code
+and OpenClaude then answer `/old-name` with the merged skill's body through a user-only
+`skills/<alias>/SKILL.md`; OpenCode and Bob get a `command/<alias>.md`. Antigravity gets
+neither: it has no user-only skill and no slash command. No form is counted as a skill, and each
+says in its description when the name goes. When that release comes, delete the names from the
+marker and add them to `RETIRED_ALIASES` in `js/build/source.mjs`, so an old `--exclude-skills`
+still maps to the merged skill. An install that excluded the old name
 now excludes the merged skill (`resolveSkillNames` in `js/build/source.mjs`), so a rebuild still
 works. A skill removed with no successor goes into `RETIRED_SKILL_IDS` in the same file: its
 exclusion is dropped with a notice instead of failing the rebuild, and the name can never be
@@ -479,7 +484,8 @@ used for a new skill. The one exception is a skill that comes back for the same 
 old exclusion keeps its meaning: `herdr` left the list when the terminal-tools kit brought it
 back. Such a name moves to `REVIVED_SKILL_IDS`, so an older build's unowned render under it is
 still moved aside on a canonical global emit, with the kit on or off. The doctor (`aliasProblems`) refuses an alias that is malformed, duplicated,
-already a skill, retired, or the name of an OpenCode command.
+already a skill, retired, or the name of an OpenCode command, a marker with no removal version,
+and an alias whose removal version the package has reached.
 
 **A rarely-needed half goes in a side file.** A skill body is paid in full every time the skill
 loads. A branch only some runs need, or a big reference, can move into

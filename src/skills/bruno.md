@@ -1,7 +1,7 @@
 # {{SKILL}}: bruno
 
 > {{DESC_BRUNO}}
-<!-- aliases: bruno-collection-generator, bruno-test-writer -->
+<!-- aliases: bruno-collection-generator, bruno-test-writer; removed in 6.8.0 -->
 
 **Trigger:** creating, converting, reorganising, or testing a [Bruno](https://www.usebruno.com/)
 collection (`.bru` files or OpenCollection YAML). That covers requests, folders,

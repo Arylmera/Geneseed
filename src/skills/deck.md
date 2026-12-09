@@ -1,7 +1,7 @@
 # {{SKILL}}: deck
 
 > {{DESC_DECK}}
-<!-- aliases: slides, presentation -->
+<!-- aliases: slides, presentation; removed in 6.8.0 -->
 
 **Trigger:** the user asks for a presentation, slides or a deck without naming a file format.
 An explicit `.pptx` request belongs to the host's pptx skill. To change an existing deck, edit

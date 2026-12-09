@@ -1,7 +1,7 @@
 # {{SKILL}}: geneseed
 
 > {{DESC_GENESEED}}
-<!-- aliases: opencode-theme -->
+<!-- aliases: opencode-theme; removed in 6.8.0 -->
 
 **Trigger:** the user mentions Geneseed, the harness, or `AGENT.md`, or asks to reinstall, update, upgrade, repair or re-run its install; asks how the install is set up; asks to change its theme, footprint, posture, mode, doctrine packs or excluded rules; asks for their own OpenCode colour theme or to tweak the shipped colours ("make me a theme", "a theme that matches my brand", "a darker/transparent version of this theme") — or you need to know what {{LAWS}}, {{AGENTS}}, or {{SKILLS}} this install carries.
 
