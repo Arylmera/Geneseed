@@ -297,6 +297,29 @@ export function isUserInvokedOnly(text) {
   return USER_INVOKED_RE.test(text);
 }
 
+/**
+ * A skill that runs in a forked subagent on Claude Code: `<!-- context: fork -->` in its source,
+ * rendered as `context: fork`. Its long output (a sourced answer, a token table) then stays out
+ * of the main context. The fork sees the skill text and its arguments, NOT the conversation, so
+ * the marker fits a skill whose input rides in the arguments or a file it reads: `research`, and
+ * `token-report`, which reads the session's transcript file. `security-audit` was left out on
+ * purpose (2026-12): "is this safe" is about the chat or the diff. Claude dialect only (Claude
+ * Code, OpenClaude): Bob, Antigravity and OpenCode document no such key. `FORK_MARKER_RE` is the
+ * comment's BODY, so the doctor's allow-list (`authorNoteProblems`) reads the same pattern.
+ */
+export const FORK_MARKER_RE = /^context:\s*fork$/;
+export function runsForked(text) {
+  return [...text.matchAll(/<!--([\s\S]*?)-->/g)].some((m) => FORK_MARKER_RE.test(m[1].trim()));
+}
+
+/** `text` with `context: fork` added as the last line of its frontmatter; unchanged without one. */
+function withForkContext(text) {
+  const m = /^---\r?\n[\s\S]*?\r?\n(?=---\r?\n)/.exec(text);
+  if (!m || /^context:/m.test(m[0])) return text;
+  const eol = text.includes('\r\n') ? '\r\n' : '\n';
+  return `${m[0]}context: fork${eol}${text.slice(m[0].length)}`;
+}
+
 /** `_build_emit._strip_skill_body_links`. */
 export function stripSkillBodyLinks(body) {
   return body.replace(SKILL_BODY_LINK_RE, '$1');
@@ -434,7 +457,24 @@ const COST_DENIED = [
  * with the webfetch marker (the researcher), which keeps the denylist (`readsEveryMcp`). Order
  * is emit order.
  */
-function claudeAgentFrontmatter(stem, text, model = null, effort = null) {
+/**
+ * Claude Code's `maxTurns`: a runaway guard, not a budget. Measured 2026-12 over 5 063 local
+ * subagent transcripts: developer peaked at 419 turns (99th percentile 323), reviewer at 91,
+ * researcher at 90, explorer at 52. Each cap sits about twice over its class's peak, so a seat
+ * stops only when it loops; a cap inside real work would return partial work with no proof.
+ * Derived from the `Read-only` phrase (`isReadonly`), so a new or kit agent needs no entry.
+ */
+export const MAX_TURNS = Object.freeze({ readonly: 200, writer: 800 });
+
+/**
+ * Skills preloaded into a seat on Claude Code (`skills:`): the whole skill is in its context from
+ * the first turn. The developer seat implements through the develop skill's cycle, so it gets it.
+ * Written only while the skill ships (`--exclude-skills` may drop it): the key must never name a
+ * skill the install lacks.
+ */
+const AGENT_SKILLS = Object.freeze({ developer: ['develop'] });
+
+function claudeAgentFrontmatter(stem, text, model = null, effort = null, shippedSkills = null) {
   const fm = [`name: ${stem}`, `description: ${jsonDumps(agentDescription(text))}`];
   // `model` is `agentModel(...).model`: the one precedence, resolved by the caller.
   if (model) fm.push(`model: ${model}`);
@@ -442,6 +482,9 @@ function claudeAgentFrontmatter(stem, text, model = null, effort = null) {
   // Claude Code only: OpenCode's nearest key (`variant`) names provider-specific variants, so a
   // marker there could name one the user's model lacks; the user's own `variant` override stays.
   if (effort) fm.push(`effort: ${effort}`);
+  fm.push(`maxTurns: ${isReadonly(text) ? MAX_TURNS.readonly : MAX_TURNS.writer}`);
+  const preload = (AGENT_SKILLS[stem] ?? []).filter((s) => shippedSkills?.has(s));
+  if (preload.length) fm.push(`skills: [${preload.join(', ')}]`);
   if (isReadonly(text) && !readsEveryMcp(text)) fm.push(`tools: ${claudeAllowed(text).join(', ')}`);
   else fm.push(`disallowedTools: ${claudeDenied(text).join(', ')}`);
   return fm;
@@ -976,6 +1019,9 @@ export function writeNativeLayer(items, agentsDir, skillsDir, overrides = null, 
   const sideFiles = [];            // [stem, dest, text, source], written after the loop
   const claimedSkills = new Set(); // stems whose own SKILL.md claim held
   const userOnlySkills = [];       // claimed stems carrying the user-only marker
+  // The flat skills this emit ships, for an agent's `skills:` preload (`AGENT_SKILLS`).
+  const shippedSkills = new Set(items.map(({ src: s, rel }) => relPosix(src, s ?? rel))
+    .map((r) => /^skills\/([^/]+)\.md$/.exec(r)?.[1]).filter(Boolean));
 
   const write = (dest, text) => {
     mkdirSync(path.dirname(dest), { recursive: true });
@@ -1004,8 +1050,11 @@ export function writeNativeLayer(items, agentsDir, skillsDir, overrides = null, 
       // The same vendored folder mixes both writers: a rendered `.md` goes through
       // writeText (and picks up CRLF on Windows), a binary through copy2 (and keeps LF).
       if (text !== null) {
-        writeText(dest, skillDirOf === null ? text
-          : text.replaceAll(SKILL_DIR_PLACEHOLDER, skillDirOf(sparts[1])));
+        // A vendored SKILL.md carries its own frontmatter: the fork key goes in here, Claude only.
+        const vtext = sparts.length === 3 && sparts[2] === 'SKILL.md' && runsForked(text)
+          && host === 'claude' && !bobDialect && !agyDialect ? withForkContext(text) : text;
+        writeText(dest, skillDirOf === null ? vtext
+          : vtext.replaceAll(SKILL_DIR_PLACEHOLDER, skillDirOf(sparts[1])));
       } else copyFile(source, dest);
       written.push(dest);
       continue;
@@ -1049,7 +1098,7 @@ export function writeNativeLayer(items, agentsDir, skillsDir, overrides = null, 
     if (folder === 'agents') {
       if (bobDialect) fm = bobAgentFrontmatter(stem, text);
       else if (agyDialect) fm = agyAgentFrontmatter(stem, text, agentModel(tier, agentOverride(ov, stem).model, tiersHere).model);
-      else if (host === 'claude') fm = claudeAgentFrontmatter(stem, text, agentModel(tier, agentOverride(ov, stem).model, tiersHere).model, effort);
+      else if (host === 'claude') fm = claudeAgentFrontmatter(stem, text, agentModel(tier, agentOverride(ov, stem).model, tiersHere).model, effort, shippedSkills);
       else fm = opencodeAgentFrontmatter(stem, text, ov, theme, tier, tiersHere);
       dest = path.join(agentsDir, `${stem}.md`);
       body = stripAgentSkillLinks(body);
@@ -1070,6 +1119,7 @@ export function writeNativeLayer(items, agentsDir, skillsDir, overrides = null, 
       fm = [`name: ${stem}`, `description: ${jsonDumps(skillDescription(text, stem, src))}`];
       userOnly = isUserInvokedOnly(text);
       if (userOnly && !bobDialect && !agyDialect) fm.push('disable-model-invocation: true');
+      if (runsForked(text) && host === 'claude' && !bobDialect && !agyDialect) fm.push('context: fork');
       body = stripSkillBodyLinks(pointSideFiles(body, stem, skillDirOf ? skillDirOf(stem)
         : SKILL_DIR_PLACEHOLDER));
       dest = path.join(skillsDir, stem, 'SKILL.md');

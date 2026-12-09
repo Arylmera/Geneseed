@@ -2,6 +2,8 @@
 
 > {{DESC_RESEARCH}}
 
+<!-- context: fork -->
+
 {{CREDIT:mattpocock-skills:skills/engineering/research/SKILL.md}}
 
 **Trigger:** a question needs current, external, or wide-ranging facts that are neither

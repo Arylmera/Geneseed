@@ -283,6 +283,36 @@ test('a user-only skill renders disable-model-invocation; an ordinary one does n
   });
 });
 
+test('a forked skill renders context: fork on the Claude dialect only', () => {
+  // The marker is `<!-- context: fork -->` in the source. Claude Code runs such a skill in a forked
+  // subagent, so its long output stays out of the main context. `research` (the question rides in
+  // the arguments) and `token-report` (a vendored folder; it reads the session's transcript FILE,
+  // which a fork still finds) carry it. `security-audit` does not: "is this safe" is about the chat
+  // or the diff, and a fork sees neither the conversation nor the history. `develop` is unmarked.
+  // OpenClaude shares the dialect. Bob, Antigravity and OpenCode never get the key: none documents it.
+  const fmOf = (text) => text.split(/^---\r?\n/m)[1];
+  withDir((d) => {
+    const cfg = path.join(d, 'dotclaude');
+    globalEmit('claude', path.join(d, 'b-claude'), cfg);
+    const oc = path.join(d, 'dotopenclaude');
+    globalEmit('openclaude', path.join(d, 'b-openclaude'), oc);
+    for (const s of ['research', 'token-report']) {
+      assert.match(fmOf(read(cfg, 'skills', s, 'SKILL.md')), /^context: fork\r?$/m, s);
+      assert.match(fmOf(read(oc, 'skills', s, 'SKILL.md')), /^context: fork\r?$/m, `openclaude ${s}`);
+    }
+    for (const s of ['security-audit', 'develop']) {
+      assert.doesNotMatch(read(cfg, 'skills', s, 'SKILL.md'), /^context:/m, s);
+    }
+    for (const host of ['bob', 'opencode', 'antigravity']) {
+      const out = path.join(d, `dot-${host}`);
+      globalEmit(host, path.join(d, `b-${host}`), out);
+      for (const s of ['research', 'token-report']) {
+        assert.doesNotMatch(read(out, 'skills', s, 'SKILL.md'), /^context:/m, `${host} ${s}`);
+      }
+    }
+  });
+});
+
 test('a Bob emit gives a user-only skill a command and no SKILL.md at all (O2/R1)', () => {
   // Bob's skills page documents no model-invocation key (host-compat R1) — unlike Claude
   // Code, there is no frontmatter that hides `quiz` from the model's `use_skill` catalogue.
