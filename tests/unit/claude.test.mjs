@@ -43,9 +43,8 @@ import {
 } from '../../js/hosts/hosts.mjs';
 import { BOB_RULES_STUB, SESSION_SEEDS } from '../../js/build/stubs.mjs';
 import { sharedPaths } from '../../js/lib/machine-dir.mjs';
-import {
-  uninstallGlobal, installDeactivate, installReactivate,
-} from '../../js/maintain/uninstall.mjs';
+import { uninstallGlobal } from '../../js/maintain/uninstall.mjs';
+import { installDeactivate, installReactivate } from '../../js/maintain/deactivate.mjs';
 import {
   doctrinesOfDir, excludedRulesOfDir, installState, installTargets, manifestIsClaude,
 } from '../../js/hosts/installs.mjs';

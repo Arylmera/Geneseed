@@ -351,7 +351,7 @@ export function claudeGitBashPath(env = process.env) {
  *
  * EXPORTED SINCE P6i, because the emitter is no longer its only caller, and HERE since 2026-10
  * rather than in `js/build/driver.mjs`: the second caller imported the whole generator for it.
- * `js/maintain/uninstall.mjs`'s `remergeClaudeHooks` re-merges the canonical hooks when a disabled
+ * `js/maintain/deactivate.mjs`'s `remergeClaudeHooks` re-merges the canonical hooks when a disabled
  * Claude install is turned back on, and `mergeClaudeSettings` refuses to guess the pair —
  * correctly. There is exactly one right answer on this side and it is this function, so the
  * second caller imports it rather than restating two lines that must never drift: a

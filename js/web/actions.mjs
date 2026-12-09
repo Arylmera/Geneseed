@@ -22,8 +22,8 @@
  * stash layout, an `instructions`-entry unmerge, a re-emit-while-disabled guard and a host
  * fork. None of that is web code, and putting the largest engine block behind a web request
  * script would give it the weakest available gate instead of a file-move fixture. So it
- * lives in `js/maintain/uninstall.mjs`: `installDeactivate` and `installReactivate` beside
- * `installUninstall`, the reversible siblings of the same owned-file walk.
+ * lives in `js/maintain/deactivate.mjs`: `installDeactivate` and `installReactivate`, the
+ * reversible siblings of `js/maintain/uninstall.mjs`'s `installUninstall` and its owned-file walk.
  */
 import { spawn } from 'node:child_process';
 import {
@@ -61,7 +61,8 @@ import { stripWhitespace } from '../lib/text.mjs';
 import { memoryDelete } from '../maintain/memory.mjs';
 import { migratedKitsOfDir } from '../maintain/kit-migration.mjs';
 import { autostartInstall, autostartRemove } from '../hosts/shim.mjs';
-import { installDeactivate, installReactivate, installUninstall } from '../maintain/uninstall.mjs';
+import { installDeactivate, installReactivate } from '../maintain/deactivate.mjs';
+import { installUninstall } from '../maintain/uninstall.mjs';
 import { checkProjectFolder } from '../maintain/profile-scope.mjs';
 import { emitChoices, themeChoices, viewCfg } from './api.mjs';
 import { actionCommands } from './jobs.mjs';
@@ -901,10 +902,10 @@ export function rebuildCmds(body) {
  * and this endpoint moves and deletes whole trees, so the root is never built from raw body
  * input. An unknown pair is a `NotFound`, which the shell answers 404.
  *
- * THE ENGINE IS `js/maintain/uninstall.mjs`'s: `installDeactivate` / `installReactivate` are
+ * THE ENGINE IS `js/maintain/deactivate.mjs`'s: `installDeactivate` / `installReactivate` are
  * the reversible siblings of `installUninstall` — the same owned-file walk and ancestor prune
- * with `move` where the reversal has `unlink` — which is why they live beside it rather than
- * in the web tree.
+ * with `move` where the reversal has `unlink` — which is why they live in `js/maintain/`
+ * beside it rather than in the web tree.
  */
 export function apiInstallToggle(state, body) {
   const [host, scope, root] = detectedInstall(body);

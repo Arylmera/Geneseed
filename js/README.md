@@ -258,7 +258,8 @@ Verbs that change an install that already exists, as opposed to rendering one.
 | `profile-scope.mjs` | The scope half of `profile apply`: the project folder check (shared with the console's deploy) and what a global install still runs inside a project (`globalLayering`) |
 | `plugin-detect.mjs` | Is the official superpowers plugin installed? File reads only (the CLI may not spawn), every root a parameter, and never on the hook path. Its answer always names the file |
 | `kit-migration.mjs` | The one-time `superpowers` kit for an install built before the kit existed (`installProfile` calls it), and the `doctor`/`status` provider WARN |
-| `uninstall.mjs` | Removes or disables an install: manifest-driven reversal, plus stash deactivate/reactivate |
+| `uninstall.mjs` | Removes an install: manifest-driven reversal. Exports the owned-file helpers `deactivate.mjs` shares |
+| `deactivate.mjs` | Disables and re-enables an install (`installDeactivate`/`installReactivate`): every owned file moves into a stash and back, all or nothing. Imports its helpers from `uninstall.mjs`, one way only |
 | `migrate.mjs` | `geneseed migrate` — all-or-nothing re-emit moving installs onto the npm install shape |
 | `memory.mjs` | `geneseed memory list|rm|consolidate` — CLI-side fact removal (archive by default, `--purge` deletes), twin of the web delete endpoint; `consolidate` rebuilds the index by hand, twin of the hook's `learn --consolidate` |
 | `backup.mjs` | `geneseed backup`/`restore` — one plain `.zip` of the personal tier, the user's own (or edited) skills, agents and filled-in host files of every host, and each global install as a profile; restore merges by the fold's rules and replays the installs. What travels is read from its owners (`TIER_IN`), never typed |

@@ -33,8 +33,9 @@ import { assertSourceComplete } from '../../js/build/bundle.mjs';
 import { NOTE, isDoctorNote } from '../../js/inspect/scan.mjs';
 import {
   uninstallGlobal, unmergeOpencodeJson, uninstallResolve, cmdUninstall,
-  projectQualifies, installDeactivate, installReactivate, installUninstall,
+  projectQualifies, installUninstall,
 } from '../../js/maintain/uninstall.mjs';
+import { installDeactivate, installReactivate } from '../../js/maintain/deactivate.mjs';
 import { archiveStore } from '../../js/hosts/memory-files.mjs';
 import {
   emitHostScopeOf, installState, installTargets, openclaudeDualHarnessRoot,

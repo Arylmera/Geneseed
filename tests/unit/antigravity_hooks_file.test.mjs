@@ -37,7 +37,7 @@ import {
 import { GLOBAL_MANIFEST, liveRecordedHooks } from '../../js/hosts/hosts.mjs';
 import { installState } from '../../js/hosts/installs.mjs';
 import { hookRunnerEntry } from '../../js/hosts/shim.mjs';
-import { installDeactivate, installReactivate } from '../../js/maintain/uninstall.mjs';
+import { installDeactivate, installReactivate } from '../../js/maintain/deactivate.mjs';
 import { managedBlockRead } from '../../js/lib/managed-block-file.mjs';
 import { FAKE_LLM } from '../helpers/cli_golden.mjs';
 import { spawnHook } from '../helpers/hook_run.mjs';
