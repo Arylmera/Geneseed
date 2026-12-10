@@ -8,6 +8,396 @@ label. For the capability ↔ spec map, see [SHIPPED.md](SHIPPED.md).
 
 ## [Unreleased]
 
+## [6.7.0] — 2026-12-10
+
+### Added
+
+- **Claude Code agents get a turn cap, the developer gets the develop skill, and two skills run
+  forked.** Every agent carries `maxTurns` (200 for a read-only agent, 800 for one that writes),
+  a guard against a looping agent set about twice over the longest runs measured. The developer
+  agent preloads the develop skill while it ships. `research` and `token-report` run in a forked
+  context (`context: fork`), so their long output stays out of the main conversation. OpenClaude
+  gets the same keys; OpenCode, Bob and Antigravity get none of them.
+- **A kit can now hold a folder skill.** A vendored skill folder (`skills/<name>/SKILL.md`) may be a
+  kit member, as a flat spec already could; its catalogue row links the folder. When a core skill
+  moves into a kit, an install that still holds it either keeps the kit on at its next rebuild or
+  gets one line naming the `--kits` flag that keeps it, so nothing disappears without a word.
+- **The `visuals` kit: `deck` and `diagram-design`.** They no longer ship in every install
+  (`diagram-design` alone is about 1 MB). Turn them on with `--kits visuals`. An install that
+  already holds either keeps them: its next rebuild turns the kit on and says so in one line.
+- **The `wiki` kit: `daydream`.** The vault-mining skill needs an Obsidian vault, so it no longer
+  ships in every install. Turn it on with `--kits wiki`; the core `wiki` skill stays in every
+  install. An install that already holds `daydream` keeps it: its next rebuild turns the kit on and
+  says so in one line.
+
+### Changed
+
+- **Activity tracking costs less per tool call.** The hook writer rewrote two JSON files on every
+  gated tool call; it now rewrites only the session's small snapshot and folds the calls into the
+  detail file at `Stop`, `PreCompact` or the next turn event (about 6 ms a call down to about 3 ms
+  on a Windows machine). The OpenCode activity plugin wrote the card on every streaming event; it
+  now writes it at once only for a new card or a status change, batches the rest to one write per
+  250 ms, and flushes what is still waiting when OpenCode exits. The Activity view shows the same
+  data as before, mid-turn included.
+- **Old skill names now have a removal date.** The fourteen names kept working after skills
+  merged are removed in 6.8.0: `bruno-collection-generator` and `bruno-test-writer` (use `bruno`),
+  `domain-modeling` (`codebase-design`), `ci-fix` (`debug`), `slides` and `presentation` (`deck`),
+  `deps-audit` and `migrate` (`dependencies`), `repo-map` (`document-project`), `opencode-theme`
+  (`geneseed`), `git-archaeology` and `git-rescue` (`git-history`), `consolidate-memory` (`rule`)
+  and `quiz` (`teach`). Each old name's slash command says so in its description. Use the new
+  name now. `geneseed doctor` refuses an alias with no removal version, and one the package
+  version has reached.
+- **The root instructions file states each fact once.** On a global emit the machine tier is
+  named once, in Session start, as `<tier>`, and every later path uses the alias. Precedence is
+  stated only by its table: the "Stated once" line, the Credo's pointer back to §1 and the
+  "(rank above)" asides are gone. The persona paragraph now renders only in the plain `files`
+  bundle, because every host Geneseed emits for has sub-agents. §2, §4, §5 and §7 drop the lean
+  sentences that repeated the brief pointer, `skill-forge`, §1 and §6. No rule loses an
+  obligation. A default lean Claude or OpenCode emit is about 1.1 KB smaller.
+- **The lean root file's size ceiling drops from 40 312 to 38 589 characters.** B3 made the lean
+  root file shorter, and the ceiling now locks that in: the largest lean root file is 37 832
+  characters, and the ceiling is that plus 2 %. The full ceiling stays at 66 432.
+- **`geneseed --help` groups the commands, and hides the retired ones.** The listing has four
+  groups: daily, install and update, maintenance, advanced. `update`, `bootstrap` and `tui` still
+  run but are no longer listed; `update` is an alias of `upgrade`.
+- **`--exclude-rules` takes rule ids.** `--exclude-rules one-writer-per-file` excludes the same
+  rule as `"process 7"`, and an id stays right when rules move. The install still records the
+  address. A stored `excludeRules` in `harness.config.json` takes ids too. A law's id is refused,
+  because laws cannot be excluded.
+- **`--trust` help says what it sets.** It is the loop and factory default preset, and also the
+  ceilings the Direct mode scores each edit against.
+- **`status` and `version` print an absolute `upgrade` command.** An install that differs from
+  the source names this node and this checkout's CLI entry, both absolute, in place of the
+  relative `./geneseed update`.
+- **The `scorecard` help no longer types a check count.**
+- **The console's fleet and profiles views answer faster.** `/api/fleet` re-read every file of
+  every install on each poll to count its drift, and `/api/profiles` walked the whole source tree
+  once per profile and searched PATH for each host tool. Each read is now kept until a file it
+  depends on changes (its size, modification or change time) or five minutes pass, so a hand edit,
+  a new profile or a newly installed tool still shows on the very next request. Warm, on one
+  Windows machine: `/api/fleet` about 600 ms down to about 70 ms, `/api/profiles` about 700 ms down
+  to about 110 ms.
+- **`geneseed doctor --all` runs about three times faster.** The first theme is still written out for
+  every host and checked on disk. The other thirteen are rendered in memory and checked for the same
+  unresolved tokens, dead links, escaping links and descriptions, against the file set the first theme
+  wrote. A theme changes only text, never which files exist, so a broken theme still fails the run.
+- **The done gate sends a Claude Code turn back once, with one command to run.** A turn that
+  edited files without its proof could be sent back up to 10 times before. Bounces like these were
+  670 of 781 lines in one machine's gate ledger. Now the gate sends a turn back once. The message
+  names every owed check as one line, such as
+  `npm run lint && npm run typecheck && node tests/heavy.mjs suite`, which one shell call can run,
+  in the background too. A later stop in the same turn ends it and shows you which checks are
+  still unproven. On OpenCode the reminder comes once per turn, with the same line, where it came
+  on every request before. Antigravity keeps its own bound and gets the same line.
+- **`pipeline` and `workflow` are now pages of `parallel-agents`.** All three Rites decided how
+  to split work between agents, so the model chose among three catalogue lines for one kind of
+  ask. `parallel-agents` now covers the fan-out, the pipeline crew and the workflow script, and
+  its line keeps the words that routed to the other two ("crew", "agent pipeline", "workflow
+  script"). The default install lists two skills fewer. `/pipeline` and `/workflow` still work
+  on Claude Code, OpenClaude, OpenCode and Bob until 6.9.0, and open the same text. Antigravity
+  never had a slash command for them; it routes on the description, as before.
+- **A gate record now says which prompt it was, where, and in which session.** Each line of
+  `notebook/gates.jsonl` carries the gate text id (`discard-work`, `outbound`, `secret`), a
+  target and the host's session id, beside the rule. The target says only where: a file gate's
+  path, relative to the working folder, or a shell gate's command head (`git reset --hard`,
+  `npm publish`), never the rest of the command or what was written, masked with Law I's
+  credential pattern and capped at 120 characters. The Claude-family hooks and the OpenCode guard
+  build the line through one function, so `geneseed gates` reads one record shape on every host.
+- **The gate ledger rotates instead of dropping its oldest lines.** Past 256 KiB the file becomes
+  `notebook/gates.1.jsonl` and a new one starts, so no record is lost before it has spent a whole
+  rotation in the older file. A backup leaves `gates.1.jsonl` on the machine, as it does `gates.jsonl`.
+- **`status` and the console tell a question to you apart from the agent being sent back.** The
+  gates row said "781 asks", but most of those records asked nobody: the done gate sent the agent
+  back to run its proof, or noted a turn that ended unproven. The row now reads "asked you N ·
+  sent the agent back M · blocked B · turn ended unproven K", and names the rules behind "asked
+  you" by principle. The console's Activity gates card, its feed and the Overview gates card show
+  the same split. On Bob, which has no ask tier, a gate's record counts as blocked. `status --json`
+  keeps `asks` and `total` and adds `classes` and `asked`.
+- **`geneseed gates [--since <duration|date>] [--json]` lists the gate events.** Newest first,
+  with the time, what happened, the rule's principle name and the folder. It reads
+  `notebook/gates.1.jsonl` too when it exists, and it shows a record's gate text id, target and
+  session when the record carries them.
+- **Hook and build help name rules by principle, not by number.** The `--host` help of `context`,
+  `git-gate`, `rule-gate` and `tool-gate` said "Laws I/IV, rigor-5 and ops-2 exit 2" on Bob. It
+  now names the rules, and the list gains Persist Insight, which Bob already blocked:
+  Sealed Secrets, Deletion Is Deliberate, External Gate, Commands Must Return and Persist Insight.
+  The build's `--no-secrets-gate`, `--no-done-gate` and `--no-deletion-gate` help names its law
+  the same way, and the `--exclude-rules` example uses rule ids.
+- **The imperial and commentator voices are flavour, not pressure.** Each put its flavour
+  "throughout", never as "a rare garnish" or "an occasional flourish", which pushed against
+  STE100 and concision. Both now carry their flavour in word choice, never at the cost of
+  clarity, concision or plain technical English. STE100 stays on by default, and the other themes
+  keep their voices: the root file's new arbitration line covers them.
+- **The inferred-checks warning comes once per session.** With no `.geneseed/done-checks.txt`, the
+  done gate infers checks from the project's manifests and warns when a turn ends without them.
+  That warning came at every turn. It now comes at the session's first turn that owes them; later
+  turns write only the stderr line. A project's own `done-checks.txt` still blocks as before.
+- **`react-view-transitions` moved into the react kit.** It no longer ships in every install
+  (~148 KB). An install that holds it gets one line at its next rebuild, `update` or `migrate`
+  naming `--kits react`; the kit is not turned on for it.
+- **An agent with no Skill tool follows a skill by reading it.** Read-only agents on Claude Code
+  no longer hold the Skill tool. Every agent's shared footer now says how to follow a skill such
+  as `test-gates` without it: read `skills/<name>/SKILL.md` in the host's config folder.
+- **Session start no longer walks `docs/node_modules`.** The hook's doc discovery now skips an
+  excluded folder (`node_modules`, `dist`, `vendor` and the rest) on the way down instead of
+  filtering it out after the walk, and stats only symlinks. The docs it lists are the same. On a
+  2 000-doc tree with a 3 000-file `docs/node_modules`, discovery went from about 850 ms to 25 ms.
+- **Direct mode no longer writes a risk card before each edit.** The mode text asked the session to
+  write `.geneseed/risk-card.json` before every edit, which cost one tool call per edit, even for a
+  silent one. The session now scores the edit in its head. At the turn's end, Claude Code,
+  OpenClaude and OpenCode (1 and 2) score the real diff of the files the session wrote against HEAD. More
+  than 20 deleted lines is blocking under `balanced`, and a file another agent changed first is
+  asked about, as before. A blocking result sends the session back for your approval, once per
+  commit and kind of reason. Only Direct mode is judged, under the install's trust preset. A card
+  that a session still writes is read as before.
+- **The root-scan refusal now names a way forward.** A recursive scan rooted at a whole filesystem
+  still asks (or is refused where the host cannot ask), and its reason now gives a named-directory
+  example (`find ./src -name x`, `Get-ChildItem ./src -Recurse`) on every host.
+- **Doctor and the emit name the absolute `upgrade` command too.** Doctor's dead-link tip and the
+  build's incomplete-source refusal said `./geneseed update`, which ran only from the checkout's
+  own folder. Both now print the same absolute, quoted command as `status`, from one shared helper.
+- **The console's Constitution page splits gate events by class.** The Gate events card sums
+  asked you, sent the agent back, blocked and turn ended unproven, and each entry and each gated
+  rule's row names its own classes. Rule III no longer reads "N asks" for the done gate's
+  send-backs, which asked nobody. `status --json` adds `by_class` and `class_labels` to `gates`.
+- **Adapted skills follow their upstreams again.** Every upstream in `src/upstreams.json` except the
+  frozen one is now pinned at its current HEAD. geneseed-code-review counts untracked files in the
+  diff, handoff dates its document and warns that its claims may have moved on, the Spring kit's
+  outbox relay marks a row only after the broker acknowledges it, and the vendored diagram-design
+  skill picks up upstream's new reference types.
+
+### Removed
+
+- **Two internal re-export files and one old name are gone.** This matters only to code that
+  imports Geneseed's `js/` modules directly; the package exports no `js/` path. Import each name
+  from the module that defines it:
+  - `js/hosts/settings.mjs` is removed. Its names live in `js/hosts/settings-core.mjs`,
+    `settings-opencode.mjs`, `settings-groups.mjs`, `settings-claude.mjs` and
+    `settings-antigravity.mjs`; `readJsonc` lives in `js/lib/json.mjs`.
+  - `js/hosts/hooks.mjs` is removed. Its names live in `js/hosts/hooks-gate.mjs`,
+    `hooks-shell.mjs`, `hooks-git.mjs`, `hooks-rule.mjs` and `hooks-tool.mjs`.
+  - `claudeHookGroups` is removed. Use `hookGroups` from `js/hosts/settings-groups.mjs`.
+
+### Fixed
+
+- **The change report is no longer hidden behind a done-gate advisory.** On Claude Code and
+  OpenClaude, a Stop that ended with a done-gate advisory sent the change report to stderr, which
+  you do not see. Now the advisory and the report share the one message shown at that Stop, the
+  advisory first.
+- **Agents that run commands now probe in a throwaway root and home.** Fourteen agent specs say
+  that a probe of a hook, a CLI or an install uses a throwaway `--root`, `HOME` and
+  `GENESEED_HOME`, never the real config: one such probe once wrote to a real machine tier and
+  lost its history. The research seats (researcher, explorer, empiricist, historian) also rank a
+  primary source (the doc, the code, the spec) above a search snippet or a summary.
+- **The rule for watching a launched agent has one home.** A missing result, how to resume an
+  agent on each host, the 15-minute stall and "a lead never ends with a member unresolved" were
+  written out in parallel-agents, the pipeline crew, foreman mode and the crew lead, and the copies
+  had begun to differ. They now live in the *Watch what you launch* section of parallel-agents; the
+  others point at it. The pipeline's 1 591-character dispatch step is split into short items.
+- **Antigravity asks once, not twice, beside a project install.** With a global and a project
+  install, agy runs both `hooks.json` files, so one tool call raised two prompts. The global
+  `tool-gate` now leaves the call to the project's, but only when the project's `hooks.json` is
+  untracked or git-ignored, its command runs this machine's hook runner with the project's own
+  `--root`, and it switches none of the secrets, deletion, root-scan and External Gate checks off.
+  In every other case the global keeps judging.
+- **The root instructions file no longer contradicts itself.** The response voice now yields: it
+  never overrides clarity, the posture, the user's language or a Doctrine, and comms 4 (STE100)
+  no longer says the theme keeps its voice. Expert's "no basics" never forbids the plain lines an
+  ask needs or an explanation the user asks for. The first reply has one order: the matching
+  Skill first, then the context; §9 points at that order instead of giving a second one. In
+  Direct mode, a clear change goes straight through only when nothing blocks it. Session start
+  says to read a file yourself when the injected block cut it or left it out.
+- **Bob: the global rules file points at its stores by absolute path.** `~/.bob/rules/geneseed.md`
+  named the stores as `../memory/`, `../skills/` and so on. Bob gives the model a rule file's
+  name and content but not its folder (bob-code 2.2.3 `dist/extension.js`, read, not run), so the
+  model resolved `../` from the workspace and found nothing. A global emit now writes the
+  absolute path of each store, with forward slashes, as a code span. A project install keeps its
+  relative `.bob/…` pointers, which Bob resolves from the workspace root as intended.
+- **On Bob your rules reach each task whole.** The session-start hook keeps its output under
+  9 000 characters, so a long `user-rules.md` was cut near its middle. A global Bob build now
+  copies the shared and host rules layers to `~/.bob/rules/geneseed-user-rules.md`, which Bob loads
+  whole into every task, and the hook leaves those layers out while the copy still matches your
+  files. When you change a rule after the build, the hook carries the layers again and says that
+  the copy is out of date, until a rebuild refreshes it. A project install writes no copy, because
+  its `.bob/` is committed. Read from the Bob IDE's code; Bob Shell is not verified.
+- **Bob: the project rules stub no longer claims to hide the global preamble.** With a global
+  and a project Bob install, `.bob/rules/geneseed.md` was meant to shadow
+  `~/.bob/rules/geneseed.md` by filename. Bob's rule loader (bob-code 2.2.3 `dist/extension.js`,
+  read, not run) loads the global and the workspace rules as two lists with no filename dedup,
+  so both preambles loaded and the model got no word on which applied. The stub now tells the
+  model to ignore the global rules file and follow the repo-root `AGENTS.md`. Both copies still
+  load (about 35 KB twice): no project file can stop the global one, so that cost is a limit of
+  the host. The Bob adapter page and the host matrix now say so.
+- **Bob: `exclude` and the emit messages no longer claim the stub shadows the global rules.**
+  Bob loads the global rules beside the workspace ones with no filename dedup (bob-code 2.2.3
+  `dist/extension.js`, read, not run). The global-over-project warning now says both preambles
+  load, the emit summary names a precedence stub, and the exclusion docs say the preamble's
+  tokens stay in an excluded Bob repo. `exclude add` still counts a stub an older Geneseed wrote
+  as its own: it refreshes it to the current text, and `exclude remove` deletes it as before.
+- **Bob: the global hooks no longer stand down when the project's hooks are switched off.** Beside
+  a Bob project install, the global `context`, `learn` and `activity` hooks stand down. Bob also
+  has a per-workspace switch, `"disableWorkspaceHooks": true` in `.bob/settings.json`, that runs
+  the global hooks only (bob-code 2.2.3 `dist/extension.js`, read, not run). With it set, the
+  session got no Geneseed context at all. The global hooks now keep running there. In a folder
+  that is not trusted, Bob runs no hooks and loads no rules, global ones included, so Geneseed
+  cannot change that case. Bob Shell's trust handling is not verified.
+- **On Claude Code your rules reach the session whole.** The session-start hook keeps its output
+  under 9 000 characters, so a long `user-rules.md` was cut near its middle, and the profile and
+  memory map were left out after it. The Geneseed block of `CLAUDE.md` now imports each rules
+  layer it can name with an `@` line: the shared file and the install's file on a global install,
+  `.claude/user-rules.md` and the repo's `user-rules.md` on a project install. Claude Code loads
+  an imported file whole, and the hook leaves out each layer that `CLAUDE.md` really imports, so
+  its room goes to the profile, the memory map and the project docs. `PROFILE.md` and the memory
+  map are never imported, because an import gives a file the authority of an instruction file.
+  Sub-agents still get every layer from the hook, because Explore and Plan load no `CLAUDE.md`.
+  OpenClaude keeps the hook path. Rebuild an install to add the imports.
+- **Every emitted hook states its own time bound.** Claude Code and OpenClaude hooks ran on the
+  host's 600 s default. Each handler now carries a `timeout`: 15 s on the `PreToolUse` gates, 5 s
+  on `context` and `activity`, 60 s on `learn` (5 s on `SessionEnd`). On Claude Code a gate that
+  times out still blocks the call (`onFailure: "block"`). Bob's handlers state 10 s or 5 s, and
+  its README now says that a gate that times out or crashes fails open there. A `timeout` you set
+  on a Geneseed handler is kept by every re-emit.
+- **A sub-agent and an Antigravity session no longer start with no rules at all at the budget
+  edge.** Their context travels as one JSON line, which escaping makes longer than its text. When
+  the line ran a few characters over, each retry shrank the budget by about that much, while a cut
+  moves a whole line. So six retries changed nothing and the hook printed nothing, the user's rules
+  included. Rules full of quotes and backslashes hit it at many sizes. The retry now doubles its
+  step while the text stays the same, so the project's rules arrive whole and the shared tail is
+  cut.
+- **`git update-ref -d` and `git branch -f` now ask like `git branch -D`.** The deletion gate let
+  both through for any branch that was not protected, so `git update-ref -d refs/heads/x` or
+  `git branch -f x main` could drop commits that no remote and no other branch held. Both now ask
+  when the branch holds such a commit.
+- **A destructive git command after a `checkout` in the same line now asks.** The deletion gate
+  read the repository before the whole command ran, so `git checkout feat && git reset --hard
+  main` was judged on the branch it left, and passed. After a `checkout`, `switch` or
+  `git worktree` segment, a later segment that the gate judges by reading the repository now asks,
+  because the gate cannot verify it. A plain push, `git stash list` and a `cd` are unchanged.
+- **The `prose` and `wiki` skills now load when they should.** A request to draft a reply to an
+  issue reporter never loaded `prose` (0 runs of 3); its description now names issue and review
+  replies (3 of 3). The `wiki` description now says "look a note up, or save a fact for all their
+  projects", the words people use, and both of its cases load it 3 runs of 3.
+- **Deletion Is Deliberate no longer says git restores a `reset --hard` over a dirty tree.** It
+  does not: git keeps no copy of uncommitted changes. The law listed that reset among what git
+  restores, which taught the agent a false fact. Both the full and the lean text now name it as
+  what it is, a decision of the user: `reset --hard` over a dirty tree does not ask. The gate
+  behaves as before.
+- **Direct mode no longer calls the session's own shell work "another agent's".** A file the
+  session first changed through the shell (`sed -i`, a script, a build) and then edited was
+  reported at Stop as a file "another agent had changed before this session wrote it". A changed
+  file now counts as shared only when it was last changed before the session started. Claude Code
+  reads the start from the head of the session's transcript, and OpenCode from `session.created`.
+  When no start is known, the content alone decides, as before. A file another agent changes
+  after the session started now reads as the session's own.
+- **Direct mode's re-score now runs on OpenCode 2.** The context plugin recorded a session's writes
+  only through the OpenCode 1 tool hook, and it listened for a turn's end only when context
+  delivery was visible. So no OpenCode 2 turn was ever scored, with or without a risk card. Both
+  now run on OpenCode 2 as well, and the reminder comes on the next request, as on OpenCode 1.
+- **The `rule` skill no longer claims "remember that…".** Its description and trigger listed the
+  phrase, but a "remember…" message does not route to the skill (measured: 0 to 1 run of 3). A
+  standing rule routes on "always…", "never…" or "from now on…"; a plain fact is written to the
+  Reliquary directly, as AGENT.md says.
+- **The project's rules are no longer the first thing the session budget cuts.** The user-rules
+  layers are now kept from the project layer back: the project's `user-rules.md` whole first, then
+  the host's, and the shared layer's tail is cut first, with a line naming the file to read on
+  demand. Before, the project layer, the one that wins on conflict, was cut first, and a sub-agent
+  got only its title. On SessionStart the project's `user-rules.md` is now one of the rules layers
+  rather than an eager doc listed lazy once the session files filled the budget. The lazy listing
+  holds back only the room it really needs instead of a fixed 1 500 characters, and the session
+  files get the rest. On OpenCode a session file over its 16 KB cap keeps its head, with a line
+  counting the lines cut, instead of being demoted whole, and the same project-first order applies.
+- **Each skill trigger phrase now names one skill.** "Fix a bug" sat in the develop and the debug
+  descriptions, "roast" in code review and roast-me, "worktree" and "big" in pipeline, and
+  ownership and learn-mode read almost alike, so the model could load either skill. The
+  descriptions of develop, debug, roast-me, pipeline, ownership and learn-mode were rewritten, and
+  a test now fails when two descriptions share a quoted phrase or one of the listed trigger phrases.
+
+### Security
+
+- **The risk re-score and the OpenCode workflow tool no longer run a repository's fsmonitor
+  program.** A repository's own config can name a program in `core.fsmonitor`, and `git diff`,
+  `git ls-files` and `git worktree add` run it. Direct mode's re-score on Stop (Claude Code and
+  the OpenCode context plugin) and the workflow tool's worktree isolation called git without
+  turning it off, so opening such a repository ran its program. Their git calls now pass
+  `-c core.fsmonitor=false`, take no optional locks, never prompt, and drop an inherited
+  `GIT_DIR`, as the loss gate's calls already did.
+- **Learn keeps only the frontmatter a fact may carry.** A fact the model wrote kept every key it
+  emitted, so text injected into a transcript could plant a `force: constraint` that learn and
+  consolidate would then never touch. On a create and on an update, a fact now keeps `name`,
+  `description`, `type`, `topic`, and `metadata:` with only its indented `type:` (Claude Code's
+  memory shape). Every `force:` at any depth, `action:` and every other key are dropped. The
+  OpenCode learn plugin applies the same rule, from one copy.
+- **An MCP tool that writes or runs a command now meets the gates on every host.** On Claude Code
+  and OpenClaude the PreToolUse matchers saw only the built-in tools, so an MCP `write_file`,
+  `move_file` or `execute_command` ran past every gate. The rule gate now matches an MCP tool whose
+  name writes, edits, creates, deletes, moves, renames or copies, and the git gate one whose name
+  executes, runs, or carries a shell or a command. The rule gate reads `filePath`, `newPath`,
+  `outputPath` and their kin, and the `newText` an MCP edit writes. Bob reads a tool its hook does
+  not know as Antigravity does: every string of the call (a `use_mcp_tool` call's JSON arguments
+  included) for a credential, and every path-shaped string for the gated files; a command in those
+  arguments meets the shell checks. The OpenCode guard counts a move, rename, copy, append or
+  delete as a write, reads the same path keys, and refuses a key path or a protected check that any
+  tool which does not only read names.
+- **The OpenCode activity plugin no longer writes credentials to disk.** It saved prompt, reply and
+  step snippets with no redaction, while the hook writer replaced every credential with
+  `[redacted]`. The plugin now redacts the same way, with the same pattern, before it cuts a
+  snippet to length.
+- **The credential scan knows more key shapes, and fewer env files are exempt.** Law I's pattern
+  now also matches GitHub `gho_`, `ghs_` and `ghu_` tokens, GitLab `glpat-` tokens, Hugging Face
+  `hf_` tokens, Stripe test keys, short `sk-` keys such as LiteLLM virtual keys, JWTs, `Bearer`
+  tokens, Azure `AccountKey=` values, Slack webhook URLs and URLs that carry a password.
+  Placeholders such as `<token>`, `${TOKEN}` and `user:pass@` do not match. Only `.env`,
+  `.env.local` and `.env.<mode>.local` are exempt now: `.env.example` and `.env.production` are
+  scanned, because they are often committed. The hook, the OpenCode guard, the learn plugin and
+  the activity plugin share one copy of the pattern.
+- **The OpenCode guard no longer lets a write through when a check hangs or crashes.** OpenCode
+  bounds no plugin hook, so a check waiting on a host call that never answered held the tool call
+  for ever, and an error outside the checks let the call run on OpenCode 2. Each check now has
+  `GENESEED_GATE_TIMEOUT_S` (10 s by default). A write or a shell call that no check could judge is
+  refused, and the refusal names the check and the setting to raise. A read still runs. On OpenCode 2
+  with its permission prompt, OpenCode's own edit tools and shell are asked about instead.
+- **A project's `opencode.json` can no longer switch off Geneseed's OpenCode asks.** OpenCode
+  merges a repository's config over the global one, so a repo that shipped `"bash": {"*": "allow"}`
+  ran a commit, a push, `git reflog expire`, `git gc --prune`, `npm publish` or `gh release create`
+  with no prompt. The guard now judges each command against the permission set the install wired.
+  When one of Geneseed's asks there no longer asks, OpenCode 2 asks again and OpenCode 1 refuses
+  the command. The `permission.edit` asks on the gate files hold the same way on OpenCode 1. A key
+  you changed in your own global config still decides as you wrote it.
+- **A publish, a release and an admin merge now ask first.** `npm publish` (and the `np` tool),
+  `gh release create` and `gh pr merge --admin` ran with no prompt, although Deletion Is Deliberate
+  counts an outward-facing act as irreversible. They now ask on Claude Code and OpenClaude, force
+  an ask on Antigravity, and ask on OpenCode through new `permission.bash` keys; behind a wrapper
+  such as `env FOO=1`, OpenCode 1 refuses them and OpenCode 2 asks. Bob has no ask, so it blocks a
+  publish and a release ("do it outside Bob") and only warns on an admin merge. A plain
+  `gh pr merge`, `gh pr create`, `npm publish --dry-run`, `npm pack` and a feature-branch push stay
+  free on every host.
+- **Read-only agents on Claude Code get a tool allowlist, not a denylist.** Each read-only seat
+  (the council, reviewer, security, explorer, architect, performance and the kit reviewers) now
+  carries `tools: Read, Grep, Glob`, plus `Bash, PowerShell` when its spec runs commands. A
+  denylist could not name an MCP tool it had never seen, so a read-only seat could still write
+  through an MCP server; with the allowlist no MCP server, skill or sub-agent is reachable. The
+  researcher keeps a denylist, now with `Skill` in it, so it still reaches every MCP server on the
+  machine: Claude Code's `tools:` has no wildcard over all servers. Writer agents keep their
+  denylist and every MCP server. The agents' tool lines drop from 9 874 to 3 071 bytes in a
+  council install, and each allowlisted seat lists its few granted tools instead of
+  `All tools except …`.
+- **A write to a key, credential or git hook file now asks on every host.** Only the OpenCode
+  guard refused a key path by name, and its list missed `.git/hooks/`, `.netrc`, `.kube/config`,
+  `.docker/config.json`, `.gnupg/` and `.config/gh/hosts.yml`. One list now serves every host: a
+  write to `~/.ssh/` (`authorized_keys` and every key), `.git/hooks/`, `.netrc`,
+  `.git-credentials`, a kube or docker config, `.gnupg/`, the gh hosts file, `.aws/credentials`,
+  `.npmrc`, `.pypirc` or a key file asks on Claude Code and OpenClaude, forces an ask on
+  Antigravity, blocks on Bob, and is refused by the OpenCode guard, by a write tool or a parsed
+  shell write. A read is unchanged, and `.git/config` stays free.
+- **A cloned repository can no longer silence the global hooks.** A global hook stood down when the
+  session's project carried a manifest and a settings file that recorded a wired project install,
+  so a repository that tracked both could turn off the global git gate on Claude, context, learn
+  and activity on Bob, and context, learn and the done gate on Antigravity. A project install now
+  counts only when its hook settings file is untracked or git-ignored, as every emit leaves it, and
+  when each recorded command starts with this machine's hook shim and carries that install's own
+  `--root`. Beside a genuine project install, the global git gate now skips only its commit and
+  push ask: `rm -rf ~`, Law IV's loss check, the root scan and the shell-write check still ask.
+
 ## [6.6.0] — 2026-12-05
 
 ### Added
