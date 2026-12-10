@@ -6,7 +6,10 @@
 and a tag. Finished work is not that ask: never start a release unasked.
 
 ## Procedure
-1. Decide the version from the changes since the last tag, following the project's
+1. Read the repo's own release history first — its last release commits, tags and changelog
+   rules. Where it has a convention, it overrides the generic steps below: for example a
+   tag-only `chore: X.Y.Z` commit, or a changelog fragment type that decides the bump.
+   Decide the version from the changes since the last tag, following the project's
    scheme (semver: breaking → major, feature → minor, fix → patch). Verify the
    current version and the last tag rather than guessing ({{LAW:verify-before-asserting}}).
    **Never ship a breaking change under a non-major bump** — honest versions are a

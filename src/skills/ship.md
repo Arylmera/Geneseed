@@ -86,7 +86,10 @@ request or merge the branch.
    review/approval.
 8. Once the branch is merged — locally or through the PR — delete it, local and remote
    (`git branch -d <branch>`, `git push origin --delete <branch>`), with consent: it is a
-   deletion ({{LAW:deletion-is-deliberate}}). A PR usually merges after your turn ends,
+   deletion ({{LAW:deletion-is-deliberate}}). Never chain the delete after the merge command:
+   read the PR state first (`gh pr view <pr> --json state` says `MERGED`), and name the head by
+   its full SHA (`--match-head-commit`) — a short SHA once failed the merge, and the chained
+   delete closed the PR. A PR usually merges after your turn ends,
    with nobody left to delete its branch, so the first time you ship in a repo, check
    whether the forge deletes merged branches by itself (GitHub: *Automatically delete
    head branches*) and recommend turning it on if not.
