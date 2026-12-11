@@ -27,7 +27,7 @@ import { readText, isDir, isFile } from '../lib/fs.mjs';
 
 import { userLoopsDir } from '../loop/catalog.mjs';
 import { loadRows, saveRows, sweepRows, normalize, sameRoot } from '../loop/registry.mjs';
-import { FACTORY_FILE, parseFactoryFile } from './state.mjs';
+import { FACTORY_FILE, parseFactoryFile, awaitingOut } from './state.mjs';
 import { runMetrics } from './metrics.mjs';
 
 export function factoryRegistryPath() {
@@ -59,7 +59,7 @@ const identity = (e) => ({ root: e.root, branch: e.branch, factory: e.factory, t
 
 function runningRow(entry, state, now = null) {
   return {
-    ...identity(entry), status: state.status, stage: state.stage, awaiting: state.awaiting,
+    ...identity(entry), status: state.status, stage: state.stage, awaiting: awaitingOut(state.awaiting),
     reason: state.reason, transitions: state.transitions, counters: state.counters,
     lane: state.lane ?? null, tasks: state.tasks, history: state.history,
     // The graph the run was started from, as the loop row carries its `graph`: the console draws

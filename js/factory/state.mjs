@@ -298,8 +298,15 @@ export function specDigest(text) {
 const DIGEST = /^(?:[0-9a-f]{64}|absent)$/;
 // S1: the one stage that records --spec, the `spec` brick's (no other shipped brick writes a spec).
 const SPEC_STAGE = 'spec';
-// The hold as `next` and `record` hand it out: the digest it saw is the engine's bookkeeping.
-const awaitingOut = ({ specHash: _seen, ...held }) => held;
+/**
+ * The hold as `next`, `record` and the registry row hand it out: the digest it saw is the engine's
+ * bookkeeping. The registry reads a FACTORY.md nothing validated, so anything but an object passes as is.
+ */
+export const awaitingOut = (awaiting) => {
+  if (!plainObject(awaiting)) return awaiting;
+  const { specHash: _seen, ...held } = awaiting;
+  return held;
+};
 
 const taskNo = (state) => state.tasks?.index ?? 0;
 // G3, F2: the task count is frozen once the first TASK loop launched: a loop launched while a spec

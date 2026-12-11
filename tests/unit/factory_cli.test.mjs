@@ -616,6 +616,34 @@ test('S1: an edit to the approved spec, committed or not, holds the next record 
   } finally { sb.cleanup(); }
 });
 
+// S1: a spec removed after its gate holds the next record too, naming it. `ok` accepts the
+// deletion: the next record, with the spec still gone, goes on without a hold.
+test('S1: a deleted spec holds the next record; ok accepts the deletion', () => {
+  const sb = gitRepo(['fixture-spec']);
+  const porcelain = () => git(sb.path, 'status', '--porcelain', '--untracked-files=all');
+  const commit = (msg) => git(sb.path, 'commit', '-q', '--allow-empty', '-m', msg);
+  const file = path.join(sb.path, 'specs', 'r', 'spec.md');
+  try {
+    commit('base');
+    run(sb.path, [...INIT, '--factory', 'fixture-spec']);
+    mkdirSync(path.dirname(file), { recursive: true });
+    writeFileSync(file, '# Rounding\n\n## Tasks\n\n1. Round half-even\n2. Verify end to end\n');
+    run(sb.path, ['record', '--outcome', 'pass', '--spec', 'specs/r/spec.md'], porcelain());
+    assert.deepEqual(run(sb.path, ['decide', '--verdict', 'ok']), { code: 0, out: { stage: 'loop:feature' } });
+    git(sb.path, 'add', 'specs/r/spec.md'); commit('spec');
+
+    run(sb.path, ['next']); loopRan(sb, 'feature');
+    git(sb.path, 'rm', '-q', 'specs/r/spec.md'); commit('task 1, and no spec');
+    assert.equal(existsSync(file), false);
+    assert.deepEqual(run(sb.path, ['record', '--outcome', 'pass']),
+      { code: 0, out: { awaiting: { kind: 'gate', stage: 'loop:feature', outcome: 'pass', specChanged: 'specs/r/spec.md' } } });
+    assert.deepEqual(run(sb.path, ['decide', '--verdict', 'ok']),
+      { code: 0, out: { stage: 'loop:feature', task: { path: 'specs/r/spec.md', count: 2, index: 2 } } });
+    run(sb.path, ['next']); loopRan(sb, 'feature'); commit('task 2');
+    assert.deepEqual(run(sb.path, ['record', '--outcome', 'pass']), { code: 0, out: { stage: 'lint' } }, 'ok accepted the deletion');
+  } finally { sb.cleanup(); }
+});
+
 // M11: the porcelain real git prints for a non-ASCII slug is C-quoted with octal escapes (the
 // default core.quotePath); the engine unquotes it, so the spec records.
 test('M11: record --spec with a non-ASCII slug, on the porcelain real git prints', () => {
