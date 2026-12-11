@@ -74,6 +74,24 @@ test('listFactories reads FACTORY.md back into a running row', () => {
   } finally { sb.cleanup(); }
 });
 
+// S1: a hold on a changed spec keeps, in `awaiting`, the digest it saw (the engine's bookkeeping for
+// `ok`). The row names the spec, as `next` does, and never carries the digest.
+test('S1: a running row names a changed spec in awaiting, without its digest', () => {
+  const sb = makeSandbox('factreg-');
+  try {
+    withXdg(sb, () => {
+      const root = runRoot(sb, 'proj');
+      const state = initFactory({ title: 'T', requirement: 'R', factory: FACTORY });
+      state.status = 'awaiting';
+      state.awaiting = { kind: 'gate', stage: 'plan', outcome: 'pass', specChanged: 'specs/r/spec.md', specHash: 'a'.repeat(64) };
+      writeFileSync(path.join(root, 'FACTORY.md'), renderFactoryFile(state));
+      recordFactory({ root, branch: 'loop/factory-a', factory: 'fixture-fix', title: 'Run', now: new Date('2026-11-01T00:00:00Z') });
+      const [row] = listFactories({ now: '2026-11-01T00:01:00.000Z' });
+      assert.deepEqual(row.awaiting, { kind: 'gate', stage: 'plan', outcome: 'pass', specChanged: 'specs/r/spec.md' });
+    });
+  } finally { sb.cleanup(); }
+});
+
 // D7: the console's read (`listFactories`) never writes. `recordFactory` is the one sweep: it
 // stamps `finishedAt` on a run whose FACTORY.md is gone, drops a vanished root, and drops a
 // finished run once its stamp is more than 7 days old (exactly 7 days: kept). A running, an unreadable and a finished

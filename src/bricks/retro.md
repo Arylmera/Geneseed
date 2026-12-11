@@ -25,7 +25,7 @@ The report holds the work item, the PR URL, a table with one row per stage (stag
 work time, tokens), the run's work time and its waiting time, every stage with its outcome, each
 rework and its reason, for each seat of `review-panel` how many rounds it failed (read each failed
 round's finding, the `carry` path of its `history` entry in `FACTORY.md`), each held outcome the user let through with `ok` (above all a locked path `checks`
-reported), and how the run ended (closed, or stopped and why).
+reported, and a spec changed after its gate: a `history` entry that carries `specChanged`), and how the run ended (closed, or stopped and why).
 
 Change nothing else: no tracked file, no commit. Only a lesson that will hold beyond this run —
 a cause that will recur, a check this project lacks — goes into memory, one entry, under Persist

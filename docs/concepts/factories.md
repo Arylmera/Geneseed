@@ -73,7 +73,13 @@ engine treats `FACTORY.md` as bookkeeping, as it treats `LOOP.md`: it never scor
 that is not a loop records only on a clean worktree, and `factory record` refuses a dirty tree
 after one. A brick that changes files, such as a `docs-update` lane, commits them first. The one
 exception is the run's spec, `specs/<slug>/spec.md`: the `spec` stage writes it, and
-it is committed once you approve it, before the first loop. Each run is listed in `factories.json` beside the loop registry, and each child loop's row
+it is committed once you approve it, before the first loop. From then on the run holds the spec
+to the text you approved: when a later stage leaves it changed, committed or not, or deletes it,
+the run holds at that stage and names the spec. `ok` accepts the spec as it is now and goes on
+(for a deleted spec, `ok` accepts the deletion), `amend` runs the stage again against the
+approved text, and `no` stops; the run report names what you let through. A spec you amend at its
+gate is the new approved text. Only a stage named `spec` records one, so no later stage can
+replace the approved text: a factory of your own names its spec stage `spec`. Each run is listed in `factories.json` beside the loop registry, and each child loop's row
 names the run it belongs to.
 
 ## The queue, and a refused item

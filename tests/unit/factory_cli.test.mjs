@@ -577,6 +577,73 @@ test('record --spec with the porcelain real git prints: --untracked-files=all is
   } finally { sb.cleanup(); }
 });
 
+// S1: the spec the user approved at its gate is what every later stage is held to. A loop that
+// commits an edit to it (here: dropping task 2), or any stage that leaves it edited but
+// uncommitted (the clean-tree check exempts that one path), makes the next record hold for the
+// user, naming the spec. `ok` accepts the edited spec as the new baseline and goes on: on the loop
+// stage that is task 2's replay, so the run loses no task; `no` stops.
+test('S1: an edit to the approved spec, committed or not, holds the next record for the user', () => {
+  const sb = gitRepo(['fixture-spec']);
+  const porcelain = () => git(sb.path, 'status', '--porcelain', '--untracked-files=all');
+  const commit = (msg) => git(sb.path, 'commit', '-q', '--allow-empty', '-m', msg);
+  const file = path.join(sb.path, 'specs', 'r', 'spec.md');
+  const TASK = { path: 'specs/r/spec.md', count: 2 };
+  try {
+    commit('base');
+    run(sb.path, [...INIT, '--factory', 'fixture-spec']);
+    mkdirSync(path.dirname(file), { recursive: true });
+    writeFileSync(file, '# Rounding\n\n## Tasks\n\n1. Round half-even\n2. Verify end to end\n');
+    assert.deepEqual(run(sb.path, ['record', '--outcome', 'pass', '--spec', 'specs/r/spec.md'], porcelain()),
+      { code: 0, out: { awaiting: { kind: 'gate', stage: 'spec', outcome: 'pass' } } });
+    assert.deepEqual(run(sb.path, ['decide', '--verdict', 'ok']), { code: 0, out: { stage: 'loop:feature' } });
+    git(sb.path, 'add', 'specs/r/spec.md'); commit('spec');
+
+    run(sb.path, ['next']); loopRan(sb, 'feature');
+    writeFileSync(file, '# Rounding\n\n## Tasks\n\n1. Round half-even\n');
+    git(sb.path, 'add', 'specs/r/spec.md'); commit('task 1, and a weaker spec');
+    assert.deepEqual(run(sb.path, ['record', '--outcome', 'pass']),
+      { code: 0, out: { awaiting: { kind: 'gate', stage: 'loop:feature', outcome: 'pass', specChanged: 'specs/r/spec.md' } } });
+    assert.deepEqual(run(sb.path, ['decide', '--verdict', 'ok']), { code: 0, out: { stage: 'loop:feature', task: { ...TASK, index: 2 } } });
+
+    run(sb.path, ['next']); loopRan(sb, 'feature'); commit('task 2');
+    assert.deepEqual(run(sb.path, ['record', '--outcome', 'pass']), { code: 0, out: { stage: 'lint' } },
+      'ok made the edited spec the baseline');
+    writeFileSync(file, '# Rounding\n\n## Tasks\n\n1. Round, somehow\n');
+    assert.equal(porcelain(), ' M specs/r/spec.md\n?? FACTORY.md\n', 'uncommitted: only the exemption lets the record past the clean-tree check');
+    assert.deepEqual(run(sb.path, ['record', '--outcome', 'pass'], porcelain()),
+      { code: 0, out: { awaiting: { kind: 'gate', stage: 'lint', outcome: 'pass', specChanged: 'specs/r/spec.md' } } });
+    assert.deepEqual(run(sb.path, ['decide', '--verdict', 'no']), { code: 0, out: { stopped: 'gate rejected at lint' } });
+  } finally { sb.cleanup(); }
+});
+
+// S1: a spec removed after its gate holds the next record too, naming it. `ok` accepts the
+// deletion: the next record, with the spec still gone, goes on without a hold.
+test('S1: a deleted spec holds the next record; ok accepts the deletion', () => {
+  const sb = gitRepo(['fixture-spec']);
+  const porcelain = () => git(sb.path, 'status', '--porcelain', '--untracked-files=all');
+  const commit = (msg) => git(sb.path, 'commit', '-q', '--allow-empty', '-m', msg);
+  const file = path.join(sb.path, 'specs', 'r', 'spec.md');
+  try {
+    commit('base');
+    run(sb.path, [...INIT, '--factory', 'fixture-spec']);
+    mkdirSync(path.dirname(file), { recursive: true });
+    writeFileSync(file, '# Rounding\n\n## Tasks\n\n1. Round half-even\n2. Verify end to end\n');
+    run(sb.path, ['record', '--outcome', 'pass', '--spec', 'specs/r/spec.md'], porcelain());
+    assert.deepEqual(run(sb.path, ['decide', '--verdict', 'ok']), { code: 0, out: { stage: 'loop:feature' } });
+    git(sb.path, 'add', 'specs/r/spec.md'); commit('spec');
+
+    run(sb.path, ['next']); loopRan(sb, 'feature');
+    git(sb.path, 'rm', '-q', 'specs/r/spec.md'); commit('task 1, and no spec');
+    assert.equal(existsSync(file), false);
+    assert.deepEqual(run(sb.path, ['record', '--outcome', 'pass']),
+      { code: 0, out: { awaiting: { kind: 'gate', stage: 'loop:feature', outcome: 'pass', specChanged: 'specs/r/spec.md' } } });
+    assert.deepEqual(run(sb.path, ['decide', '--verdict', 'ok']),
+      { code: 0, out: { stage: 'loop:feature', task: { path: 'specs/r/spec.md', count: 2, index: 2 } } });
+    run(sb.path, ['next']); loopRan(sb, 'feature'); commit('task 2');
+    assert.deepEqual(run(sb.path, ['record', '--outcome', 'pass']), { code: 0, out: { stage: 'lint' } }, 'ok accepted the deletion');
+  } finally { sb.cleanup(); }
+});
+
 // M11: the porcelain real git prints for a non-ASCII slug is C-quoted with octal escapes (the
 // default core.quotePath); the engine unquotes it, so the spec records.
 test('M11: record --spec with a non-ASCII slug, on the porcelain real git prints', () => {

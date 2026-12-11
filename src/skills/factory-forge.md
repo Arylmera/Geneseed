@@ -17,7 +17,8 @@ to the loop three times, not two".
    - **input** — what one run takes: a request, a document, or a GitHub or GitLab issue. The
      first stage reads it, usually `intake`.
    - **stages**, in order — each a brick name or `loop:<template>` (a whole loop: outcomes `pass`
-     and `fail`).
+     and `fail`). A stage that writes the run's spec is the stage named `spec` (the `spec` brick,
+     or a project's own brick of that name): the engine refuses `--spec` from any other stage.
    - **forks** — where the work takes one way or another, use a brick with named outcomes (a
      **fork**, such as `triage`: `bug`, `feature`, `deps`, `refactor`, `docs`, `fail`). Give each
      named outcome its own edge to its own **lane**: a loop for work that changes code, or a brick

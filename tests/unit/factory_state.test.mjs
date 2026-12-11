@@ -228,7 +228,7 @@ test('tasks: a spec with no task list, or one recorded at a loop stage, is refus
     /^Error: specs\/r\/spec\.md has no ordered task list under a Tasks heading$/);
   s.stage = 'loop:feature';
   assert.throws(() => recordStage(s, CATALOG, 'pass', { specPath: 'specs/r/spec.md', taskCount: 2 }),
-    /^Error: --spec is recorded by a stage outside a loop$/);
+    /^Error: loop:feature cannot record --spec: only the spec stage writes the run's spec, and a later stage is held to it$/);
 });
 
 // G2 + J5: `--spec` names the `spec` brick's own path or nothing. Any other path is refused before
@@ -694,6 +694,111 @@ test('J5: the spec on record stays exempt for every later stage outside a loop',
   assert.throws(() => recordStage(s, CATALOG, 'pass', { porcelain: '?? specs/r/spec.md\n?? specs/q/spec.md' }),
     /^Error: review left the worktree dirty, and a stage outside a loop records only on a clean tree, so a brick that changes files commits them first: \?\? specs\/q\/spec\.md$/);
   assert.deepEqual(recordStage(s, CATALOG, 'pass', { porcelain: '?? specs/r/spec.md' }), { done: true });
+});
+
+// S1: the spec's record sets the baseline (`specHash`), and every later record is handed the spec
+// as it is on disk (`specText`). A different text, or no file (null), holds the record for the
+// user, naming the spec in `awaiting` and on the history entry; the same text with CRLF line ends
+// (a checkout under core.autocrlf) is no change. `ok` adopts what the hold saw and goes on as the
+// record would have: a task loop's pass replays the next task. `amend` keeps the old baseline.
+const V1 = '# R\n\n## Tasks\n\n1. a\n2. b\n'; const V2 = '# R\n\n## Tasks\n\n1. a\n';
+const DRIFT = (stage, outcome) => ({ awaiting: { kind: 'gate', stage, outcome, specChanged: 'specs/r/spec.md' } });
+test('S1: an edit to the approved spec holds the next record; ok adopts it and replays the task', () => {
+  const s = start(specFactory());
+  recordStage(s, CATALOG, 'pass', { ...SPEC, specText: V1 }); decideFactory(s, CATALOG, 'ok');
+  assert.equal(s.specHash, engine.specDigest(V1));
+  assert.deepEqual(engine.specDigest(V1.replace(/\n/g, '\r\n')), s.specHash, 'CRLF alone is no change');
+  nextStage(s, CATALOG, LAUNCH);
+  assert.deepEqual(recordStage(s, CATALOG, 'pass', { ...MOVED, specText: V2 }), DRIFT('loop:feature', 'pass'));
+  assert.equal(s.history.at(-1).specChanged, 'specs/r/spec.md');
+  assert.deepEqual(nextStage(s, CATALOG), DRIFT('loop:feature', 'pass'), 'next hands the hold out without its digest');
+  validateFactoryState(s, CATALOG);
+  assert.deepEqual(decideFactory(s, CATALOG, 'ok'), { stage: 'loop:feature', task: { path: 'specs/r/spec.md', count: 2, index: 2 } });
+  assert.equal(s.specHash, engine.specDigest(V2), 'ok made the edited spec the baseline');
+  assert.deepEqual(loopRec(s, 'pass', { specText: V2 }), { stage: 'review' });
+});
+
+test('S1: a deleted spec holds; amend keeps the baseline; no stops', () => {
+  const s = start(specFactory());
+  recordStage(s, CATALOG, 'pass', { ...SPEC, specText: V1 }); decideFactory(s, CATALOG, 'ok');
+  loopRec(s, 'pass', { specText: V1 }); loopRec(s, 'pass', { specText: V1 });
+  assert.deepEqual(recordStage(s, CATALOG, 'pass', { ...CLEAN, specText: null }), DRIFT('review', 'pass'));
+  assert.deepEqual(decideFactory(s, CATALOG, 'amend', 'put it back'), { resumed: true });
+  assert.equal(s.specHash, engine.specDigest(V1));
+  assert.deepEqual(recordStage(s, CATALOG, 'pass', { ...CLEAN, specText: V2 }), DRIFT('review', 'pass'));
+  assert.deepEqual(decideFactory(s, CATALOG, 'no'), { stopped: 'gate rejected at review' });
+});
+
+test('S1: a spec re-recorded through its gate resets the baseline; a state without one is never held', () => {
+  const s = start(specFactory());
+  recordStage(s, CATALOG, 'pass', { ...SPEC, specText: V1 });
+  decideFactory(s, CATALOG, 'amend', 'drop b');
+  assert.deepEqual(recordStage(s, CATALOG, 'pass', { ...SPEC, taskCount: 1, specText: V2 }),
+    { awaiting: { kind: 'gate', stage: 'spec', outcome: 'pass' } }, 'a --spec record is never held to the old text');
+  assert.equal(s.specHash, engine.specDigest(V2));
+  decideFactory(s, CATALOG, 'ok');
+  assert.deepEqual(loopRec(s, 'pass', { specText: V2 }), { stage: 'review' });
+  const old = start(specFactory());
+  recordStage(old, CATALOG, 'pass', SPEC); decideFactory(old, CATALOG, 'ok');
+  assert.equal(old.specHash, undefined, 'no text given: no baseline, as in a FACTORY.md written before S1');
+  validateFactoryState(old, CATALOG);
+  assert.deepEqual(loopRec(old, 'pass', { specText: V2 }), { stage: 'loop:feature', task: { path: 'specs/r/spec.md', count: 2, index: 2 } });
+});
+
+// S1: only the `spec` stage records `--spec`. A later brick stage that passes it after the spec
+// was edited would set the edited text as the baseline, and reset the tasks, with no hold. It is
+// refused before the state changes, naming the stage.
+test('S1: --spec is refused at any stage but spec, before the state changes', () => {
+  const s = start(specFactory());
+  recordStage(s, CATALOG, 'pass', { ...SPEC, specText: V1 }); decideFactory(s, CATALOG, 'ok');
+  loopRec(s, 'pass', { specText: V1 }); loopRec(s, 'pass', { specText: V1 });
+  assert.equal(s.stage, 'review');
+  const before = JSON.stringify(s);
+  assert.throws(() => recordStage(s, CATALOG, 'pass', { ...SPEC, specText: V2 }),
+    { message: 'review cannot record --spec: only the spec stage writes the run\'s spec, and a later stage is held to it' });
+  assert.equal(JSON.stringify(s), before);
+  assert.equal(s.specHash, engine.specDigest(V1));
+});
+
+// A gated brick whose own gate fires on a changed spec holds ONCE, with both: one decision.
+test('S1: a gated outcome and a changed spec hold together', () => {
+  const f = {
+    name: 'sc', description: 'd', start: 'spec', stages: ['spec', 'loop:feature', 'checks'],
+    edges: [
+      { from: 'spec', on: 'pass', to: 'loop:feature' }, { from: 'spec', on: 'fail', to: '$stop' },
+      { from: 'loop:feature', on: 'pass', to: 'checks' }, { from: 'loop:feature', on: 'fail', to: '$stop' },
+      { from: 'checks', on: 'pass', to: '$close' }, { from: 'checks', on: 'fail', to: 'loop:feature' },
+      { from: 'checks', on: 'error', to: '$close' }, { from: 'checks', on: 'none', to: 'checks' },
+    ],
+    cycles: [{ name: 'done-list', nodes: ['checks'], max: 1 }, { name: 'checks', nodes: ['loop:feature', 'checks'], max: 2 }],
+  };
+  assert.deepEqual(checkFactory(f, CATALOG), []);
+  const s = start(f);
+  recordStage(s, CATALOG, 'pass', { ...SPEC, specText: V1 }); decideFactory(s, CATALOG, 'ok');
+  loopRec(s, 'pass', { specText: V1 }); loopRec(s, 'pass', { specText: V1 });
+  assert.deepEqual(recordStage(s, CATALOG, 'error', { ...CLEAN, carry: 'locked.md', specText: V2 }),
+    { awaiting: { kind: 'gate', stage: 'checks', outcome: 'error', note: 'locked.md', specChanged: 'specs/r/spec.md' } });
+  assert.deepEqual(decideFactory(s, CATALOG, 'ok'), { done: true });
+});
+
+test('S1: R4 refuses a spec digest the engine could not have written', () => {
+  const held = () => {
+    const s = start(specFactory());
+    recordStage(s, CATALOG, 'pass', { ...SPEC, specText: V1 }); decideFactory(s, CATALOG, 'ok');
+    nextStage(s, CATALOG, LAUNCH); recordStage(s, CATALOG, 'pass', { ...MOVED, specText: V2 });
+    return s;
+  };
+  validateFactoryState(held(), CATALOG);
+  const rows = [
+    [(s) => { s.specHash = 'abc'; }, 'specHash must be a spec digest, with a spec on record'],
+    [(s) => { s.tasks = null; s.status = 'running'; s.awaiting = null; }, 'specHash must be a spec digest, with a spec on record'],
+    [(s) => { s.awaiting.specChanged = 'specs/q/spec.md'; }, 'awaiting.specChanged must name the spec on record, with the digest the hold saw'],
+    [(s) => { delete s.awaiting.specHash; }, 'awaiting.specChanged must name the spec on record, with the digest the hold saw'],
+  ];
+  for (const [edit, why] of rows) {
+    const s = held(); edit(s);
+    assert.throws(() => validateFactoryState(s, CATALOG), { message: `FACTORY.md is unreadable: ${why}` }, why);
+  }
 });
 
 // F1: plain `git status --porcelain` folds a new directory into one line, which no exemption can
