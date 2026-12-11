@@ -63,6 +63,10 @@ The log lives in one `LOOP.md` and goes with it. A factory that routes back to a
 fresh `LOOP.md`, so its decisions do not cross a factory lap; the factory's `retro` reads each
 loop's last `LOOP.md` from git and lists the decisions in the run report.
 
+When a loop ends, on `$close` or `$stop`, the `loop` skill reads the decisions and the notes and
+keeps at most one lesson that holds beyond that loop as a memory entry. A loop inside a factory
+skips that step: `retro` keeps the lesson for the whole run.
+
 ## `description` and `rules`: what a template is for, and what every brick must do
 
 A template's JSON carries two prose fields, and they are never confused:

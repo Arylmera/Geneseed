@@ -10,7 +10,7 @@ How a loop ends, how to drive the engine by hand, and what to do when a loop mis
 
 ## The end: you merge
 
-On `$close` the agent removes `LOOP.md` in one last commit. That commit is outside the loop's exemption, so the git gate asks you: saying yes is how you close the loop. The agent then reports the iteration count, the soft iterations to review, the notes, and the branch.
+On `$close` the agent removes `LOOP.md` in one last commit. That commit is outside the loop's exemption, so the git gate asks you: saying yes is how you close the loop. The agent then reports the iteration count, the soft iterations to review, the notes, the decisions, and the branch. Last, on `$close` and on `$stop` alike, it keeps at most one lesson that will hold beyond this loop as a memory entry, and says which; an "always" or "never" for later sessions is only proposed to you, as a rule. A loop that runs inside a factory leaves that to the run's `retro` stage.
 
 **The loop never merges.** Open a pull request from `loop/<slug>`, or review the branch, and merge it yourself. Merging a loop branch always asks, with no exception. Remove the worktree when you are done (`git worktree remove ../<repo>-loop-<slug>`).
 
