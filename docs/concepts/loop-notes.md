@@ -4,9 +4,9 @@ kind: "concept"
 section: "Loops"
 order: 20
 title: "Notes and rules"
-description: "What survives an iteration in LOOP.md's notes, and the rules a template hands every brick."
+description: "What survives an iteration in LOOP.md's notes, the decision log nothing prunes, and the rules a template hands every brick."
 ---
-Two ways words travel through a loop: the notes a brick leaves in `LOOP.md`, and the rules a template hands every brick.
+Three ways words travel through a loop: the notes a brick leaves in `LOOP.md`, the decisions the engine keeps from those notes, and the rules a template hands every brick.
 
 ## Notes: what survives an iteration
 

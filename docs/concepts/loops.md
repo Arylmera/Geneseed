@@ -86,7 +86,7 @@ evidence was never wired — no verdict is not a failure to repair.
 
 - [Loop templates](loop-templates.md): the shipped graphs, and when to use each.
 - [Bricks and their origins](loop-bricks.md): what a brick is, and where your own override the shipped ones.
-- [Notes and rules](loop-notes.md): what survives an iteration, and what every brick must follow.
+- [Notes and rules](loop-notes.md): what survives an iteration, the decisions nothing prunes, and what every brick must follow.
 - [Risk, trust and validation levels](loop-risk.md): how a change is scored, and when it stops for you.
 - [Human gates](loop-gates.md): the bricks that always wait for a person.
 - [Contracts and ignored deletions](loop-contracts.md): the globs that raise or ignore risk.

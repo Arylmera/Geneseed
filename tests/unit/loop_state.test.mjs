@@ -1319,11 +1319,15 @@ test('decisions: capped at 20, first wins, one note names the drop', () => {
   const full = (n) => /^iteration \d+: the decision log is full/.test(n);
   assert.deepEqual(s.notes.filter(full), ['iteration 1: the decision log is full (20); dropped: d21']);
   recordOutcome(s, BRICKS, 'pass');                                          // apply -> test
+  // A later decision past the cap is dropped too, and adds no second note.
   recordOutcome(s, BRICKS, 'pass', { note: 'decision: d22' });
   assert.equal(s.decisions.length, 20);
-  assert.equal(s.notes.filter(full).length, 1);
-  // A duplicate of a kept decision is no drop: it is already in the log.
   assert.equal(s.decisions.includes('iteration 1 (test): d22'), false);
+  assert.equal(s.notes.filter(full).length, 1);
+  // A duplicate of a kept decision changes nothing: it is already in the log, so it is no drop.
+  const before = { decisions: [...s.decisions], notes: s.notes.filter(full) };
+  recordOutcome(s, BRICKS, 'pass', { note: 'decision: d1' });               // review -> identify
+  assert.deepEqual({ decisions: s.decisions, notes: s.notes.filter(full) }, before);
 });
 
 // A loop with no decision yet hands none: `next` omits the key, as it does an empty `rules`.
