@@ -114,6 +114,8 @@ const fmt = (n) => Number(n).toFixed(1);
  * field the engine ever writes is listed here, `gateAmends` included (`decideGate` still reads
  * it with `?.`, for a LOOP.md written before it was listed). `notes`: the notes the loop starts
  * with, for a loop a factory re-enters after a failure (its `carry`, D16) — empty otherwise.
+ * `decisions`: the loop's decision log (`recordDecisions`), never pruned or reset; a LOOP.md
+ * written before it existed has no key and reads as `[]`.
  */
 export function initState({ title, requirement, graph, preset = DEFAULT_PRESET, contracts = [], notes = [] }) {
   if (!Object.hasOwn(PRESETS, preset)) throw new Error(`unknown preset ${JSON.stringify(preset)}`);
@@ -124,7 +126,7 @@ export function initState({ title, requirement, graph, preset = DEFAULT_PRESET, 
     iteration: loop.nodes.includes(graph.start) ? 1 : 0,
     card: null, validated: false, pendingVerify: false, closing: false, counters: {},
     resplit: false, emptyStreak: 0, snapshot: '', visited: [], tests: 'n/a', current: {},
-    notes: [...notes], history: [], gateAmends: {}, lastFailPrint: null,
+    notes: [...notes], decisions: [], history: [], gateAmends: {}, lastFailPrint: null,
   };
   if (preset === 'prudent') { state.status = 'awaiting'; state.awaiting = { kind: 'launch' }; }
   return state;
@@ -180,7 +182,10 @@ export function reviewOf(state) {
 }
 
 function summary(state) {
-  return { iterations: state.history.length, review: reviewOf(state), notes: state.notes };
+  return {
+    iterations: state.history.length, review: reviewOf(state), notes: state.notes,
+    ...(state.decisions?.length ? { decisions: state.decisions } : {}),
+  };
 }
 
 export function trailers(state) {
@@ -246,6 +251,9 @@ export function nextStep(state, bricks) {
     // its `rules` list; every brick gets them, not only the head that reads LOOP.md. Never the
     // description: that is the catalogue blurb, and sending it would dilute the rules.
     ...(state.graph.rules?.length ? { rules: state.graph.rules } : {}),
+    // The decision log travels the same way: every brick, and above all the next `review`, sees
+    // what was settled, so it does not raise it again.
+    ...(state.decisions?.length ? { decisions: state.decisions } : {}),
   };
 }
 
@@ -381,6 +389,70 @@ function isSetupUnit(state) {
   return state.iteration === 0;
 }
 
+export const DECISIONS_MAX = 20;
+const DECISION_CHARS = 300;
+// `decision:` opening the line, after up to three spaces, one `- `, `* ` or `+ ` list marker, or
+// in bold (`**decision:**`, `**decision**:`). Four spaces or a tab make an indented code block
+// (CommonMark), so a reviewer quoting `    // decision: …` from a diff plants nothing; a quoted
+// `> decision:` is someone else's words: never.
+const DECISION_LINE = /^ {0,3}(?:[-*+] )?(?:\*\*decision:\*\*|\*\*decision\*\*:|decision:)(.*)$/i;
+// CommonMark fences: an opener keeps its info string, but a backtick opener's info string holds no
+// backtick (```` ```x``` ```` is an inline code span); a closer is the same character, at least as
+// long as the opener, and nothing after it but spaces.
+const FENCE_OPEN = /^ {0,3}(`{3,}(?=[^`]*$)|~{3,})/;
+const FENCE_CLOSE = /^ {0,3}(`{3,}|~{3,})\s*$/;
+const DECISION_STAMP = /^iteration \d+ \([^)]*\): /;
+const DECISIONS_FULL = /^iteration \d+: decision log full/;
+const cut = (text) => (text.length > DECISION_CHARS ? `${text.slice(0, DECISION_CHARS - 1)}…` : text);
+
+/**
+ * Copy the `decision:` lines of a trusted note into `state.decisions`, stamped
+ * `iteration N (<source>): <text>`. WHY A LOG APART FROM `notes`: the note filters exist to keep a
+ * verdict fresh, so `apply` drops every review finding once it acts — and with them any choice the
+ * review settled, which the next review then re-raises (the review-fix ring oscillates). The
+ * extraction is deterministic: the model only writes the line, the engine decides what it is.
+ *
+ * TRUSTED SOURCES ONLY. A logged decision stops later reviews from raising what it covers, so a
+ * planted one is a hole. The callers pass only a brick that declares `decides: true` (its prompt
+ * asks for the line) and a person's `decide` note; a `test` note echoes fixtures and runner output,
+ * and is never read here. Inside a note, a line in a ``` or ~~~ fenced block is quoted code or
+ * output, never a decision.
+ *
+ * FIRST WINS, BOUNDED. A text is cut to `DECISION_CHARS`; an exact duplicate (after the cut) is not
+ * added again; past `DECISIONS_MAX` a decision is dropped, never the oldest: a settled decision must
+ * stay settled, and a later one that contradicts it is the very oscillation the log exists to
+ * stop. The first report that drops one leaves one engine note with the count and its first three
+ * texts; later drops are silent, so one runaway report cannot flood `notes`.
+ */
+function recordDecisions(state, source, note) {
+  const log = state.decisions ?? [];
+  const known = new Set(log.map((d) => d.replace(DECISION_STAMP, '')));
+  const dropped = [];
+  let fence = null;
+  for (const line of String(note).replace(/^\uFEFF/, '').split(/\r?\n/)) {
+    if (fence) {
+      // An unclosed fence hides the rest of the note: the safe direction.
+      const c = FENCE_CLOSE.exec(line)?.[1];
+      if (c && c[0] === fence[0] && c.length >= fence.length) fence = null;
+      continue;
+    }
+    fence = FENCE_OPEN.exec(line)?.[1] ?? null;
+    if (fence) continue;
+    const raw = DECISION_LINE.exec(line)?.[1].trim();
+    if (!raw) continue;
+    const text = cut(raw);
+    if (known.has(text)) continue;
+    known.add(text);
+    if (log.length < DECISIONS_MAX) log.push(`iteration ${state.iteration} (${source}): ${text}`);
+    else dropped.push(text);
+  }
+  state.decisions = log;
+  if (dropped.length && !state.notes.some((n) => DECISIONS_FULL.test(n))) {
+    const named = dropped.slice(0, 3).join(' | ') + (dropped.length > 3 ? ' …' : '');
+    state.notes.push(`iteration ${state.iteration}: decision log full (${DECISIONS_MAX}): dropped ${dropped.length}: ${named}`);
+  }
+}
+
 const isStringList = (v) => Array.isArray(v) && v.every((x) => typeof x === 'string');
 
 // A card arrives from the model as JSON (`record --card`), so its shape is checked before
@@ -445,6 +517,7 @@ export function recordOutcome(state, bricks, outcome, { card = null, porcelain =
   if (from === 'test') state.notes = state.notes.filter((n) => !/^iteration \d+ \(test\): /.test(n));
   if (from === 'apply') state.notes = state.notes.filter((n) => !/^iteration \d+ \((review|mutation-check)\): /.test(n));
   if (note) state.notes.push(`iteration ${state.iteration} (${from}): ${note}`);
+  if (note && brick.decides) recordDecisions(state, from, note);
   state.visited.push(from);
 
   // `error` is reserved: a check that produced no verdict stops for a human, never a repair. A
@@ -506,6 +579,8 @@ export function decideAwaiting(state, bricks, verdict, note = '') {
   const held = state.awaiting;
   const { kind } = held;
   state.awaiting = null; state.status = 'running';
+  // A person's note is the trusted source of a decision, at the node it was taken at.
+  if (note) recordDecisions(state, `decide at ${held.node ?? state.node}`, note);
   if (kind === 'gate') return decideGate(state, bricks, verdict, note, held);
   if (note) state.notes.push(`iteration ${state.iteration} (${kind}, ${verdict}): ${note}`);
   if (kind === 'launch') {

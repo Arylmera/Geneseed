@@ -67,6 +67,20 @@ test('parseBrick reads gate: human and refuses any other gate value', () => {
     ['x: gate must be human, not "robot"']);
 });
 
+// `decides: true` trusts a brick's `decision:` lines into the loop's decision log; it lands on the
+// brick only when declared, any other value is refused, and the shipped catalogue sets it on
+// exactly `review` and `plan` — the two bricks whose prompt asks for the line.
+test('parseBrick reads decides: true, refuses any other value; shipped review and plan alone set it', () => {
+  const { brick, problems } = parseBrick(brickMd('review', 'agent: reviewer\ndecides: true'), 'shipped');
+  assert.deepEqual(problems, []);
+  assert.equal(brick.decides, true);
+  assert.equal(Object.hasOwn(parseBrick(brickMd('lint'), 'shipped').brick, 'decides'), false);
+  assert.deepEqual(parseBrick(brickMd('x', 'agent: tester\ndecides: yes'), 'shipped').problems,
+    ['x: decides must be true, not "yes"']);
+  const shipped = [...loadCatalog({ projectRoot: null, globalLevel: false }).bricks.values()].filter((b) => b.decides).map((b) => b.name).sort();
+  assert.deepEqual(shipped, ['plan', 'review']);
+});
+
 // `gateOn` narrows a gate to the outcomes it lists (the rest pass straight through). It means
 // nothing without `gate: human`, and every value must be one of the brick's own outcomes.
 test('parseBrick reads gateOn as a list, only with gate: human and only of its own outcomes', () => {

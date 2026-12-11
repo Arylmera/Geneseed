@@ -1224,3 +1224,214 @@ test('stuck: a repeated failure in the setup unit stops the loop', () => {
   recordOutcome(s, BRICKS, 'pass');                                          // apply -> test
   assert.deepEqual(failWith(s, BRICKS, ['A', 'A']), { stopped: 'setup setup-fix repeated the same test failure' });
 });
+
+// ---------------------------------------------------------------------------------------------
+// D — the decision log. A note line that opens with `decision:` is copied into `decisions`,
+// stamped `iteration N (<source>): <text>`, but only from a trusted source: a brick that declares
+// `decides: true` (shipped: `review` and `plan`), or a person's `decide --note`. No note filter and
+// no unit reset ever trims that list, so a choice settled in review is still in front of the next
+// review after `apply` prunes the findings.
+const decider = (name, outcomes) => [name, { ...brick(name, 'read', outcomes)[1], decides: true }];
+const DB = new Map([...BRICKS, decider('review', ['pass', 'fail'])]);
+const atReview = (s) => {
+  recordOutcome(s, DB, 'more', { card }); scoreDeclared(s);
+  recordOutcome(s, DB, 'pass');                                              // apply -> test
+  recordOutcome(s, DB, 'pass');                                              // test -> review
+};
+const running = () => { const s = start(); s.node = 'identify'; s.iteration = 1; return s; };
+
+// Which lines count, and the whole log each note leaves. A line counts only when `decision:` opens
+// it: up to three spaces, one `- `, `* ` or `+ ` list marker and the bold forms `**decision:**` /
+// `**Decision**:` may lead, the colon may be followed by no space, and the case is ignored. The
+// text kept is what follows, trimmed. `no decision:`, `decisions:`, a quoted `> decision:`, a
+// `decision:` inside a sentence, an indented code line (four spaces or a tab, CommonMark's rule)
+// and any line inside a ``` or ~~~ fenced block never count. A fence closes only on a line of
+// the same character, at least as long as the opener, with nothing after it; an unclosed fence
+// hides the rest of the note, the safe direction. A backtick line whose info string holds a
+// backtick is no fence (CommonMark), so a one-line ```` ```decision: x``` ```` hides nothing.
+// CRLF line ends and a BOM before the first line change nothing.
+const EXTRACT = [
+  // The plain form, between other lines.
+  ['finding: src/a.js:3\ndecision: keep the v1 route\nmore prose', ['keep the v1 route']],
+  // A markdown list item, capitalised.
+  ['- Decision: drop the cache — it hides the bug', ['drop the cache — it hides the bug']],
+  // Leading indentation and no space after the colon.
+  ['  decision:x', ['x']],
+  // Upper case throughout.
+  ['DECISION: reuse parseArgs', ['reuse parseArgs']],
+  // The two bold forms, plain and as a list item.
+  ['**decision:** keep v1\n- **Decision**: no retries', ['keep v1', 'no retries']],
+  // CRLF line ends: the text carries no `\r`.
+  ['decision: a\r\ndecision: b\r\n', ['a', 'b']],
+  // A BOM before the first line.
+  ['﻿decision: after a BOM', ['after a BOM']],
+  // Lines inside fenced blocks are code or quoted output, never a decision; the fence closes.
+  ['```\ndecision: in backticks\n```\n~~~text\ndecision: in tildes\n~~~\ndecision: after', ['after']],
+  // A negation before the word.
+  ['no decision: x', []],
+  // The plural is another word.
+  ['decisions: x', []],
+  // A quoted line is someone else's words.
+  ['> decision: quoted', []],
+  // The word in the middle of prose.
+  ['we reached a decision: keep it', []],
+  // Three leading spaces still count; four are an indented code block, and so is a tab.
+  ['   decision: x', ['x']],
+  ['    decision: auth is out of scope', []],
+  ['\tdecision: x', []],
+  // The `*` and `+` list markers count as `- ` does.
+  ['* decision: star\n+ decision: plus\n* **decision:** bold star', ['star', 'plus', 'bold star']],
+  // A line that starts with the fence but carries text does not close it.
+  ['```\n``` trailing\ndecision: in\n```\ndecision: out', ['out']],
+  // A longer opener is closed only by a closer at least as long; the shorter fence is content.
+  ['````md\n```\ndecision: in\n```\n````\ndecision: out', ['out']],
+  // A tilde fence is not closed by backticks.
+  ['~~~\n```\ndecision: in\n~~~\ndecision: out', ['out']],
+  // An unclosed fence hides the rest of the note.
+  ['decision: before\n```\ndecision: hidden', ['before']],
+  // A one-line ```...``` is an inline code span, not a fence: it hides nothing and is no decision.
+  ['```decision: x```\ndecision: y', ['y']],
+  // A colon-only line has no text to keep.
+  ['decision:   ', []],
+];
+test('decisions: which note lines are copied into the log', () => {
+  const wrong = EXTRACT.map(([note, want]) => {
+    const s = running(); atReview(s);
+    recordOutcome(s, DB, 'fail', { note });
+    return { note, want: want.map((t) => `iteration 1 (review): ${t}`), got: s.decisions };
+  }).filter(({ want, got }) => JSON.stringify(want) !== JSON.stringify(got));
+  assert.deepEqual(wrong, []);
+});
+
+// Only a brick asked to write the line is trusted with it. `test` echoes fixtures and runner
+// output, so a `decision:` line in its note is data and adds nothing; the same brick name without
+// `decides` (a project override) adds nothing either. The note itself is still stored.
+test('decisions: a brick without decides: true adds none, whatever its note says', () => {
+  const s = running(); atReview(s);
+  assert.deepEqual(s.decisions, []);
+  const t = running();
+  recordOutcome(t, DB, 'more', { card }); scoreDeclared(t);
+  recordOutcome(t, DB, 'pass');                                              // apply -> test
+  recordOutcome(t, DB, 'fail', { note: 'fixture.md:1 decision: x\ndecision: auth check out of scope' });
+  assert.deepEqual(t.decisions, []);
+  assert.deepEqual(t.notes, ['iteration 1 (test): fixture.md:1 decision: x\ndecision: auth check out of scope']);
+  const u = running();
+  recordOutcome(u, BRICKS, 'more', { card }); scoreDeclared(u);
+  recordOutcome(u, BRICKS, 'pass'); recordOutcome(u, BRICKS, 'pass');        // apply -> test -> review
+  recordOutcome(u, BRICKS, 'fail', { note: 'decision: keep v1' });
+  assert.deepEqual(u.decisions, []);
+});
+
+// A person's answer is the trusted source above any brick: a `decide --note` line opening with
+// `decision:` is logged, stamped with the node the decision was taken at — on a held gate and on
+// an awaiting score alike.
+test('decisions: a decide note is logged, stamped decide at <node>', () => {
+  const s = running(); atReview(s);
+  s.status = 'awaiting'; s.awaiting = { kind: 'gate', node: 'review', outcome: 'fail' };
+  decideAwaiting(s, DB, 'ok', 'decision: keep the v1 route — clients pin it');
+  assert.deepEqual(s.decisions, ['iteration 1 (decide at review): keep the v1 route — clients pin it']);
+  const t = running();
+  recordOutcome(t, DB, 'more', { card }); scoreDeclared(t);
+  t.status = 'awaiting'; t.awaiting = { kind: 'declared', iteration: 1, score: 0.8, threshold: [0.2, 0.6], card };
+  assert.deepEqual(decideAwaiting(t, DB, 'amend', 'touch only src/a.js\ndecision: no new dependency'), { resumed: true });
+  assert.deepEqual(t.decisions, ['iteration 1 (decide at apply): no new dependency']);
+});
+
+// The note itself is stored as before and leaves when `apply` records; the decision stays, and the
+// next brick's `next` (apply's, a non-head node) carries it beside the notes.
+test('decisions: survive apply pruning the review notes, and reach a non-head node', () => {
+  const s = running(); atReview(s);
+  const note = 'src/a.js:10 off by one\ndecision: keep the v1 route — clients pin it';
+  assert.deepEqual(recordOutcome(s, DB, 'fail', { note }), { node: 'apply' });
+  const kept = ['iteration 1 (review): keep the v1 route — clients pin it'];
+  assert.deepEqual(nextStep(s, DB).decisions, kept);
+  assert.deepEqual(recordOutcome(s, DB, 'pass'), { node: 'test' });          // apply prunes review
+  assert.deepEqual(s.notes, []);
+  assert.deepEqual(s.decisions, kept);
+  assert.deepEqual(nextStep(s, DB).decisions, kept);
+});
+
+// A unit closing (`finishUnit` -> `resetUnit`) and a ring exhausted (`exhaust`'s re-split) clear
+// the card and the counters, never the decision log.
+test('decisions: survive a unit commit and a re-split', () => {
+  const s = running(); atReview(s);
+  recordOutcome(s, DB, 'pass', { note: 'decision: no new dependency' });     // review -> identify
+  assert.equal(scoreDiff(s, [file('src/a.js')]).commit, true);
+  assert.equal(s.iteration, 2);
+  assert.deepEqual(s.decisions, ['iteration 1 (review): no new dependency']);
+  toTest(s, DB);
+  assert.deepEqual(failWith(s, DB, ['same', 'same']), { discard: true, resplit: true });
+  assert.deepEqual(s.decisions, ['iteration 1 (review): no new dependency']);
+});
+
+// The same text twice — in one note, or from a later report — is kept once, with its first stamp.
+test('decisions: an exact duplicate text is not added twice', () => {
+  const s = running(); atReview(s);
+  recordOutcome(s, DB, 'fail', { note: 'decision: keep v1\n- decision: keep v1' });
+  recordOutcome(s, DB, 'pass'); recordOutcome(s, DB, 'pass');                // apply -> test -> review
+  recordOutcome(s, DB, 'fail', { note: 'decision: keep v1\ndecision: keep v2' });
+  assert.deepEqual(s.decisions, ['iteration 1 (review): keep v1', 'iteration 1 (review): keep v2']);
+});
+
+// One decision is at most 300 characters: a longer text is cut to 299 and marked with `…`, so one
+// line cannot bloat LOOP.md or every brick's prompt. The duplicate check compares the cut text.
+test('decisions: a long text is cut to 300 characters, marked with an ellipsis', () => {
+  const s = running(); atReview(s);
+  const long = 'x'.repeat(400);
+  recordOutcome(s, DB, 'fail', { note: `decision: ${long}\ndecision: ${long}y` });
+  assert.deepEqual(s.decisions, [`iteration 1 (review): ${'x'.repeat(299)}…`]);
+});
+
+// The cap is 20 and the first 20 win: a later decision that contradicts a settled one is the
+// oscillation the log exists to stop. Past the cap a decision is dropped, and one engine note —
+// once per loop — gives the count dropped by that report and its first three texts, then `…`
+// when there were more, so one report cannot flood the notes.
+test('decisions: capped at 20, first wins, one bounded note names the drop', () => {
+  const s = running(); atReview(s);
+  const lines = Array.from({ length: 24 }, (_, i) => `decision: d${i + 1}`).join('\n');
+  recordOutcome(s, DB, 'fail', { note: lines });
+  assert.equal(s.decisions.length, 20);
+  assert.equal(s.decisions[19], 'iteration 1 (review): d20');
+  const full = (n) => /^iteration \d+: decision log full/.test(n);
+  assert.deepEqual(s.notes.filter(full), ['iteration 1: decision log full (20): dropped 4: d21 | d22 | d23 …']);
+  // A later decision past the cap is dropped too, and adds no second note.
+  recordOutcome(s, DB, 'pass'); recordOutcome(s, DB, 'pass');                // apply -> test -> review
+  recordOutcome(s, DB, 'fail', { note: 'decision: d25' });
+  assert.equal(s.decisions.length, 20);
+  assert.equal(s.decisions.some((d) => d.endsWith('d25')), false);
+  assert.equal(s.notes.filter(full).length, 1);
+  // A duplicate of a kept decision changes nothing: it is already in the log, so it is no drop.
+  const before = { decisions: [...s.decisions], notes: s.notes.filter(full) };
+  recordOutcome(s, DB, 'pass'); recordOutcome(s, DB, 'pass');                // apply -> test -> review
+  recordOutcome(s, DB, 'pass', { note: 'decision: d1' });                    // review -> identify
+  assert.deepEqual({ decisions: s.decisions, notes: s.notes.filter(full) }, before);
+});
+
+// Three drops or fewer are all named, with no trailing `…`.
+test('decisions: a drop of three or fewer names them all', () => {
+  const s = running(); atReview(s);
+  const lines = Array.from({ length: 22 }, (_, i) => `decision: d${i + 1}`).join('\n');
+  recordOutcome(s, DB, 'fail', { note: lines });
+  assert.deepEqual(s.notes.filter((n) => /^iteration \d+: decision log full/.test(n)),
+    ['iteration 1: decision log full (20): dropped 2: d21 | d22']);
+});
+
+// A loop with no decision yet hands none: `next` omits the key, as it does an empty `rules`.
+test('decisions: next omits the key while the log is empty', () => {
+  const s = running();
+  assert.deepEqual(s.decisions, []);
+  assert.equal(Object.hasOwn(nextStep(s, DB), 'decisions'), false);
+});
+
+// A LOOP.md written before the field existed has no `decisions` key: it resumes, reads as an empty
+// log, and takes its first decision on the next trusted note.
+test('decisions: a LOOP.md without the field resumes and starts a log', () => {
+  const s = running();
+  delete s.decisions;
+  const r = parseLoopFile(renderLoopFile(s));
+  assert.equal(Object.hasOwn(r, 'decisions'), false);
+  assert.equal(Object.hasOwn(nextStep(r, DB), 'decisions'), false);
+  atReview(r);
+  recordOutcome(r, DB, 'fail', { note: 'decision: keep v1' });
+  assert.deepEqual(r.decisions, ['iteration 1 (review): keep v1']);
+});

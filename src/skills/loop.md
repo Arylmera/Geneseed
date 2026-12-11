@@ -81,7 +81,7 @@ Repeat `geneseed loop next` and act on its JSON:
   Single-quote any glob in `--write-set` (safe in bash and PowerShell; unquoted, the shell expands it).
   `blocking` turns into an `{awaiting}` on the next `next`.
 - **`{node}`** — run the brick: dispatch its `agent` (or follow its `skill`) with the `prompt`,
-  the `card`, the `notes` and the template's `rules`. Then report the outcome, one of its `outcomes`:
+  the `card`, the `notes`, the `decisions` and the template's `rules`. Then report the outcome, one of its `outcomes`:
   `git status --porcelain | geneseed loop record --outcome <outcome>` — the iteration head
   (`identify`, `upgrade-scout`, `ci-triage`) adds `--card '<card json>'` when it reports `more`;
   a brick that reports a note file's path gets `--note-file <path>`, so its finding lands in

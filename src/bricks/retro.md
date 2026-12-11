@@ -24,7 +24,8 @@ exits non-zero the path is not ignored, so write the report to the OS temp direc
 The report holds the work item, the PR URL, a table with one row per stage (stage, runs, reworks,
 work time, tokens), the run's work time and its waiting time, every stage with its outcome, each
 rework and its reason, for each seat of `review-panel` how many rounds it failed (read each failed
-round's finding, the `carry` path of its `history` entry in `FACTORY.md`), each held outcome the user let through with `ok` (above all a locked path `checks`
+round's finding, the `carry` path of its `history` entry in `FACTORY.md`), the `decisions` each
+loop's last `LOOP.md` logged, each held outcome the user let through with `ok` (above all a locked path `checks`
 reported, and a spec changed after its gate: a `history` entry that carries `specChanged`), and how the run ended (closed, or stopped and why).
 
 Change nothing else: no tracked file, no commit. Only a lesson that will hold beyond this run —
