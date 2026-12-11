@@ -291,10 +291,13 @@ function assertNoLoop(loopStatus) {
   }
 }
 
-// What every stage receives from the factory itself: its `rules`, and the `protected` paths `checks` refuses to see changed.
+// What every stage receives from the factory itself: its `rules`, the `protected` paths `checks`
+// refuses to see changed, and `maxDiffLines`, the size past which `checks` holds the branch (P6):
+// the engine runs no git, so the brick measures the diff and the engine only hands the cap on.
 const rulesOf = ({ factory }) => ({
   ...(factory.rules?.length ? { rules: factory.rules } : {}),
   ...(factory.protected?.length ? { protected: factory.protected } : {}),
+  ...(factory.maxDiffLines !== undefined ? { maxDiffLines: factory.maxDiffLines } : {}),
 });
 
 /**

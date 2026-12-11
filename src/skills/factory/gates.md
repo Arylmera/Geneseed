@@ -13,6 +13,9 @@ their words with `decide --note-file`, never on the command line.
   `no` stops the run too. Never post on the issue, and in a queue go on to the next pick.
 - `checks` **`error`**: every check passed, but the branch changed a locked path (the done
   list, CI config, a factory, loop or brick). Show each path. `ok` lets the change through; the run report names it.
+  A part that starts `size:` means the branch changed more lines than the factory's
+  `maxDiffLines`: show the total, the cap, the largest files and the proposed split. `ok` lets
+  the branch through as one PR; to split it, the user answers `no` and opens the stacked PRs.
   When the finding starts `environment:` (a failed fetch, no default branch, a timeout, a
   missing tool), show the cause instead: the loop cannot fix it. Once the user has fixed it,
   `amend` runs `checks` again; `no` stops; `ok` goes on without the done list.

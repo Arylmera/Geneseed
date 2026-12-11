@@ -849,6 +849,19 @@ test('D2: a checks fail spends checks, a review-panel fail spends review, the 3r
   assert.deepEqual(recordStage(r, CATALOG, 'fail', CLEAN), { stopped: 'cycle review exhausted its max of 2' });
 });
 
+// P6: a factory's `maxDiffLines` reaches every stage as its `protected` paths do, so `checks` can
+// hold a branch past the cap; a cap above it fails `check`, so R4 refuses it in FACTORY.md too.
+test('P6: maxDiffLines reaches checks, and R4 refuses one that is not a positive integer', () => {
+  const s = start({ ...reviewFactory(), maxDiffLines: 400 });
+  recordStage(s, CATALOG, 'pass', CLEAN); loopRec(s, 'pass');
+  assert.equal(s.stage, 'checks');
+  assert.equal(nextStage(s, CATALOG).maxDiffLines, 400);
+  validateFactoryState(s, CATALOG);
+  s.factory.maxDiffLines = 0;
+  assert.throws(() => validateFactoryState(s, CATALOG),
+    { message: 'FACTORY.md is unreadable: its factory no longer passes factory check: maxDiffLines: must be a positive integer' });
+});
+
 // D16: a locked-path change holds rather than stops; ok goes on to the review, no stops. D13: no
 // done list on the base holds too, ok re-runs checks once (`done-list`, max 1), a second ok stops.
 // Every brick stage gets the factory's `protected` paths, as it gets its `rules`.
@@ -856,6 +869,7 @@ test('D16 + D13: checks error and none hold the gate; ok continues or re-runs ch
   const s = start(reviewFactory());
   recordStage(s, CATALOG, 'pass', CLEAN); loopRec(s, 'pass');
   assert.deepEqual(nextStage(s, CATALOG).protected, ['infra/']);
+  assert.equal('maxDiffLines' in nextStage(s, CATALOG), false, 'no cap declared: none handed out');
   assert.deepEqual(recordStage(s, CATALOG, 'error', { ...CLEAN, carry: 'locked.md' }),
     { awaiting: { kind: 'gate', stage: 'checks', outcome: 'error', note: 'locked.md' } });
   assert.deepEqual(decideFactory(s, CATALOG, 'ok'), { stage: 'review-panel' });

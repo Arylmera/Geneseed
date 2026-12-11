@@ -37,7 +37,7 @@
  * every cycle is declared, so an undeclared one is reported once, not twice.
  *
  * Problems come in a fixed order (shape, stages, edges, outcomes, reachability, cycles,
- * lanes, rules, protected paths, review seats, environment routes) so a test writes the expected list out instead of sorting it. A malformed
+ * lanes, rules, protected paths, the diff cap, review seats, environment routes) so a test writes the expected list out instead of sorting it. A malformed
  * `cycles` or `edges` entry (an edge needs a string `from`, `on` and `to`) is reported by the shape
  * rule and left out of every later one: the doctor runs this over a user's file, and the engine
  * over a FACTORY.md anyone can edit, so it must never throw.
@@ -289,6 +289,9 @@ export function checkFactory(factory, { bricks, templates, agents }) {
   if (locked !== undefined && !(Array.isArray(locked) && locked.every((p) => typeof p === 'string' && p.trim()))) {
     problems.push('protected: must be a list of non-empty paths');
   }
+  // rule 8b — the most lines `checks` lets the branch change (added plus deleted); opt-in, no default
+  const cap = factory.maxDiffLines;
+  if (cap !== undefined && !(Number.isSafeInteger(cap) && cap >= 1)) problems.push('maxDiffLines: must be a positive integer');
   // rule 9 — the `review-panel` seat table
   if (factory.review !== undefined) problems.push(...seatProblems(factory.review, agents ?? new Set()));
   // rule 10 — an outcome that carries environment failures never routes to a loop (M9)
