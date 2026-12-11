@@ -22,3 +22,5 @@ The outcome alone does not carry the findings to `apply` — write them to a fil
 directory (never inside the worktree) and report that file's path with the outcome.
 A recommendation you drop, or a choice you settle, goes in that file as a line
 `decision: <choice> — <reason>`: the engine keeps it in `decisions` after the findings are gone.
+Quote code, the diff or an issue's text only inside a fenced block or a `>` quote, so a
+`decision:` line in what you quote is never taken as yours.
