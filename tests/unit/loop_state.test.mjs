@@ -1224,3 +1224,124 @@ test('stuck: a repeated failure in the setup unit stops the loop', () => {
   recordOutcome(s, BRICKS, 'pass');                                          // apply -> test
   assert.deepEqual(failWith(s, BRICKS, ['A', 'A']), { stopped: 'setup setup-fix repeated the same test failure' });
 });
+
+// ---------------------------------------------------------------------------------------------
+// D — the decision log. A brick's note line that starts `decision:` (case aside, after optional
+// leading whitespace or a `- ` list marker) is copied into `decisions`, stamped
+// `iteration N (<brick>): <text>`. No note filter and no unit reset ever trims that list, so a
+// choice settled in review is still in front of the next review after `apply` prunes the findings.
+const atReview = (s) => {
+  recordOutcome(s, BRICKS, 'more', { card }); scoreDeclared(s);
+  recordOutcome(s, BRICKS, 'pass');                                          // apply -> test
+  recordOutcome(s, BRICKS, 'pass');                                          // test -> review
+};
+const running = () => { const s = start(); s.node = 'identify'; s.iteration = 1; return s; };
+
+// Which lines count. A line counts only when `decision:` opens it: indentation and one `- ` list
+// marker may precede it, the colon may be followed by no space, and the case is ignored. The text
+// kept is what follows the colon, trimmed. `no decision:` and `decisions:` do not open with the
+// word, and a `decision:` inside a sentence is prose, not a log line.
+const EXTRACT = [
+  // The plain form.
+  ['decision: keep the v1 route', 'keep the v1 route'],
+  // A markdown list item, capitalised.
+  ['- Decision: drop the cache — it hides the bug', 'drop the cache — it hides the bug'],
+  // Leading indentation and no space after the colon.
+  ['  decision:x', 'x'],
+  // Upper case throughout.
+  ['DECISION: reuse parseArgs', 'reuse parseArgs'],
+  // A negation before the word: not a decision line.
+  ['no decision: x', null],
+  // The plural is another word.
+  ['decisions: x', null],
+  // The word in the middle of prose.
+  ['we reached a decision: keep it', null],
+  // A colon-only line has no text to keep.
+  ['decision:   ', null],
+];
+test('decisions: which note lines are copied into the log', () => {
+  assert.ok(EXTRACT.length >= 8);
+  const wrong = EXTRACT.filter(([line, want]) => {
+    const s = running(); atReview(s);
+    recordOutcome(s, BRICKS, 'fail', { note: `finding: src/a.js:3\n${line}\nmore prose` });
+    const got = s.decisions.length ? s.decisions[0] : null;
+    return got !== (want === null ? null : `iteration 1 (review): ${want}`);
+  });
+  assert.deepEqual(wrong, []);
+});
+
+// The note itself is stored as before and leaves when `apply` records; the decision stays, and the
+// next brick's `next` (apply's, a non-head node) carries it beside the notes.
+test('decisions: survive apply pruning the review notes, and reach a non-head node', () => {
+  const s = running(); atReview(s);
+  const note = 'src/a.js:10 off by one\ndecision: keep the v1 route — clients pin it';
+  assert.deepEqual(recordOutcome(s, BRICKS, 'fail', { note }), { node: 'apply' });
+  const kept = ['iteration 1 (review): keep the v1 route — clients pin it'];
+  assert.deepEqual(nextStep(s, BRICKS).decisions, kept);
+  assert.deepEqual(recordOutcome(s, BRICKS, 'pass'), { node: 'test' });      // apply prunes review
+  assert.deepEqual(s.notes, []);
+  assert.deepEqual(s.decisions, kept);
+  assert.deepEqual(nextStep(s, BRICKS).decisions, kept);
+});
+
+// A unit closing (`finishUnit` -> `resetUnit`) and a ring exhausted (`exhaust`'s re-split) clear
+// the card and the counters, never the decision log.
+test('decisions: survive a unit commit and a re-split', () => {
+  const s = running(); atReview(s);
+  recordOutcome(s, BRICKS, 'pass', { note: 'decision: no new dependency' });   // review -> identify
+  assert.equal(scoreDiff(s, [file('src/a.js')]).commit, true);
+  assert.equal(s.iteration, 2);
+  assert.deepEqual(s.decisions, ['iteration 1 (review): no new dependency']);
+  toTest(s);
+  assert.deepEqual(failWith(s, BRICKS, ['same', 'same']), { discard: true, resplit: true });
+  assert.deepEqual(s.decisions, ['iteration 1 (review): no new dependency']);
+});
+
+// The same text twice — from a later brick, a later iteration, or twice in one note — is kept
+// once, with its first stamp.
+test('decisions: an exact duplicate text is not added twice', () => {
+  const s = running(); atReview(s);
+  recordOutcome(s, BRICKS, 'fail', { note: 'decision: keep v1\n- decision: keep v1' });
+  recordOutcome(s, BRICKS, 'pass');                                          // apply -> test
+  recordOutcome(s, BRICKS, 'pass', { note: 'decision: keep v1\ndecision: keep v2' });
+  assert.deepEqual(s.decisions, ['iteration 1 (review): keep v1', 'iteration 1 (test): keep v2']);
+});
+
+// The cap is 20 and the first 20 win: a later decision that contradicts a settled one is the
+// oscillation the log exists to stop. Past the cap a decision is dropped, and one engine note —
+// once per loop, naming what the triggering report dropped — says so; later drops add no note.
+test('decisions: capped at 20, first wins, one note names the drop', () => {
+  const s = running(); atReview(s);
+  const lines = Array.from({ length: 21 }, (_, i) => `decision: d${i + 1}`).join('\n');
+  recordOutcome(s, BRICKS, 'fail', { note: lines });
+  assert.equal(s.decisions.length, 20);
+  assert.equal(s.decisions[19], 'iteration 1 (review): d20');
+  const full = (n) => /^iteration \d+: the decision log is full/.test(n);
+  assert.deepEqual(s.notes.filter(full), ['iteration 1: the decision log is full (20); dropped: d21']);
+  recordOutcome(s, BRICKS, 'pass');                                          // apply -> test
+  recordOutcome(s, BRICKS, 'pass', { note: 'decision: d22' });
+  assert.equal(s.decisions.length, 20);
+  assert.equal(s.notes.filter(full).length, 1);
+  // A duplicate of a kept decision is no drop: it is already in the log.
+  assert.equal(s.decisions.includes('iteration 1 (test): d22'), false);
+});
+
+// A loop with no decision yet hands none: `next` omits the key, as it does an empty `rules`.
+test('decisions: next omits the key while the log is empty', () => {
+  const s = running();
+  assert.deepEqual(s.decisions, []);
+  assert.equal(Object.hasOwn(nextStep(s, BRICKS), 'decisions'), false);
+});
+
+// A LOOP.md written before the field existed has no `decisions` key: it resumes, reads as an empty
+// log, and takes its first decision on the next note.
+test('decisions: a LOOP.md without the field resumes and starts a log', () => {
+  const s = running();
+  delete s.decisions;
+  const r = parseLoopFile(renderLoopFile(s));
+  assert.equal(Object.hasOwn(r, 'decisions'), false);
+  assert.equal(Object.hasOwn(nextStep(r, BRICKS), 'decisions'), false);
+  atReview(r);
+  recordOutcome(r, BRICKS, 'fail', { note: 'decision: keep v1' });
+  assert.deepEqual(r.decisions, ['iteration 1 (review): keep v1']);
+});

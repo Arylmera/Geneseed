@@ -26,6 +26,23 @@ repair reads only the findings for the code as it stands, never a trace from an 
 when `apply` reports, every `review` and `mutation-check` note goes, since `apply` has just acted
 on those findings.
 
+## Decisions: what is never pruned
+
+A choice settled in review ("keep the v1 route — clients pin it") would leave with the review's
+notes when `apply` reports, and the next review would raise it again. So a note line that starts
+`decision:` (case aside, after indentation or a `- ` list marker) is also copied by the engine
+into `LOOP.md`'s `decisions`, stamped `iteration N (<brick>): <text>`. No note filter and no unit
+reset trims that list, and `geneseed loop next` hands it to every brick beside `rules`, omitted
+while empty. The brick writes the line; the engine decides what counts, so `no decision: x`,
+`decisions: x` or the word in the middle of a sentence never does. `review` writes a recommendation
+it drops or a choice it settles that way, and `plan` its design choices.
+
+The log keeps the first 20 decisions, and an exact duplicate text is kept once. Past 20 a new
+decision is dropped, never an old one: a settled decision must stay settled, and a later one that
+contradicts it is the very oscillation the log exists to stop. The first report that drops one
+leaves one note naming what it dropped. A `LOOP.md` written before the log existed reads as an
+empty one.
+
 ## `description` and `rules`: what a template is for, and what every brick must do
 
 A template's JSON carries two prose fields, and they are never confused:
