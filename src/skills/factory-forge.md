@@ -54,6 +54,7 @@ to the loop three times, not two".
      "edges": [{ "from": "<stage>", "on": "<outcome>", "to": "<stage | $lane | $close | $stop>" }],
      "cycles": [{ "name": "<name>", "nodes": ["<first stage of the lap, or $lane>", "..."], "max": 2 }],
      "protected": ["<optional: paths checks refuses to see changed>"],
+     "maxDiffLines": "<optional: a positive integer, the most lines checks lets the branch change>",
      "review": { "seats": { "small": ["reviewer"], "medium": ["reviewer", "tester"], "large": ["reviewer", "tester", "steward"],
        "areas": { "security": ["security"], "performance": ["performance"], "ui": ["user-advocate"], "data": ["security"] } } }
    }
@@ -61,7 +62,10 @@ to the loop three times, not two".
 
    The edge `intake --needs-info--> <stage>` is optional: without it, a `needs-info` the user
    answers `ok` follows intake's `pass` edge. The edge `intake --reject--> $stop` is optional
-   too: without it, a refusal the user accepts stops the run. `protected` is optional. `review.seats` is what a
+   too: without it, a refusal the user accepts stops the run. `protected` is optional. So is
+   `maxDiffLines`: offer it, and leave it out unless the user gives a number. Past it, `checks`
+   holds the branch for the user and proposes a split into stacked PRs. It counts added plus
+   deleted lines against the base, generated files included. `review.seats` is what a
    `review-panel` stage seats; copy the shipped table unless the user wants other seats.
 
    A cycle's `nodes[0]` is where every lap starts, and every route back targets it. A factory
@@ -86,6 +90,7 @@ to the loop three times, not two".
      `reject` may go without one: each stops the run; so may `needs-info`: it follows the
      `pass` edge).
    - `protected: must be a list of non-empty paths` — `protected` is a list of path strings.
+   - `maxDiffLines: must be a positive integer` — a whole number of lines, 1 or more, never in quotes.
    - `review: must be an object with a seats table` / `review.seats.<size>: must be a non-empty
      list of agent names` / `review.seats.areas: must map each area to a list of agents` — the
      seat table needs a list for `small`, `medium` and `large`, and `areas` maps each area to a list.

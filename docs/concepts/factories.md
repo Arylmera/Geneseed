@@ -159,6 +159,14 @@ outside.
   equals an entry, or lies under an entry that ends in `/`. That `error` holds for you: `ok` lets
   the change through and the run report names it, `no` stops. Tests are not locked; the review
   judges a weakened test.
+- **A size cap, when the factory sets one.** A factory may set `maxDiffLines`, a positive
+  integer; no shipped factory sets one. Only when every command passes, `checks` adds up the
+  lines the branch adds and deletes against the base, leaving out binary files, `FACTORY.md`,
+  `LOOP.md` and the run's spec. Above the cap it reports an `error` whose finding starts `size:`,
+  with the total, the cap, the five largest files, and a proposed split into stacked PRs. It
+  holds for you as a locked path does: `ok` lets the change through and the run report names it,
+  `no` stops. Generated files count, such as a built `web/dist/`: the cap has no list of paths to
+  leave out, so set it with them in mind.
 - **No done list on the base**, or one with no command. `checks` proposes one, inferred from the
   base's manifests as the done gate infers checks, and holds; with no manifest it proposes nothing
   and says so. On your yes, the agent commits the file in a temporary worktree on its own branch,

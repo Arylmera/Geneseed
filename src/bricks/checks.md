@@ -1,6 +1,6 @@
 ---
 name: checks
-description: Run the repo's done list as the base branch holds it, then refuse a diff that changes a locked path. Never trusts the branch's own copy.
+description: Run the repo's done list as the base branch holds it, then refuse a diff that changes a locked path or passes the factory's size cap. Never trusts the branch's own copy.
 effect: read
 agent: tester
 outcomes: pass, fail, error, none
@@ -60,5 +60,18 @@ Only when every command passes, list the files the branch changed: `git diff --n
 file out of place is seen). A path is locked when it equals an entry below, or lies under an entry
 that ends in `/`: `.geneseed/done-checks.txt`, `.gitlab-ci.yml`, `.github/workflows/`,
 `.geneseed/factories/`, `.geneseed/loops/`, `.geneseed/bricks/`, and each entry of the stage's
-`protected` list. Tests are not locked. Report `error` when any changed path is locked, naming each
-one: the user decides whether the run goes on. Else report `pass`.
+`protected` list. Tests are not locked.
+
+Then, only when the stage was given `maxDiffLines`, measure the branch's size: `git diff --numstat
+--no-renames <merge-base> HEAD`, one row per file, `<added> <deleted> <path>` (`--no-renames`
+counts a rename as a delete and an add, as the locked-path step lists it, and keeps every path
+plain). Skip a binary row (`-` in place of both counts), `FACTORY.md`, `LOOP.md` and every path
+that matches `specs/*/spec.md` (the run's spec is the only one the engine keeps). Add up added
+plus deleted over every other row. Generated files count like any other. The branch is too large when that sum is above `maxDiffLines`.
+
+Report `error` when any changed path is locked, or when the branch is too large: the user decides
+whether the run goes on. Name each locked path. For a branch too large, start that part of the
+finding with `size:`, then give the sum, the cap and the 5 files with the most lines changed, each
+with its count. Then propose a split into stacked PRs, each under the cap and green on its own:
+name the files of each PR, in merge order. When both apply, put the locked paths first. Else
+report `pass`.

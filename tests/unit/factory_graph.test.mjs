@@ -320,6 +320,18 @@ test('rule 8: protected, when present, is a list of non-empty paths', () => {
   assert.deepEqual(check({ ...base(), protected: 'infra/' }), ['protected: must be a list of non-empty paths']);
 });
 
+// Rule 8b: `maxDiffLines` caps the lines `checks` lets a branch change; absent is fine (no cap),
+// anything but a positive integer is not: 0, a negative, a fraction, a string or null.
+test('rule 8b: maxDiffLines, when present, is a positive integer', () => {
+  assert.deepEqual(check({ ...base(), maxDiffLines: 400 }), []);
+  assert.deepEqual(check({ ...base(), maxDiffLines: 1 }), []);
+  for (const bad of [0, -1, 1.5, '400', null, Number.POSITIVE_INFINITY]) {
+    assert.deepEqual(check({ ...base(), maxDiffLines: bad }), ['maxDiffLines: must be a positive integer'], String(bad));
+  }
+  assert.deepEqual(check({ ...base(), protected: 'infra/', maxDiffLines: 0 }),
+    ['protected: must be a list of non-empty paths', 'maxDiffLines: must be a positive integer'], 'after protected, in the fixed order');
+});
+
 // Rule 9 (J3): the review panel's seat table. Every size has a non-empty list, `areas` maps each
 // area to one, and every seat is an agent the catalogue ships. A catalogue that lists no agents
 // fails every seat: the rule fails closed.
