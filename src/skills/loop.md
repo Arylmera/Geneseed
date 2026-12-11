@@ -87,7 +87,7 @@ Repeat `geneseed loop next` and act on its JSON:
   a brick that reports a note file's path gets `--note-file <path>`, so its finding lands in
   `notes`; `--note "<short, one line, no git command>"` only for a note you write yourself.
 - **`{terminal: "$close"}`** — see *The end*. **`{terminal: "$stop"}`** — report the `reason`
-  and the `summary`, and leave the branch as it is.
+  and the `summary`, keep its lesson (step 7), and leave the branch as it is.
 
 What `score --diff`, `decide` and `record` print back:
 
@@ -118,7 +118,15 @@ What `score --diff`, `decide` and `record` print back:
    `git push -u origin HEAD:loop/<slug>`. This final commit is outside the exemption — the loop is no longer running — so the gate
    asks: that ask is the user's consent to close the loop.
 6. Report: the iteration count, the **soft** iterations from `summary.review` under
-   "to review", the `notes`, and the branch to merge. **Never merge.**
+   "to review", the `notes`, the `decisions`, and the branch to merge. **Never merge.**
+7. Keep the lesson, on `$close` and on `$stop` alike: read `summary.decisions` and
+   `summary.notes`, and keep at most one lesson that will hold beyond this loop — a cause that
+   will recur, a convention of this codebase the loop had to discover, a check the project
+   lacks — as one memory entry, under *Persist Insight*. A fact about this loop alone stays in
+   the report. An "always" or "never" for later sessions is a standing rule: propose it to the
+   user, and write it only through the `rule` {{SKILL}} on their yes. Skip this step when
+   `FACTORY.md` sits beside `LOOP.md`: the run's `retro` stage keeps the lesson for the whole
+   run. Say in the report which lesson you kept, or that there was none.
 
 ## Resume
 
@@ -131,5 +139,6 @@ in `LOOP.md`; they apply from the next score.
 - `$close` is reported with the branch pushed and `LOOP.md` removed, or `$stop` is reported with
   its reason — and in both cases nothing was merged, and every push came right after a probe
   that read *not armed*.
+- Outside a factory, the report names the lesson kept in memory, or says there was none.
 
 <!-- INCLUDE: skills/_self-improvement.md -->
