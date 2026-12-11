@@ -12,10 +12,12 @@ their words with `decide --note-file`, never on the command line.
   stops the run; `amend` re-runs intake with the user's reason to build it, in the note file;
   `no` stops the run too. Never post on the issue, and in a queue go on to the next pick.
 - `checks` **`error`**: every check passed, but the branch changed a locked path (the done
-  list, CI config, a factory, loop or brick). Show each path. `ok` lets the change through; the run report names it.
+  list, CI config, a factory, loop or brick), or its diff is past the size cap. Show each locked
+  path. `ok` lets the change through; the run report names it.
   A part that starts `size:` means the branch changed more lines than the factory's
   `maxDiffLines`: show the total, the cap, the largest files and the proposed split. `ok` lets
   the branch through as one PR; to split it, the user answers `no` and opens the stacked PRs.
+  `amend` meets the same error unless the diff shrank, so split or `ok` are the real answers.
   When the finding starts `environment:` (a failed fetch, no default branch, a timeout, a
   missing tool), show the cause instead: the loop cannot fix it. Once the user has fixed it,
   `amend` runs `checks` again; `no` stops; `ok` goes on without the done list.

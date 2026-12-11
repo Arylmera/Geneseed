@@ -63,10 +63,11 @@ that ends in `/`: `.geneseed/done-checks.txt`, `.gitlab-ci.yml`, `.github/workfl
 `protected` list. Tests are not locked.
 
 Then, only when the stage was given `maxDiffLines`, measure the branch's size: `git diff --numstat
-<merge-base> HEAD`, one row per file, `<added> <deleted> <path>`. Skip a binary row (`-` in place
-of both counts), `FACTORY.md`, `LOOP.md` and the run's spec, `specs/<slug>/spec.md` (`<slug>` is
-the branch name after `loop/factory-`). Add up added plus deleted over every other row. Generated
-files count like any other. The branch is too large when that sum is above `maxDiffLines`.
+--no-renames <merge-base> HEAD`, one row per file, `<added> <deleted> <path>` (`--no-renames`
+counts a rename as a delete and an add, as the locked-path step lists it, and keeps every path
+plain). Skip a binary row (`-` in place of both counts), `FACTORY.md`, `LOOP.md` and every path
+that matches `specs/*/spec.md` (the run's spec is the only one the engine keeps). Add up added
+plus deleted over every other row. Generated files count like any other. The branch is too large when that sum is above `maxDiffLines`.
 
 Report `error` when any changed path is locked, or when the branch is too large: the user decides
 whether the run goes on. Name each locked path. For a branch too large, start that part of the
