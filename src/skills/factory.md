@@ -100,6 +100,9 @@ in it makes the gate ask. On a record line that ask is a false alarm: the user c
   `geneseed factory decide --verdict ok|no|amend --note-file <that file>` — `ok` follows the
   reported outcome's edge, `no` stops, `amend` re-runs the stage with their note — and continue.
   Their words never go on the command line.
+  When `awaiting` names `specChanged`, the spec changed since its gate approved it: show the user
+  what changed, `git diff <the commit "factory(<slug>): spec"> -- <that file>`, which covers an
+  uncommitted edit too. `ok` accepts the spec as it is now, `amend` re-runs the stage, `no` stops.
   **Gated `intake` `needs-info` or `reject`, `checks` `error` or `none`, `merge-gate` `none`** →
   read [factory/gates.md](factory/gates.md) before you answer `decide`: what `ok`, `amend` and `no`
   mean differs per outcome.

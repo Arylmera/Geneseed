@@ -81,6 +81,24 @@
  * ceiling is at most 1200 transitions: past twenty tasks a requirement is a project, to be split
  * into several factory runs a human can review, not one run nobody reads to the end.
  *
+ * THE APPROVED SPEC STAYS AS APPROVED (S1). A `--spec` record stores `specHash`, the digest of the
+ * spec as the CLI read it then (`specDigest`: sha256 of the text with CRLF read as LF, so a
+ * checkout under core.autocrlf changes nothing). That is the content the gate shows the user; an
+ * amend re-records the spec and replaces it. Every later record is handed the spec as it is on
+ * disk now (`specText`; null when the file is gone, which counts as a change) and compares. The
+ * file is committed on the run branch by design, so `checks`' locked paths cannot see an edit to
+ * it, and the clean-tree check exempts its path, so neither sees an uncommitted edit: this does.
+ * A mismatch HOLDS, never stops: the record goes on into `history` with `specChanged`, and the run
+ * awaits the user at that stage, as a gated brick does. `ok` adopts the spec as it is now as the
+ * new baseline (the digest the hold saw, kept in `awaiting.specHash`, never re-read) and follows
+ * the outcome as the record would have — a task loop's pass replays the next task; `amend`
+ * re-runs the stage against the old baseline; `no` stops. Holding, because an edit may be the
+ * user's own fix of a wrong task, which only they can tell from a loop weakening its own target.
+ * A held stage that is also a gated brick holds once, with both. The task count stays frozen on
+ * `ok` (G3): a task the edit removed is still handed out, and the Rite meets the gap.
+ * The limits: a FACTORY.md without `specHash` (written before it) is never checked, and a hand that
+ * edits both the spec and `specHash` passes, as R4 says of every field.
+ *
  * TIME AND TOKENS ARE RECORDED, NEVER READ BACK (D2, D3). `init` stamps `started`, and `record`
  * and `decide` stamp `at` on the history entry they push: the ISO time the CLI passes as `now`,
  * as `next` does for a launch. `record` also stores `tokens`, the count the host reported for the
@@ -88,6 +106,7 @@
  * FACTORY.md written before them still validates and still runs. `runMetrics`
  * (`js/factory/metrics.mjs`) is their one reader.
  */
+import { createHash } from 'node:crypto';
 import { writeText } from '../lib/fs.mjs';
 import { renameWithRetry, filterPorcelain } from '../loop/state.mjs';
 import { loopOf, stageOutcomes, checkFactory, LANE, isFork, lanesOf, laneTargets, spentCycle, edgeFor } from './graph.mjs';
@@ -164,6 +183,10 @@ export function validateFactoryState(state, catalog) {
     if (h?.at != null && typeof h.at !== 'string') bad('a history entry\'s at must be a time');
     if (h?.tokens !== undefined && !tokenCount(h.tokens)) bad('a history entry\'s tokens must be a positive integer');
   }
+  // S1: absent in a state written before it, and then never checked
+  if (state.specHash !== undefined && !(DIGEST.test(state.specHash) && tasks !== null)) {
+    bad('specHash must be a spec digest, with a spec on record');
+  }
   if (!plainObject(state.gateAmends) || !Object.values(state.gateAmends).every((n) => count(n) && n <= GATE_MAX_AMENDS)) {
     bad(`gateAmends must map each gate to an integer from 0 to ${GATE_MAX_AMENDS}`);
   }
@@ -190,6 +213,10 @@ export function validateFactoryState(state, catalog) {
   if (awaiting != null && !(plainObject(awaiting) && awaiting.kind === 'gate' && stages.has(awaiting.stage)
     && (stageOutcomes(awaiting.stage, catalog.bricks) ?? []).includes(awaiting.outcome))) {
     bad('awaiting must be a gate at a stage of the factory, with one of its outcomes');
+  }
+  if (awaiting != null && (awaiting.specChanged !== undefined || awaiting.specHash !== undefined)
+    && !(awaiting.specChanged === tasks?.path && DIGEST.test(awaiting.specHash))) {
+    bad('awaiting.specChanged must name the spec on record, with the digest the hold saw');
   }
   // absent in a state written before lanes existed: that reads as none on record
   if (state.lane != null && !laneTargets(state.factory, catalog.bricks).has(state.lane)) {
@@ -261,6 +288,14 @@ export function initFactory({ title, requirement, factory, input = null, now = n
   };
 }
 
+/** S1: the digest a spec is held to; `null` (no file) is a value of its own, never equal to a text's. */
+export function specDigest(text) {
+  return text === null ? 'absent' : createHash('sha256').update(String(text).replace(/\r\n/g, '\n'), 'utf8').digest('hex');
+}
+const DIGEST = /^(?:[0-9a-f]{64}|absent)$/;
+// The hold as `next` and `record` hand it out: the digest it saw is the engine's bookkeeping.
+const awaitingOut = ({ specHash: _seen, ...held }) => held;
+
 const taskNo = (state) => state.tasks?.index ?? 0;
 // G3, F2: the task count is frozen once the first TASK loop launched: a loop launched while a spec
 // is on record, or one in `history` recorded with a task (a loop before any spec records task 0).
@@ -309,7 +344,7 @@ const rulesOf = ({ factory }) => ({
  * `next` after the loop committed does not move the baseline `record` compares with.
  */
 export function nextStage(state, { bricks }, { loopStatus = null, head = null, now = null } = {}) {
-  if (state.status === 'awaiting') return { awaiting: state.awaiting };
+  if (state.status === 'awaiting') return { awaiting: awaitingOut(state.awaiting) };
   if (state.status === 'done') return { terminal: '$close', summary: summary(state) };
   if (state.status === 'stopped') return { terminal: '$stop', reason: state.reason, summary: summary(state) };
   assertNoLoop(loopStatus);
@@ -381,11 +416,13 @@ export function unquotePath(p) {
  * `head` the HEAD commit now, `loopInitAt` the registry row's last `loop init` time for this
  * worktree, or null (R2). `now` is the ISO time stamped on the history entry as `at`, and `tokens`
  * the count the host reported for the stage's agent (D2, D3); both are left out when null.
+ * `specText` is the text of the spec — `specPath`'s, else the one on record — as the CLI read it
+ * now, null when the file is gone; left out (undefined), no spec is compared (S1).
  * Every refusal throws before the state changes.
  */
 export function recordStage(state, { bricks }, outcome, {
   porcelain = null, specPath = null, taskCount = null, carry = null, loopStatus = null,
-  loopTemplate = null, head = null, loopInitAt = null, now = null, tokens = null,
+  loopTemplate = null, head = null, loopInitAt = null, now = null, tokens = null, specText = undefined,
 } = {}) {
   assertRunning(state);
   if (tokens !== null && !tokenCount(tokens)) throw new Error('--tokens must be a positive integer: the count the host reported, never an estimate');
@@ -452,26 +489,42 @@ export function recordStage(state, { bricks }, outcome, {
   // amend must not keep the lane its first answer chose.
   if (isFork(from, bricks)) state.lane = state.factory.stages.includes(edge.to) ? edge.to : null;
   if (isLoop) state.launched = null;
+  // S1: a spec record sets the baseline; any other record is held to it
+  const seen = specText === undefined ? null : specDigest(specText);
+  const changed = specPath === null && seen !== null && state.specHash !== undefined && seen !== state.specHash;
   if (specPath !== null) {
     if (state.taskCount === null || !tasksFrozen(state)) { state.taskCount = taskCount; state.runCeiling = FACTORY_MAX_TRANSITIONS * taskCount; }
     state.tasks = { path: specPath, count: taskCount, index: 1, stage: null };
     state.taskHigh = Math.max(state.taskHigh, 1);
+    if (seen !== null) state.specHash = seen;
   }
   if (isLoop && state.tasks && state.tasks.stage === null) state.tasks.stage = from;
   state.carry = carry || null;
   state.history.push({
     stage: from, outcome, task: taskNo(state), ...(carry ? { carry } : {}),
     ...(tokens !== null ? { tokens } : {}), ...(now ? { at: now } : {}),
+    ...(changed ? { specChanged: state.tasks.path } : {}),
   });
   const brick = isLoop ? null : bricks.get(from);
-  if (brick?.gate === 'human' && (!brick.gateOn || brick.gateOn.includes(outcome))) {
+  if (changed || (brick?.gate === 'human' && (!brick.gateOn || brick.gateOn.includes(outcome)))) {
     state.status = 'awaiting';
-    state.awaiting = { kind: 'gate', stage: from, outcome, ...(carry ? { note: carry } : {}) };
-    return { awaiting: state.awaiting };
+    state.awaiting = {
+      kind: 'gate', stage: from, outcome, ...(carry ? { note: carry } : {}),
+      ...(changed ? { specChanged: state.tasks.path, specHash: seen } : {}),
+    };
+    return { awaiting: awaitingOut(state.awaiting) };
   }
+  return advance(state, from, outcome, edge, bricks);
+}
+
+/**
+ * Where an outcome leads once nothing holds it: on a record, or on a gate's `ok` (S1 holds a task
+ * loop's pass, and its `ok` must replay the next task as the record would have).
+ */
+function advance(state, from, outcome, edge, bricks) {
   // D9: a passed task replays the same loop stage for the next one; only a task never reached
   // before gets fresh budgets (J6), so a re-recorded spec cannot reset its way into a lap forever.
-  if (isLoop && outcome === 'pass' && state.tasks?.stage === from && state.tasks.index < state.tasks.count) {
+  if (loopOf(from) !== null && outcome === 'pass' && state.tasks?.stage === from && state.tasks.index < state.tasks.count) {
     state.tasks.index += 1; state.carry = null;
     if (state.tasks.index > state.taskHigh) {
       state.taskHigh = state.tasks.index; state.counters = {}; state.transitions = 0;
@@ -514,10 +567,11 @@ function transition(state, from, edge, bricks) {
 export function decideFactory(state, { bricks }, verdict, note = '', { now = null } = {}) {
   if (state.status !== 'awaiting') throw new Error('nothing is awaiting a decision');
   if (!['ok', 'no', 'amend'].includes(verdict)) throw new Error(`verdict must be ok, no or amend, not ${JSON.stringify(verdict)}`);
-  const { stage, outcome } = state.awaiting;
+  const { stage, outcome, specHash: seen } = state.awaiting;
   const edge = edgeFor(state.factory, stage, outcome) ?? { from: stage, on: outcome, to: '$stop' };
   if (verdict === 'ok') assertLane(state, edge);
   state.awaiting = null; state.status = 'running';
+  if (verdict === 'ok' && seen !== undefined) state.specHash = seen;   // S1: the user accepts the spec as it is now
   state.history.push({ stage, verdict, task: taskNo(state), ...(note ? { note } : {}), ...(now ? { at: now } : {}) });
   if (verdict === 'no') return stop(state, `gate rejected at ${stage}${note ? `: ${note}` : ''}`);
   if (verdict === 'amend') {
@@ -529,5 +583,5 @@ export function decideFactory(state, { bricks }, verdict, note = '', { now = nul
     state.stage = stage; state.carry = note || null;
     return { resumed: true };
   }
-  return transition(state, stage, edge, bricks);
+  return advance(state, stage, outcome, edge, bricks);
 }

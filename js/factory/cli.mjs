@@ -32,7 +32,9 @@
  *
  * `--spec` IS READ HERE, not in the state module: the engine stays pure, and the CLI is the one
  * layer that may read files. The path is stored root-relative with forward slashes, the form a
- * porcelain line carries it in, and a path outside the root is refused before it is read.
+ * porcelain line carries it in, and a path outside the root is refused before it is read. Every
+ * other record reads the spec on record (`tasks.path`) off disk as it is now, null when it is gone,
+ * and the engine holds it to the digest its gate approved (S1, `js/factory/state.mjs`).
  *
  * EVERY PATH ARGUMENT RESOLVES AGAINST THE CURRENT DIRECTORY (M6): `--spec`, `--factory <file>`,
  * `--carry-file` and `--note-file`, as `geneseed loop`'s `--note-file` does and as a shell user
@@ -178,7 +180,8 @@ const ACTIONS = {
     }
     const tokens = args.tokens != null ? Number(args.tokens) : null;
     return withState((s, c, { root, loopStatus, loopTemplate, head }) => {
-      let specPath = null; let taskCount = null;
+      let specPath = null; let taskCount = null; let specText;
+      if (s.tasks?.path) specText = isFile(path.join(root, s.tasks.path)) ? readText(path.join(root, s.tasks.path)) : null;
       if (args.spec) {
         const abs = path.resolve(args.spec);
         const rel = path.relative(root, abs);
@@ -186,13 +189,13 @@ const ACTIONS = {
         let text;
         try { text = readText(abs); } catch (e) { throw new Error(`cannot read --spec ${args.spec}: ${e.message}`, { cause: e }); }
         specPath = rel.replaceAll('\\', '/');
-        taskCount = countSpecTasks(text);
+        taskCount = countSpecTasks(text); specText = text;
       }
       return recordStage(s, c, args.outcome, {
         // Windows PowerShell 5.1 re-encodes a native pipe: CRLF line ends, and a leading BOM when $OutputEncoding is UTF-8
         porcelain: porcelain === null ? null : porcelain.replace(/^\uFEFF/, '').replace(/\r\n/g, '\n').trimEnd(),
         specPath, taskCount, carry, loopStatus, loopTemplate, head,
-        loopInitAt: loopInitAt(root), now: nowIso(), tokens,
+        loopInitAt: loopInitAt(root), now: nowIso(), tokens, specText,
       });
     });
   },
