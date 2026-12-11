@@ -7,7 +7,9 @@ title: "Bricks and their origins"
 description: "What a brick is, how templates wire bricks, and how project and global bricks override shipped ones."
 ---
 A **brick** is a markdown file: YAML-ish frontmatter (`name`, `description`, `effect` — `read` or
-`mutate` — exactly one of `agent` or `skill`, and `outcomes`) plus a 4-10 line prose body. The
+`mutate` — exactly one of `agent` or `skill`, and `outcomes`; optionally `gate`, `gateOn`, and
+`decides: true`, which trusts the brick's `decision:` note lines into the loop's
+[decision log](loop-notes.md)) plus a 4-10 line prose body. The
 model never sees the file; `geneseed loop next` hands it the body as the prompt. A **loop
 template** — a shipped template (see [Loop templates](loop-templates.md)) or one composed by hand — is the graph JSON
 that wires bricks together.

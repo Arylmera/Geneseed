@@ -29,19 +29,32 @@ on those findings.
 ## Decisions: what is never pruned
 
 A choice settled in review ("keep the v1 route — clients pin it") would leave with the review's
-notes when `apply` reports, and the next review would raise it again. So a note line that starts
-`decision:` (case aside, after indentation or a `- ` list marker) is also copied by the engine
-into `LOOP.md`'s `decisions`, stamped `iteration N (<brick>): <text>`. No note filter and no unit
-reset trims that list, and `geneseed loop next` hands it to every brick beside `rules`, omitted
-while empty. The brick writes the line; the engine decides what counts, so `no decision: x`,
-`decisions: x` or the word in the middle of a sentence never does. `review` writes a recommendation
-it drops or a choice it settles that way, and `plan` its design choices.
+notes when `apply` reports, and the next review would raise it again. So the engine copies each
+note line that opens with `decision:` into `LOOP.md`'s `decisions`, stamped
+`iteration N (<source>): <text>`. No note filter and no unit reset trims that list, and
+`geneseed loop next` hands it to every brick beside `rules`, omitted while empty.
 
-The log keeps the first 20 decisions, and an exact duplicate text is kept once. Past 20 a new
-decision is dropped, never an old one: a settled decision must stay settled, and a later one that
-contradicts it is the very oscillation the log exists to stop. The first report that drops one
-leaves one note naming what it dropped. A `LOOP.md` written before the log existed reads as an
-empty one.
+Only a trusted source is read. A brick is read only when its frontmatter says `decides: true`:
+shipped, that is `review` (a recommendation it drops, a choice it settles) and `plan` (its design
+choices). A person's `geneseed loop decide --note` is read too, stamped `decide at <node>`. Every
+other note, `test`'s above all, can echo a fixture, an issue or runner output, so a `decision:`
+line in it is data and is never logged.
+
+The brick writes the line; the engine decides what counts. These shapes count, case aside:
+`decision: x`, `decision:x`, indented, as a `- ` list item, and the bold `**decision:** x` and
+`**Decision**: x`. These never do: `no decision: x`, `decisions: x`, a quoted `> decision: x`, the
+word in the middle of a sentence, and any line inside a ```` ``` ```` or `~~~` fenced block.
+
+The log keeps the first 20 decisions, each cut to 300 characters (the cut is marked `…`), and an
+exact duplicate text is kept once. Past 20 a new decision is dropped, never an old one: a settled
+decision must stay settled, and a later one that contradicts it is the very oscillation the log
+exists to stop. The first report that drops one leaves one note with the count and the first
+three texts it dropped; later drops add none. A `LOOP.md` written before the log existed reads as
+an empty one.
+
+The log lives in one `LOOP.md` and goes with it. A factory that routes back to a loop starts a
+fresh `LOOP.md`, so its decisions do not cross a factory lap; the factory's `retro` reads each
+loop's last `LOOP.md` from git and lists the decisions in the run report.
 
 ## `description` and `rules`: what a template is for, and what every brick must do
 

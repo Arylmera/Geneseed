@@ -390,37 +390,55 @@ function isSetupUnit(state) {
 }
 
 export const DECISIONS_MAX = 20;
-const DECISION_LINE = /^\s*(?:- )?decision:(.*)$/i;
+const DECISION_CHARS = 300;
+// `decision:` opening the line, after indentation, one `- ` list marker, or in bold
+// (`**decision:**`, `**decision**:`). A quoted `> decision:` is someone else's words: never.
+const DECISION_LINE = /^\s*(?:- )?(?:\*\*decision:\*\*|\*\*decision\*\*:|decision:)(.*)$/i;
+const FENCE = /^\s*(`{3,}|~{3,})/;
 const DECISION_STAMP = /^iteration \d+ \([^)]*\): /;
-const DECISIONS_FULL = /^iteration \d+: the decision log is full/;
+const DECISIONS_FULL = /^iteration \d+: decision log full/;
+const cut = (text) => (text.length > DECISION_CHARS ? `${text.slice(0, DECISION_CHARS - 1)}…` : text);
 
 /**
- * Copy the `decision:` lines of a brick's note into `state.decisions`, stamped
- * `iteration N (<brick>): <text>`. WHY A LOG APART FROM `notes`: the note filters exist to keep a
+ * Copy the `decision:` lines of a trusted note into `state.decisions`, stamped
+ * `iteration N (<source>): <text>`. WHY A LOG APART FROM `notes`: the note filters exist to keep a
  * verdict fresh, so `apply` drops every review finding once it acts — and with them any choice the
  * review settled, which the next review then re-raises (the review-fix ring oscillates). The
  * extraction is deterministic: the model only writes the line, the engine decides what it is.
  *
- * FIRST WINS. An exact duplicate text is not added again, and past `DECISIONS_MAX` a decision is
- * dropped, never the oldest: a settled decision must stay settled, and a later one that
- * contradicts it is the very oscillation the log exists to stop. The first report that drops one
- * leaves one engine note naming what it dropped; later drops are silent, so a runaway brick cannot
- * flood `notes` (the same once-per-loop rule as the engine's other notes).
+ * TRUSTED SOURCES ONLY. A logged decision stops later reviews from raising what it covers, so a
+ * planted one is a hole. The callers pass only a brick that declares `decides: true` (its prompt
+ * asks for the line) and a person's `decide` note; a `test` note echoes fixtures and runner output,
+ * and is never read here. Inside a note, a line in a ``` or ~~~ fenced block is quoted code or
+ * output, never a decision.
+ *
+ * FIRST WINS, BOUNDED. A text is cut to `DECISION_CHARS`; an exact duplicate (after the cut) is not
+ * added again; past `DECISIONS_MAX` a decision is dropped, never the oldest: a settled decision must
+ * stay settled, and a later one that contradicts it is the very oscillation the log exists to
+ * stop. The first report that drops one leaves one engine note with the count and its first three
+ * texts; later drops are silent, so one runaway report cannot flood `notes`.
  */
-function recordDecisions(state, from, note) {
+function recordDecisions(state, source, note) {
   const log = state.decisions ?? [];
   const known = new Set(log.map((d) => d.replace(DECISION_STAMP, '')));
   const dropped = [];
-  for (const line of String(note).split(/\r?\n/)) {
-    const text = DECISION_LINE.exec(line)?.[1].trim();
-    if (!text || known.has(text)) continue;
+  let fence = null;
+  for (const line of String(note).replace(/^\uFEFF/, '').split(/\r?\n/)) {
+    const f = FENCE.exec(line)?.[1];
+    if (f && (!fence || (f[0] === fence[0] && f.length >= fence.length))) { fence = fence ? null : f; continue; }
+    if (fence) continue;
+    const raw = DECISION_LINE.exec(line)?.[1].trim();
+    if (!raw) continue;
+    const text = cut(raw);
+    if (known.has(text)) continue;
     known.add(text);
-    if (log.length < DECISIONS_MAX) log.push(`iteration ${state.iteration} (${from}): ${text}`);
+    if (log.length < DECISIONS_MAX) log.push(`iteration ${state.iteration} (${source}): ${text}`);
     else dropped.push(text);
   }
   state.decisions = log;
   if (dropped.length && !state.notes.some((n) => DECISIONS_FULL.test(n))) {
-    state.notes.push(`iteration ${state.iteration}: the decision log is full (${DECISIONS_MAX}); dropped: ${dropped.join(' | ')}`);
+    const named = dropped.slice(0, 3).join(' | ') + (dropped.length > 3 ? ' …' : '');
+    state.notes.push(`iteration ${state.iteration}: decision log full (${DECISIONS_MAX}): dropped ${dropped.length}: ${named}`);
   }
 }
 
@@ -488,7 +506,7 @@ export function recordOutcome(state, bricks, outcome, { card = null, porcelain =
   if (from === 'test') state.notes = state.notes.filter((n) => !/^iteration \d+ \(test\): /.test(n));
   if (from === 'apply') state.notes = state.notes.filter((n) => !/^iteration \d+ \((review|mutation-check)\): /.test(n));
   if (note) state.notes.push(`iteration ${state.iteration} (${from}): ${note}`);
-  if (note) recordDecisions(state, from, note);
+  if (note && brick.decides) recordDecisions(state, from, note);
   state.visited.push(from);
 
   // `error` is reserved: a check that produced no verdict stops for a human, never a repair. A
@@ -550,6 +568,8 @@ export function decideAwaiting(state, bricks, verdict, note = '') {
   const held = state.awaiting;
   const { kind } = held;
   state.awaiting = null; state.status = 'running';
+  // A person's note is the trusted source of a decision, at the node it was taken at.
+  if (note) recordDecisions(state, `decide at ${held.node ?? state.node}`, note);
   if (kind === 'gate') return decideGate(state, bricks, verdict, note, held);
   if (note) state.notes.push(`iteration ${state.iteration} (${kind}, ${verdict}): ${note}`);
   if (kind === 'launch') {

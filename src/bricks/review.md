@@ -3,6 +3,7 @@ name: review
 description: Review this iteration's diff against the card it was supposed to implement.
 effect: read
 agent: reviewer
+decides: true
 outcomes: pass, fail
 ---
 Read the card's intent and write set, then read the diff this iteration actually produced. Check

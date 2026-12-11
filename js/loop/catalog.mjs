@@ -66,10 +66,15 @@ export function parseBrick(text, origin) {
   const gateOn = get('gateOn').split(',').map((s) => s.trim()).filter(Boolean);
   if (gateOn.length && gate !== 'human') problems.push(`${name}: gateOn needs gate: human`);
   for (const o of gateOn) if (!outcomes.includes(o)) problems.push(`${name}: gateOn ${o} is not one of its outcomes`);
+  // `decides: true` trusts this brick's `decision:` note lines into the loop's decision log
+  // (state.mjs, `recordDecisions`). Opt-in, because a note can echo untrusted text — a fixture, an
+  // issue body, runner output — and a planted line would stay settled for the whole loop.
+  const decides = get('decides');
+  if (decides && decides !== 'true') problems.push(`${name}: decides must be true, not ${JSON.stringify(decides)}`);
   return {
     brick: {
       name, description, effect, agent, skill, outcomes, ...(gate ? { gate } : {}),
-      ...(gateOn.length ? { gateOn } : {}), body: body.trim(), origin,
+      ...(gateOn.length ? { gateOn } : {}), ...(decides === 'true' ? { decides: true } : {}), body: body.trim(), origin,
     },
     problems,
   };

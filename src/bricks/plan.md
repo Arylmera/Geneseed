@@ -3,6 +3,7 @@ name: plan
 description: Split the requirement into an ordered list of iterations before any code changes.
 effect: read
 agent: architect
+decides: true
 outcomes: pass
 ---
 Read the requirement and survey the code it touches. Split the work into an ordered list of
