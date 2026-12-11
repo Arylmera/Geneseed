@@ -1040,11 +1040,30 @@ const NORMALISE = [
   ['expected 3 got 4', 'expected 3 got 4'],
   // A source line number is kept: it names where the failure is.
   ['src/a.js:10 off by one', 'src/a.js:10 off by one'],
+  // A repo folder named `tmp` is not the OS temp root: only an absolute `/tmp/` token is.
+  ['fail src/tmp/a.js:3', 'fail src/tmp/a.js:3'],
+  // Its sibling stays distinct from it, so a repair that moves the failure is not read as stuck.
+  ['fail src/tmp/b.js:3', 'fail src/tmp/b.js:3'],
+  // A folder named `Temp` inside a repo path is not the Windows temp root either.
+  [String.raw`fail lib\cache\Temp\a.js:3`, String.raw`fail lib\cache\Temp\a.js:3`],
+  // The temp root is still found after a quote or an opening parenthesis.
+  ['("/tmp/gs-1/a.js")', '("<tmp>/a.js")'],
+  // A duration inside an assertion is the value under test, not a runner timing: it stays.
+  ['expected 100ms got 250ms', 'expected 100ms got 250ms'],
+  // The same assertion with another got-value stays different from the row above.
+  ['expected 100ms got 400ms', 'expected 100ms got 400ms'],
+  // A runner's summary timing, as Jest prints it, is matched by its key.
+  ['Time: 1.234 s', 'Time: <duration>'],
+  // Vitest's summary timing, matched the same way.
+  ['Duration: 812ms', 'Duration: <duration>'],
 ];
 
 test('normaliseFailure strips only run-to-run noise', () => {
-  assert.ok(NORMALISE.length >= 12);
-  for (const [note, want] of NORMALISE) assert.equal(normaliseFailure(note), want, JSON.stringify(note));
+  assert.ok(NORMALISE.length >= 20);
+  // Every wrong row is listed, not only the first: one rule change often moves several.
+  const wrong = NORMALISE.filter(([note, want]) => normaliseFailure(note) !== want)
+    .map(([note, want]) => ({ note, want, got: normaliseFailure(note) }));
+  assert.deepEqual(wrong, []);
 });
 
 // Drive one unit to `test` and report each note in turn as a failure, returning to `test` after
@@ -1147,4 +1166,61 @@ test('stuck: a max exhaustion after a stuck re-split stops without saying twice'
   toTest(s);
   assert.deepEqual(failWith(s, BRICKS, ['B', 'C']),
     { stopped: 'apply-test exhausted its max of 1 after a re-split in iteration 1' });
+});
+
+// An amend changes what the unit does, so the ring's budget restarts — the stuck comparison with
+// it: the first failure after a gate `amend` cannot match the one before it.
+test('stuck: a gate amend at test resets the comparison', () => {
+  const bricks = new Map([...BRICKS, ['test', { ...BRICKS.get('test'), gate: 'human' }]]);
+  const s = start(); s.node = 'identify'; s.iteration = 1;
+  toTest(s, bricks);
+  assert.equal(recordOutcome(s, bricks, 'fail', { note: 'A' }).awaiting.kind, 'gate');
+  assert.deepEqual(decideAwaiting(s, bricks, 'amend', 'check the fixture'), { resumed: true });
+  assert.equal(s.node, 'test');
+  assert.deepEqual(recordOutcome(s, bricks, 'fail', { note: 'A' }).awaiting,
+    { kind: 'gate', node: 'test', outcome: 'fail', note: 'A' });
+});
+
+// The same for an amend of the declared score: the amended repair is a new attempt.
+test('stuck: a declared amend resets the comparison', () => {
+  const s = start(); s.node = 'identify'; s.iteration = 1;
+  toTest(s);
+  assert.deepEqual(recordOutcome(s, BRICKS, 'fail', { note: 'A' }), { node: 'apply' });
+  assert.equal(scoreDeclared(s, { actions: ['api'] }).decision, 'blocking');
+  assert.deepEqual(decideAwaiting(s, BRICKS, 'amend', 'narrow it'), { resumed: true });
+  recordOutcome(s, BRICKS, 'pass');                                          // apply -> test
+  assert.deepEqual(recordOutcome(s, BRICKS, 'fail', { note: 'A' }), { node: 'apply' });
+});
+
+// And for an amend of the diff score: the user changed the unit, so it may fail the same way once.
+test('stuck: an actual amend resets the comparison', () => {
+  const s = start(); s.node = 'identify'; s.iteration = 1;
+  toTest(s);
+  assert.deepEqual(recordOutcome(s, BRICKS, 'fail', { note: 'A' }), { node: 'apply' });
+  s.status = 'awaiting'; s.awaiting = { kind: 'actual', iteration: 1, score: 0.8, reasons: [], threshold: [0.2, 0.6] };
+  assert.deepEqual(decideAwaiting(s, BRICKS, 'amend', 'keep to src/a.js'), { resumed: true });
+  assert.equal(s.node, 'apply');
+  recordOutcome(s, BRICKS, 'pass');                                          // apply -> test
+  assert.deepEqual(recordOutcome(s, BRICKS, 'fail', { note: 'A' }), { node: 'apply' });
+});
+
+// Setup (iteration 0) has no head to re-split into, so a stuck setup ring stops, by name and cause.
+test('stuck: a repeated failure in the setup unit stops the loop', () => {
+  const g = {
+    name: 'setup-stuck', description: 'd', nodes: ['apply', 'test', 'identify'], start: 'apply',
+    edges: [
+      { from: 'apply', on: 'pass', to: 'test' }, { from: 'test', on: 'fail', to: 'apply' },
+      { from: 'test', on: 'pass', to: 'identify' }, { from: 'identify', on: 'done', to: '$close' },
+      { from: 'identify', on: 'more', to: 'identify' },
+    ],
+    loops: [
+      { name: 'iterations', nodes: ['identify'], max: 5, iteration: true },
+      { name: 'setup-fix', nodes: ['apply', 'test'], max: 3 },
+    ],
+  };
+  const s = initState({ title: 't', requirement: 'r', graph: g });
+  assert.equal(s.iteration, 0);
+  scoreDeclared(s, { actions: ['logic'], writeSet: ['src/a.js'], intent: 'setup' });
+  recordOutcome(s, BRICKS, 'pass');                                          // apply -> test
+  assert.deepEqual(failWith(s, BRICKS, ['A', 'A']), { stopped: 'setup setup-fix repeated the same test failure' });
 });

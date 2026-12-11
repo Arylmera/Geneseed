@@ -143,18 +143,24 @@ function resetUnit(state) {
 /**
  * A `test` failure note with the run-to-run noise taken out, so the same failure reads the same
  * twice. CONSERVATIVE BY DESIGN: only what changes between two runs of an unchanged failure goes —
- * timestamps, durations, the OS temp directory a fixture made, hex addresses — then whitespace is
- * collapsed. Other digits stay: `expected 3 got 4` then `expected 3 got 5` is a repair that moved
- * the failure, which is progress, not a stuck ring. Timestamps go before durations, so the seconds
- * of `12:30:05.123Z` are never read as a duration.
+ * timestamps, runner timings, the OS temp directory a fixture made, hex addresses — then whitespace
+ * is collapsed. Other digits stay: `expected 3 got 4` then `expected 3 got 5` is a repair that
+ * moved the failure, which is progress, not a stuck ring. Timestamps go before timings, so the
+ * seconds of `12:30:05.123Z` are never read as a timing.
+ *
+ * A timing is stripped only in a runner's own shapes — `(12ms)`, `in 1.3 s`, `duration_ms: N`,
+ * `Duration: N`, `Time: N` — never a bare `100ms`, which may be the value an assertion compares
+ * (`expected 100ms got 250ms`). A temp path is stripped only as an absolute token (at the start or
+ * after whitespace, a quote, `(`, `=` or `:`), so a repo folder named `tmp` or `Temp` stays.
  */
 export function normaliseFailure(note) {
   return String(note ?? '')
     .replace(/\b\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?/g, '<time>')
     .replace(/\b\d{2}:\d{2}:\d{2}(?:\.\d+)?\b/g, '<time>')
-    .replace(/\b\d+(?:\.\d+)?\s?(?:ms|µs|us|ns|s|sec|secs|seconds)\b/g, '<duration>')
-    .replace(/\bduration_ms: \d+(?:\.\d+)?/g, 'duration_ms: <duration>')
-    .replace(/(?:\b[A-Za-z]:[\\/](?:[^\s'"\\/]+[\\/])*?Temp|\/tmp|\/var\/folders\/(?:[^\s'"/]+\/)*?T)[\\/][^\s'"\\/]+/gi, '<tmp>')
+    .replace(/\(\d+(?:\.\d+)?\s?(?:ms|µs|us|ns|s|sec|secs|seconds)\)/g, '(<duration>)')
+    .replace(/\bin \d+(?:\.\d+)?\s?(?:ms|µs|us|ns|s|sec|secs|seconds)\b/g, 'in <duration>')
+    .replace(/\b(duration_ms|duration|time):\s*\d+(?:\.\d+)?(?:\s?(?:ms|µs|us|ns|s|sec|secs|seconds))?\b/gi, '$1: <duration>')
+    .replace(/(?<=^|[\s'"(=:])(?:[A-Za-z]:[\\/](?:[^\s'"\\/]+[\\/])*?Temp|\/tmp|\/var\/folders\/(?:[^\s'"/]+\/)*?T)[\\/][^\s'"\\/]+/gi, '<tmp>')
     .replace(/\b0x[0-9a-f]+\b/gi, '<hex>')
     .replace(/\s+/g, ' ')
     .trim();
@@ -507,7 +513,8 @@ export function decideAwaiting(state, bricks, verdict, note = '') {
   }
   if (kind === 'declared') {
     if (verdict === 'ok') return { resumed: true };
-    if (verdict === 'amend') { state.card = { ...state.card, amend: note }; state.current.amended = true; return { resumed: true }; }
+    // An amended repair is a new attempt: its first failure is not compared with the last one.
+    if (verdict === 'amend') { state.card = { ...state.card, amend: note }; state.current.amended = true; state.lastFailPrint = null; return { resumed: true }; }
     if (isSetupUnit(state)) return stop(state, `setup rejected${note ? `: ${note}` : ''}`);
     resetUnit(state); state.node = head(state);
     return { dropped: true };
@@ -518,9 +525,10 @@ export function decideAwaiting(state, bricks, verdict, note = '') {
   if (verdict === 'amend') {
     state.card = { ...state.card, amend: note };
     // The user intervened: the decision stands as blocking, said so, and the retry budget
-    // for this unit restarts (reset counters) now that the amendment changes what it does.
+    // for this unit restarts (reset counters, and the stuck comparison with them) now that the
+    // amendment changes what it does.
     state.current = { declared: state.current.declared, decision: 'blocking', amended: true };
-    state.counters = {};
+    state.counters = {}; state.lastFailPrint = null;
     // A setup unit re-runs its own brick (graph.start), never the iteration's fix brick.
     state.node = isSetupUnit(state)
       ? state.graph.start
@@ -539,7 +547,7 @@ const GATE_MAX_AMENDS = 3;
  * the user's words — so the run's notes say each gate was answered and how. `ok` follows the held
  * edge and lists the node under the unit's `Loop-Gates`; `no` stops; `amend` re-runs the same
  * node with the note in `notes` (its `validated` untouched — a mutate gate need not re-score —
- * and its `counters` reset),
+ * and its `counters` and stuck comparison reset),
  * `GATE_MAX_AMENDS` times per node per iteration (`gateAmends` is keyed `node@iteration` and never
  * reset, so the next iteration's card — a new ADR, say — gets its own budget), and the next
  * one stops: three rounds of review that did not converge are a conversation, not a loop.
@@ -552,8 +560,8 @@ function decideGate(state, bricks, verdict, note, { node, outcome, repeated = fa
     state.gateAmends = { ...state.gateAmends, [key]: (state.gateAmends?.[key] ?? 0) + 1 };
     if (state.gateAmends[key] > GATE_MAX_AMENDS) return stop(state, `gate amended ${GATE_MAX_AMENDS} times at ${node}`);
     // As an `actual` amend: the amendment changes what the unit does, so the ring budget
-    // restarts; the amend cap above still bounds the unit.
-    state.counters = {};
+    // restarts, the stuck comparison with it; the amend cap above still bounds the unit.
+    state.counters = {}; state.lastFailPrint = null;
     state.node = node;
     return { resumed: true };
   }
