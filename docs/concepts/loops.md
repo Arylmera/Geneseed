@@ -61,6 +61,11 @@ rings (`apply-test`, `fix-test`, `write-run`, `stabilise`) are `max: 2`: two rep
 attempt is discarded for one fresh try, then the loop stops for you. Most of the gain is in the
 first revision — 0.82 correct after one, 0.673 after two (arXiv 2607.24604) — but a second still
 lands fixes the first missed, so it is kept as the last chance, and nothing past it.
+A ring also stops early when it is stuck: if `test` fails twice in a row with the same note, the
+repair changed nothing the check sees, so the ring is exhausted at once — the same discard and
+one fresh try, with a note that says `repeated the same test failure`. The compare ignores only
+run-to-run noise (durations, timestamps, temp paths, hex addresses, whitespace); any other change,
+such as `expected 3 got 4` then `got 5`, counts as progress. An empty note never matches.
 `review-fix` stays at `max: 3`, a deliberate exception to the two-repair rule of Bound the Loop: a
 review round is a verdict from a separate reviewer, not a blind repair of one's own red test. In
 `bugfix` the same budget also pays for `mutation-check` repairs, each one a mutation tool's verdict.

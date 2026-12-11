@@ -7,7 +7,7 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import {
   initState, nextStep, scoreDeclared, scoreDiff, recordOutcome, decideAwaiting,
-  renderLoopFile, parseLoopFile, writeLoopFile, trailers, renameWithRetry,
+  renderLoopFile, parseLoopFile, writeLoopFile, trailers, renameWithRetry, normaliseFailure,
 } from '../../js/loop/state.mjs';
 import { makeSandbox } from '../helpers/sandbox.mjs';
 import { loadCatalog } from '../../js/loop/catalog.mjs';
@@ -1007,4 +1007,144 @@ test('every shipped review-fix ring stays at max 3', () => {
   const { templates } = loadCatalog({ projectRoot: null, globalLevel: false });
   const maxes = [...templates.values()].flatMap((g) => g.loops.filter((l) => l.name === 'review-fix').map((l) => l.max));
   assert.deepEqual(maxes, Array(11).fill(3));
+});
+
+// STUCK DETECTION. A repair that brings back the same test failure changed nothing the check
+// sees, so the rest of the ring's budget would buy the same red (OpenHands' stuck detector; "two
+// turns with no improvement"). The engine compares each `test` fail note with the previous one,
+// after `normaliseFailure` takes out run-to-run noise. Each row below is [note, normalised form],
+// and the sentence above it says why that row must read as it does.
+const NORMALISE = [
+  // A duration changes between two runs of the same failure; the count beside it does not, and
+  // `3 suites` is not "3 s": the unit must end the word.
+  ['# 2 suites (12ms), 3 suites failed', '# 2 suites (<duration>), 3 suites failed'],
+  // A duration written with a space and a decimal, as unittest and pytest print it.
+  ['Ran 4 tests in 1.3 s', 'Ran 4 tests in <duration>'],
+  // node --test's TAP field carries no unit, so it is matched by its key.
+  ['duration_ms: 12.5', 'duration_ms: <duration>'],
+  // An ISO timestamp is the clock, never the failure.
+  ['at 2026-12-11T10:00:05.123Z failed', 'at <time> failed'],
+  // A bare clock time, as a log prefix prints it.
+  ['[10:00:05] fail', '[<time>] fail'],
+  // A Windows temp fixture: the random mkdtemp folder goes, the path inside it and the line stay.
+  [String.raw`C:\Users\g\AppData\Local\Temp\gs-abc12\tests\a.test.mjs:3:7`, String.raw`<tmp>\tests\a.test.mjs:3:7`],
+  // The same on Linux.
+  ['/tmp/gs-xy9/a.js:4', '<tmp>/a.js:4'],
+  // The same on macOS, whose per-user temp root sits under /var/folders.
+  ['/var/folders/ab/cd12/T/gs-1/a.js', '<tmp>/a.js'],
+  // A hex address is where the allocator put an object this run.
+  ['segfault at 0x7ffd3a2b', 'segfault at <hex>'],
+  // Whitespace and line endings are layout, not content.
+  ['a\r\n   b\t c  ', 'a b c'],
+  // Other digits are kept: a different got-value means the repair moved the failure.
+  ['expected 3 got 4', 'expected 3 got 4'],
+  // A source line number is kept: it names where the failure is.
+  ['src/a.js:10 off by one', 'src/a.js:10 off by one'],
+];
+
+test('normaliseFailure strips only run-to-run noise', () => {
+  assert.ok(NORMALISE.length >= 12);
+  for (const [note, want] of NORMALISE) assert.equal(normaliseFailure(note), want, JSON.stringify(note));
+});
+
+// Drive one unit to `test` and report each note in turn as a failure, returning to `test` after
+// every repair that the engine grants. Returns the last result.
+const failWith = (s, bricks, notes) => {
+  let r;
+  for (const note of notes) {
+    r = recordOutcome(s, bricks, 'fail', { note });
+    if (r.node !== 'apply') return r;
+    recordOutcome(s, bricks, 'pass');                                        // apply -> test
+  }
+  return r;
+};
+const toTest = (s, bricks = BRICKS) => {
+  recordOutcome(s, bricks, 'more', { card }); scoreDeclared(s);
+  recordOutcome(s, bricks, 'pass');                                          // apply -> test
+};
+
+// The same failure twice in a row (only the duration moved) exhausts apply-test at once, though
+// its max of 5 has four repairs left: discard and re-split once, with a note naming the cause.
+// A second stuck ring in the same iteration stops, and says why.
+test('stuck: the same test failure after a repair re-splits once, then stops', () => {
+  const s = start(); s.node = 'identify'; s.iteration = 1;
+  toTest(s);
+  assert.deepEqual(failWith(s, BRICKS, ['a.test.js: expected 3 got 4 (12ms)', 'a.test.js: expected 3 got 4 (15ms)']),
+    { discard: true, resplit: true });
+  assert.deepEqual(s.notes, [
+    'iteration 1 (test): a.test.js: expected 3 got 4 (15ms)',
+    'iteration 1: apply-test repeated the same test failure; re-split once',
+  ]);
+  assert.equal(s.node, 'identify'); assert.equal(s.lastFailPrint, null);
+  toTest(s);
+  assert.deepEqual(failWith(s, BRICKS, ['same', 'same']),
+    { stopped: 'apply-test repeated the same test failure after a re-split in iteration 1' });
+});
+
+// A changed failure is progress: each repair moved the got-value, so the ring keeps its budget.
+test('stuck: a failure that changes between repairs is progress, not stuck', () => {
+  const s = start(); s.node = 'identify'; s.iteration = 1;
+  toTest(s);
+  assert.deepEqual(failWith(s, BRICKS, ['expected 3 got 4', 'expected 3 got 5', 'expected 3 got 6']), { node: 'apply' });
+  assert.equal(s.resplit, false);
+});
+
+// An empty note carries nothing to compare, so it never matches, and it clears the last print:
+// A, (empty), A is not two consecutive identical failures.
+test('stuck: an empty or missing note never matches', () => {
+  const s = start(); s.node = 'identify'; s.iteration = 1;
+  toTest(s);
+  assert.deepEqual(failWith(s, BRICKS, ['', '', 'A', '', 'A']), { node: 'apply' });
+  assert.equal(s.resplit, false);
+});
+
+// A pass between two identical failures clears the print: the second one is a new failure after
+// progress (here, a review finding sent the unit back to apply), not a stuck ring.
+test('stuck: a test pass between two identical failures resets the comparison', () => {
+  const s = start(); s.node = 'identify'; s.iteration = 1;
+  toTest(s);
+  assert.deepEqual(recordOutcome(s, BRICKS, 'fail', { note: 'A' }), { node: 'apply' });
+  recordOutcome(s, BRICKS, 'pass');                                          // apply -> test
+  assert.deepEqual(recordOutcome(s, BRICKS, 'pass'), { node: 'review' });
+  assert.deepEqual(recordOutcome(s, BRICKS, 'fail', { note: 'nit' }), { node: 'apply' });
+  recordOutcome(s, BRICKS, 'pass');                                          // apply -> test
+  assert.deepEqual(recordOutcome(s, BRICKS, 'fail', { note: 'A' }), { node: 'apply' });
+});
+
+// A LOOP.md written before the field existed has no `lastFailPrint`: it parses, resumes, reads
+// the field as null (the first failure after the resume cannot match), and detects from there on.
+test('stuck: a LOOP.md without lastFailPrint parses and resumes', () => {
+  const s = start(); s.node = 'identify'; s.iteration = 1;
+  toTest(s);
+  recordOutcome(s, BRICKS, 'fail', { note: 'A' }); recordOutcome(s, BRICKS, 'pass');
+  delete s.lastFailPrint;
+  const r = parseLoopFile(renderLoopFile(s));
+  assert.equal(Object.hasOwn(r, 'lastFailPrint'), false);
+  assert.deepEqual(failWith(r, BRICKS, ['A', 'A']), { discard: true, resplit: true });
+});
+
+// The gate holds the whole transition, a stuck ring included: the repeat is recorded in the held
+// decision, and the re-split happens only after `ok`.
+test('stuck: a gated test re-splits on a repeated failure only after ok', () => {
+  const bricks = new Map([...BRICKS, ['test', { ...BRICKS.get('test'), gate: 'human' }]]);
+  const s = start(); s.node = 'identify'; s.iteration = 1;
+  toTest(s, bricks);
+  assert.equal(recordOutcome(s, bricks, 'fail', { note: 'A' }).awaiting.kind, 'gate');
+  assert.deepEqual(decideAwaiting(s, bricks, 'ok'), { node: 'apply' });
+  recordOutcome(s, bricks, 'pass');                                          // apply -> test
+  assert.deepEqual(recordOutcome(s, bricks, 'fail', { note: 'A' }).awaiting,
+    { kind: 'gate', node: 'test', outcome: 'fail', note: 'A', repeated: true });
+  assert.equal(s.resplit, false);
+  assert.deepEqual(decideAwaiting(s, bricks, 'ok'), { discard: true, resplit: true });
+});
+
+// Two strikes of different causes: the stop names the second cause and never claims "twice".
+test('stuck: a max exhaustion after a stuck re-split stops without saying twice', () => {
+  const g = bugfix(); g.loops.find((l) => l.name === 'apply-test').max = 1;
+  const s = initState({ title: 't', requirement: 'r', graph: g }); s.node = 'identify'; s.iteration = 1;
+  toTest(s);
+  assert.deepEqual(failWith(s, BRICKS, ['A', 'A']), { discard: true, resplit: true });
+  toTest(s);
+  assert.deepEqual(failWith(s, BRICKS, ['B', 'C']),
+    { stopped: 'apply-test exhausted its max of 1 after a re-split in iteration 1' });
 });

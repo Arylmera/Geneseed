@@ -43,6 +43,7 @@
  * transitions, and a read brick would "write" whenever the factory moved.
  */
 import { renameSync, unlinkSync } from 'node:fs';
+import { createHash } from 'node:crypto';
 import { writeText } from '../lib/fs.mjs';
 import { declaredRisk, actualRisk, decide, worst, PRESETS, DEFAULT_PRESET } from '../core/score.mjs';
 import { iterationLoop, ENGINE_MAX_ITERATIONS } from './graph.mjs';
@@ -123,7 +124,7 @@ export function initState({ title, requirement, graph, preset = DEFAULT_PRESET, 
     iteration: loop.nodes.includes(graph.start) ? 1 : 0,
     card: null, validated: false, pendingVerify: false, closing: false, counters: {},
     resplit: false, emptyStreak: 0, snapshot: '', visited: [], tests: 'n/a', current: {},
-    notes: [...notes], history: [], gateAmends: {},
+    notes: [...notes], history: [], gateAmends: {}, lastFailPrint: null,
   };
   if (preset === 'prudent') { state.status = 'awaiting'; state.awaiting = { kind: 'launch' }; }
   return state;
@@ -136,7 +137,34 @@ function stop(state, reason) {
 
 function resetUnit(state) {
   state.card = null; state.validated = false; state.counters = {}; state.visited = [];
-  state.current = {}; state.tests = 'n/a';
+  state.current = {}; state.tests = 'n/a'; state.lastFailPrint = null;
+}
+
+/**
+ * A `test` failure note with the run-to-run noise taken out, so the same failure reads the same
+ * twice. CONSERVATIVE BY DESIGN: only what changes between two runs of an unchanged failure goes —
+ * timestamps, durations, the OS temp directory a fixture made, hex addresses — then whitespace is
+ * collapsed. Other digits stay: `expected 3 got 4` then `expected 3 got 5` is a repair that moved
+ * the failure, which is progress, not a stuck ring. Timestamps go before durations, so the seconds
+ * of `12:30:05.123Z` are never read as a duration.
+ */
+export function normaliseFailure(note) {
+  return String(note ?? '')
+    .replace(/\b\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?/g, '<time>')
+    .replace(/\b\d{2}:\d{2}:\d{2}(?:\.\d+)?\b/g, '<time>')
+    .replace(/\b\d+(?:\.\d+)?\s?(?:ms|µs|us|ns|s|sec|secs|seconds)\b/g, '<duration>')
+    .replace(/\bduration_ms: \d+(?:\.\d+)?/g, 'duration_ms: <duration>')
+    .replace(/(?:\b[A-Za-z]:[\\/](?:[^\s'"\\/]+[\\/])*?Temp|\/tmp|\/var\/folders\/(?:[^\s'"/]+\/)*?T)[\\/][^\s'"\\/]+/gi, '<tmp>')
+    .replace(/\b0x[0-9a-f]+\b/gi, '<hex>')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+// The fingerprint `lastFailPrint` holds: a short hash of the normalised note, never the note
+// itself (a whole trace would bloat LOOP.md). `null` for an empty note — nothing to compare.
+function failPrint(note) {
+  const text = normaliseFailure(note);
+  return text ? createHash('sha256').update(text).digest('hex').slice(0, 16) : null;
 }
 
 /** The soft-decision iterations of `state.history` — what the end-of-run summary and the
@@ -271,13 +299,26 @@ export function scoreDiff(state, files) {
   return commitUnit(state);
 }
 
-function exhaust(state, loop) {
+/**
+ * A ring that cannot go on: its repair budget is spent (`cause: 'max'`), or a `test` failure came
+ * back the same after a repair (`cause: 'repeated'` — the repair changed nothing the check sees,
+ * so the rest of the budget would buy the same red). Both take the same road: discard and re-split
+ * once, then stop. The notes and the stop reason name the cause; the stop says "twice" only when
+ * both strikes were the max, as before.
+ */
+function exhaust(state, loop, cause = 'max') {
+  const why = cause === 'repeated'
+    ? `${loop.name} repeated the same test failure`
+    : `${loop.name} exhausted its max of ${loop.max}`;
   // Setup has no head to re-split into: the head belongs to the iterations after it.
-  if (isSetupUnit(state)) return stop(state, `setup ${loop.name} exhausted its max of ${loop.max}`);
+  if (isSetupUnit(state)) return stop(state, `setup ${why}`);
   if (state.resplit) {
-    return stop(state, `${loop.name} exhausted its max of ${loop.max} twice in iteration ${state.iteration}`);
+    const firstWasMax = state.notes.includes(`iteration ${state.iteration}: ${loop.name} exhausted its max of ${loop.max}; re-split once`);
+    return stop(state, cause === 'max' && firstWasMax
+      ? `${why} twice in iteration ${state.iteration}`
+      : `${why} after a re-split in iteration ${state.iteration}`);
   }
-  state.notes.push(`iteration ${state.iteration}: ${loop.name} exhausted its max of ${loop.max}; re-split once`);
+  state.notes.push(`iteration ${state.iteration}: ${why}; re-split once`);
   resetUnit(state);
   state.resplit = true; state.snapshot = '';   // the skill stashes the attempt: clean tree
   state.node = head(state);
@@ -375,6 +416,15 @@ export function recordOutcome(state, bricks, outcome, { card = null, porcelain =
   if (filteredPorcelain !== null) state.snapshot = filteredPorcelain;
   if (card) state.card = card;
   if (from === 'test') state.tests = outcome;
+  // Stuck detection: two consecutive `test` failures of one unit with the same normalised note.
+  // Every `test` report rewrites the print (a pass, an error or an empty note clears it), so only
+  // back-to-back identical failures match; the ring is exhausted in `transition`, after any gate.
+  let repeated = false;
+  if (from === 'test') {
+    const print = outcome === 'fail' ? failPrint(note) : null;
+    repeated = print !== null && print === (state.lastFailPrint ?? null);
+    state.lastFailPrint = print;
+  }
   // A finding a brick needs to survive the unit (the ordered plan `plan` produced) — pushed before
   // the transition below, so it lands in `notes` even when this call closes the unit, re-splits,
   // or stops the loop. `notes` is never reset with the unit (only the two filters below trim it,
@@ -398,10 +448,10 @@ export function recordOutcome(state, bricks, outcome, { card = null, porcelain =
   if (!edge) throw new Error(`no edge from ${from} on ${outcome}`);
   if (brick.gate === 'human' && (!brick.gateOn || brick.gateOn.includes(outcome))) {
     state.status = 'awaiting';
-    state.awaiting = { kind: 'gate', node: from, outcome, ...(note ? { note } : {}) };
+    state.awaiting = { kind: 'gate', node: from, outcome, ...(note ? { note } : {}), ...(repeated ? { repeated } : {}) };
     return { awaiting: state.awaiting };
   }
-  return transition(state, bricks, from, edge);
+  return transition(state, bricks, from, edge, repeated);
 }
 
 /**
@@ -411,7 +461,7 @@ export function recordOutcome(state, bricks, outcome, { card = null, porcelain =
  * user's `ok` — never before it, so nothing is scored, committed, re-split or stopped by the
  * transition while the gate waits. A held `$stop` edge still waits: the user may `amend` it.
  */
-function transition(state, bricks, from, edge) {
+function transition(state, bricks, from, edge, repeated = false) {
   if (edge.to === '$stop') return stop(state, `${from} reported ${edge.on}`);
   const mutated = state.visited.some((n) => bricks.get(n)?.effect === 'mutate');
   if (edge.to === '$close') {
@@ -430,6 +480,9 @@ function transition(state, bricks, from, edge) {
   }
   const ring = repairRing(state.graph, from, edge.to);
   if (ring) {
+    // A repeated failure exhausts the ring before its counter is charged: it is the more specific
+    // reason, and the repair it would pay for is the one that already changed nothing.
+    if (repeated) return exhaust(state, ring, 'repeated');
     const key = `ring:${ring.name}`;
     state.counters[key] = (state.counters[key] ?? 0) + 1;
     if (state.counters[key] > ring.max) return exhaust(state, ring);
@@ -491,7 +544,7 @@ const GATE_MAX_AMENDS = 3;
  * reset, so the next iteration's card — a new ADR, say — gets its own budget), and the next
  * one stops: three rounds of review that did not converge are a conversation, not a loop.
  */
-function decideGate(state, bricks, verdict, note, { node, outcome }) {
+function decideGate(state, bricks, verdict, note, { node, outcome, repeated = false }) {
   state.notes.push(`iteration ${state.iteration} (gate at ${node}, ${verdict})${note ? `: ${note}` : ''}`);
   if (verdict === 'no') return stop(state, `gate rejected at ${node}${note ? `: ${note}` : ''}`);
   if (verdict === 'amend') {
@@ -505,5 +558,5 @@ function decideGate(state, bricks, verdict, note, { node, outcome }) {
     return { resumed: true };
   }
   state.current.gates = [...new Set([...(state.current.gates ?? []), node])];   // once each, as Loop-Bricks
-  return transition(state, bricks, node, state.graph.edges.find((e) => e.from === node && e.on === outcome));
+  return transition(state, bricks, node, state.graph.edges.find((e) => e.from === node && e.on === outcome), repeated);
 }
