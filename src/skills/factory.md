@@ -73,7 +73,8 @@ in it makes the gate ask. On a record line that ask is a false alarm: the user c
 `factory init` refuses a slug that holds those words, which removes the commonest case.
 
 - **`{stage, prompt, outcomes}`** — a brick stage. Dispatch its `agent` (or follow its `skill`)
-  with the `prompt`, the `requirement`, the `input`, the `carry` and the factory's `rules`. Then:
+  with the `prompt`, the `requirement`, the `input`, the `carry`, the factory's `rules`, and its
+  `protected` paths and `maxDiffLines` when `next` gives them (`checks` reads both). Then:
   `git status --porcelain --untracked-files=all | geneseed factory record --outcome <outcome> --carry <the file the stage reported>`
   (*How to record*). The `--carry` is how the next stage gets this one's finding.
   A fork stage (such as `triage`) also gets `lanes`: each outcome it may report, with the stage
