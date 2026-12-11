@@ -349,7 +349,7 @@ test('a Bob emit gives a merged skill\'s old names commands, not alias SKILL.md 
       assert.ok(!fs.existsSync(path.join(cfg, 'skills', alias)),
         `Bob must not get an alias SKILL.md for ${alias}`);
       const cmd = read(cfg, 'commands', `${alias}.md`);
-      assert.match(cmd, /^---\r?\ndescription: "Alias of bruno, removed in 6\.8\.0\."\r?\n---\r?\n\r?\n/);
+      assert.match(cmd, /^---\r?\ndescription: "Alias of bruno, removed in 6\.9\.0\."\r?\n---\r?\n\r?\n/);
     }
     assert.ok(fs.existsSync(path.join(cfg, 'skills', 'bruno', 'SKILL.md')),
       'the alias TARGET still gets its own real skill');

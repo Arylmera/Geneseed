@@ -1,7 +1,7 @@
 # {{SKILL}}: rule
 
 > {{DESC_RULE}}
-<!-- aliases: consolidate-memory; removed in 6.8.0 -->
+<!-- aliases: consolidate-memory; removed in 6.9.0 -->
 
 {{CREDIT:mattpocock-skills-2509:skills/engineering/retro/SKILL.md}}
 

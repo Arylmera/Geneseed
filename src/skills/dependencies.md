@@ -1,7 +1,7 @@
 # {{SKILL}}: dependencies
 
 > {{DESC_DEPENDENCIES}}
-<!-- aliases: deps-audit, migrate; removed in 6.8.0 -->
+<!-- aliases: deps-audit, migrate; removed in 6.9.0 -->
 
 **Trigger:** the user asks "what's outdated", "are we vulnerable", "audit the dependencies",
 or to plan or run an upgrade; a security advisory lands; a new dependency is proposed; or

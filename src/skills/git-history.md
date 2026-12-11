@@ -1,7 +1,7 @@
 # {{SKILL}}: git-history
 
 > {{DESC_GIT_HISTORY}}
-<!-- aliases: git-archaeology, git-rescue; removed in 6.8.0 -->
+<!-- aliases: git-archaeology, git-rescue; removed in 6.9.0 -->
 
 {{CREDIT:mattpocock-skills-frozen:skills/engineering/resolving-merge-conflicts/SKILL.md}}
 
