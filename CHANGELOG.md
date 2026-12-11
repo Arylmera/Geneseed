@@ -8,6 +8,52 @@ label. For the capability ↔ spec map, see [SHIPPED.md](SHIPPED.md).
 
 ## [Unreleased]
 
+## [6.8.0] — 2026-12-11
+
+### Added
+
+- **A factory can cap the size of its pull request.** Set `maxDiffLines` (a positive integer) in a
+  factory, and `checks` adds up the lines the branch adds and deletes against the base, leaving
+  out binary files, the engine's files and the run's spec. Above the cap it holds the run with a
+  `size:` finding: the total, the cap, the five largest files and a proposed split into stacked
+  PRs. `ok` goes on, `no` stops. No shipped factory sets a cap, and generated files count.
+- **A loop keeps its lesson when it ends.** On `$close` and on `$stop`, the `loop` skill reads the
+  decisions and the notes and keeps at most one lesson that holds beyond the loop as a memory
+  entry. An "always" or "never" is only proposed, as a rule. A loop inside a factory leaves this
+  to `retro`.
+- **A loop keeps a decision log that note pruning never touches.** A choice settled in review
+  used to leave with the review's notes once `apply` acted on them, so the next review could raise
+  it again. Now a `decision:` line in a `review` or `plan` note, or in your `loop decide --note`, is
+  copied into `LOOP.md`'s `decisions`, which no filter or reset trims, and `geneseed loop next`
+  hands it to every brick beside `rules`. Other bricks' notes, `test`'s included, are never read
+  for it, and a brick opts in with `decides: true`. The log keeps the first 20 decisions of up to
+  300 characters each; a later one is dropped, with one note saying so.
+- **A loop's repair ring stops when the same test failure comes back.** Before, an `apply`↔`test`
+  ring spent its whole budget even when a repair brought back the identical failure. Now two
+  consecutive `test` failures with the same note, once runner timings, timestamps, temp paths and hex
+  addresses are set aside, exhaust the ring at once: the attempt is discarded for one fresh try,
+  and the note says `repeated the same test failure`. A changed failure still counts as progress.
+
+### Fixed
+
+- **A factory's `protected` paths now reach `checks`.** `geneseed factory next` always handed a
+  brick stage the factory's `protected` list, but the `factory` skill never passed it to the
+  agent that runs `checks`, so a custom list was never enforced. The skill now passes it, with
+  `maxDiffLines`: a run whose branch changes a path in a custom `protected` list now holds at
+  `checks` for you.
+- **A factory run holds when its approved spec changes.** In `analysis-to-build`, a later stage
+  could edit `specs/<slug>/spec.md` after you approved it at its gate, committed or not, and the
+  review then judged the work against the edited spec. The engine now stores a digest of the spec
+  its gate showed you and compares the file at every later `factory record`. On a change, or a
+  deleted spec, the run holds at that stage and names the spec: `ok` accepts it as it is now,
+  `amend` runs the stage again, `no` stops.
+- **Four field lessons sharpen three rites.** A parallel-agents brief now keeps every side effect
+  in the worker's worktree: no install on the host, no start or stop of a shared host service, and
+  tests on a scratch database. No brief asks a worker to push or open a pull request, and a worker
+  whose brief conflicts with that asks the coordinator. Ship reads the PR state before it deletes a
+  merged branch, never chains the delete after the merge, and names the head by its full SHA.
+  Release reads the repo's own release history before it applies the generic steps.
+
 ## [6.7.0] — 2026-12-10
 
 ### Added

@@ -1,1 +1,0 @@
-- A loop now keeps its lesson when it ends: on `$close` and on `$stop`, the `loop` skill reads the decisions and the notes and keeps at most one lesson that holds beyond the loop as a memory entry. An "always" or "never" is only proposed, as a rule. A loop inside a factory leaves this to `retro`.
