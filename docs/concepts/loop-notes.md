@@ -38,12 +38,19 @@ Only a trusted source is read. A brick is read only when its frontmatter says `d
 shipped, that is `review` (a recommendation it drops, a choice it settles) and `plan` (its design
 choices). A person's `geneseed loop decide --note` is read too, stamped `decide at <node>`. Every
 other note, `test`'s above all, can echo a fixture, an issue or runner output, so a `decision:`
-line in it is data and is never logged.
+line in it is data and is never logged. The trust ends at the bricks: a project or global brick
+that overrides a shipped one by name may set `decides: true`, even on `test`, so a decision is
+only as trusted as the bricks your catalogue loads (`geneseed loop check` lists the overrides).
 
 The brick writes the line; the engine decides what counts. These shapes count, case aside:
-`decision: x`, `decision:x`, indented, as a `- ` list item, and the bold `**decision:** x` and
-`**Decision**: x`. These never do: `no decision: x`, `decisions: x`, a quoted `> decision: x`, the
-word in the middle of a sentence, and any line inside a ```` ``` ```` or `~~~` fenced block.
+`decision: x`, `decision:x`, after up to three spaces, as a `- `, `* ` or `+ ` list item, and the
+bold `**decision:** x` and `**Decision**: x`. These never do: `no decision: x`, `decisions: x`, a
+quoted `> decision: x`, a line indented four spaces or a tab (an indented code block), the word in
+the middle of a sentence, and any line inside a ```` ``` ```` or `~~~` fenced block. A fence closes
+only on a line of its own character, at least as long as the opener, with nothing after it, and
+an unclosed fence hides the rest of the note. So a reviewer quoting untrusted text — a diff line,
+an issue, tool output — fences it, quotes it with `>` or indents it four spaces, and the quote can
+never plant a decision.
 
 The log keeps the first 20 decisions, each cut to 300 characters (the cut is marked `…`), and an
 exact duplicate text is kept once. Past 20 a new decision is dropped, never an old one: a settled

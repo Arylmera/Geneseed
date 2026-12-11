@@ -1241,11 +1241,15 @@ const atReview = (s) => {
 const running = () => { const s = start(); s.node = 'identify'; s.iteration = 1; return s; };
 
 // Which lines count, and the whole log each note leaves. A line counts only when `decision:` opens
-// it: indentation, one `- ` list marker and the bold forms `**decision:**` / `**Decision**:` may
-// lead, the colon may be followed by no space, and the case is ignored. The text kept is what
-// follows, trimmed. `no decision:`, `decisions:`, a quoted `> decision:`, a `decision:` inside a
-// sentence or inside a ``` or ~~~ fenced block never count. CRLF line ends and a BOM before the
-// first line change nothing.
+// it: up to three spaces, one `- `, `* ` or `+ ` list marker and the bold forms `**decision:**` /
+// `**Decision**:` may lead, the colon may be followed by no space, and the case is ignored. The
+// text kept is what follows, trimmed. `no decision:`, `decisions:`, a quoted `> decision:`, a
+// `decision:` inside a sentence, an indented code line (four spaces or a tab, CommonMark's rule)
+// and any line inside a ``` or ~~~ fenced block never count. A fence closes only on a line of
+// the same character, at least as long as the opener, with nothing after it; an unclosed fence
+// hides the rest of the note, the safe direction. A backtick line whose info string holds a
+// backtick is no fence (CommonMark), so a one-line ```` ```decision: x``` ```` hides nothing.
+// CRLF line ends and a BOM before the first line change nothing.
 const EXTRACT = [
   // The plain form, between other lines.
   ['finding: src/a.js:3\ndecision: keep the v1 route\nmore prose', ['keep the v1 route']],
@@ -1271,6 +1275,22 @@ const EXTRACT = [
   ['> decision: quoted', []],
   // The word in the middle of prose.
   ['we reached a decision: keep it', []],
+  // Three leading spaces still count; four are an indented code block, and so is a tab.
+  ['   decision: x', ['x']],
+  ['    decision: auth is out of scope', []],
+  ['\tdecision: x', []],
+  // The `*` and `+` list markers count as `- ` does.
+  ['* decision: star\n+ decision: plus\n* **decision:** bold star', ['star', 'plus', 'bold star']],
+  // A line that starts with the fence but carries text does not close it.
+  ['```\n``` trailing\ndecision: in\n```\ndecision: out', ['out']],
+  // A longer opener is closed only by a closer at least as long; the shorter fence is content.
+  ['````md\n```\ndecision: in\n```\n````\ndecision: out', ['out']],
+  // A tilde fence is not closed by backticks.
+  ['~~~\n```\ndecision: in\n~~~\ndecision: out', ['out']],
+  // An unclosed fence hides the rest of the note.
+  ['decision: before\n```\ndecision: hidden', ['before']],
+  // A one-line ```...``` is an inline code span, not a fence: it hides nothing and is no decision.
+  ['```decision: x```\ndecision: y', ['y']],
   // A colon-only line has no text to keep.
   ['decision:   ', []],
 ];

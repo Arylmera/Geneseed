@@ -391,10 +391,16 @@ function isSetupUnit(state) {
 
 export const DECISIONS_MAX = 20;
 const DECISION_CHARS = 300;
-// `decision:` opening the line, after indentation, one `- ` list marker, or in bold
-// (`**decision:**`, `**decision**:`). A quoted `> decision:` is someone else's words: never.
-const DECISION_LINE = /^\s*(?:- )?(?:\*\*decision:\*\*|\*\*decision\*\*:|decision:)(.*)$/i;
-const FENCE = /^\s*(`{3,}|~{3,})/;
+// `decision:` opening the line, after up to three spaces, one `- `, `* ` or `+ ` list marker, or
+// in bold (`**decision:**`, `**decision**:`). Four spaces or a tab make an indented code block
+// (CommonMark), so a reviewer quoting `    // decision: …` from a diff plants nothing; a quoted
+// `> decision:` is someone else's words: never.
+const DECISION_LINE = /^ {0,3}(?:[-*+] )?(?:\*\*decision:\*\*|\*\*decision\*\*:|decision:)(.*)$/i;
+// CommonMark fences: an opener keeps its info string, but a backtick opener's info string holds no
+// backtick (```` ```x``` ```` is an inline code span); a closer is the same character, at least as
+// long as the opener, and nothing after it but spaces.
+const FENCE_OPEN = /^ {0,3}(`{3,}(?=[^`]*$)|~{3,})/;
+const FENCE_CLOSE = /^ {0,3}(`{3,}|~{3,})\s*$/;
 const DECISION_STAMP = /^iteration \d+ \([^)]*\): /;
 const DECISIONS_FULL = /^iteration \d+: decision log full/;
 const cut = (text) => (text.length > DECISION_CHARS ? `${text.slice(0, DECISION_CHARS - 1)}…` : text);
@@ -424,8 +430,13 @@ function recordDecisions(state, source, note) {
   const dropped = [];
   let fence = null;
   for (const line of String(note).replace(/^\uFEFF/, '').split(/\r?\n/)) {
-    const f = FENCE.exec(line)?.[1];
-    if (f && (!fence || (f[0] === fence[0] && f.length >= fence.length))) { fence = fence ? null : f; continue; }
+    if (fence) {
+      // An unclosed fence hides the rest of the note: the safe direction.
+      const c = FENCE_CLOSE.exec(line)?.[1];
+      if (c && c[0] === fence[0] && c.length >= fence.length) fence = null;
+      continue;
+    }
+    fence = FENCE_OPEN.exec(line)?.[1] ?? null;
     if (fence) continue;
     const raw = DECISION_LINE.exec(line)?.[1].trim();
     if (!raw) continue;
