@@ -77,7 +77,8 @@ it is committed once you approve it, before the first loop. From then on the run
 to the text you approved: when a later stage leaves it changed, committed or not, or deletes it,
 the run holds at that stage and names the spec. `ok` accepts the spec as it is now and goes on,
 `amend` runs the stage again against the approved text, and `no` stops; the run report names what
-you let through. A spec you amend at its gate is the new approved text. Each run is listed in `factories.json` beside the loop registry, and each child loop's row
+you let through. A spec you amend at its gate is the new approved text, and only the `spec`
+stage records one: no later stage can replace the approved text. Each run is listed in `factories.json` beside the loop registry, and each child loop's row
 names the run it belongs to.
 
 ## The queue, and a refused item

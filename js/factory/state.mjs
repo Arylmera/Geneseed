@@ -92,8 +92,11 @@
  * awaits the user at that stage, as a gated brick does. `ok` adopts the spec as it is now as the
  * new baseline (the digest the hold saw, kept in `awaiting.specHash`, never re-read) and follows
  * the outcome as the record would have — a task loop's pass replays the next task; `amend`
- * re-runs the stage against the old baseline; `no` stops. Holding, because an edit may be the
- * user's own fix of a wrong task, which only they can tell from a loop weakening its own target.
+ * re-runs the stage against the old baseline; `no` stops. Only the `spec` stage may record
+ * `--spec` (an amend re-runs it, which is the legitimate re-record): any other stage, a loop or a
+ * brick such as `checks`, is refused, or it could make an edited spec the baseline unheld.
+ * Holding, because an edit may be the user's own fix of a wrong task, which only they can tell
+ * from a loop weakening its own target.
  * A held stage that is also a gated brick holds once, with both. The task count stays frozen on
  * `ok` (G3): a task the edit removed is still handed out, and the Rite meets the gap.
  * The limits: a FACTORY.md without `specHash` (written before it) is never checked, and a hand that
@@ -293,6 +296,8 @@ export function specDigest(text) {
   return text === null ? 'absent' : createHash('sha256').update(String(text).replace(/\r\n/g, '\n'), 'utf8').digest('hex');
 }
 const DIGEST = /^(?:[0-9a-f]{64}|absent)$/;
+// S1: the one stage that records --spec, the `spec` brick's (no other shipped brick writes a spec).
+const SPEC_STAGE = 'spec';
 // The hold as `next` and `record` hand it out: the digest it saw is the engine's bookkeeping.
 const awaitingOut = ({ specHash: _seen, ...held }) => held;
 
@@ -434,7 +439,11 @@ export function recordStage(state, { bricks }, outcome, {
     throw new Error(`${from} cannot report ${JSON.stringify(outcome)} — one of ${outcomes.join(', ')}`);
   }
   const isLoop = loopOf(from) !== null;
-  if (specPath !== null && isLoop) throw new Error('--spec is recorded by a stage outside a loop');
+  // S1: only the stage that writes the spec records one. A later stage recording --spec would make
+  // an edited spec the baseline, and reset the tasks, with no hold. A loop stage is refused too.
+  if (specPath !== null && from !== SPEC_STAGE) {
+    throw new Error(`${from} cannot record --spec: only the ${SPEC_STAGE} stage writes the run's spec, and a later stage is held to it`);
+  }
   // R4 holds `tasks.path` to SPEC_PATH: stored, any other path would make every later action refuse FACTORY.md.
   if (specPath !== null && !SPEC_PATH.test(specPath)) {
     throw new Error(`--spec ${specPath} is not a spec the engine can keep: record a file named spec.md one folder under specs/ (specs/<slug>/spec.md; the folder may have any name but . or ..)`);

@@ -228,7 +228,7 @@ test('tasks: a spec with no task list, or one recorded at a loop stage, is refus
     /^Error: specs\/r\/spec\.md has no ordered task list under a Tasks heading$/);
   s.stage = 'loop:feature';
   assert.throws(() => recordStage(s, CATALOG, 'pass', { specPath: 'specs/r/spec.md', taskCount: 2 }),
-    /^Error: --spec is recorded by a stage outside a loop$/);
+    /^Error: loop:feature cannot record --spec: only the spec stage writes the run's spec, and a later stage is held to it$/);
 });
 
 // G2 + J5: `--spec` names the `spec` brick's own path or nothing. Any other path is refused before
@@ -743,6 +743,21 @@ test('S1: a spec re-recorded through its gate resets the baseline; a state witho
   assert.equal(old.specHash, undefined, 'no text given: no baseline, as in a FACTORY.md written before S1');
   validateFactoryState(old, CATALOG);
   assert.deepEqual(loopRec(old, 'pass', { specText: V2 }), { stage: 'loop:feature', task: { path: 'specs/r/spec.md', count: 2, index: 2 } });
+});
+
+// S1: only the `spec` stage records `--spec`. A later brick stage that passes it after the spec
+// was edited would set the edited text as the baseline, and reset the tasks, with no hold. It is
+// refused before the state changes, naming the stage.
+test('S1: --spec is refused at any stage but spec, before the state changes', () => {
+  const s = start(specFactory());
+  recordStage(s, CATALOG, 'pass', { ...SPEC, specText: V1 }); decideFactory(s, CATALOG, 'ok');
+  loopRec(s, 'pass', { specText: V1 }); loopRec(s, 'pass', { specText: V1 });
+  assert.equal(s.stage, 'review');
+  const before = JSON.stringify(s);
+  assert.throws(() => recordStage(s, CATALOG, 'pass', { ...SPEC, specText: V2 }),
+    { message: 'review cannot record --spec: only the spec stage writes the run\'s spec, and a later stage is held to it' });
+  assert.equal(JSON.stringify(s), before);
+  assert.equal(s.specHash, engine.specDigest(V1));
 });
 
 // A gated brick whose own gate fires on a changed spec holds ONCE, with both: one decision.
