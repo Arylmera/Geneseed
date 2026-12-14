@@ -130,7 +130,7 @@ const posixRel = (rel) => rel.split('\\').join('/');
  * is its name, which the texts still spell (`locatedAt`).
  */
 function renderExpected(host, axes) {
-  const { overridesText = null, ...renderAxes } = axes;
+  const { overridesText = null, rulesText = null, ...renderAxes } = axes;
   const tmp = mkdtempSync(path.join(os.tmpdir(), 'geneseed-diff-'));
   try {
     const expected = path.join(tmp, 'expected');
@@ -140,6 +140,14 @@ function renderExpected(host, axes) {
     if (overridesText !== null) {
       mkdirSync(expected, { recursive: true });
       writeText(path.join(expected, 'agent-overrides.json'), overridesText);
+    }
+    // The deployed host-layer `user-rules.md`, seeded for the same reason: a Bob global emit
+    // renders its rules copy (`BOB_RULES_FILE`) from the layers in the config dir it writes, so a
+    // render without it copies the stub, and an install whose user edited that file reads its copy
+    // as behind source after every rebuild. No file: the emit seeds the stub, as a rebuild would.
+    if (rulesText !== null) {
+      mkdirSync(expected, { recursive: true });
+      writeText(path.join(expected, 'user-rules.md'), rulesText);
     }
     withStdoutSwallowed(() => emitGlobalInto(host, {
       ...renderAxes, out: path.join(tmp, 'bundle'), cfgDir: expected,
@@ -285,6 +293,8 @@ export function diffCollect({
     // The user's own overrides file (pins and the tiers map): a render input like every axis above, so it is
     // part of the memo key, and `null` (no file) leaves the emit to seed its stub as before.
     overridesText: readMaybe(path.join(dir, 'agent-overrides.json')),
+    // The user's host-layer rules, for the same reason: Bob's rules copy is rendered from them.
+    rulesText: readMaybe(path.join(dir, 'user-rules.md')),
     // The gate switches, or a disarmed install reads its `<gate>: off` line as drift.
     ...gatesOfDir(dir, host),
     // The tier root it rendered, or an install left relative reads every file as behind source.
