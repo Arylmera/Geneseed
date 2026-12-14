@@ -293,8 +293,10 @@ export function diffCollect({
     // The user's own overrides file (pins and the tiers map): a render input like every axis above, so it is
     // part of the memo key, and `null` (no file) leaves the emit to seed its stub as before.
     overridesText: readMaybe(path.join(dir, 'agent-overrides.json')),
-    // The user's host-layer rules, for the same reason: Bob's rules copy is rendered from them.
-    rulesText: readMaybe(path.join(dir, 'user-rules.md')),
+    // The user's host-layer rules, for the same reason, on Bob only: its global emit renders its
+    // rules copy (`BOB_RULES_FILE`) from them, and no other host's render reads them. Seeding them
+    // elsewhere would also hide a manifest that claims the seed-once file, which restore refuses.
+    rulesText: host === 'bob' ? readMaybe(path.join(dir, 'user-rules.md')) : null,
     // The gate switches, or a disarmed install reads its `<gate>: off` line as drift.
     ...gatesOfDir(dir, host),
     // The tier root it rendered, or an install left relative reads every file as behind source.
