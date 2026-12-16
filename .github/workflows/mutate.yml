@@ -2,12 +2,19 @@ name: mutate
 
 # THE MUTATION MATRIX, WEEKLY. `tests/mutate.mjs --all` applies each of its one-string product
 # edits in turn and requires a gate to go red for every one — the only check that the suite can
-# still SEE the faults it claims to catch. CI runs only `--verify` (the anchors resolve), because
-# the full run takes minutes and an interrupted local run leaves the tree mutated. A runner's
-# checkout is thrown away, so neither cost applies here.
+# still SEE the faults it claims to catch. ci.yml runs only `--verify` (the anchors resolve), because
+# an interrupted local run leaves the tree mutated. A runner's checkout is thrown away, so that
+# cost does not apply here.
+#
+# ON A PULL REQUEST, ONLY THE ROWS IT TOUCHED (`--changed`): those whose mutated file or gate file
+# the PR changes, every row when it changes `tests/mutate.mjs`, none otherwise. Each row names the
+# one unit file that kills it (2026-12; the table says how that was measured), so this costs
+# seconds per row. A change elsewhere that stops a gate killing its mutant is invisible to it:
+# that is what the Monday `--all` is for.
 on:
   schedule:
     - cron: "17 4 * * 1" # Mondays 04:17 UTC
+  pull_request:
   workflow_dispatch:
 
 permissions:
@@ -21,6 +28,7 @@ jobs:
   # Both are killed on Windows (checked locally with `--only M1` / `--only M11`). Every other row
   # is platform-neutral, so one Windows run covers the whole matrix.
   mutate:
+    if: github.event_name != 'pull_request'
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -29,12 +37,29 @@ jobs:
           node-version: "22"
           cache: npm
           cache-dependency-path: package-lock.json
-      # devDependencies: the control run is the whole unit glob, and since #213 one file in it
-      # (jsonc_properties.test.mjs) imports fast-check. Without this the control is red and the
-      # matrix refuses to run — which is how the first Monday after #213 would have failed.
+      # devDependencies: a gate may import one (jsonc_properties.test.mjs imports fast-check, #213);
+      # a gate that cannot load is a red control, and the matrix then refuses to run.
       - run: npm ci
       - name: every mutation is caught
         run: node tests/mutate.mjs --all
+
+  # Windows for the same reason as above: a PR touching `js/lib/fs.mjs` or the sandbox selects M1
+  # or M11, which survive on Linux. Full history, because `--changed` diffs from the merge base.
+  changed:
+    if: github.event_name == 'pull_request'
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: package-lock.json
+      - run: npm ci
+      - name: the mutations this PR touches are caught
+        run: node tests/mutate.mjs --changed origin/${{ github.base_ref }}
 
   # GENERATED MUTANTS, ON THE PARSER THAT REWRITES A USER'S SETTINGS. The matrix above is 33
   # hand-picked faults across the product; Stryker generates every operator-level mutant of
@@ -43,6 +68,7 @@ jobs:
   # checks). A report, not a gate: no `thresholds.break`, so a dip shows in the log and the
   # summary without turning the Monday run red.
   stryker:
+    if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

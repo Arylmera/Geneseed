@@ -154,12 +154,14 @@ test("this repo's own workflows parse, with their schedules and jobs", () => {
   // the ruleset to require.
   // publish gained `release-check` ahead of `publish` on 2026-10-23, when a version bump on main
   // began to release itself: the cheap "is this version on npm yet?" job gates the expensive one.
+  // mutate gained `changed` between its two weekly jobs on 2026-12-16: on a pull request it runs
+  // only the mutation rows the PR touched (`--changed`), the weekly jobs skip pull requests.
   const configs = parseCiConfigs(ROOT);
   assert.deepEqual(configs.map((c) => [c.ciType, c.hasSchedule, c.jobs.map((j) => j.name)]), [
     ['github', false, ['validate', 'suite-count', 'windows-checks', 'node-cells', 'package-no-python',
       'web', 'audit', 'links', 'ci-ok']],
     ['github', true, ['canary']],
-    ['github', true, ['mutate', 'stryker']],
+    ['github', true, ['mutate', 'changed', 'stryker']],
     ['github', false, ['pr-title']],
     ['github', false, ['release-check', 'publish']],
     ['github', true, ['scorecard']],
