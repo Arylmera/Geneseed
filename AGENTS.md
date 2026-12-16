@@ -122,8 +122,13 @@ node tests/mutate.mjs --verify
 
 Answers only "does every mutation anchor still resolve", writes nothing, takes ~50 ms. **Run it
 after any refactor that moves code** — a moved anchor makes a row unappliable, which the matrix
-scores as a SURVIVOR. `--all` runs the real 44-row matrix and takes minutes, editing product files as it
-goes: run it as `node tests/heavy.mjs -- tests/mutate.mjs --all`. A mode is required (`--verify`, `--list`, `--all`, `--only <id>`); anything else is refused.
+scores as a SURVIVOR. `--all` runs the real 44-row matrix, editing product files as it goes: run it
+as `node tests/heavy.mjs -- tests/mutate.mjs --all`. Each row's gate is the one unit file measured
+to kill it, so the whole matrix takes ~5 min on 4 cores; M1 and M11 can only die on Windows and
+survive elsewhere. Day to day, `node tests/mutate.mjs --changed` runs only the rows whose mutated
+file or gate file differs from `origin/main` (working tree included) — usually none. PRs run
+`--changed` in CI and Mondays run `--all` (`.github/workflows/mutate.yml`). A mode is required
+(`--verify`, `--list`, `--all`, `--changed [<base>]`, `--only <id>`); anything else is refused.
 An interrupted run leaves one file **mutated**: the next start of the script, in any mode, restores
 it from its journal and says so. Check `git status` all the same before doing anything else.
 

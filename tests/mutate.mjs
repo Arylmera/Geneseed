@@ -23,6 +23,7 @@
 // USAGE:
 //   node tests/mutate.mjs --list
 //   node tests/mutate.mjs --all
+//   node tests/mutate.mjs --changed [<base>]   (default base: origin/main)
 //   node tests/mutate.mjs --only M3
 import fs from 'node:fs';
 import path from 'node:path';
@@ -43,11 +44,19 @@ const UNIT_HOOK_FORM = ['--test', 'tests/unit/hook_form.test.mjs'];
 const UNIT_HOOK_CLI = ['--test', 'tests/unit/hook_cli.test.mjs'];
 const UNIT_HOOK_DONE = ['--test', 'tests/unit/hook_done.test.mjs'];
 const IDEMPOTENT = ['tests/golden.mjs', '--idempotent', '--only', 'neutral/claude'];
-// A GLOB, not a directory. `node --test tests/unit/` resolves the path as a MODULE and fails to
-// load it — `# pass 0, # fail 1` with no test having run, which as a mutation control reads
-// exactly like a red gate and would have made every mutant below "pass" for the wrong reason.
-// The control check at the top of `main` is what caught it.
-const UNIT = ['--test', 'tests/unit/*.test.mjs'];
+// NO ROW RUNS THE WHOLE UNIT SUITE ANY MORE (2026-12). 26 rows once had `tests/unit/*.test.mjs` as
+// their gate, so `--all` ran the suite 26 times in a row: ~90 min of saturated CPU on a 4-core
+// machine, for a question one file answers. Each of those rows now names the unit file that
+// kills it, MEASURED the way M1..M4 were: every mutant was applied and the whole suite run once,
+// recording which files went red against a green baseline, and the cheapest of those files
+// (alone, wall clock) became the gate. One exception: M11 is equivalent on POSIX, so nothing
+// could be measured there; `sandbox.test.mjs` is the file that manufactures the 8.3 alias it
+// needs, and the Windows run of this matrix is what confirms it.
+//
+// What narrowing gives up is knowing whether ANOTHER file would also catch a mutant — not the
+// question this matrix asks. If the named file stops killing its mutant, the row reports a
+// SURVIVOR exactly as before; re-measure it then rather than widening it back to the suite.
+const unitFile = (stem) => ['--test', `tests/unit/${stem}.test.mjs`];
 
 export const MUTATIONS = [
   {
@@ -124,7 +133,7 @@ export const MUTATIONS = [
     file: 'js/hosts/native.mjs',
     find: '    if (oldSet.has(rel)) {',
     replace: '    if (rel || true) {',
-    gate: UNIT,
+    gate: unitFile('user_files'),
     why: "The class of bug that destroys a user's own file. IT SURVIVED A CELL GATE AND WAS "
       + "CARRIED AS UNGATED FOR A WHILE, and the reason is the design doc's own: the claim "
       + 'guard only fires when a file EXISTS at the destination and was never owned, and a '
@@ -145,7 +154,7 @@ export const MUTATIONS = [
     file: 'js/build/driver.mjs',
     find: '  return resolvePath(path.resolve(process.cwd(), raw));',
     replace: '  return path.resolve(process.cwd(), raw);',
-    gate: UNIT,
+    gate: unitFile('resolve_out'),
     why: 'The reference ends in Path.resolve(), which CANONICALISES - 8.3 short names expanded, '
       + 'symlinks followed, the filesystem own casing - where path.resolve only normalises . '
       + 'and .. . Nine resolvePath call sites had the rule and this one did not, so the two entry '
@@ -161,7 +170,7 @@ export const MUTATIONS = [
     file: 'js/maintain/uninstall.mjs',
     find: '    if (!lstatSync(p).isDirectory()) return;\n',
     replace: '',
-    gate: UNIT,
+    gate: unitFile('web_api_installs'),
     why: 'A REAL PORT DEFECT, found by porting tests/test_web.py rather than by review. '
       + 'shutil.rmtree(p, ignore_errors=True) REFUSES anything that is not a real directory - a '
       + 'file raises NotADirectoryError, a symlink raises outright - and ignore_errors turns '
@@ -179,7 +188,7 @@ export const MUTATIONS = [
     file: 'js/lib/json.mjs',
     find: '      ? new JsonNumber(value, context.source)',
     replace: '      ? (Number.isInteger(value) ? value : new JsonNumber(value, context.source))',
-    gate: UNIT,
+    gate: unitFile('lib_primitives'),
     why: "`1.0` and `1` are different values to Python's json round-trip and the same value to "
       + "JSON.parse. CLOSED AT P3/T7, after two phases declared ungated: the mutation above was "
       + "a NO-OP that only documented the hole, because a real one needs the reviver and the "
@@ -238,7 +247,7 @@ export const MUTATIONS = [
     // unapplicable rather than silently passing — that report is what corrected this row.
     find: "export const NO_WINDOW = { windowsHide: process.platform === 'win32' };",
     replace: 'export const NO_WINDOW = {};',
-    gate: UNIT,
+    gate: unitFile('spawn_hygiene'),
     why: 'A console window flashing on every hook invocation is not a byte, so no corpus could '
       + 'see it — every one of 691 cells was byte-identical through the defect and a HUMAN '
       + 'using the product found it. The gate has to read the SOURCE, which is what '
@@ -252,7 +261,7 @@ export const MUTATIONS = [
     file: 'tests/helpers/golden.mjs',
     find: '      if (hit) {\n        throw new Error(`${name}: a line outside the canonical stamp carries `',
     replace: '      if (false) {\n        throw new Error(`${name}: a line outside the canonical stamp carries `',
-    gate: UNIT,
+    gate: unitFile('destamp'),
     why: 'A normaliser that has stopped complaining is how a gate goes green while it has '
       + 'stopped looking. This one mutates the HARNESS rather than the product, deliberately: '
       + 'the replayers are now load-bearing and nothing else tests them.',
@@ -264,7 +273,7 @@ export const MUTATIONS = [
     find: 'fs.realpathSync.native(',
     replace: 'fs.realpathSync(',
     all: true,
-    gate: UNIT,
+    gate: unitFile('sandbox'),
     why: 'THE ONE MUTATION THAT IS NOT INVENTED. It is the defect this phase actually shipped '
       + 'and that windows-latest caught: realpathSync resolves junctions but leaves an 8.3 '
       + 'short name alone, so every sandbox root leaked into every stream on the one platform '
@@ -286,7 +295,7 @@ export const MUTATIONS = [
     file: 'js/hosts/registry.mjs',
     find: '  if (prune && (kept.length !== original.length || kept.some((v, i) => v !== original[i]))) {',
     replace: '  if (false) {',
-    gate: UNIT,
+    gate: unitFile('retry_gap'),
     why: 'The prune is a WRITE performed by a READ, and it is the part of that path most likely '
       + 'to be wrong. Every golden cell emitted into a fresh sandbox whose registry was empty, so '
       + '`kept` equalled `original` in all 259 of them and deleting the write was invisible to '
@@ -299,7 +308,7 @@ export const MUTATIONS = [
     file: 'js/hosts/hosts.mjs',
     find: '  const env = process.env.BOB_CONFIG_DIR;',
     replace: '  const env = null;',
-    gate: UNIT,
+    gate: unitFile('sandbox'),
     why: 'WAS UNREACHABLE BY CONSTRUCTION FROM THE MATRIX, and for a safety reason: `cellEnv` '
       + 'CLEARED every relocation variable, because leaving one set rendered ~126 global cells '
       + "into the developer's real install. So a resolver that ignored its variable was "
@@ -313,7 +322,7 @@ export const MUTATIONS = [
     file: 'js/build/driver.mjs',
     find: "  const agentPath = agentPathRel ? `${agentPathRel}/AGENT.md` : 'AGENT.md';",
     replace: "  const agentPath = 'AGENT.md';",
-    gate: UNIT,
+    gate: unitFile('node_driver'),
     why: '`argvFor` built every cell out of `--theme/--emit/--footprint/--out` plus an optional '
       + '`--posture`/`--mode`, so `out === root` in all 259 cells, `relUnder` returned the empty '
       + 'string every time and the prefix this mutation deletes was never once non-empty in the '
@@ -335,7 +344,7 @@ export const MUTATIONS = [
       + "    .map((key) => `[authoring] registry.json lists '${key}' but no such entity "
       + "exists`));\n",
     replace: '',
-    gate: UNIT,
+    gate: unitFile('authoring_gates'),
     why: 'The gate is two-way on purpose and only one direction is obvious. A row whose spec is '
       + 'gone is the silent half: the entity shows no lifecycle badge in the TUI and the web '
       + 'catalog while doctor stays green, because the loud reader and the forgiving reader are '
@@ -350,7 +359,7 @@ export const MUTATIONS = [
     replace: '            problems.push(`[authoring] possible ${label} in ${rel}:${i + 1} '
       + '(${line}) — a `\n'
       + "              + 'credential must never be committed');",
-    gate: UNIT,
+    gate: unitFile('authoring_gates'),
     why: 'THE ONE MUTATION HERE THAT IS A SECURITY DEFECT RATHER THAN A COVERAGE ONE. The sweep '
       + 'reports file:line and the KIND only, because doctor runs in CI and echoing the match '
       + 'would republish the credential into every build log — turning the gate that exists to '
@@ -364,7 +373,7 @@ export const MUTATIONS = [
     file: 'js/inspect/inventory.mjs',
     find: "    return Object.keys(registry).length ? 'personal' : 'unknown';",
     replace: "    return 'personal';",
-    gate: UNIT,
+    gate: unitFile('authoring_gates'),
     why: '`loadRegistry` is forgiving by design — a missing or corrupt registry.json yields `{}` '
       + 'rather than breaking the browser. This mutation makes that forgiveness lie: every '
       + 'shipped agent and skill would be badged as the user\'s own work in the TUI and the web '
@@ -386,7 +395,7 @@ export const MUTATIONS = [
       + 'doctrines,',
     replace: "  const argv = setupBuildArgs(theme || 'neutral', 'files', root, root, fp, pos, "
       + 'mode, doctrines,',
-    gate: UNIT,
+    gate: unitFile('web_jobs'),
     why: "`apiDeployCmd`'s `{cmd: [...]}` is handed straight to the job runner and never reaches "
       + 'the wire, so a resolver that deployed the host-agnostic bundle to every host would '
       + 'answer every request successfully and write the wrong layer. The one recorded cell that '
@@ -404,7 +413,7 @@ export const MUTATIONS = [
     file: 'js/web/routes.mjs',
     find: "  ['/api/activity', [apiActivityToggle, false]],",
     replace: "  ['/api/activity', [apiActivityToggle, true]],",
-    gate: UNIT,
+    gate: unitFile('web_server'),
     why: 'THE REVERSE MUTATION, and it is the invisible direction. A port that gave every POST '
       + 'the 409 rule was caught by four recorded cells; giving `/api/activity` alone that rule '
       + 'was caught by none, because every toggle a cell could perform SUCCEEDED and the failing '
@@ -429,7 +438,7 @@ export const MUTATIONS = [
     file: 'js/web/daemon.mjs',
     find: '      if (openBrowser) openUrl(rec.url);',
     replace: '      if (false && openBrowser) openUrl(rec.url);',
-    gate: UNIT,
+    gate: unitFile('web_daemon'),
     why: 'THE ONE BRANCH NO HARNESS MAY DRIVE. Every cell that reaches `serve` passes '
       + '`--no-browser`, because a gate that popped a browser window on the developer\'s screen '
       + 'would be worse than the bug it caught — so the flag\'s three consumers are COUNTED '
@@ -442,7 +451,7 @@ export const MUTATIONS = [
     file: 'js/web/server.mjs',
     find: "  for (const step of [['install'], ['run', 'build']]) {",
     replace: "  for (const step of [['run', 'build'], ['install']]) {",
-    gate: UNIT,
+    gate: unitFile('web_daemon'),
     why: '`npm run build` before `npm install` fails on a fresh checkout with a missing vite, '
       + 'which is the exact situation this path exists for. It is unreachable from every cell BY '
       + 'CONSTRUCTION — `web/dist/index.html` is tracked, so `buildPlan` answers `serve` in any '
@@ -461,7 +470,7 @@ export const MUTATIONS = [
     file: 'js/hosts/shim.mjs',
     find: '  if (shim !== null) return `"${shim}"`;',
     replace: '  if (true) return `"${shim}"`;',
-    gate: UNIT,
+    gate: unitFile('hook_form'),
     why: 'THE WORST OUTCOME THIS UNIT HAS, and no cell reaches the arm. A command naming a shim '
       + 'that does not exist fails on EVERY hook — 9009 under cmd.exe, 127 under sh — and takes '
       + 'both gates down with it, silently, because Geneseed\'s hooks return 0 on every path and '
@@ -475,7 +484,7 @@ export const MUTATIONS = [
     file: 'js/hosts/shim.mjs',
     find: "export const SHIM_ARGV = new Set(['$@', '%*']);",
     replace: "export const SHIM_ARGV = new Set(['%*']);",
-    gate: UNIT,
+    gate: unitFile('hook_form'),
     why: 'THE ONE MUTATION IN THIS PAIR THAT IS NOT INVENTED — it is the defect the first Linux '
       + 'run of the cell harnesses found, and BOTH implementations had it, because the port '
       + 'copied the rule faithfully. The shim checker pulls every double-quoted token out of the '
@@ -492,7 +501,7 @@ export const MUTATIONS = [
     file: 'js/lib/fs.mjs',
     find: '    rmSync(tmp, { force: true });\n',
     replace: '',
-    gate: UNIT,
+    gate: unitFile('lib_primitives'),
     why: 'THE HALF OF THE ATOMIC GUARANTEE THAT IS NOT ABOUT THE TARGET. No cell failed a rename, '
       + 'so nothing in 690 recorded cells reached this catch. A leaked `settings.json'
       + '.<pid>.tmp` sits in the user\'s own config directory, where the next emit\'s '
@@ -507,7 +516,7 @@ export const MUTATIONS = [
     find: "    warn(`[geneseed] kept your existing ${rel} — skipped Geneseed's copy to avoid `\n"
       + "      + 'clobbering it');",
     replace: '',
-    gate: UNIT,
+    gate: unitFile('user_files'),
     why: 'CLAIM-ON-CREATE IS CORRECT AND SILENT IS NOT. A pre-existing file whose name collides '
       + "with a shipped spec is the user's, so the emit leaves it and does NOT claim it — but "
       + 'without the line, the user sees a successful emit and a reviewer agent that is still '
@@ -526,7 +535,7 @@ export const MUTATIONS = [
       + "excludeRules = [],\n  gates = {}) {\n  phaseLog('WIRE');\n",
     replace: 'function claudeWire(job, claudeMdText, hasAgentText, doctrines = null, '
       + 'excludeRules = [],\n  gates = {}) {\n',
-    gate: UNIT,
+    gate: unitFile('emit_phase_order'),
     why: "THE EXACT SHAPE THE REFERENCE'S OWN VACUITY GUARD WAS BUILT FOR. An emit whose wire "
       + 'was folded into its render sibling still renders, still prunes, still manifests and is '
       + 'still perfectly MONOTONE — it simply has no WIRE at all, and nothing but a per-emit '
@@ -539,7 +548,7 @@ export const MUTATIONS = [
     file: 'js/build/bundle.mjs',
     find: '  process.stderr.write(`[geneseed:phase] ${phase}\\n`);',
     replace: '  process.stdout.write(`[geneseed:phase] ${phase}\\n`);',
-    gate: UNIT,
+    gate: unitFile('emit_phase_order'),
     why: 'STDOUT IS THE DECISION CHANNEL. Every Geneseed hook returns 0 on every path and '
       + 'signals its verdict as JSON on stdout, so one stray byte there turns a blocking gate '
       + 'into a silently permissive one that still reports success. The emit corpus could not see '
@@ -557,7 +566,7 @@ export const MUTATIONS = [
     file: 'js/hosts/settings-core.mjs',
     find: '  processPackOn(d) && !(Array.isArray(excluded) && excluded.includes(CONSENT_RULE));',
     replace: '  processPackOn(d);',
-    gate: UNIT,
+    gate: unitFile('web_api_installs'),
     why: 'THE PROMPT AND THE BOUNDARY SAYING DIFFERENT THINGS, which is the one failure this '
       + 'axis can newly cause. `process 5` carries commit/push consent and can now be excluded '
       + 'ON ITS OWN; a gate still keyed on the PACK keeps `git commit*`/`git push*` wired to a '
@@ -571,7 +580,7 @@ export const MUTATIONS = [
     file: 'js/build/render.mjs',
     find: '.filter(survives)',
     replace: '',
-    gate: UNIT,
+    gate: unitFile('generate'),
     why: 'THE TWO AXES ARE NOT INDEPENDENT, and this is the direction that composes wrongly. A '
       + 'pack whose every rule is excluded must LEAVE `--doctrines`, or the render puts a pack '
       + 'header into AGENT.md with nothing under it and the `Active packs:` marker attests to a '
@@ -585,7 +594,7 @@ export const MUTATIONS = [
     file: 'js/build/render.mjs',
     find: 'resolveLean(raw, footprint)',
     replace: "resolveLean(raw, 'full')",
-    gate: UNIT,
+    gate: unitFile('antigravity_emit'),
     why: 'THE DIRECTION A SIZE CEILING CANNOT SEE FROM BELOW. A lean build that inlined every '
       + "rule's full body is bigger, not smaller, so it walks past `emit_smoke`'s floor and lands "
       + 'on the ceiling only while the ceiling happens to be tight — a number that moves with '
@@ -731,6 +740,36 @@ export const MUTATIONS = [
   },
 ];
 
+/** The files a gate names: its non-flag arguments (`--test-name-pattern=…` is a flag). */
+export function gateFiles(gate) {
+  return gate.filter((a) => !a.startsWith('--'));
+}
+
+/**
+ * THE ROWS A CHANGE CAN HAVE BROKEN: those whose mutated file or gate file is in `changed`
+ * (repo-relative, forward slashes). A change to this file is a change to the table itself, so
+ * every row runs. What this cannot see is a change ELSEWHERE that stops a gate from killing its
+ * mutant (a caller rerouted around the mutated line) — that is what the weekly `--all` is for.
+ */
+export function rowsTouchedBy(changed, rows = MUTATIONS) {
+  const set = new Set(changed);
+  if (set.has('tests/mutate.mjs')) return rows.filter((m) => m.gate);
+  return rows.filter((m) => m.gate
+    && (set.has(m.file) || gateFiles(m.gate).some((f) => set.has(f))));
+}
+
+/** Changed since the merge base with `base`, plus what is staged, unstaged or untracked. */
+function changedFiles(base) {
+  const git = (...a) => {
+    const r = spawnSync('git', a, { cwd: ROOT, encoding: 'utf8', windowsHide: true });
+    if (r.status !== 0) throw new Error(`git ${a.join(' ')}: ${(r.stderr || '').trim()}`);
+    return r.stdout.split('\n').map((l) => l.trim()).filter(Boolean);
+  };
+  const [mb] = git('merge-base', base, 'HEAD');
+  return [...new Set([...git('diff', '--name-only', mb), ...git('ls-files', '--others',
+    '--exclude-standard')])];
+}
+
 function run(argv) {
   const r = spawnSync(process.execPath, argv, { cwd: ROOT, encoding: 'utf8', windowsHide: true });
   return { code: r.status, out: `${r.stdout || ''}${r.stderr || ''}` };
@@ -788,16 +827,22 @@ const USAGE = [
   '  --verify     does every mutation anchor still resolve? Writes nothing, ~50 ms.',
   '  --list       the rows, and which gate each has.',
   '  --all        run the whole matrix. EDITS PRODUCT FILES while it runs, takes minutes.',
+  '  --changed [<base>]  only the rows whose mutated file or gate file changed since the merge',
+  '               base with <base> (default origin/main), working tree included.',
   '  --only <id>  run one row (the same edit-and-restore).',
 ].join('\n');
-const MODES = ['--verify', '--list', '--all', '--only'];
+const MODES = ['--verify', '--list', '--all', '--only', '--changed'];
 
 function main(argv) {
   restoreInterrupted();
   // A MODE IS REQUIRED, and anything unrecognised is refused. The matrix used to be what ran
   // when no known flag was given, so `--help` started editing product files.
   const only = argv.includes('--only') ? argv[argv.indexOf('--only') + 1] : null;
-  const stray = argv.filter((a, i) => !MODES.includes(a) && !(argv[i - 1] === '--only'));
+  const changedAt = argv.indexOf('--changed');
+  const base = changedAt >= 0 && argv[changedAt + 1] && !argv[changedAt + 1].startsWith('--')
+    ? argv[changedAt + 1] : null;
+  const stray = argv.filter((a, i) => !MODES.includes(a) && !(argv[i - 1] === '--only')
+    && !(i === changedAt + 1 && a === base));
   if (stray.length || !argv.some((a) => MODES.includes(a))
     || (argv.includes('--only') && !MUTATIONS.some((m) => m.id === only))) {
     const help = argv.includes('--help') || argv.includes('-h');
@@ -835,7 +880,20 @@ function main(argv) {
     }
     return 0;
   }
-  const chosen = MUTATIONS.filter((m) => (!only || m.id === only));
+  let chosen = MUTATIONS.filter((m) => (!only || m.id === only));
+  if (changedAt >= 0) {
+    let changed;
+    try { changed = changedFiles(base || 'origin/main'); } catch (e) {
+      console.error(`[mutate] --changed could not read the diff: ${e.message}`);
+      return 2;
+    }
+    chosen = rowsTouchedBy(changed);
+    if (!chosen.length) {
+      console.log(`[mutate] no row's mutated file or gate changed (${changed.length} file(s) `
+        + 'in the diff): nothing to run');
+      return 0;
+    }
+  }
   const gated = chosen.filter((m) => m.gate);
   const ungated = chosen.filter((m) => !m.gate);
 
