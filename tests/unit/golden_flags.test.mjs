@@ -7,19 +7,23 @@
 // what runs is a way to make a gate pass by running less of it, so each one is tested for what
 // it selects AND for whether it announces itself to the orphan check.
 //
-// NOTHING HERE SPAWNS. 331 emits belong in the cells job; this runs on every push on both
+// NOTHING HERE SPAWNS. 91 emits belong in the cells job; this runs on every push on both
 // operating systems and costs milliseconds.
+import fs from 'node:fs';
+import path from 'node:path';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import {
   VERBATIM_CELLS, loadCliMatrix, loadMatrix, parseArgs, selectCells,
 } from '../golden.mjs';
-import { cellId, argvFor } from '../helpers/golden.mjs';
+import { ROOT, cellId, argvFor } from '../helpers/golden.mjs';
 
 const DOC = loadMatrix();
 
-// 14 themes x 11 emits x 2 footprints = 308, plus 11 cells on the extra axes (posture, mode,
+// 2 themes x 11 emits x 2 footprints = 44 (`neutral` and `mean`), the 12 other themes x 2 footprints
+// on `files` alone = 24 — `tests/golden.mjs` says why the theme axis is not crossed with the emit
+// axis (it was, to 2026-12: 331 cells, 240 of them repeating a path another cell ran) — plus 11 cells on the extra axes (posture, mode,
 // trust, doctrines), 12 on the kits axis (claude and opencode with the spring-boot kit, claude with
 // `--kits none`, claude with both kits at once, opencode with the react kit; then the superpowers
 // kit: on for claude, opencode, bob and antigravity, and off for opencode, bob and antigravity beside
@@ -29,8 +33,21 @@ const DOC = loadMatrix();
 // refuses one that does not, as a second `--idempotent`), so off-to-on has no cell here: turning the
 // kit on only adds, which `superpowers_kit.test.mjs` holds.
 test('the exported matrix is the matrix', () => {
-  assert.equal(DOC.cells.length, 331);
+  assert.equal(DOC.cells.length, 91);
   assert.equal(DOC.deletion_cells.length, 17);
+});
+
+test('every shipped theme has its two plain-bundle cells; only neutral and mean cross every emit', () => {
+  // The rule `tests/golden.mjs` states, held here so a theme added to `themes/` without its two
+  // `files` cells fails rather than going unrendered by golden. A theme is voice text: crossing
+  // a third one with every emit would run no path these do not.
+  const shipped = fs.readdirSync(path.join(ROOT, 'themes'))
+    .filter((f) => f.endsWith('.json') && !f.startsWith('_')).map((f) => f.slice(0, -5)).sort();
+  const plain = (t) => DOC.cells.filter((c) => c.theme === t && c.emit === 'files'
+    && Object.keys(c).length === 3).map((c) => c.footprint).sort();
+  for (const t of shipped) assert.deepEqual(plain(t), ['full', 'lean'], `${t} on files`);
+  const crossing = [...new Set(DOC.cells.filter((c) => c.emit !== 'files').map((c) => c.theme))];
+  assert.deepEqual(crossing.sort(), ['mean', 'neutral']);
 });
 
 test('a cell id is theme/emit/footprint, with the optional axes appended', () => {
@@ -138,7 +155,7 @@ test('--cli selects this platform\'s CLI matrix, and its narrowing flags narrow 
 
 test('every narrowing flag selects fewer cells, and none selects none', () => {
   const full = selectCells(DOC, parseArgs([]));
-  assert.equal(full.length, 331);
+  assert.equal(full.length, 91);
   for (const argv of [['--quick'], ['--emits', 'claude'], ['--only', 'neutral/claude'],
     ['--limit', '5'], ['--shard', '0/4']]) {
     const got = selectCells(DOC, parseArgs(argv));

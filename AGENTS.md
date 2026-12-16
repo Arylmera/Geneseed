@@ -109,7 +109,9 @@ node bin/geneseed-cli.mjs doctor --all
 node tests/heavy.mjs -- tests/golden.mjs
 ```
 
-Runs all 331 emit configurations and requires each to render without crashing. Run it after
+Runs all 91 emit configurations and requires each to render without crashing. Only `neutral`
+and `mean` cross every emit; the other themes render through `files` alone (`tests/golden.mjs`
+says why). Run it after
 anything that touches the emit path. Its `--idempotent` mode re-emits into the same tree and
 requires the second pass to change nothing; `--deletion` covers the prune phase. All three are
 self-comparisons — nothing is measured against a stored answer. `--cli` runs the ~280-cell
