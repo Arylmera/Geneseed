@@ -5,7 +5,8 @@
 // (`<cfgDir>/user-rules.md`), as a rebuild would. A host layer the user edited is copied into the
 // expected render before the emit runs; with none deployed, the emit seeds its stub on both
 // sides. Either way, a fresh rebuild leaves the copy with no drift: neither `edited` nor
-// `behind source`. Before this, the expected side always rendered the stub, so an edited host
+// `behind source`. The shared tier's layer is in the copy too, and the expected render reads it
+// where the install does, so the same holds for it. Before this, the expected side always rendered the stub, so an edited host
 // layer read as `behind source` forever and no rebuild could clear it.
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -17,6 +18,7 @@ import { diffCollect } from '../../js/inspect/diff.mjs';
 import { bobConfigDir } from '../../js/hosts/hosts.mjs';
 import { BOB_RULES_FILE } from '../../js/hosts/hooks-context.mjs';
 import { ROOT } from '../../js/build/source.mjs';
+import { sharedPaths } from '../../js/lib/machine-dir.mjs';
 import { sandboxProcessHome, restoreProcessHome } from '../helpers/sandbox.mjs';
 
 sandboxProcessHome();
@@ -52,6 +54,23 @@ test('bob-global: host layer edited, then rebuilt -> the copy holds the rule, an
 
 test('bob-global: host layer edited AFTER the rebuild -> the copy reads behind source', () => {
   fs.appendFileSync(hostRules, '- And never in prose.\n');
+  assert.equal(record()?.status, 'stale');
+  emit();
+  assert.equal(record(), undefined);
+});
+
+// The shared tier's layer (a global install always has one): read in place by both renders, never
+// seeded, so an edit to it after the rebuild reads as behind source and the next rebuild clears
+// it, as for the host layer.
+test('bob-global: shared tier layer edited, then rebuilt -> the copy holds it, and no drift', () => {
+  fs.appendFileSync(sharedPaths().rules, '\n## R90 — Tier rule\nAlways cite the file.\n');
+  emit();
+  assert.ok(fs.readFileSync(copy, 'utf8').includes('Always cite the file.'), 'the rebuild copied the tier layer');
+  assert.equal(record(), undefined);
+});
+
+test('bob-global: shared tier layer edited AFTER the rebuild -> the copy reads behind source', () => {
+  fs.appendFileSync(sharedPaths().rules, '\n## R91 — Another tier rule\nNever guess a path.\n');
   assert.equal(record()?.status, 'stale');
   emit();
   assert.equal(record(), undefined);

@@ -717,6 +717,18 @@ export const MUTATIONS = [
       + 'on every light and standard seat, and every other check still passes because each emit is '
       + 'well-formed either way. The precedence table and the map-and-pin build row require the pin.',
   },
+  {
+    id: 'M46',
+    name: "diff renders `expected` without the user's render inputs",
+    file: 'js/inspect/diff.mjs',
+    find: '    inputs: Object.fromEntries(renderInputsOf(host).map((rel) => [rel, readMaybe(path.join(dir, rel))])),\n',
+    replace: '    inputs: {},\n',
+    gate: ['--test', 'tests/unit/diff_bob_rules.test.mjs'],
+    why: 'The 6.8.0 Bob bug, for every listed input at once: the `expected` render reads the stubs, so an '
+      + 'install whose user edited `user-rules.md` reads its rules copy as behind source after every '
+      + 'rebuild, and no rebuild clears it. `tests/unit/render_inputs.test.mjs` pins the LIST; this row '
+      + 'proves the diff USES it: the rebuilt-with-an-edited-layer row requires no drift on the copy.',
+  },
 ];
 
 function run(argv) {
