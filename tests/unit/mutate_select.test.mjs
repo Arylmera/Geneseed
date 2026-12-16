@@ -14,16 +14,16 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '.
 
 const row = (id, file, gate) => ({ id, file, gate, find: '', replace: '' });
 const ROWS = [
-  row('A', 'js/a.mjs', ['--test', 'tests/unit/a.test.mjs']),
-  row('B', 'js/b.mjs', ['--test', '--test-name-pattern=x', 'tests/unit/b.test.mjs']),
-  row('C', 'js/c.mjs', null),
+  row('A', 'js/fixture/a.mjs', ['--test', 'tests/unit/a.test.mjs']),
+  row('B', 'js/fixture/b.mjs', ['--test', '--test-name-pattern=x', 'tests/unit/b.test.mjs']),
+  row('C', 'js/fixture/c.mjs', null),
 ];
 
 // Each row: the changed files, then the ids `--changed` must run, then why.
 const CASES = [
-  [['js/a.mjs'], ['A'], 'the mutated file changed'],
+  [['js/fixture/a.mjs'], ['A'], 'the mutated file changed'],
   [['tests/unit/b.test.mjs'], ['B'], 'the gate file changed: the gate may no longer kill'],
-  [['js/c.mjs'], [], 'an ungated row has nothing to run'],
+  [['js/fixture/c.mjs'], [], 'an ungated row has nothing to run'],
   [['README.md'], [], 'a change no row names runs nothing'],
   [['tests/mutate.mjs'], ['A', 'B'], 'the table itself changed: every gated row'],
   [[], [], 'an empty diff runs nothing'],
