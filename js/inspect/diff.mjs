@@ -31,7 +31,7 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, statSync } fro
 import os from 'node:os';
 import path from 'node:path';
 
-import { PRIMARY_AGENT_SRC, emitGlobalInto } from '../build/driver.mjs';
+import { PRIMARY_AGENT_SRC, emitGlobalInto, renderInputsOf } from '../build/driver.mjs';
 import { rglobFiles } from '../build/emit-common.mjs';
 import { CONFIG, makeCfg } from '../build/source.mjs';
 import { sourceFingerprint } from '../build/version.mjs';
@@ -130,24 +130,18 @@ const posixRel = (rel) => rel.split('\\').join('/');
  * is its name, which the texts still spell (`locatedAt`).
  */
 function renderExpected(host, axes) {
-  const { overridesText = null, rulesText = null, ...renderAxes } = axes;
+  const { inputs = {}, ...renderAxes } = axes;
   const tmp = mkdtempSync(path.join(os.tmpdir(), 'geneseed-diff-'));
   try {
     const expected = path.join(tmp, 'expected');
-    // The deployed `agent-overrides.json`, seeded BEFORE the emit: the emit reads the user's per-agent
-    // pins and `tiers` map out of the config dir it writes, so a render without it states every
-    // map- or pin-driven `model:` line as drift, and a restore would write the default over it.
-    if (overridesText !== null) {
-      mkdirSync(expected, { recursive: true });
-      writeText(path.join(expected, 'agent-overrides.json'), overridesText);
-    }
-    // The deployed host-layer `user-rules.md`, seeded for the same reason: a Bob global emit
-    // renders its rules copy (`BOB_RULES_FILE`) from the layers in the config dir it writes, so a
-    // render without it copies the stub, and an install whose user edited that file reads its copy
-    // as behind source after every rebuild. No file: the emit seeds the stub, as a rebuild would.
-    if (rulesText !== null) {
-      mkdirSync(expected, { recursive: true });
-      writeText(path.join(expected, 'user-rules.md'), rulesText);
+    // The user's own render inputs (`RENDER_INPUTS`), seeded as deployed: the emit renders owned
+    // files from them, so a render without them compares the install against the stubs, and an
+    // install whose user edited one reads as behind source after every rebuild. `null` (no file)
+    // leaves the emit to seed its stub, as a rebuild would.
+    for (const [rel, text] of Object.entries(inputs)) {
+      if (text === null) continue;
+      mkdirSync(path.dirname(path.join(expected, rel)), { recursive: true });
+      writeText(path.join(expected, rel), text);
     }
     withStdoutSwallowed(() => emitGlobalInto(host, {
       ...renderAxes, out: path.join(tmp, 'bundle'), cfgDir: expected,
@@ -290,13 +284,10 @@ export function diffCollect({
     tiers: tiersOfDir(dir, host),
     // The learn model, or an install built `--learn off` reads its `Learn model: off` line as drift.
     learn: learnOfDir(dir, host),
-    // The user's own overrides file (pins and the tiers map): a render input like every axis above, so it is
-    // part of the memo key, and `null` (no file) leaves the emit to seed its stub as before.
-    overridesText: readMaybe(path.join(dir, 'agent-overrides.json')),
-    // The user's host-layer rules, for the same reason, on Bob only: its global emit renders its
-    // rules copy (`BOB_RULES_FILE`) from them, and no other host's render reads them. Seeding them
-    // elsewhere would also hide a manifest that claims the seed-once file, which restore refuses.
-    rulesText: host === 'bob' ? readMaybe(path.join(dir, 'user-rules.md')) : null,
+    // The user's own files the render reads (`RENDER_INPUTS`: the overrides file everywhere, the
+    // host-layer rules on Bob), by name: render inputs like every axis above, so they are part of
+    // the memo key, and `null` (no file) leaves the emit to seed its stub as before.
+    inputs: Object.fromEntries(renderInputsOf(host).map((rel) => [rel, readMaybe(path.join(dir, rel))])),
     // The gate switches, or a disarmed install reads its `<gate>: off` line as drift.
     ...gatesOfDir(dir, host),
     // The tier root it rendered, or an install left relative reads every file as behind source.

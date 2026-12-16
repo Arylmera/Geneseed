@@ -717,6 +717,32 @@ const GLOBAL_EMITS = {
 };
 
 /**
+ * The user's own files in a global config dir that the host's global emit renders an OWNED file
+ * from, by name relative to that dir. The one list of them: `diff` seeds each into the temp dir
+ * its `expected` render runs in, and keys the console's render memo on their bytes, because a
+ * render without them reads every install whose user edited one as behind source, and no rebuild
+ * can clear it (Bob's rules copy did, from `user-rules.md`, until 6.8.x).
+ *
+ * A file goes here only for the hosts that render from it: seeding one elsewhere hides a manifest
+ * that claims a seed-once file, which restore refuses. A new read of a user file from the config
+ * dir fails `tests/unit/render_inputs.test.mjs` until it is listed here or there, with a reason.
+ */
+export const RENDER_INPUTS = Object.freeze({
+  // `agent-overrides.json` everywhere: the user's per-agent pins and `tiers` map write each agent's
+  // `model:` line, so without it every pinned or mapped agent reads as drift, and a restore would
+  // write the default over the user's choice.
+  opencode: ['agent-overrides.json'],
+  claude: ['agent-overrides.json'],
+  // Its global emit copies the user-rules layers into `rules/geneseed-user-rules.md` (`BOB_RULES_FILE`).
+  bob: ['agent-overrides.json', 'user-rules.md'],
+  openclaude: ['agent-overrides.json'],
+  antigravity: ['agent-overrides.json'],
+});
+
+/** `RENDER_INPUTS` for `host`, falling back as `emitGlobalInto` does for an unknown one. */
+export const renderInputsOf = (host) => RENDER_INPUTS[host] ?? RENDER_INPUTS.opencode;
+
+/**
  * The PER-REPO half of the same idea, and `doctor` is its only caller.
  *
  * `_claude_bob_emit_problems` renders `emit_claude`, `emit_bob` and `emit_openclaude` into
