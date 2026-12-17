@@ -80,7 +80,7 @@ describe('Ring', () => {
     expect(arcCount(arcs()[0].getAttribute('d'))).toBe(2)
     expect(screen.getByRole('img').getAttribute('aria-label')).toBe('Budget: 4 of 4')
   })
-  // jsdom has no matchMedia, so motionOK() is false: the sweep never starts and every arc is
+  // setup.js reports reduced motion, so motionOK() is false: the sweep never starts and every arc is
   // drawn final on the first render, with nothing the drawable would set (no dash array).
   it('without motion draws every arc final, untouched by the sweep', () => {
     render(

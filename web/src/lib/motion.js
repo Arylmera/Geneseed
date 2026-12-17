@@ -13,8 +13,8 @@ export const EASE_OUT = 'outExpo'
 // The one gate every JS-driven animation passes. The global reduced-motion rule in
 // styles.css only reaches CSS animations and transitions — anime.js writes inline styles
 // frame by frame, which that rule cannot see — so each motion here asks this first.
-// No matchMedia (jsdom, very old engines) counts as "reduce": the tests then see the
-// final state on the first render, which is what they assert.
+// No matchMedia (very old engines) counts as "reduce". The tests pin "reduce" in
+// __tests__/setup.js, so they see the final state on the first render.
 export function motionOK() {
   if (typeof window === 'undefined' || !window.matchMedia) return false
   return !window.matchMedia('(prefers-reduced-motion: reduce)').matches
