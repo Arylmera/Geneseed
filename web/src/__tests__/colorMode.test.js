@@ -27,7 +27,8 @@ describe('useColorMode default', () => {
   })
 
   it('is dark when matchMedia is absent', () => {
-    delete window.matchMedia
+    // Assigned, not deleted: jsdom 31.1+ has its own matchMedia, which a delete would expose.
+    window.matchMedia = undefined
     expect(renderHook(() => useColorMode()).result.current[0]).toBe('dark')
   })
 

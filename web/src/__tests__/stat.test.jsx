@@ -3,7 +3,7 @@ import { render, screen } from '@testing-library/react'
 import { describe, it, expect } from 'vitest'
 import Stat from '../components/Stat.jsx'
 
-// jsdom has no matchMedia, so motionOK() is false and the count-up shows its final value.
+// setup.js reports reduced motion, so motionOK() is false and the count-up shows its final value.
 describe('Stat', () => {
   it('shows the label, the integer value, the delta as text, and the sparkline slot', () => {
     render(

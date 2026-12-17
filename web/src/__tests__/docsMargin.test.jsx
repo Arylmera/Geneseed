@@ -118,8 +118,8 @@ describe('Margin', () => {
   })
 
   // DC-8: a jump that only scrolls leaves focus in the outline, so the next Tab goes back to
-  // the outline, not on into the section. And the scroll obeys reduced motion: jsdom has no
-  // matchMedia, which motionOK() reads as "reduce", so the jump is instant.
+  // the outline, not on into the section. And the scroll obeys reduced motion: setup.js reports
+  // "reduce", so motionOK() is false and the jump is instant.
   it('moves focus to the heading it jumps to, without smooth scroll under reduced motion', () => {
     const page = { body: '## One\n\na\n\n## Two\n\nb' }
     render(
