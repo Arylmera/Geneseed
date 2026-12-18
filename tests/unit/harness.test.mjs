@@ -1362,7 +1362,7 @@ test('an unknown rule id in the build default is dropped with a WARN, not writte
       const cfgDir = path.join(GATE_HOME.path, 'xr-cfg');
       const proc = spawnSync(process.execPath, [path.join(root, 'bin', 'build-driver.mjs'),
         '--emit', 'opencode-global', '--theme', 'neutral', '--config-dir', cfgDir,
-        '--out', path.join(GATE_HOME.path, 'xr-bundle')], {
+        '--legacy-bundle', path.join(GATE_HOME.path, 'xr-bundle')], {
         cwd: root, encoding: 'utf8', maxBuffer: 1 << 26, windowsHide: true,
         env: { ...process.env, ...homeOverrides(GATE_HOME.path) },
       });

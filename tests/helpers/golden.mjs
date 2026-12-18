@@ -58,8 +58,9 @@ export function cellId(cell) {
 }
 
 export function argvFor(cell, out) {
+  // A -global emit refuses `--out` (F44): its sandbox dir is the legacy bundle instead.
   const a = ['--theme', cell.theme, '--emit', cell.emit, '--footprint', cell.footprint,
-    '--out', out];
+    cell.emit.endsWith('-global') ? '--legacy-bundle' : '--out', out];
   if (cell.posture) a.push('--posture', cell.posture);
   if (cell.mode) a.push('--mode', cell.mode);
   if (cell.trust) a.push('--trust', cell.trust);

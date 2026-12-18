@@ -106,6 +106,9 @@ const VALUED_FLAGS = [
   // A global emit's target. Bound raw here and resolved in `main`, which is also where a
   // per-repo emit refuses it — the parser cannot, because `--emit` may come after it.
   ['--config-dir', 'cfgDir', 'Preview'],
+  // A global emit's legacy bundle, the source its empty stores migrate from. Bound raw like
+  // `--config-dir`, and refused in `main` on a per-repo emit for the same reason.
+  ['--legacy-bundle', 'legacyBundle', 'Old'],
 ];
 const BARE_FLAGS = [
   ['--sync-themes', 'syncThemes'],
@@ -392,7 +395,7 @@ test('every relocation var moves its global target', () => {
     try {
       const relocated = path.join(sb.path, 'relocated-config');
       const r = runDriver(['--theme', 'neutral', '--emit', emit, '--footprint', 'lean',
-        '--out', path.join(sb.path, 'legacy')], { ...env, [name]: relocated });
+        '--legacy-bundle', path.join(sb.path, 'legacy')], { ...env, [name]: relocated });
       assert.equal(r.status, 0, `${emit} failed: ${(r.stderr || r.stdout).slice(0, 300)}`);
       const atRelocated = existsSync(path.join(relocated, marker));
       const atDefault = existsSync(path.join(home, defaultRel, marker));
@@ -452,7 +455,7 @@ test('a global emit warns about registered project installs, and prunes as it re
         'the two project emits did not register the roots this cell is about');
       writeFileSync(reg, `${JSON.stringify(rows.concat([dead]), null, 2)}\n`, 'utf8');
 
-      const r = emit(['--emit', globalEmit, '--out', path.join(sb.path, 'legacy')]);
+      const r = emit(['--emit', globalEmit, '--legacy-bundle', path.join(sb.path, 'legacy')]);
       // THE ABSOLUTE ANSWERS, measured from the reference while it existed.
       assert.ok(r.stderr.includes(`project ${word} install(s) already exist`),
         `--emit ${globalEmit} said nothing about the project install already on record:\n`
@@ -574,7 +577,7 @@ test('a hook-writing emit needs no python at all', (t) => {
     try {
       const env = strippedEnv(t, home);
       const r = runDriver(['--theme', 'neutral', '--emit', emit, '--footprint', 'lean',
-        '--out', path.join(sb.path, 'out')], env);
+        emit.endsWith('-global') ? '--legacy-bundle' : '--out', path.join(sb.path, 'out')], env);
       assert.equal(r.status, 0,
         `--emit ${emit} with no python on PATH must succeed, got ${r.status}. `
         + `stderr: ${(r.stderr || r.stdout).trim().slice(0, 300)}`);

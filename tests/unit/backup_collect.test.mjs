@@ -27,7 +27,7 @@ before(async () => {
   for (const k of ENV_KEYS) delete process.env[k];
   Object.assign(process.env, env);
   const r = spawnSync(process.execPath, [path.join(ROOT, 'bin', 'build-driver.mjs'), '--emit', 'claude-global',
-    '--theme', 'neutral', '--footprint', 'lean', '--out', path.join(home, 'bundle')],
+    '--theme', 'neutral', '--footprint', 'lean', '--legacy-bundle', path.join(home, 'bundle')],
   { cwd: ROOT, env: process.env, encoding: 'utf8', windowsHide: true });
   assert.equal(r.status, 0, r.stderr);
   cfg = path.join(home, '.claude');

@@ -782,7 +782,9 @@ export async function installAxes(dir, { installProfile, setupBuildArgs }, notif
  * `bounceDaemonIfRunning`, loaded before the pull for the reason the file header gives.
  */
 export async function rebuildBundle(here, out, theme, emit, rootDir, log, axes, bounce) {
-  const buildArgs = ['--out', String(out)];
+  // A -global emit refuses `--out` (it never writes there): the bundle is only the legacy source
+  // its empty stores migrate from, which is `--legacy-bundle`'s to name.
+  const buildArgs = [emit === 'opencode-global' ? '--legacy-bundle' : '--out', String(out)];
   if (theme) buildArgs.push('--theme', theme);
   if (emit === 'opencode') buildArgs.push('--emit', 'opencode', '--root', String(rootDir));
   else if (emit === 'opencode-global') buildArgs.push('--emit', 'opencode-global');

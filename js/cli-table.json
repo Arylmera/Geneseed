@@ -288,7 +288,7 @@
           ],
           "dest": "out",
           "metavar": null,
-          "help": "output dir (default: Harness); a project emit installs into it unless --root is given",
+          "help": "output dir (default: Harness); a project emit installs into it unless --root is given. Refused on a -global emit, which writes into --config-dir",
           "choices": null,
           "default": null,
           "required": false,
@@ -319,6 +319,21 @@
           "dest": "config_dir",
           "metavar": null,
           "help": "the config dir a -global emit writes to (default: the host's resolved one)",
+          "choices": null,
+          "default": null,
+          "required": false,
+          "nargs": null,
+          "is_flag": false,
+          "type": null,
+          "hidden": false
+        },
+        {
+          "names": [
+            "--legacy-bundle"
+          ],
+          "dest": "legacy_bundle",
+          "metavar": null,
+          "help": "a -global emit only: the old bundle dir its empty memory/ and notebook/ stores are copied from (default: Harness). A -global emit refuses --out: it never writes there",
           "choices": null,
           "default": null,
           "required": false,

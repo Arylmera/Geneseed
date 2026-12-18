@@ -144,7 +144,7 @@ test('full round-trip', { timeout: 300_000 }, () => {
     const a = path.join(sb.path, 'a'); const b = path.join(sb.path, 'b');
     fs.mkdirSync(a); fs.mkdirSync(b);
     const emit = run(a, 'build-driver.mjs', ['--emit', 'claude-global', '--theme', 'imperial', '--footprint', 'lean',
-      '--out', path.join(a, 'bundle')]);
+      '--legacy-bundle', path.join(a, 'bundle')]);
     assert.equal(emit.status, 0, emit.stderr);
     put(path.join(a, '.config', 'geneseed', 'user-rules.md'), '## R1 — keep it short\nAnswer in three lines.\n');
     const file = path.join(sb.path, 'carry.zip');

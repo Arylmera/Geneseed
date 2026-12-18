@@ -32,7 +32,8 @@ const envOf = (home, extra = {}) => {
 
 function driver(home, emit, args = [], extra = {}) {
   const r = spawnSync(process.execPath, [path.join(ROOT, 'bin', 'build-driver.mjs'), '--emit', emit,
-    '--theme', 'neutral', '--footprint', 'lean', '--out', path.join(home, 'bundle'), ...args],
+    '--theme', 'neutral', '--footprint', 'lean',
+    emit.endsWith('-global') ? '--legacy-bundle' : '--out', path.join(home, 'bundle'), ...args],
   { cwd: ROOT, encoding: 'utf8', env: envOf(home, extra), windowsHide: true, maxBuffer: 1 << 26 });
   assert.equal(r.status, 0, r.stderr);
   return r;

@@ -107,6 +107,7 @@ export const VALUED = {
   '--tiers': 'tiers', '--learn': 'learn',
   '--out': 'out', '--target': 'out', '--emit': 'emit',
   '--footprint': 'footprint', '--root': 'root', '--config-dir': 'cfgDir',
+  '--legacy-bundle': 'legacyBundle',
 };
 export const FLAGS = {
   '--sync-themes': 'syncThemes', '--validate-only': 'validateOnly',
@@ -399,7 +400,8 @@ function usage() {
  * this one) refuses the whole typed token, `-bogus`, once.
  */
 export function parseArgs(argv, defaults) {
-  // Typed open: the gate rows are spread in from `GATE_SWITCHES`, and `cfgDir` is set only when given.
+  // Typed open: the gate rows are spread in from `GATE_SWITCHES`, and `cfgDir` and `legacyBundle`
+  // are set only when given.
   /** @type {Record<string, any>} */
   const args = {
     theme: defaults.theme, posture: defaults.posture, mode: defaults.mode,

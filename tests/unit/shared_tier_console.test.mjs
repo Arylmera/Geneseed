@@ -62,7 +62,7 @@ function template() {
   fs.mkdirSync(HOME);
   withEnv(tierEnv(HOME), () => {
     const r = spawnSync(process.execPath, [path.join(ROOT, 'bin', 'build-driver.mjs'), '--emit',
-      'claude-global', '--theme', 'neutral', '--footprint', 'lean', '--out', path.join(HOME, 'bundle')],
+      'claude-global', '--theme', 'neutral', '--footprint', 'lean', '--legacy-bundle', path.join(HOME, 'bundle')],
     { cwd: ROOT, encoding: 'utf8', env: { ...process.env }, windowsHide: true, maxBuffer: 1 << 26 });
     assert.equal(r.status, 0, r.stderr);
   });

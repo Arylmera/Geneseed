@@ -28,7 +28,7 @@ import { isDir, isFile, rglob, withTempDir, within } from './scan.mjs';
 // --------------------------------------------------------------------------------------
 
 /** The generator flags `validate` refuses (`cmdValidate`) or has no use for. */
-const NOT_VALIDATE = ['--sync-themes', '--config-dir', '--validate-only'];
+const NOT_VALIDATE = ['--sync-themes', '--config-dir', '--legacy-bundle', '--validate-only'];
 
 /**
  * `validate --help`. Not the borrowed parser's own `-h`, which prints `usage: geneseed-build …`
@@ -63,7 +63,7 @@ export function validateUsage(width = helpWidth()) {
   return formatHelp({
     options: [...byDest.values()],
     description: "Render and emit into a throwaway sandbox, run the doctor's checks, and write "
-      + `nothing real. Takes the generator's render flags except ${NOT_VALIDATE.slice(0, 2).join(' and ')}.`,
+      + `nothing real. Takes the generator's render flags except ${NOT_VALIDATE.slice(0, 3).join(', ')}.`,
   }, 'geneseed validate', width);
 }
 
@@ -127,8 +127,10 @@ export function cmdValidate(args) {
   // Two generator flags with no meaning in a dry run, refused rather than silently ignored:
   // `--sync-themes` WRITES into the live themes dir, and `--config-dir` names a real install dir
   // while every render here goes to a sandbox — accepting either would claim a check of
-  // something this verb never touches.
-  for (const [flag, set] of [['--sync-themes', args.syncThemes], ['--config-dir', args.cfgDir]]) {
+  // something this verb never touches. `--legacy-bundle` names a real dir the same way: the
+  // sandbox render would copy from it, and the verdict would not depend on it.
+  for (const [flag, set] of [['--sync-themes', args.syncThemes], ['--config-dir', args.cfgDir],
+    ['--legacy-bundle', args.legacyBundle]]) {
     if (set) {
       printErr(`geneseed: error: validate does not take ${flag} — it renders into a sandbox `
         + 'and writes nothing real; run `geneseed validate --help` for what it takes\n');

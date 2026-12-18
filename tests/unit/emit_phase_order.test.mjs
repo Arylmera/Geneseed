@@ -79,7 +79,9 @@ function runPhases(emit, inspect) {
     mkdirSync(home, { recursive: true });
     const out = path.join(sb.path, 'out');
     const env = { ...cellEnv(home), GENESEED_PHASE_LOG: '1' };
-    const argv = ['--theme', 'neutral', '--emit', emit, '--footprint', 'lean', '--out', out];
+    // A -global emit refuses `--out` (F44); its sandbox dir is the legacy bundle there.
+    const argv = ['--theme', 'neutral', '--emit', emit, '--footprint', 'lean',
+      emit.endsWith('-global') ? '--legacy-bundle' : '--out', out];
     const r = spawnSync(process.execPath, [DRIVER, ...argv],
       { cwd: ROOT, env, encoding: 'utf8', windowsHide: true, maxBuffer: 1 << 26 });
     assert.equal(r.status, 0, `--emit ${emit} failed: ${(r.stderr || r.stdout).slice(-600)}`);

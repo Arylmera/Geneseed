@@ -930,6 +930,21 @@ function run(argv) {
       + '[--theme T] [--emit E] [--out O] [--root R] [--footprint F] [-v]');
   }
 
+  // F44: a -global emit writes into the host's config dir and never into `--out`, so a given
+  // `--out` (or `--target`) is refused before anything is resolved or written. Accepted, it
+  // read as a redirect and was not one: an agent's `--emit openclaude-global --out <tmp>`
+  // rewrote the real `~/.openclaude`. Keyed on `given`, never the value: the default `Harness`
+  // stays the legacy source a bare global emit has always read. Its one real use on a global
+  // emit, naming that legacy bundle, is `--legacy-bundle` now.
+  if (args.emit.endsWith('-global') && args.given.has('out')) {
+    die(2, `argument --out/--target: a -global emit never writes into --out (got --emit ${args.emit}); `
+      + 'name the dir it writes with --config-dir <dir>, and a legacy bundle to migrate memory/ and '
+      + 'notebook/ from with --legacy-bundle <dir>');
+  }
+  if (args.legacyBundle !== undefined && !args.emit.endsWith('-global')) {
+    die(2, `argument --legacy-bundle: only applies to a -global emit (got --emit ${args.emit}); `
+      + 'a per-repo emit keeps its stores in place');
+  }
   const out = resolveOut(args.out);
   // Refused rather than ignored on a per-repo emit: an ignored target flag is how a preview
   // lands on a live install, which is the bug this flag exists to close.
@@ -987,7 +1002,10 @@ function run(argv) {
   // `--emit` name, so splitting the suffix reaches both without a third map.
   let markerDir = out;
   if (args.emit.endsWith('-global')) {
-    markerDir = GLOBAL_EMITS[args.emit.slice(0, -'-global'.length)](cfg, args, out);
+    // `out` is ONLY the legacy bundle on this path (the emit writes nothing there), so the
+    // explicit `--legacy-bundle` replaces it; absent, the default `Harness` is read as before.
+    const legacy = args.legacyBundle !== undefined ? resolveOut(args.legacyBundle) : out;
+    markerDir = GLOBAL_EMITS[args.emit.slice(0, -'-global'.length)](cfg, args, legacy);
   } else if (args.emit !== 'files') {
     // The PROJECT emits keep their markers in `out`, not in the host config dir the emit
     // wrote to — `.claude/` is the layer, `out` is the install.

@@ -799,11 +799,12 @@ syncBuiltinESMExports();
   });
 });
 
-test('validate refuses the two generator flags a dry run cannot honour', () => {
-  // --sync-themes writes the live themes dir and --config-dir names a real install dir; a
-  // sandboxed check that accepted either would claim to have checked something it never touched.
+test('validate refuses the three generator flags a dry run cannot honour', () => {
+  // --sync-themes writes the live themes dir, and --config-dir and --legacy-bundle name a real
+  // dir; a sandboxed check that accepted one would claim to have checked something it never touched.
   withDir((d) => {
-    for (const flag of [['--sync-themes'], ['--config-dir', path.join(d, 'cfg')]]) {
+    for (const flag of [['--sync-themes'], ['--config-dir', path.join(d, 'cfg')],
+      ['--legacy-bundle', path.join(d, 'old')]]) {
       const r = validateRun(d, ['--theme', 'neutral', ...flag]);
       assert.equal(r.status, 2, `${flag[0]} was accepted:\n${r.stdout}`);
       assert.match(r.stderr, new RegExp(`validate does not take ${flag[0]}`));
@@ -3407,6 +3408,57 @@ test('--config-dir on a per-repo emit is refused, not ignored', () => {
     assert.equal(r.status, 2);
     assert.match(r.stderr, /--config-dir: only applies to a -global emit/);
     assert.ok(!fs.existsSync(path.join(d, 'repo')), 'the refused emit wrote anyway');
+  });
+});
+
+// F44: a -global emit writes into the host's config dir, so a given `--out` (or its alias
+// `--target`) never redirected it — it was read only as the legacy bundle, and an agent that
+// typed `--out <tmp>` rewrote the real `~/.openclaude`. Refused now, exit 2, naming the two flags
+// that do what the caller meant; nothing is written, the resolved config dir included.
+for (const flag of ['--out', '--target']) {
+  test(`${flag} on a -global emit is refused and names --config-dir; nothing is written`, () => {
+    withDir((d) => {
+      const r = driver(d, ['--emit', 'openclaude-global', '--theme', 'neutral',
+        flag, path.join(d, 'preview')]);
+      assert.equal(r.status, 2, (r.stderr || '').slice(-1200));
+      assert.match(r.stderr, /argument --out\/--target: a -global emit never writes into --out/);
+      assert.match(r.stderr, /--config-dir <dir>/);
+      assert.match(r.stderr, /--legacy-bundle <dir>/);
+      assert.ok(!fs.existsSync(path.join(d, 'preview')), 'the refused emit wrote into --out');
+      assert.ok(!fs.existsSync(path.join(d, 'home', '.openclaude')),
+        'the refused emit wrote into the resolved ~/.openclaude');
+    });
+  });
+}
+
+test('--legacy-bundle on a per-repo emit is refused, not ignored', () => {
+  withDir((d) => {
+    const r = driver(d, ['--emit', 'claude', '--theme', 'neutral',
+      '--out', path.join(d, 'repo'), '--legacy-bundle', path.join(d, 'old')]);
+    assert.equal(r.status, 2);
+    assert.match(r.stderr, /--legacy-bundle: only applies to a -global emit/);
+    assert.ok(!fs.existsSync(path.join(d, 'repo')), 'the refused emit wrote anyway');
+  });
+});
+
+test('--legacy-bundle is the store a -global emit migrates memory/ and notebook/ from', () => {
+  // The config dir's stores are empty on a first emit, so each is copied from the legacy bundle
+  // when it holds one: `migrated memory/ -> memory/` (memory has the `anamnesis` alias, so its
+  // status names which one matched) and `migrated notebook/` (one name, no arrow).
+  withDir((d) => {
+    const old = path.join(d, 'old');
+    fs.mkdirSync(path.join(old, 'memory'), { recursive: true });
+    fs.mkdirSync(path.join(old, 'notebook'), { recursive: true });
+    fs.writeFileSync(path.join(old, 'memory', 'fact.md'), 'legacy fact\n');
+    fs.writeFileSync(path.join(old, 'notebook', 'note.md'), 'legacy note\n');
+    const cfg = path.join(d, 'cfg');
+    const r = driver(d, ['--emit', 'openclaude-global', '--theme', 'neutral',
+      '--config-dir', cfg, '--legacy-bundle', old]);
+    assert.equal(r.status, 0, (r.stderr || '').slice(-1200));
+    assert.match(r.stdout, /migrated memory\/ -> memory\//);
+    assert.match(r.stdout, /migrated notebook\//);
+    assert.equal(fs.readFileSync(path.join(cfg, 'memory', 'fact.md'), 'utf8'), 'legacy fact\n');
+    assert.equal(fs.readFileSync(path.join(cfg, 'notebook', 'note.md'), 'utf8'), 'legacy note\n');
   });
 });
 
