@@ -124,7 +124,11 @@ export function emitClaudeRender(cfg, job) {
   const agyLinkPrefix = relLinks === '.' ? '' : `${relLinks}/`;
   // A re-render of a deployed install sends that install's root, null included.
   const { sharedRoot = scope === 'global' ? sharedRootFor(cfgDir, host) : null } = job;
-  const { theme, items } = renderAll(cfg, themeName, { footprint, lawsPrefix, nativeCatalog, sharedRoot, pluginHost: host === 'claude' ? 'claude' : '', host });
+  // The store as an agent or a skill opens it, from the project root (F5): `.claude/`, `.bob/`,
+  // `.openclaude/`, `.agents/`. Not `lawsPrefix`, which is relative to the carrier and is '' for
+  // OpenClaude's in-layer carrier. A global emit names the tier instead (`pathTokens`).
+  const storePrefix = scope === 'project' ? `${relPosix(path.dirname(cfgDir), cfgDir)}/` : '';
+  const { theme, items } = renderAll(cfg, themeName, { footprint, lawsPrefix, nativeCatalog, sharedRoot, pluginHost: host === 'claude' ? 'claude' : '', host, storePrefix });
   assertSourceComplete(cfg, `claude-${scope}`);
   mkdirSync(cfgDir, { recursive: true });
 
