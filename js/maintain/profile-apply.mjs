@@ -32,7 +32,7 @@ const HOST_TOOLS = [
   ['OpenCode', 'opencode', 'https://opencode.ai/docs/'],
   ['Claude Code', 'claude', 'https://code.claude.com/docs/en/setup'],
   ['IBM Bob', 'bob', 'https://bob.ibm.com/'],
-  ['OpenClaude', 'openclaude', 'https://openclaude.gitlawb.com/'],
+  ['OpenClaude', 'openclaude', 'https://openclaude.twigpine.com/'],
   ['Antigravity', 'agy', 'https://antigravity.google'],
 ];
 

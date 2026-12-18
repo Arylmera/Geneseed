@@ -24,6 +24,8 @@
  * installs (.github/workflows/host-canary.yml), against whatever npm ships as `latest`.
  *
  * WHAT EACH HOST IS ASKED, and why that question:
+ *   every host      First, whether npm marks the package deprecated (`deprecationOf`): a host
+ *                   that moved to a new name keeps installing and passing under the old one.
  *   opencode V1/V2  Both majors log `failed to load plugin` for a module they refuse AND for one
  *                   whose setup throws (measured 2026-10-12). A run passes when that line names
  *                   none of ours AND there is positive evidence each was reached — a check that
@@ -69,6 +71,7 @@ import net from 'node:net';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { HOST_PACKAGES } from './helpers/host_packages.mjs';
 import { homeOverrides, makeSandbox, RELOCATION_VARS } from './helpers/sandbox.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -453,28 +456,66 @@ function checkClaudeEngine({ emit, configVar, configDir, doctor }) {
 // ---- the hosts --------------------------------------------------------------------------------
 
 const HOSTS = [
-  { id: 'opencode-v1', pkg: 'opencode-ai',
+  { id: 'opencode-v1', pkg: HOST_PACKAGES['opencode-v1'],
     bin: (p) => platformBinary(p, 'opencode-', OPENCODE_PLAT, path.join('bin', `opencode${EXE}`)), check: checkOpencode('V1') },
-  { id: 'opencode-v2', pkg: '@opencode/cli',
-    bin: (p) => platformBinary(p, '@opencode/cli-', OPENCODE_PLAT, path.join('bin', `opencode${EXE}`)), check: checkOpencode('V2') },
-  { id: 'claude-code', pkg: '@anthropic-ai/claude-code',
-    bin: (p) => platformBinary(p, '@anthropic-ai/claude-code-', process.platform, `claude${EXE}`),
+  { id: 'opencode-v2', pkg: HOST_PACKAGES['opencode-v2'],
+    bin: (p) => platformBinary(p, `${HOST_PACKAGES['opencode-v2']}-`, OPENCODE_PLAT, path.join('bin', `opencode${EXE}`)), check: checkOpencode('V2') },
+  { id: 'claude-code', pkg: HOST_PACKAGES['claude-code'],
+    bin: (p) => platformBinary(p, `${HOST_PACKAGES['claude-code']}-`, process.platform, `claude${EXE}`),
     check: checkClaudeEngine({ emit: 'claude-global', configVar: 'CLAUDE_CONFIG_DIR', configDir: '.claude', doctor: true }) },
   // A Node script, run by this Node: its own shebang would not start on Windows.
-  { id: 'openclaude', pkg: '@gitlawb/openclaude', node: true,
-    bin: (p) => path.join(p, 'node_modules', '@gitlawb', 'openclaude', 'bin', 'openclaude'),
+  { id: 'openclaude', pkg: HOST_PACKAGES.openclaude, node: true,
+    bin: (p) => path.join(p, 'node_modules', ...HOST_PACKAGES.openclaude.split('/'), 'bin', 'openclaude'),
     check: checkClaudeEngine({ emit: 'openclaude-global', configVar: 'OPENCLAUDE_CONFIG_DIR', configDir: '.openclaude', doctor: false }) },
 ];
 
+// A host package npm marks deprecated is a host that moved: OpenClaude froze `@gitlawb/openclaude`
+// at 0.32.0 with "Moved to @twigpine/openclaude", and this canary went on passing against the frozen
+// package while every new release shipped under the new name. The install still works, so nothing
+// else here can see it. Asked before the install, so a moved host fails in a second, not after a
+// download. Only stdout is read: npm writes its notices to stderr, and `deprecated` prints nothing
+// when the version is not deprecated.
+function deprecationOf(pkg, spec) {
+  const r = spawnSync('npm', ['view', `${pkg}@${spec}`, 'deprecated'], {
+    encoding: 'utf8', windowsHide: true, shell: WIN, stdio: ['ignore', 'pipe', 'pipe'], timeout: 60_000,
+  });
+  if (r.status !== 0) return `npm view ${pkg}@${spec} deprecated exited ${r.status}:\n${r.stdout ?? ''}${r.stderr ?? ''}`;
+  const text = (r.stdout ?? '').trim();
+  return text ? `npm marks ${pkg}@${spec} deprecated: ${text}\n  move ${pkg} in tests/helpers/host_packages.mjs` : null;
+}
+
+// A node-script host runs on THIS Node, so its `engines.node` floor is this run's floor. OpenClaude
+// 0.39.0 raised it to >=24.22.1 and, on Node 22, exits before SessionStart with the reason on
+// stderr: the canary read only the debug log and reported "SessionStart never ran" (seen
+// 2026-12-18). Only the `>=X.Y.Z` form is read, the one OpenClaude writes; any other form is not
+// judged here and the host's own refusal still turns the run red.
+function nodeShortOf(range) {
+  const want = /^\s*>=\s*v?(\d+)\.(\d+)\.(\d+)\s*$/.exec(range ?? '');
+  if (!want) return null;
+  const have = process.versions.node.split('.').map(Number);
+  const need = want.slice(1).map(Number);
+  const i = need.findIndex((n, k) => n !== have[k]);
+  if (i < 0 || have[i] > need[i]) return null;
+  return `the package needs Node ${range.trim()} (its engines field); this canary runs on ${process.version}. `
+    + 'Run it under that Node (.github/workflows/host-canary.yml pins the version CI uses).';
+}
+
 function canary(host, work) {
   const spec = opt(`--${host.id}`, 'latest');
+  const deprecated = deprecationOf(host.pkg, spec);
+  if (deprecated) return { spec, problems: [deprecated] };
   const prefix = path.join(work, 'pkg');
   fs.mkdirSync(prefix, { recursive: true });
   const inst = run('npm', ['install', '--prefix', prefix, '--no-audit', '--no-fund', '--loglevel=error',
     `${host.pkg}@${spec}`], { timeout: 600_000 });
   if (inst.status !== 0) return { spec, problems: [`npm install ${host.pkg}@${spec} failed:\n${inst.out}`] };
-  const version = JSON.parse(fs.readFileSync(
-    path.join(prefix, 'node_modules', ...host.pkg.split('/'), 'package.json'), 'utf8')).version;
+  const manifest = JSON.parse(fs.readFileSync(
+    path.join(prefix, 'node_modules', ...host.pkg.split('/'), 'package.json'), 'utf8'));
+  const { version } = manifest;
+  if (host.node) {
+    const short = nodeShortOf(manifest.engines?.node);
+    if (short) return { version, problems: [short] };
+  }
   const found = host.bin(prefix);
   if (!found || !fs.existsSync(found)) return { version, problems: [`no ${host.pkg} binary for ${process.platform}-${process.arch}`] };
 

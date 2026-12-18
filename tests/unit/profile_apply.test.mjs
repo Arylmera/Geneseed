@@ -64,7 +64,7 @@ test('global: each profile host this machine has, and nothing else (D41)', () =>
   assert.deepEqual(calls.export, ['/cfg/opencode', '/cfg/claude']);
   assert.match(out, /Geneseed profile apply - 'p' \(personal\) - global/);
   for (const line of ['  ok    OpenCode: installed (opencode-global)', '  ok    Claude Code: installed (claude-global)',
-    '  --    IBM Bob: not found - install: https://bob.ibm.com/', '  --    OpenClaude: not found - install: https://openclaude.gitlawb.com/']) {
+    '  --    IBM Bob: not found - install: https://bob.ibm.com/', '  --    OpenClaude: not found - install: https://openclaude.twigpine.com/']) {
     assert.ok(out.includes(line), line);
   }
   // D33: no onboarding — no PATH, no login item, no console, no doctor.
