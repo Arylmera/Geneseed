@@ -10,7 +10,7 @@ import { useViewLevel } from '../../hooks/useViewLevel.jsx'
 const TIER_BENEFIT =
   'This project sees your machine-wide rules, profile and memory map, so what you taught one tool or repo applies here too.'
 const TIER_COST =
-  "About 1 500 tokens at every session start, growing with your rules. The hook budget is fixed at 9 000 characters, and the tier loads before this project's docs, so a large tier can push them down to a lazy listing."
+  "About 1 500 tokens at every session start, growing with your rules. The hook budget is fixed at 9 000 characters (20 000 on OpenClaude), and the tier loads before this project's docs, so a large tier can push them down to a lazy listing."
 
 // `--context-window`: the model window the install is built for (CONTEXT_WINDOWS in
 // js/build/source.mjs). Every host with a relay gate reads it for the task worker's relay ceiling
