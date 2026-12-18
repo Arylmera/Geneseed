@@ -8,6 +8,55 @@ label. For the capability ↔ spec map, see [SHIPPED.md](SHIPPED.md).
 
 ## [Unreleased]
 
+## [6.8.1] — 2026-12-18
+
+### Fixed
+
+- **Agents in a project install now read the lessons the learn hook writes.** A project emit for
+  Claude Code, OpenClaude, Bob or Antigravity told each agent to read `memory/agents/<name>.md`,
+  while the learn hook wrote to `.claude/memory/agents/` (or `.openclaude/`, `.bob/`, `.agents/`),
+  so per-agent lessons were never read. The agents and the rule skill now name the layer's store.
+  An OpenCode project whose bundle sits in a subfolder (`--out <root>/Harness`) gets the same fix.
+  Global installs were already right.
+- **An Antigravity gate that cannot start now refuses the call instead of letting it through.**
+  Antigravity's hooks page says a user or workspace hook that is missing, exits non-zero, times out
+  or prints invalid JSON is ignored, `PreToolUse` included, so a moved Node or a deleted hook shim
+  left every tool call unjudged. The emitted `PreToolUse` command now ends in a shell tail that
+  prints a `deny` when the gate does not start (`echo` under `cmd` on Windows, `printf` under `sh`),
+  every handler in `hooks.json` states its `timeout` (15 s on the gate, 5 s on `context`, 60 s on
+  `learn`), and `geneseed doctor` names a shim, Node or entry path in an installed `hooks.json`
+  that no longer exists. Run `geneseed rebuild-all` to re-emit an existing Antigravity install.
+- **Antigravity gets your rules whole, and the profile and memory map keep a floor.** The session-start
+  hook's 9 000-character budget cut the shared `user-rules.md` on a global Antigravity install and left
+  the memory map and the wiki out. A global Antigravity build now copies the user-rules layers into
+  `rules/geneseed-user-rules.md` (`trigger: always_on`, split past 22 000 bytes), as Bob's build does,
+  and the hook leaves them out while the copy is current. On every host, `PROFILE.md` and the memory
+  map keep up to 1 000 characters each against the rules, so the wiki and the notebook index are cut
+  first. `geneseed status` warns on a global install whose session start still cuts these files.
+- **`geneseed diff` no longer reports a Bob install's rules copy as behind source forever.** The
+  expected render of `rules/geneseed-user-rules.md` used the seeded stub instead of your
+  `~/.bob/user-rules.md`, so once you had edited that file no rebuild could clear the drift. The
+  diff and the web console's drift figure now render the copy from the deployed file, as a rebuild
+  does.
+- **OpenClaude gets a 20 000-character session budget, and `GENESEED_CONTEXT_BUDGET` can lower
+  it.** OpenClaude keeps a SessionStart and SubagentStart hook output whole (0.39.0 source), but the
+  hook cut its payload at Claude Code's 9 000, so the shared `user-rules.md`, the profile and the
+  memory map were cut. The budget is now one table per host: 9 000 for Claude Code, Bob and
+  Antigravity, 20 000 for OpenClaude. `GENESEED_CONTEXT_BUDGET` (characters) lowers a host's budget
+  and never raises it.
+- **OpenClaude's package is `@twigpine/openclaude`.** The old `@gitlawb/openclaude` stopped at 0.32.0
+  and npm marks it deprecated. The install guide, the OpenClaude adapter page and `geneseed setup`'s
+  install link now point to the new package and site, and the guide says how to move. Since 0.35.0
+  OpenClaude needs Node 24.22.1 or newer. The host canary now fails when npm marks a host package
+  deprecated, and it names a Node too old for a host instead of reporting that SessionStart never ran.
+- **The skill-trigger probe can no longer write into your real memory store, and a repeat would be caught.**
+  On 2026-12-09 an OpenCode run of `tests/skill_triggers.mjs` wrote five invented facts into
+  `~/.config/geneseed/memory`. Every probe session now gets its memory store, tier and shim home in
+  the sandbox, with usage off. Claude sessions run with all hooks off, `--ambient` included.
+  OpenCode drops any `plugin` entry, and refuses `--ambient`, where its learn plugin cannot be
+  turned off. The probe fails if the real tier gains a memory fact or a gate-log line during its
+  run. `node tests/shim_intact.mjs --start` records the same baseline for the suite.
+
 ## [6.8.0] — 2026-12-11
 
 ### Added
