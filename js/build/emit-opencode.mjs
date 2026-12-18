@@ -160,7 +160,8 @@ export function emitOpencodeRender(cfg, job) {
   const owned = [];
   // The bundle's folder from the project root, where the `.opencode/` agents open their lessons
   // file (F5): the driver's `relUnder` already decided it for `agentPath`, so it is read from there.
-  const bundleDir = path.posix.dirname(agentPath);
+  // A direct caller that wires no AGENT.md sends null: the store is then named from the root.
+  const bundleDir = typeof agentPath === 'string' ? path.posix.dirname(agentPath) : '.';
   const storePrefix = bundleDir === '.' ? '' : `${bundleDir}/`;
   const { theme, items } = renderAll(cfg, _theme, { footprint, nativeCatalog, pluginHost: 'opencode', host: 'opencode', storePrefix });
 
