@@ -772,12 +772,16 @@ test('the Antigravity native layer: skills and agents, no hidden skill, no alias
     const { layer } = AGY[mode](ok(mode, 'full'));
     assert.ok(existsSync(path.join(layer, 'skills', 'develop', 'SKILL.md')));
     assert.ok(existsSync(path.join(layer, 'agents', 'reviewer.md')));
-    // learn-mode, teach and adhd are user-only; the host has no flag to hide them, so none is emitted.
-    for (const s of ['learn-mode', 'teach', 'adhd']) {
+    // teach and adhd are user-only; the host has no flag to hide them, so neither is emitted.
+    for (const s of ['teach', 'adhd']) {
       assert.ok(!existsSync(path.join(layer, 'skills', s, 'SKILL.md')), `${mode}: user-only skill ${s} was emitted`);
     }
+    // learn-mode is user-only too, but the one exception (decision Q4): the carrier tells the model to
+    // follow it while `.geneseed/learn.md` is active, so it is emitted as an ordinary skill. Hence the
+    // count: every skill, minus the user-only ones, plus learn-mode back.
+    assert.ok(existsSync(path.join(layer, 'skills', 'learn-mode', 'SKILL.md')), `${mode}: learn-mode was not emitted`);
     const skills = dirs(path.join(layer, 'skills')).filter((d) => existsSync(path.join(layer, 'skills', d, 'SKILL.md')));
-    assert.equal(skills.length, N_SKILLS - N_USER_ONLY, `${mode}: ${skills.length} skill folders`);
+    assert.equal(skills.length, N_SKILLS - N_USER_ONLY + 1, `${mode}: ${skills.length} skill folders`);
     // Vendored third-party folders ride along verbatim, their own frontmatter included.
     for (const d of skills.filter((x) => !VENDORED_SKILL_DIRS.has(x))) {
       const t = readTextPy(path.join(layer, 'skills', d, 'SKILL.md'));

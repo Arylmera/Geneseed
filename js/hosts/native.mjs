@@ -298,6 +298,16 @@ export function isUserInvokedOnly(text) {
 }
 
 /**
+ * The user-only skills Antigravity installs anyway, as ordinary skills the model lists. The host
+ * has no hidden-skill flag, so a user-only skill is dropped there (`agyDialect`). learn-mode is the
+ * exception (decision Q4, 2026-12-18): every carrier tells the model to follow it while
+ * `.geneseed/learn.md` is active, and that file can come from another host in a shared repo, so
+ * dropping it left the carrier pointing at nothing. adhd and teach stay out: no carrier sends the
+ * model to them, and listed, they would trigger on ordinary asks.
+ */
+export const AGY_MODEL_INVOCABLE = new Set(['learn-mode']);
+
+/**
  * A skill that runs in a forked subagent on Claude Code: `<!-- context: fork -->` in its source,
  * rendered as `context: fork`. Its long output (a sourced answer, a token table) then stays out
  * of the main context. The fork sees the skill text and its arguments, NOT the conversation, so
@@ -1001,8 +1011,9 @@ export function writeNativeLayer(items, agentsDir, skillsDir, overrides = null, 
   // `writeAliasCommands(..., alsoUserOnly: true)` into `.bob/commands/*.md` instead (O2).
   bobDialect = false,
   // Antigravity: Claude's agent dialect minus `model` and `effort`, and `SKILL.md` with `name` and
-  // `description` only. The host has no hidden-skill flag, so a user-only skill is not emitted at all
-  // and an alias folder (a visible duplicate in the catalogue) is not written either.
+  // `description` only. The host has no hidden-skill flag, so a user-only skill is not emitted at all,
+  // except the ones in `AGY_MODEL_INVOCABLE` (learn-mode), written as ordinary skills; an alias folder
+  // (a visible duplicate in the catalogue) is not written either.
   agyDialect = false,
   // `--tiers auto`: `{ map, env, host }` (`loadTierMap`, the build env, the real host: Claude Code,
   // OpenClaude or OpenCode), else null — no tier line. Bob's agents take no model at all.
@@ -1117,7 +1128,8 @@ export function writeNativeLayer(items, agentsDir, skillsDir, overrides = null, 
       // frontmatter exists for them either, so an alias skill there would land in the
       // model's catalogue as a duplicate; it gets a command instead (`writeAliasCommands`).
       fm = [`name: ${stem}`, `description: ${jsonDumps(skillDescription(text, stem, src))}`];
-      userOnly = isUserInvokedOnly(text);
+      // On Antigravity an AGY_MODEL_INVOCABLE skill is an ordinary skill: written, listed, never denied.
+      userOnly = isUserInvokedOnly(text) && !(agyDialect && AGY_MODEL_INVOCABLE.has(stem));
       if (userOnly && !bobDialect && !agyDialect) fm.push('disable-model-invocation: true');
       if (runsForked(text) && host === 'claude' && !bobDialect && !agyDialect) fm.push('context: fork');
       body = stripSkillBodyLinks(pointSideFiles(body, stem, skillDirOf ? skillDirOf(stem)

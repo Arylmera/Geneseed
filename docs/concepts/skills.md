@@ -17,7 +17,7 @@ A **skill** is a repeatable workflow written as a markdown playbook: when it app
 
 - **By name.** Ask for it — "brainstorm this", "run a council on it" — or, on hosts with slash commands, type `/<name>`.
 - **By trigger.** Every skill has a one-line description of its purpose and when it applies. The host shows those descriptions to the agent every turn, and the agent opens the matching skill when your request fits.
-- **User-only skills.** A few skills are marked to open only when *you* call them (a teaching drill, a tool tied to a setup the agent cannot see, a guide for one stack or one personal vault). They answer `/<name>` but the agent never starts them on its own, and their description stays out of the always-loaded list. Antigravity has no flag to hide a skill, so an Antigravity install leaves them out.
+- **User-only skills.** A few skills are marked to open only when *you* call them (a teaching drill, a tool tied to a setup the agent cannot see, a guide for one stack or one personal vault). They answer `/<name>` but the agent never starts them on its own, and their description stays out of the always-loaded list. Antigravity has no flag to hide a skill, so an Antigravity install leaves them out, except learn-mode: it is installed there as an ordinary skill, because the harness tells the agent to follow it while learning mode is active.
 
 ### A tour
 
@@ -47,7 +47,7 @@ Every skill ends with one beat of reflection: if a step misled or a step was mis
 ### Old names keep working
 
 When two skills merge, the old name still works as a slash command: `/deps-audit` runs `dependencies`, and `/ci-fix` runs `debug` (a skill of the [superpowers kit](superpowers-kit.md), so that alias exists only with the kit on). The old names are user-only, so the agent's list shows each skill once. Each old name is
-deprecated: its description names the release that removes it. An Antigravity install has no old names, for the same reason it has no user-only skills. If you had left out a skill that was later merged, a rebuild leaves out the merged skill instead. A skill removed with no replacement is dropped from that list, with a note.
+deprecated: its description names the release that removes it. An Antigravity install has no old names, for the same reason it leaves out user-only skills. If you had left out a skill that was later merged, a rebuild leaves out the merged skill instead. A skill removed with no replacement is dropped from that list, with a note.
 
 ### What they cost
 
