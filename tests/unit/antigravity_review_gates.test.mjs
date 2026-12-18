@@ -153,10 +153,12 @@ test('F5: on agy a push of the own feature branch asks; a local commit on it sti
 // The shared git-gate reads every `run_command`, so a publish, a release and an admin merge get
 // Claude's ask as `force_ask` (which auto-denies headless). A plain merge and a dry run stay free.
 test('S9: a publish, a release and an admin merge force an ask on agy; a plain merge and a dry run pass', () => {
-  for (const cmd of ['npm publish', 'gh release create v1', 'gh pr merge 3 --admin', 'cd pkg && npm publish']) {
+  for (const cmd of ['npm publish', 'gh release create v1', 'gh pr merge 3 --admin', 'cd pkg && npm publish',
+    'pnpm publish', 'yarn npm publish', 'gh api --method POST repos/o/r/releases']) {
     asks(gate('run_command', { CommandLine: cmd }), /cannot be taken back/, cmd);
   }
-  for (const cmd of ['gh pr merge 3 --squash --delete-branch', 'npm publish --dry-run', 'npm pack']) {
+  for (const cmd of ['gh pr merge 3 --squash --delete-branch', 'npm publish --dry-run', 'npm pack', 'pnpm publish --dry-run',
+    'gh api repos/o/r/releases']) {
     assert.equal(gate('run_command', { CommandLine: cmd }), null, cmd);
   }
 });

@@ -392,16 +392,53 @@ export function shellReading(command, shell = null) {
 // An outward-facing act no later command can take back (review 2026-12, S9): the Credo counts a
 // release among the irreversible acts, and Deletion Is Deliberate asks for every outward-facing
 // one. The cheap prefilter: one of the programs as a word. The wrappers run the words after them.
-const OUTBOUND_RE = /(?:^|[\s;&|(`"'])(?:npm|npx|np|gh)(?:\.cmd|\.exe)?(?=[\s;&|)`"']|$)/i;
+const OUTBOUND_RE = /(?:^|[\s;&|(`"'])(?:npm|npx|np|pnpm|yarn|gh)(?:\.cmd|\.exe)?(?=[\s;&|)`"']|$)/i;
 const OUTBOUND_WRAPPERS = new Set(['env', 'sudo', 'doas', 'command', 'time', 'nice', 'nohup', 'exec']);
 // npm verbs that only name `publish` as their subject: help about it, a package's metadata.
 const NPM_ABOUT = new Set(['help', 'view', 'info', 'show', 'search', 'v']);
+// `gh api` (F43): the flags that take the next word as their value, the flags that make the
+// default method POST (a body), and the endpoint that creates a release.
+const GH_API_VALUED = new Set(['-X', '--method', '-F', '--field', '-f', '--raw-field', '-H', '--header',
+  '--hostname', '--input', '-q', '--jq', '-p', '--preview', '-t', '--template', '--cache']);
+const GH_API_BODY = new Set(['-F', '--field', '-f', '--raw-field', '--input']);
+const GH_RELEASES_RE = /(?:^|\/)repos\/[^/\s]+\/[^/\s]+\/releases\/?(?:[?#].*)?$/i;
 const outboundProg = (t) => t.split(/[\\/]/).pop().toLowerCase().replace(/\.(?:cmd|exe)$/, '');
 
 /**
- * The act a command carries, as `{ act, direct }`, or null. `act` is `publish` (`npm publish` with
- * no `--dry-run`, or the `np` tool, bare or through `npx`, with no `--preview`), `release` (`gh
- * release create`) or `admin-merge` (`gh pr merge` with `--admin`). A plain `gh pr merge` is no act:
+ * Whether a `gh api` call's arguments create a release: a POST to `repos/<o>/<r>/releases`. The
+ * method is `-X`/`--method` when given, else POST once a field or `--input` adds a body (gh's own
+ * default), else GET.
+ */
+function ghApiRelease(args) {
+  let method = null;
+  let body = false;
+  let endpoint = null;
+  for (let i = 0; i < args.length; i += 1) {
+    const a = args[i];
+    const eq = a.startsWith('--') ? a.indexOf('=') : -1;
+    const flag = eq > 0 ? a.slice(0, eq) : a;
+    let value = eq > 0 ? a.slice(eq + 1) : null;
+    // A short flag may carry its value attached: `-XPOST`, `-ftag_name=v1`.
+    const short = /^-[XFfHqpt]./.test(a) ? a.slice(0, 2) : null;
+    if (short) value = a.slice(2);
+    const name = short || flag;
+    if (GH_API_BODY.has(name)) body = true;
+    if (GH_API_VALUED.has(name)) {
+      if (value === null) { value = args[i + 1]; i += 1; }
+      if (name === '-X' || name === '--method') method = String(value || '').toUpperCase();
+      continue;
+    }
+    if (!a.startsWith('-') && endpoint === null) endpoint = a;
+  }
+  return (method || (body ? 'POST' : 'GET')) === 'POST' && endpoint !== null && GH_RELEASES_RE.test(endpoint);
+}
+
+/**
+ * The act a command carries, as `{ act, direct }`, or null. `act` is `publish` (`npm publish`,
+ * `pnpm publish` or berry's `yarn npm publish` with no `--dry-run`, v1's `yarn publish`, which has
+ * no dry run, or the `np` tool, bare or through `npx`, with no `--preview`), `release` (`gh release
+ * create`, or a `gh api` POST to a repository's `releases`) or `admin-merge` (`gh pr merge` with
+ * `--admin`). No OpenCode key can read a `gh api` method, so that form is never `direct`. A plain `gh pr merge` is no act:
  * the parent session's merge automation runs it (R13). Read segment by segment, past assignments
  * and wrappers (`env FOO=1`, `sudo`). `direct` says the segment starts with the act as written, the
  * form OpenCode's static `permission.bash` key sees. NOT read: a command built at run time (`bash
@@ -427,6 +464,17 @@ export function outboundAct(command) {
     if (prog === 'npm') {
       if (pos.includes('publish') && !NPM_ABOUT.has(pos[0]) && !args.includes('--dry-run')) act = 'publish';
       direct = direct && toks[0] === 'npm' && args[0] === 'publish';
+    } else if (prog === 'pnpm') {
+      if (pos.includes('publish') && !NPM_ABOUT.has(pos[0]) && !args.includes('--dry-run')) act = 'publish';
+      direct = direct && toks[0] === 'pnpm' && args[0] === 'publish';
+    } else if (prog === 'yarn') {
+      // Berry's `yarn npm publish` has `--dry-run`; v1's `yarn publish` has none, so it always counts.
+      const at = pos.findIndex((t, i) => t === 'publish' && (i === 0 || pos[i - 1] === 'npm'));
+      if (at !== -1 && !(at > 0 && args.includes('--dry-run'))) act = 'publish';
+      direct = direct && toks[0] === 'yarn' && (args[0] === 'publish' || (args[0] === 'npm' && args[1] === 'publish'));
+    } else if (prog === 'gh' && pos[0] === 'api') {
+      if (ghApiRelease(args.slice(args.indexOf('api') + 1))) act = 'release';
+      direct = false;
     } else if (prog === 'np' || (prog === 'npx' && pos[0] === 'np')) {
       if (!args.includes('--preview')) act = 'publish';
       direct = false;

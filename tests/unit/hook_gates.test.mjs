@@ -3041,6 +3041,13 @@ test("every host's global gate config is refused from every hook host's project 
 // merge --admin`). A dry run, a pack, a plain merge, a PR and a push are not one: the parent's
 // merge automation runs a plain `gh pr merge` (R13). `direct` says OpenCode's static glob sees the
 // act as written: the segment starts with the program itself, no wrapper or assignment before it.
+// F43 (review 2026-12-18): pnpm and yarn publish too, and `gh api` can create a release. pnpm and
+// berry's `yarn npm publish` read `--dry-run` as npm does (berry's `publish.ts` declares
+// `-n,--dry-run`); v1's `yarn publish` has no dry run, so it always counts, and `yarn npm info
+// publish` is no publish. Their plain forms have OpenCode keys, so they are `direct` as npm's are.
+// `gh api` sends POST when `-X`/`--method` says so, or by default once a field (`-f`, `-F`, attached
+// or not) or `--input` adds a body; a POST to `repos/<o>/<r>/releases` is a release, a GET or
+// another path is not. No glob can read that, so it is never `direct`.
 const OUTBOUND_ROWS = [
   ['npm publish', 'publish', true],
   ['npm publish --access public', 'publish', true],
@@ -3058,6 +3065,22 @@ const OUTBOUND_ROWS = [
   ['gh pr merge 12 --admin', 'admin-merge', true],
   ['gh pr merge --squash --admin', 'admin-merge', true],
   ['(gh pr merge 1 --admin)', 'admin-merge', true],
+  ['pnpm publish', 'publish', true],
+  ['pnpm -r publish --access public', 'publish', false],
+  ['pnpm --filter app publish', 'publish', false],
+  ['pnpm publish --dry-run=false', 'publish', true],
+  ['yarn publish', 'publish', true],
+  ['yarn publish --dry-run', 'publish', true],
+  ['yarn npm publish', 'publish', true],
+  ['yarn npm publish --tag next', 'publish', true],
+  ['yarn workspaces foreach -A npm publish', 'publish', false],
+  ['gh api -X POST repos/{owner}/{repo}/releases -f tag_name=v1', 'release', false],
+  ['gh api --method POST /repos/o/r/releases', 'release', false],
+  ['gh api --method=post repos/o/r/releases --input body.json', 'release', false],
+  ['gh api -XPOST repos/o/r/releases', 'release', false],
+  ['gh api repos/o/r/releases -f tag_name=v1.2.0', 'release', false],
+  ['gh api https://api.github.com/repos/o/r/releases -F draft=false', 'release', false],
+  ['gh api repos/o/r/releases -ftag_name=v1', 'release', false],
   ['npm publish --dry-run', null, false],
   ['npm publish --tag next --dry-run', null, false],
   ['npm pack', null, false],
@@ -3071,11 +3094,23 @@ const OUTBOUND_ROWS = [
   ['git push origin feat/x', null, false],
   ['echo "npm publish"', null, false],
   ['grep -r "gh release create" docs', null, false],
+  ['pnpm publish --dry-run', null, false],
+  ['pnpm pack', null, false],
+  ['pnpm help publish', null, false],
+  ['yarn npm info publish', null, false],
+  ['yarn npm publish --dry-run', null, false],
+  ['yarn run publish', null, false],
+  ['yarn pack', null, false],
+  ['gh api repos/o/r/releases', null, false],
+  ['gh api -X GET repos/o/r/releases -f per_page=5', null, false],
+  ['gh api --method POST repos/o/r/issues -f title=x', null, false],
+  ['gh api -X POST repos/o/r/releases/generate-notes -f tag_name=v1', null, false],
+  ['gh api -H "Accept: application/json" repos/o/r/releases/latest', null, false],
 ];
 
-test('outboundAct names a publish, a release and an admin merge, and nothing else (S9)', async () => {
+test('outboundAct names a publish, a release and an admin merge, and nothing else (S9, F43)', async () => {
   const { outboundAct } = await import('../../js/hosts/hooks-shell.mjs');
-  assert.ok(OUTBOUND_ROWS.length >= 29, 'the table lost rows');
+  assert.ok(OUTBOUND_ROWS.length >= 57, 'the table lost rows');
   for (const [cmd, act, direct] of OUTBOUND_ROWS) {
     const got = outboundAct(cmd);
     assert.equal(got ? got.act : null, act, cmd);
