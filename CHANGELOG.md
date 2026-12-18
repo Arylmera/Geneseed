@@ -8,6 +8,83 @@ label. For the capability ↔ spec map, see [SHIPPED.md](SHIPPED.md).
 
 ## [Unreleased]
 
+## [6.9.0] — 2026-12-18
+
+### Added
+
+- **The doctor refuses a skill name a host keeps for itself.** Claude Code's skills page says that
+  for a skill named `ship`, `ship-local` or `steward`, "Where `/ship` is available, the bundled
+  `/ship` or `/steward`. Claude Code doesn't load yours". The doctor now holds one table of such
+  names per host (Claude Code, OpenClaude, OpenCode, Bob, Antigravity), each with its source and
+  read date, and fails when a shipped skill takes one. An alias under a reserved name is not
+  written on that host and stays an alias everywhere else. Built-ins that a skill of the same
+  name replaces, such as `/debug` and `/loop`, are not reserved.
+
+### Changed
+
+- **`/ship` is now `/land`.** The Rite that opens a pull request or merges a verified branch is
+  renamed `land`, because Claude Code reserves `ship` for its own bundled skill. Its skills page
+  says, for a skill named `ship`: "Where `/ship` is available, the bundled `/ship` or `/steward`.
+  Claude Code doesn't load yours". On OpenClaude, OpenCode and Bob, `/ship` still opens `land`
+  until 6.10.0; on Claude Code and Antigravity, type `/land`. A rebuild removes the old `ship`
+  skill folder it wrote (on OpenClaude, the user-only alias folder takes its place), and moves your `ship` skill notes (`skill-notes/ship.md`, machine and
+  project) into `land`'s, so the lessons are kept. A brick that names `skill: ship` runs `land`.
+
+### Removed
+
+- **The old skill names announced for removal in 6.9.0 are gone.** `/bruno-test-writer`,
+  `/bruno-collection-generator`, `/domain-modeling`, `/ci-fix`, `/slides`, `/presentation`,
+  `/deps-audit`, `/migrate`, `/repo-map`, `/opencode-theme`, `/git-archaeology`, `/git-rescue`,
+  `/pipeline`, `/workflow`, `/consolidate-memory` and `/quiz` no longer open their merged skill:
+  type `/bruno`, `/codebase-design`, `/debug`, `/deck`, `/dependencies`, `/document-project`,
+  `/geneseed`, `/git-history`, `/parallel-agents`, `/rule` or `/teach` instead. A rebuild deletes the
+  old-name folders (Claude Code, OpenClaude) and commands (OpenCode, Bob) it wrote. An old name in
+  `--exclude-skills` still excludes the merged skill.
+
+### Fixed
+
+- **Antigravity installs learn-mode, so an active learning mode is followed there.** The carrier
+  tells the agent to follow learn-mode while `.geneseed/learn.md` is active, but Antigravity left
+  the skill out as user-only, so the instruction pointed at nothing. learn-mode is now installed
+  there as an ordinary skill; adhd and teach stay out. A new test checks that every skill a
+  carrier names is installed on each of the five hosts.
+- **The done gate says why each owed check did not count.** Its one bounce ended unproven in 18 of
+  21 cases, because it named only the checks. The block, the warning at the end of a turn,
+  Antigravity's `continue` reason and OpenCode 1's reminder now give each check's reason: it ran
+  before the last edit, its exit code was masked (`; echo`), it was piped, it ran with a flag that
+  skips the tests, it ran and failed, it never ran, or it still runs in the background. The gate
+  ledger line records the reasons as `why` classes. A stop with at least one owed check still
+  running in the background now ends as `done-gate-pending`, where every owed check had to be
+  pending before; the continuation that the run's notification starts judges them all.
+- **A `-global` emit refuses `--out` instead of writing your real config directory.** `geneseed
+  build --emit <host>-global --out <dir>` looked like a preview into `<dir>`, but it rewrote the
+  host's real config directory (`~/.claude`, `~/.openclaude`, …). It now exits 2, writes nothing,
+  and names `--config-dir <dir>`, the flag that moves a `-global` emit. `--target` is refused the
+  same way. If you passed `--out` to a `-global` emit to name an old bundle whose `memory/` and
+  `notebook/` it should copy in, use the new `--legacy-bundle <dir>`. Without it the emit reads
+  `Harness` in the current folder, as before. `upgrade` passes the new flag for you.
+- **The outbound gate now reads pnpm, yarn and `gh api` releases.** `pnpm publish`, `yarn publish`,
+  `yarn npm publish` and a `gh api` POST to a repository's `releases` passed every host's gate. They
+  now ask on Claude Code, OpenClaude and Antigravity, and block on Bob. On OpenCode the plain pnpm
+  and yarn forms get `permission.bash` ask keys, as `npm publish` has; a `gh api` release, which no
+  key can read, asks on OpenCode 2 and is refused on OpenCode 1. A `--dry-run` of `pnpm publish` or
+  `yarn npm publish` and a `gh api` GET still pass. `bash -c` and an npm script stay unread.
+- **A session with nothing to inject no longer makes the agent re-read its harness files.** The
+  instruction file tells the agent to read its session files itself when no `=== SESSION FILES`
+  block is in its context. A healthy install whose files are all seeds, or imported by
+  `CLAUDE.md`, printed no block, often nothing at all, so the agent re-read up to six files. The
+  session-start hook and the OpenCode context plugin now print one fixed line in place of the
+  block, `=== SESSION FILES — none to inject: each is a seed, absent, or loaded another way ===`,
+  and the instruction file says to skip the reads on that line. It also says that a dispatched
+  agent skips them.
+- **Claude Code sub-agents that load `CLAUDE.md` no longer get the user rules twice.** The
+  `SubagentStart` hook printed every `user-rules.md` layer to each sub-agent, also the layers
+  `CLAUDE.md` already imports, and the copy was cut at the budget. It now leaves out the imported
+  layers for the built-in `general-purpose`, `claude`, `statusline-setup` and `claude-code-guide`
+  agents, keyed on the payload's `agent_type`. Explore, Plan, web-fetch, custom agents and a
+  payload with no type still get every layer. On a global install with an 11 KB tier, a
+  general-purpose start fell from 8 636 B of cut rules to nothing.
+
 ## [6.8.1] — 2026-12-18
 
 ### Fixed
