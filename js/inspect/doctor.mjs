@@ -39,7 +39,7 @@ import {
   CLAUDE_STYLE, HOSTS, hostCatalogsNatively, opencodeShadowedInstall, resolvePath,
 } from '../hosts/hosts.mjs';
 import {
-  hookShellProblems, installTargets, installedDefaults, openclaudeDualHarnessRoots, themeFiles,
+  antigravityHookPathProblems, hookShellProblems, installTargets, installedDefaults, openclaudeDualHarnessRoots, themeFiles,
 } from '../hosts/installs.mjs';
 import { installProfile } from '../build/profile.mjs';
 import { providerWarning } from '../maintain/kit-migration.mjs';
@@ -387,6 +387,10 @@ export function doctorCollect({
   // misbehave under PowerShell — context/learn fail open, and the two gates fail CLOSED
   // instead (`onFailure: "block"`). The reverse direction is a note.
   problems = problems.concat(ran('hook_shell', 'Hook shell', hookShellProblems()));
+  // Antigravity runs a hook that cannot start as if it said nothing, so a gone shim or node in an
+  // installed `hooks.json` leaves its gate denying every call (or, on an older install, passing
+  // every one). A stat of the baked paths: the CLI may not spawn.
+  problems = problems.concat(ran('agy_hook_paths', 'Antigravity hook paths', antigravityHookPathProblems()));
   if (probeRun) {
     problems = problems.concat(ran('probe', 'Gate probe', [...probeRun.problems, ...extraProbeProblems]));
   }

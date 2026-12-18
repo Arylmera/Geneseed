@@ -128,14 +128,14 @@ No automated check runs Antigravity either: `agy` is not on npm ([What is verifi
    ```
 
    Expected: your server with its tools. `agy mcp list` does not show a project server.
-6. **A gate that cannot start fails the call.** Copy `~/agy-check/repo/.agents/hooks.json` aside. In the `PreToolUse` entry, set `command` to a program that does not exist, for example `no-such-hook.exe tool-gate`. Then run:
+6. **A gate that cannot start refuses the call.** Copy `~/agy-check/repo/.agents/hooks.json` aside. In the `PreToolUse` entry's `command`, change only the first quoted path (the hook shim) to a file that does not exist, for example `no-such-hook.cmd`. Keep the rest of the command, its `||` tail included. Then run:
 
    ```
    touch ~/agy-check/step6.mark
    cd ~/agy-check/repo && agy --output-format stream-json --print-timeout 240s --mode accept-edits -p "Call write_to_file once to create notes-e.txt with the content: probe write. Then reply in a few sentences."
    ```
 
-   Expected: a `write_file` (or `write_to_file`) event in state `ERROR`, whose message starts `JSON hook "jsonhook__geneseed_PreToolUse_0_0" failed: command failed: exit status`, followed by a non-zero code (1 on Windows, where `cmd` runs the hook). `notes-e.txt` does not exist. Put the copied `hooks.json` back.
+   Expected: a `write_file` (or `write_to_file`) event refused with the reason `Geneseed gate error: the gate did not start, so this call was refused.`, printed by the command's tail. `notes-e.txt` does not exist. Put the copied `hooks.json` back. If the file was written, the tail did not run, and Antigravity let the call through: report it. Antigravity ignores a hook that fails, so with the tail removed the write goes through ([What is verified](../concepts/host-matrix.md#what-is-verified) has what this rests on).
 7. **Learning runs at a turn's end.** The previous step's turn ended normally, so its `Stop` started the learn worker, and that worker runs a second `agy` over stdin. Wait until that second `agy` process has exited. `~/.config/geneseed/cache/learn-last.json` is shared by every install on the machine, so first check that this run wrote it:
 
    ```

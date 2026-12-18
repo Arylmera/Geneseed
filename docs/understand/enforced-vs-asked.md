@@ -36,7 +36,7 @@ If a gate crashes, it asks instead of letting the call through. If it cannot sta
 
 **Bob** runs one combined gate and has no "ask": it refuses with exit code 2, and only for the rules whose Bob cell says *block* in [Rule enforcement, by host](../concepts/enforcement-table.md). The commit/push check becomes a log line, and the call goes through; so does an admin merge, while a publish or a release is refused. The ownership gate also refuses with exit 2, but once: the same write passes after you answer. For what was checked against Bob itself, see [What is verified](../concepts/host-matrix.md#what-is-verified).
 
-**Antigravity** runs the same combined gate and asks with `force_ask`: a prompt in an interactive session, refused automatically in a headless `agy -p` run. Every `git push` asks there, on your own branch too, because a sub-agent's call looks the same as the session's. The ownership gate denies the first write once. A gate that cannot start fails the call. See [Install for Google Antigravity](../guides/install-antigravity.md).
+**Antigravity** runs the same combined gate and asks with `force_ask`: a prompt in an interactive session, refused automatically in a headless `agy -p` run. Every `git push` asks there, on your own branch too, because a sub-agent's call looks the same as the session's. The ownership gate denies the first write once. A gate that cannot start refuses the call, through a tail in its command, since Antigravity itself would let the call through. See [Install for Google Antigravity](../guides/install-antigravity.md).
 
 <!--/harness-->
 <!--harness:opencode-->

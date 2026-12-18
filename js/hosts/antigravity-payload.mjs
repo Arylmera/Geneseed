@@ -87,8 +87,9 @@ const KNOWN = new Set(['run_command', 'run_workflow', 'write_file', 'write_to_fi
 const MAX_DEPTH = 12;
 /**
  * How many strings (keys included) an unknown tool's call is read for. Each one is a path candidate
- * the rule gate resolves on disk (about 1 ms each, measured), so this bounds a call's cost near 3 s;
- * the host's own timeout behaviour is unmeasured. Past it the lift THROWS, and the gate asks, as past
+ * the rule gate resolves on disk (about 1 ms each, measured), so this bounds a call's cost near 3 s,
+ * well under the handler's 15 s `timeout` (js/hosts/settings-groups.mjs), past which agy lets the call
+ * through (its hooks page; not measured). Past it the lift THROWS, and the gate asks, as past
  * `MAX_DEPTH`.
  */
 const MAX_STRINGS = 2000;

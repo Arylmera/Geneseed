@@ -7,7 +7,7 @@
  */
 import path from 'node:path';
 import { claudeHookShell, hookPrefix } from './shim.mjs';
-import { askDecision } from './hooks-prims.mjs';
+import { agDecision, askDecision } from './hooks-prims.mjs';
 import { LEARN_MODEL_RE, LEARN_SESSION } from './learn-command.mjs';
 import { consentRuleOn, ruleFlags } from './settings-core.mjs';
 
@@ -21,6 +21,17 @@ export const GATE_DOWN = askDecision('Geneseed gate error: the gate did not star
   + 'Safe choice: Deny, then run geneseed doctor.\n'
   + 'It asks because a gate that did not run cannot say this call is safe.\n'
   + 'If you allow it, this call runs with no check at all.').trimEnd();
+
+/**
+ * What the Antigravity gate's shell tail prints when the gate could not start: a `deny`
+ * (`agDecision`). Antigravity runs a user or workspace hook that fails to launch, exits non-zero,
+ * times out or prints invalid JSON as if it said nothing, PreToolUse included (its hooks page, read
+ * 2026-12-18), so without this a missing shim lets every call through unjudged. It is written into
+ * the command bare after `echo` under `cmd.exe` and between single quotes under `sh` (`hookGroups`),
+ * so it may hold none of `'$`%!^&|<>()`: `tests/unit/hook_form.test.mjs` holds it to that.
+ */
+export const AGY_GATE_DOWN = agDecision('deny', 'Geneseed gate error: the gate did not start, so '
+  + 'this call was refused. Run geneseed doctor, then geneseed rebuild-all.').trimEnd();
 
 /**
  * The tools Claude's PreToolUse `git-gate` group matches: every tool that runs a shell command, an
@@ -120,21 +131,32 @@ export function hookGroups(cfg, hookOpts, doctrines = null, excluded = [], host 
     // no SubagentStop (a subagent fires its own Stop), no PreCompact (no compaction event).
     // A gate verb sits on PreToolUse alone: on another event the payload has no tool call, and
     // the gate asks on every one (task 3 review, M1).
-    // No launch-failure tail on the gate, as on Bob, and none needed on Windows: a `PreToolUse`
-    // command that cannot launch failed the call there (`cmd` exited 1, the hook error was the
-    // tool result and the file was not written; docs/concepts/host-matrix.md, the 2026-11-29 row).
-    // POSIX launch failure and a hook that hangs are still unmeasured. NO `timeout`: nothing shows
-    // that `hooks.json` accepts the field (the agy notes and payload docs name none, and
-    // js/hosts/antigravity-payload.mjs calls agy's own timeout behaviour unmeasured), and an
-    // unknown key is a risk to the whole entry for no measured gain. `|| exit 0` on the others
-    // works under the `cmd /s /c` Antigravity runs hooks with on Windows (measured), and under sh.
+    // A GATE THAT CANNOT START MUST STILL SAY NO. Antigravity's hooks page (read 2026-12-18, agy
+    // 1.5.25; doc-graded, not measured) says a user or workspace hook that is missing, exits
+    // non-zero, times out or prints invalid JSON is logged and ignored, PreToolUse included: the
+    // call runs. (On 1.5.20 a gate that could not launch failed the call on Windows, measured
+    // 2026-11-29; agy 1.5.25 and 1.5.27 changed PreToolUse error handling since.) So the gate ends
+    // in a tail that prints `AGY_GATE_DOWN`, a `deny`, when the shim did not exit 0. The gate itself
+    // exits 0 on every path, its own load failure included (`agDecision` in the entry), so the tail
+    // fires only when the shell could not run it or its node: it never follows a verdict, and never
+    // turns an allow into a deny. Spelled for the shell agy runs a hook with: `cmd.exe` on Windows,
+    // where `echo` prints the text as is, and `sh` elsewhere. A HUNG gate is not covered: agy
+    // kills it at `timeout` and the call runs, a host limit no tail can reach.
+    // EVERY HANDLER STATES ITS BOUND, in seconds, the unit of the documented `timeout` (default 30):
+    // Claude Code's values and reasons (15 on the gate, 5 on `context`, 60 on `learn`, whose Stop
+    // runs the risk re-score's git calls; `hookGroups` below). The gate answers in well under a
+    // second, so 15 is margin for a loaded machine, not a wait: past it the call fails open.
+    // `|| exit 0` on the others works under the `cmd /s /c` agy runs hooks with on Windows
+    // (measured), and under sh.
     const a = ' --host antigravity';
+    const down = (hookOpts?.platform ?? process.platform) === 'win32'
+      ? ` || echo ${AGY_GATE_DOWN}` : ` || printf '%s' '${AGY_GATE_DOWN}'`;
     return {
-      SessionStart: [{ hooks: [{ type: 'command', command: `${run} context --root "${cfg}"${a} || exit 0` }] }],
+      SessionStart: [{ hooks: [{ type: 'command', command: `${run} context --root "${cfg}"${a} || exit 0`, timeout: 5 }] }],
       PreToolUse: [{ hooks: [{ type: 'command',
-        command: `${run} tool-gate --root "${cfg}"${a}${toolGateFlags(gates, doctrines, excluded)}` }] }],
+        command: `${run} tool-gate --root "${cfg}"${a}${toolGateFlags(gates, doctrines, excluded)}${down}`, timeout: 15 }] }],
       Stop: [{ hooks: [{ type: 'command', command: `${run} learn ${mem}${a}${lm}`
-        + `${doneGate === false ? ' --no-done-gate' : ''}${testNote === false ? ' --no-test-note' : ''} || exit 0` }] }],
+        + `${doneGate === false ? ' --no-done-gate' : ''}${testNote === false ? ' --no-test-note' : ''} || exit 0`, timeout: 60 }] }],
     };
   }
   if (host === 'bob') {

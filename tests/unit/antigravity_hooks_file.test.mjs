@@ -24,7 +24,7 @@
  */
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import test, { after } from 'node:test';
 import { fileURLToPath } from 'node:url';
@@ -38,7 +38,7 @@ import {
 } from '../../js/hosts/settings-antigravity.mjs';
 import { settingsIntegrityCheck } from '../../js/hosts/settings-core.mjs';
 import { GLOBAL_MANIFEST, liveRecordedHooks } from '../../js/hosts/hosts.mjs';
-import { installState } from '../../js/hosts/installs.mjs';
+import { antigravityHookPathProblems, installState } from '../../js/hosts/installs.mjs';
 import { hookRunnerEntry } from '../../js/hosts/shim.mjs';
 import { installDeactivate, installReactivate } from '../../js/maintain/deactivate.mjs';
 import { managedBlockRead } from '../../js/lib/managed-block-file.mjs';
@@ -266,6 +266,40 @@ test('a project emit wires .agents/hooks.json, records it, and never writes .age
   assert.ok(!existsSync(path.join(cfg, 'settings.json')));
   const [gone] = captureErr(() => settingsIntegrityCheck(path.join(cfg, 'hooks.json'), managed, 'absent'));
   assert.deepEqual(gone, []);
+});
+
+// DOCTOR'S STAT OF THE BAKED PATHS. agy runs a hook that cannot start as if it said nothing, so a
+// gone shim, or a gone node the shim names, leaves the gate denying every call through its tail.
+// The doctor arm reads the paths the live `hooks.json` commands bake and stats each: silent on a
+// healthy install, one line naming the node when the shim's runner is gone, one naming the shim
+// when the shim is gone. The shim is this file's shared one, so it is put back in `finally`.
+test('doctor names a gone shim or node baked into a live Antigravity hooks.json, and nothing on a healthy one', () => {
+  const repo = fresh('paths');
+  emit('antigravity', repo);
+  const targets = [['antigravity', 'project', repo]];
+  const cfg = path.join(repo, '.agents');
+  assert.deepEqual(antigravityHookPathProblems(targets), []);
+  const gate = liveRecordedHooks(cfg).find(([event]) => event === 'PreToolUse')[1].command;
+  const shim = /^"([^"]+)" tool-gate /.exec(gate)?.[1];
+  assert.ok(shim && existsSync(shim), gate);
+  const body = readFileSync(shim, 'utf8');
+  const deadNode = path.join(sb.path, 'no-such-node');
+  try {
+    writeFileSync(shim, body.replace(`"${hookRunnerEntry().runner}"`, `"${deadNode}"`));
+    const noNode = antigravityHookPathProblems(targets);
+    assert.equal(noNode.length, 1, noNode.join('\n'));
+    assert.ok(noNode[0].startsWith(`[hooks] ${cfg}: hooks.json runs its hooks through ${deadNode}, which does not exist`), noNode[0]);
+    writeFileSync(shim, body);
+    renameSync(shim, `${shim}.away`);
+    const noShim = antigravityHookPathProblems(targets);
+    assert.equal(noShim.length, 1, noShim.join('\n'));
+    assert.ok(noShim[0].startsWith(`[hooks] ${cfg}: hooks.json runs its hooks through ${shim}, which does not exist`), noShim[0]);
+  } finally {
+    if (existsSync(`${shim}.away`)) renameSync(`${shim}.away`, shim);
+    writeFileSync(shim, body);
+  }
+  // Another host's install is not this arm's: the same repo read as Bob says nothing.
+  assert.deepEqual(antigravityHookPathProblems([['bob', 'project', repo]]), []);
 });
 
 test('deactivate unwires hooks.json, reactivate wires it again, and neither creates settings.json', () => {

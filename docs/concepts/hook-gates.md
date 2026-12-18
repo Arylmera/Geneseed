@@ -52,7 +52,7 @@ What was checked against each host itself is in [What is verified](host-matrix.m
 - `PreToolUse`, matcher `*` → `geneseed-hook tool-gate`, the same fused gate as Bob's, reading Antigravity's payload. Every ask is a `force_ask`, and the [ownership](ownership.md) gate is a `deny`, once.
 - `Stop` → `geneseed-hook learn`: the done gate (a `continue`, only when the turn ended with `terminationReason` `NO_TOOL_CALL`), the [change report](hooks.md#the-change-report) and the distil.
 
-A `PreToolUse` command that cannot run fails the tool call there, so the gate fails closed rather than open. See [Install for Google Antigravity](../guides/install-antigravity.md).
+Antigravity lets a tool call through when a hook cannot run, so the gate's command ends in a shell tail that prints a `deny` when the gate does not start: it fails closed rather than open. A gate that hangs past its `timeout` still lets the call through. See [Install for Google Antigravity](../guides/install-antigravity.md).
 
 ## The hook shim
 
