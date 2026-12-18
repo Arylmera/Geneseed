@@ -268,17 +268,17 @@ test('a skill is byte-identical across the Claude and OpenCode global emits', ()
 });
 
 test('a user-only skill renders disable-model-invocation; an ordinary one does not', () => {
-  // The marker is `<!-- invocation: user -->` in the source spec. `teach` carries it, and
-  // so does `quiz`, its alias — a drill a human runs on themselves, never self-triggered —
-  // and `develop` does not. Asserted on the emitted SKILL.md, the artifact the host reads.
+  // The marker is `<!-- invocation: user -->` in the source spec. `teach` carries it — a
+  // drill a human runs on themselves, never self-triggered — and `develop` does not.
+  // Asserted on the emitted SKILL.md, the artifact the host reads.
   withDir((d) => {
     const cfg = path.join(d, 'dotclaude');
     globalEmit('claude', path.join(d, 'b-claude'), cfg);
-    const quiz = read(cfg, 'skills', 'quiz', 'SKILL.md');
+    const teach = read(cfg, 'skills', 'teach', 'SKILL.md');
     const develop = read(cfg, 'skills', 'develop', 'SKILL.md');
     // The key sits inside the frontmatter (the text between the first two `---` fences),
     // not the body. Split on either line ending: the writer uses the platform's.
-    const fm = quiz.split(/^---\r?\n/m)[1];
+    const fm = teach.split(/^---\r?\n/m)[1];
     assert.match(fm, /^disable-model-invocation: true\r?$/m);
     assert.doesNotMatch(develop, /disable-model-invocation/);
   });
@@ -316,62 +316,53 @@ test('a forked skill renders context: fork on the Claude dialect only', () => {
 
 test('a Bob emit gives a user-only skill a command and no SKILL.md at all (O2/R1)', () => {
   // Bob's skills page documents no model-invocation key (host-compat R1) — unlike Claude
-  // Code, there is no frontmatter that hides `quiz` from the model's `use_skill` catalogue.
-  // So Bob gets no `skills/quiz/` folder at all; `.bob/commands/quiz.md` is the only way
-  // `/quiz` (or anything else) reaches it, exactly as `develop` (not user-only) still gets
+  // Code, there is no frontmatter that hides `teach` from the model's `use_skill` catalogue.
+  // So Bob gets no `skills/teach/` folder at all; `.bob/commands/teach.md` is the only way
+  // `/teach` (or anything else) reaches it, exactly as `develop` (not user-only) still gets
   // a normal `skills/develop/SKILL.md` and no command.
   withDir((d) => {
     const cfg = path.join(d, 'dotbob-useronly');
     globalEmit('bob', path.join(d, 'bundle-uo'), cfg);
-    assert.ok(!fs.existsSync(path.join(cfg, 'skills', 'quiz')),
+    assert.ok(!fs.existsSync(path.join(cfg, 'skills', 'teach')),
       'Bob must not get a user-only SKILL.md — the model would see it, R1');
     assert.ok(fs.existsSync(path.join(cfg, 'skills', 'develop', 'SKILL.md')),
       'an ordinary skill still gets its SKILL.md on Bob');
     assert.ok(!fs.existsSync(path.join(cfg, 'commands', 'develop.md')),
       'an ordinary (non-user-only, non-alias) skill gets no command');
-    const cmd = read(cfg, 'commands', 'quiz.md');
+    const cmd = read(cfg, 'commands', 'teach.md');
     assert.doesNotMatch(cmd, /disable-model-invocation/, 'no claim about an unverified key');
     assert.match(cmd, /^---\r?\ndescription: /);
   });
 });
 
-test('a Bob emit gives a merged skill\'s old names commands, not alias SKILL.md files', () => {
-  // `bruno`'s aliases (`bruno-test-writer`, `bruno-collection-generator`) got a duplicate,
-  // model-visible SKILL.md on Bob before this fix — `emit-claude.mjs` passed the literal
-  // string `host: 'claude'` into `writeNativeLayer`, so its `host === 'claude'` alias branch
-  // fired for Bob too (host-compat R1, the exact bug the OpenCode `permission.skill` work
-  // (Task 4) and `writeAliasCommands` already solved for OpenCode). `bobDialect` stops it;
-  // the same commands OpenCode gets now land in `.bob/commands/` instead.
+test('a Bob emit writes neither a command nor a SKILL.md for an alias retired at 6.9.0', () => {
+  // `bruno`'s old names (`bruno-test-writer`, `bruno-collection-generator`) were alias
+  // commands on Bob until their marker's release, 6.9.0; they are `RETIRED_ALIASES` now, so
+  // the emit writes nothing under either name. The target keeps its own real skill.
   withDir((d) => {
     const cfg = path.join(d, 'dotbob-alias');
     globalEmit('bob', path.join(d, 'bundle-alias'), cfg);
     for (const alias of ['bruno-test-writer', 'bruno-collection-generator']) {
-      assert.ok(!fs.existsSync(path.join(cfg, 'skills', alias)),
-        `Bob must not get an alias SKILL.md for ${alias}`);
-      const cmd = read(cfg, 'commands', `${alias}.md`);
-      assert.match(cmd, /^---\r?\ndescription: "Alias of bruno, removed in 6\.9\.0\."\r?\n---\r?\n\r?\n/);
+      assert.ok(!fs.existsSync(path.join(cfg, 'skills', alias)), `Bob got a SKILL.md for ${alias}`);
+      assert.ok(!fs.existsSync(path.join(cfg, 'commands', `${alias}.md`)), `Bob got a command for ${alias}`);
     }
     assert.ok(fs.existsSync(path.join(cfg, 'skills', 'bruno', 'SKILL.md')),
-      'the alias TARGET still gets its own real skill');
+      'the former alias TARGET still gets its own real skill');
   });
 });
 
-test('a Bob uninstall removes its alias/user-only commands, manifest-owned like everything else', () => {
+test('a Bob uninstall removes its user-only commands, manifest-owned like everything else', () => {
   withDir((d) => {
     const cfg = path.join(d, 'dotbob-uninstall');
     globalEmit('bob', path.join(d, 'bundle-un'), cfg);
-    assert.ok(fs.existsSync(path.join(cfg, 'commands', 'quiz.md')),
+    assert.ok(fs.existsSync(path.join(cfg, 'commands', 'teach.md')),
       'the emit wrote no user-only command, so its removal below would prove nothing');
-    assert.ok(fs.existsSync(path.join(cfg, 'commands', 'bruno-test-writer.md')),
-      'the emit wrote no alias command, so its removal below would prove nothing');
     const owned = new Set(readJson(cfg, GLOBAL_MANIFEST).owned);
-    assert.ok(owned.has('commands/quiz.md'));
-    assert.ok(owned.has('commands/bruno-test-writer.md'));
+    assert.ok(owned.has('commands/teach.md'));
 
     captured(() => uninstallGlobal(cfg, false, 'bob'));
 
-    assert.ok(!fs.existsSync(path.join(cfg, 'commands', 'quiz.md')));
-    assert.ok(!fs.existsSync(path.join(cfg, 'commands', 'bruno-test-writer.md')));
+    assert.ok(!fs.existsSync(path.join(cfg, 'commands', 'teach.md')));
     assert.ok(!fs.existsSync(path.join(cfg, GLOBAL_MANIFEST)));
   });
 });
@@ -380,7 +371,7 @@ test('a Bob re-emit prunes the old alias/user-only SKILL.md the pre-fix bug wrot
   + 'not double-wire the (always matcher-less) PreToolUse group', () => {
   // Simulates upgrading a REAL pre-this-task install: `emit-claude.mjs` used to pass the
   // literal `host: 'claude'` into `writeNativeLayer` for Bob too, so a first emit back then
-  // wrote `skills/bruno-test-writer/SKILL.md` and `skills/quiz/SKILL.md` (both manifest-owned,
+  // wrote `skills/bruno-test-writer/SKILL.md` and `skills/teach/SKILL.md` (both manifest-owned,
   // both model-visible). Forge that exact state on top of a CURRENT emit, then re-emit with
   // today's code and check both halves of the fix round survive together: the stale files are
   // pruned (ownership no longer covers them, current code never writes them) and the
@@ -392,24 +383,25 @@ test('a Bob re-emit prunes the old alias/user-only SKILL.md the pre-fix bug wrot
     globalEmit('bob', out, cfg);
 
     const staleAlias = path.join(cfg, 'skills', 'bruno-test-writer', 'SKILL.md');
-    const staleUserOnly = path.join(cfg, 'skills', 'quiz', 'SKILL.md');
+    const staleUserOnly = path.join(cfg, 'skills', 'teach', 'SKILL.md');
     fs.mkdirSync(path.dirname(staleAlias), { recursive: true });
     fs.writeFileSync(staleAlias, '---\nname: bruno-test-writer\ndescription: "Alias of bruno."\n'
       + 'disable-model-invocation: true\n---\n\nOLD ALIAS SKILL\n');
     fs.mkdirSync(path.dirname(staleUserOnly), { recursive: true });
-    fs.writeFileSync(staleUserOnly, '---\nname: quiz\ndescription: "Test what you know."\n'
+    fs.writeFileSync(staleUserOnly, '---\nname: teach\ndescription: "Test what you know."\n'
       + 'disable-model-invocation: true\n---\n\nOLD USER-ONLY SKILL\n');
     const man = readJson(cfg, GLOBAL_MANIFEST);
-    man.owned.push('skills/bruno-test-writer/SKILL.md', 'skills/quiz/SKILL.md');
+    man.owned.push('skills/bruno-test-writer/SKILL.md', 'skills/teach/SKILL.md');
     fs.writeFileSync(path.join(cfg, GLOBAL_MANIFEST), JSON.stringify(man));
 
     globalEmit('bob', out, cfg);
 
     assert.ok(!fs.existsSync(staleAlias), 'the pre-fix alias SKILL.md was not pruned');
     assert.ok(!fs.existsSync(staleUserOnly), 'the pre-fix user-only SKILL.md was not pruned');
-    assert.ok(fs.existsSync(path.join(cfg, 'commands', 'bruno-test-writer.md')),
-      'the replacement command is missing');
-    assert.ok(fs.existsSync(path.join(cfg, 'commands', 'quiz.md')),
+    // `bruno-test-writer` is a retired alias since 6.9.0: nothing replaces it.
+    assert.ok(!fs.existsSync(path.join(cfg, 'commands', 'bruno-test-writer.md')),
+      'a retired alias got a command');
+    assert.ok(fs.existsSync(path.join(cfg, 'commands', 'teach.md')),
       'the replacement command is missing');
 
     const settings = readJson(cfg, 'settings', 'settings.json');

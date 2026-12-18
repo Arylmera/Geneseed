@@ -686,10 +686,27 @@ export function aliasDescription(stem, text) {
  * rendered, whose heading names the former target (`isRendered`, `staleRetired`). So
  * `skillAliases` serves them beside the live markers, and the old render is moved aside like any
  * retired alias's. `grill-me` left `brainstorm` because the user keeps a grill-me skill of
- * their own, and an alias folder under that name collides with it.
+ * their own, and an alias folder under that name collides with it. The rest reached the release
+ * their markers named (`removed in 6.9.0`), and the doctor refuses a marker that is due.
  */
 export const RETIRED_ALIASES = {
   'grill-me': 'brainstorm',
+  'bruno-collection-generator': 'bruno',
+  'bruno-test-writer': 'bruno',
+  'domain-modeling': 'codebase-design',
+  'ci-fix': 'debug',
+  slides: 'deck',
+  presentation: 'deck',
+  'deps-audit': 'dependencies',
+  migrate: 'dependencies',
+  'repo-map': 'document-project',
+  'opencode-theme': 'geneseed',
+  'git-archaeology': 'git-history',
+  'git-rescue': 'git-history',
+  pipeline: 'parallel-agents',
+  workflow: 'parallel-agents',
+  'consolidate-memory': 'rule',
+  quiz: 'teach',
 };
 
 /**

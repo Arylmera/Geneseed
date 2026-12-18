@@ -1,7 +1,6 @@
 # {{SKILL}}: codebase-design
 
 > {{DESC_CODEBASE_DESIGN}}
-<!-- aliases: domain-modeling; removed in 6.9.0 -->
 
 {{CREDIT:mattpocock-skills:skills/engineering/codebase-design/SKILL.md}}
 

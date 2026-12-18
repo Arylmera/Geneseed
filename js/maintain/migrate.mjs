@@ -139,8 +139,8 @@ function foldPreview(rows) {
  * fingerprint — because an alias is a plain word and such a folder may be the user's own.
  *
  * The candidate names come from what git history already settled and the source still records —
- * `RETIRED_SKILL_IDS` and the `aliases:` markers — because the CLI may not spawn `git`. A live
- * skill is never a candidate (`teach` is live, `quiz` is its alias), and a path the manifest
+ * `RETIRED_SKILL_IDS`, `RETIRED_ALIASES` and the `aliases:` markers — because the CLI may not spawn
+ * `git`. A live skill is never a candidate (`teach` is live, `quiz` was its alias), and a path the manifest
  * owns is not one either — the ordinary prune handles it.
  */
 export function orphanFindings(cfg, owned, opts = {}) {

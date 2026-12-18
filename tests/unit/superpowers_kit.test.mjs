@@ -4,8 +4,8 @@
 // Written out, not recorded. The rules this file holds, each with the sentence that states it:
 //   1. KIT ON ships the five members, KIT OFF ships none of them, and nothing else moves. The four
 //      expected skill lists below (Claude Code and OpenCode, each way) are typed out in full, so a
-//      skill added to the core must be added here on purpose. Claude Code also lists `ci-fix`, the
-//      user-only alias folder of `debug`, which exists only while `debug` does.
+//      skill added to the core must be added here on purpose. Since 6.9.0 retired every alias,
+//      Claude Code lists the same skills as OpenCode.
 //   2. NO RENDERED FILE LINKS A SKILL OR AGENT THE BUILD DOES NOT SHIP, in either state, on either
 //      host. With the kit off a core link to a member becomes the plugin's skill in the host's
 //      spelling (`superpowers:<name>` on Claude Code, the bare name on OpenCode) and plain text on
@@ -41,12 +41,10 @@ const OPENCODE_OFF = ['adhd', 'brick-forge', 'bruno', 'codebase-design', 'commit
   'ownership', 'parallel-agents', 'ponytail', 'profile', 'prose', 'prototype',
   'refactor', 'release', 'research', 'roast-me', 'rule', 'security-audit', 'ship', 'skill-forge', 'teach',
   'token-report', 'wayfinder', 'wiki', 'worktree'];
-// Claude Code adds the user-only alias folders of its merged skills.
-const CLAUDE_OFF = [...OPENCODE_OFF, 'bruno-collection-generator', 'bruno-test-writer', 'consolidate-memory',
-  'deps-audit', 'domain-modeling', 'git-archaeology', 'git-rescue', 'migrate', 'opencode-theme',
-  'pipeline', 'quiz', 'repo-map', 'workflow'].sort();
+// Claude Code wrote a user-only alias folder per merged skill's old name until 6.9.0 retired them.
+const CLAUDE_OFF = [...OPENCODE_OFF].sort();
 const OPENCODE_ON = [...OPENCODE_OFF, ...MEMBERS].sort();
-const CLAUDE_ON = [...CLAUDE_OFF, ...MEMBERS, 'ci-fix'].sort();
+const CLAUDE_ON = [...CLAUDE_OFF, ...MEMBERS].sort();
 
 const skillsOf = (cfg) => fs.readdirSync(path.join(cfg, 'skills')).filter((n) => !n.startsWith('_')).sort();
 const read = (...p) => fs.readFileSync(path.join(...p), 'utf8');
