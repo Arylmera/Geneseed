@@ -99,6 +99,7 @@ export const TWINS = [
   ['line', 'NAME_RE', 'js/hosts/usage.mjs', plugin('guard')],
   ['line', 'WIKI_NAMES', 'js/lib/machine-dir.mjs', plugin('guard')],
   ['line', 'WIKI_NAMES', 'js/lib/machine-dir.mjs', plugin('context')],
+  ['line', 'SESSION_NONE', 'js/hosts/hooks-context.mjs', plugin('context')],
   ['line', 'GENESEED_GITIGNORE', 'js/hosts/geneseed-dir.mjs', plugin('workflow')],
   ['line', 'GENESEED_GITIGNORE', 'js/hosts/geneseed-dir.mjs', 'adapters/opencode/workflows/_runtime.js'],
   // The fs-only git readers: a plugin can no more spawn git than import gitref.mjs.

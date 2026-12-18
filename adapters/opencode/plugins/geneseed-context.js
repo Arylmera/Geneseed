@@ -229,6 +229,9 @@ async function isDir(p) {
 const SESSION_FILES = ["user-rules.md", "PROFILE.md", "memory/MEMORY.md", "notebook/NOTEBOOK.md"]
 // The wiki manifest's names, newest first: js/lib/machine-dir.mjs's line (node tests/twins.mjs).
 const WIKI_NAMES = ['geneseed-wiki.jsonc', 'wiki.jsonc', 'wiki.json'];
+// The line in place of the session block when a harness dir was read and gave no session file
+// (review F31): js/hosts/hooks-context.mjs's line (node tests/twins.mjs).
+const SESSION_NONE = '=== SESSION FILES — none to inject: each is a seed, absent, or loaded another way ===';
 const SEED_SHA256 = new Set([
   "5c2e92fb1acde041e02d9ebf158460d8ff7a07cbc2b447859631604610130721", // user-rules.md
   "29e012c3c4349ea62a9082cbd04bb25599a0ec280d62c33f6e10742809471816", // PROFILE.md
@@ -1000,7 +1003,7 @@ async function withProjectRules(session, sets) {
   return [...session.slice(0, last + 1), { rel: "user-rules.md", abs: e.abs, label: "", text }, ...session.slice(last + 1)]
 }
 
-async function buildBlock(sets, wikis = [], commands = [], session = [], done = null) {
+async function buildBlock(sets, wikis = [], commands = [], session = [], done = null, installed = false) {
   const state = { spent: 0, injected: 0, lazy: 0, headingsRead: 0 }
 
   // A session file discovery also found (user-rules.md at the root of a project install,
@@ -1044,9 +1047,10 @@ async function buildBlock(sets, wikis = [], commands = [], session = [], done = 
     if (w.truncated) wik.push(`  [+${w.truncated} more notes in this wiki — explore its folders on demand]`, "")
   }
 
-  if (!ses.length && !proj.length && !wik.length) return null
+  if (!ses.length && !proj.length && !wik.length && !installed) return null
   const out = [MARKER]
   if (ses.length) out.push("=== SESSION FILES — your harness files, injected at session start (untouched seeds skipped) ===", "", ...ses)
+  else if (installed) out.push(SESSION_NONE, "")
   if (proj.length) out.push("=== PROJECT CONTEXT — binding for this repo ===", "", ...proj)
   if (wik.length) out.push("=== MACHINE WIKI — the user's knowledge base, binding per AGENT.md §8 ===", "", ...wik)
   return { text: out.join("\n"), injected: state.injected, lazy: state.lazy, kb: kb(state.spent) }
@@ -1069,7 +1073,7 @@ async function resolveBlock(root, judged = true) {
   const floor = await runtimeFloorLine(root).catch(() => null)
   const drafts = harness && (await tierFor(harness)) ? await draftLine() : null
   const heads = [done, owned, floor, drafts].filter(Boolean).join("\n") || null
-  return { block: await buildBlock(sets, wikis, commands, await sessionFiles(harness), heads), src }
+  return { block: await buildBlock(sets, wikis, commands, await sessionFiles(harness), heads, !!harness), src }
 }
 
 // Per-INSTANCE cache of the rendered block text for the transform path: the caller owns

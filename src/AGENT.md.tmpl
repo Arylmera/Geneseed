@@ -34,6 +34,8 @@ harness was not read.
 skipped) and the `eager` entries of `context.json`. If no `=== SESSION FILES ===` or
 `=== PROJECT CONTEXT ===` block is in your context, read them yourself first:
 `{{PATH_RULES}}`{{TIER_DEF}}, `{{ROOT_PROFILE}}`, `{{ROOT_MEMORY}}/MEMORY.md`, then §6's index, §8's wiki file, `{{AT_HARNESS}}context.json`.
+A `=== SESSION FILES — none to inject` line means the hook ran and found nothing: skip
+these reads. A dispatched agent (a sub-agent or a worker) skips them too.
 If the block marks a file as cut, or leaves one out, read that file yourself.
 
 **Response voice.** {{VOICE}} It sets tone and vocabulary only: the section layout, rule

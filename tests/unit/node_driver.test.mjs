@@ -537,18 +537,19 @@ test('an emitted hook command actually runs, and is silent where it should be', 
     assert.equal(proc.status, 0,
       `an emitted hook command failed to run:\n  ${command}\n`
       + `  stderr: ${(proc.stderr ?? '').trim().slice(0, 300)}`);
-    assert.ok((proc.stdout ?? '').trim().length > 0,
-      'the emitted hook ran but printed nothing — Geneseed\'s hooks signal through stdout, so a '
-      + `silent one is a disabled one:\n  ${command}`);
+    assert.ok((proc.stdout ?? '').includes('# out'),
+      'the emitted hook ran but did not print the install\'s README — Geneseed\'s hooks signal '
+      + `through stdout, so one that prints nothing of the install is a disabled one:\n  ${command}`);
 
-    // THE CONTROL, and it is what makes the assertion above mean anything. The context hook
-    // stands down silently when cwd is not a Geneseed install (project-bypasses-global), so run
-    // from anywhere else it exits 0 with an empty stdout — the exact shape of the disabled hook
-    // this test exists to detect. Measured, after the reference's first version failed that way.
+    // THE CONTROL, and it is what makes the assertion above mean anything. Run from a directory
+    // with no docs, the context hook finds nothing to load: it exits 0 and prints only the
+    // session sentinel (this install has no session file, review F31), never the README. So the
+    // README above is evidence that the hook read the install's directory, not only that it ran.
     const elsewhere = runHook(command, sb.path, env);
     assert.equal(elsewhere.status, 0, 'the context hook must stand down quietly, not fail');
-    assert.equal((elsewhere.stdout ?? '').trim(), '',
-      'the context hook spoke from a directory that is not an install, so "it printed something" '
+    assert.equal((elsewhere.stdout ?? '').trim(),
+      '=== SESSION FILES — none to inject: each is a seed, absent, or loaded another way ===',
+      'the context hook printed more than the sentinel from a directory with no docs, so the README '
       + 'above is not evidence that it found the install');
   } finally {
     sb.cleanup();

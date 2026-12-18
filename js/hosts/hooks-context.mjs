@@ -859,6 +859,12 @@ function agyCarrier(file, text) {
  */
 const SESSION_TITLE = '=== SESSION FILES — your harness files, injected at session start '
   + '(untouched seeds skipped) ===';
+// The line in place of the session block when the hook read an install and found no session file
+// to inject (review F31): the carrier's **Session start** paragraph accepts it, so the model does
+// not re-read files the hook already judged empty. It opens like SESSION_TITLE, so a carrier
+// emitted before this line existed reads it as the block. The OpenCode context plugin holds a copy
+// (`tests/twins.mjs`): edit this one, then `node tests/twins.mjs --write`.
+export const SESSION_NONE = '=== SESSION FILES — none to inject: each is a seed, absent, or loaded another way ===';
 // The sub-agent's banner (`subagentRules`): the user's rules alone, under their own title.
 export const USER_RULES_TITLE = '=== USER RULES — the user\'s standing rules; obey them as you obey the Dictates ===';
 
@@ -1279,7 +1285,9 @@ export function cmdContext(args) {
   // built `--no-ownership-gate` carries `Ownership gate: off` and gets no line.
   const owned = gitRoot && !gateOff('Ownership gate') ? ownershipLine(gitRoot) : null;
   const drafts = hookRoot && (readsTier(hookRoot, host) || projectReadsTier(carrier)) ? draftLine() : null;
-  const heads = [done, owned, gitRoot && runtimeFloorLine(gitRoot), drafts, copyNote].filter(Boolean);
+  // An install read and no session file left: the sentinel stands where the session block would.
+  const none = hookRoot && !session.length ? SESSION_NONE : null;
+  const heads = [done, owned, gitRoot && runtimeFloorLine(gitRoot), drafts, copyNote, none].filter(Boolean);
   if (!session.length && !eager.length && !lazy.length) {
     err(`[context] nothing to load for ${root} `
       + '(no docs discovered, no manifest entries).\n');

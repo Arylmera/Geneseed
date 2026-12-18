@@ -71,6 +71,7 @@ import net from 'node:net';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { SESSION_NONE } from '../js/hosts/hooks-context.mjs';
 import { HOST_PACKAGES } from './helpers/host_packages.mjs';
 import { homeOverrides, makeSandbox, RELOCATION_VARS } from './helpers/sandbox.mjs';
 
@@ -410,8 +411,13 @@ function cleanupCall(major, { bin, home, env, work }) {
 
 // The debug log's record of SessionStart running our context hook. Claude Code writes the hook's
 // output inside a quoted string (`\n` escaped), OpenClaude writes it raw: allow both. Claude
-// 2.1.296 also labels the stream (`stderr:`), 2.1.283 did not.
-const SESSION_START_OK = /Hook SessionStart:startup \(SessionStart\) success:(?:\\n|\s)*(?:std(?:out|err):(?:\\n|\s)*)?\[context\]/;
+// 2.1.296 also labels the stream (`stderr:`), 2.1.283 did not. The output opens with a `[context]`
+// line or, when the install has nothing to inject, with the session sentinel (`SESSION_NONE`):
+// both are ours alone. Only its ASCII head is matched, as the debug log may escape the dash after it.
+const SESSION_START_OK = /Hook SessionStart:startup \(SessionStart\) success:(?:\\n|\s)*(?:std(?:out|err):(?:\\n|\s)*)?(?:\[context\]|=== SESSION FILES )/;
+if (!SESSION_NONE.startsWith('=== SESSION FILES ')) {
+  throw new Error(`host_canary: SESSION_START_OK matches the sentinel's head, which SESSION_NONE no longer starts with: ${SESSION_NONE}`);
+}
 const SESSION_START_BAD = /Hook SessionStart:startup \(SessionStart\) (?:error|failed|non-blocking error)[^\n]{0,300}/;
 
 function checkClaudeEngine({ emit, configVar, configDir, doctor }) {
@@ -447,7 +453,7 @@ function checkClaudeEngine({ emit, configVar, configDir, doctor }) {
     const bad = log.match(SESSION_START_BAD)?.[0];
     if (bad) problems.push(`SessionStart hook failed: ${bad}`);
     else if (!SESSION_START_OK.test(log)) {
-      problems.push(`SessionStart never ran our context hook (no "SessionStart ... success: [context]" in ${log ? 'the debug log' : 'an empty debug log'})`);
+      problems.push(`SessionStart never ran our context hook (no "SessionStart ... success: [context]" or session sentinel in ${log ? 'the debug log' : 'an empty debug log'})`);
     }
     return { problems, summary: `settings accepted, SessionStart ran the context hook${doctor ? ', doctor clean' : ''}` };
   };
