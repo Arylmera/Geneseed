@@ -52,6 +52,9 @@ which the context hook then leaves out of its budget while the copy is current
   a learn trigger, so a user-level `$GENESEED_LLM` naming another vendor spends that vendor's
   quota on each `agy` turn.
 - **Not installed.** `/oldname` alias skills and user-only skills (the host has no hidden-skill
-  flag). Agent `model` and `effort` overrides are ignored.
+  flag). One exception, `AGY_MODEL_INVOCABLE` in `js/hosts/native.mjs`: learn-mode is installed
+  as an ordinary skill, because the carrier tells the model to follow it while
+  `.geneseed/learn.md` is active (decision Q4, 2026-12-18). Agent `model` and `effort` overrides
+  are ignored.
 - **No canary.** `agy` is not on npm. What was checked, and when:
   [What is verified](../../docs/concepts/host-matrix.md#what-is-verified).

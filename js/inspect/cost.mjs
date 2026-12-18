@@ -129,8 +129,8 @@ function listedChars(file, fallbackName, hidden = () => false) {
  * by name, so nothing is skipped. Bob documents no such key: nothing is skipped either.
  */
 function userOnlyTest(host, root) {
-  // Antigravity is not listed: it installs no user-only skills at all (no hidden-skill flag), so
-  // nothing in its layer is hidden from the model by name.
+  // Antigravity is not listed: it installs no user-only skills (no hidden-skill flag) except
+  // `AGY_MODEL_INVOCABLE`, written as ordinary skills, so nothing in its layer is hidden by name.
   if (host === 'claude' || host === 'openclaude') {
     return (_name, fm) => fm.get('disable-model-invocation') === 'true';
   }
