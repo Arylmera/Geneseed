@@ -29,6 +29,7 @@ import { comparePaths } from '../lib/paths.mjs';
 import { sourceReleaseVersion } from '../build/version.mjs';
 import { aliasDescription, aliasesOf, kitMembers, loadKits } from '../build/source.mjs';
 import { lstripNewlines } from '../lib/managed-block-file.mjs';
+import { writesAlias } from './reserved-names.mjs';
 import {
   firstBlockquote, isUserInvokedOnly, skillDescription, stripSkillBodyLinks, pointSideFiles,
   pushOverrideLines,
@@ -102,7 +103,7 @@ const AGENT_OVERRIDES_STUB = {
  */
 export const COMMAND_SET = {
   commit: 'commit', plan: 'plan', 'code-review': 'geneseed-code-review',
-  'review-response': 'review-response', ship: 'ship', debug: 'debug', research: 'research',
+  'review-response': 'review-response', land: 'land', debug: 'debug', research: 'research',
 };
 
 /** Mirrors `_build_emit.PONYTAIL_COMMAND_BODY`. */
@@ -379,11 +380,13 @@ export function writeCommandLayer(cfg, items, commandDir, claim = (_dest) => tru
  * (Task 4) — it keeps its SKILL.md and does not need a second, command-shaped copy.
  */
 export function writeAliasCommands(cfg, items, commandDir, claim = (_dest) => true,
-  skillDirOf = siblingSkillDir(commandDir), alsoUserOnly = false) {
+  skillDirOf = siblingSkillDir(commandDir), alsoUserOnly = false, host = 'opencode') {
   const written = [];
   for (const [stem, text] of topLevelSkills(cfg, items)) {
     const body = commandBody(text, stem, skillDirOf(stem));
-    const names = alsoUserOnly && isUserInvokedOnly(text) ? [...aliasesOf(text), stem] : aliasesOf(text);
+    // An alias the host keeps for itself is not written there (`writesAlias`).
+    const aliases = aliasesOf(text).filter((a) => writesAlias(host, a));
+    const names = alsoUserOnly && isUserInvokedOnly(text) ? [...aliases, stem] : aliases;
     for (const name of names) {
       const dest = path.join(commandDir, `${name}.md`);
       if (!claim(dest)) continue;

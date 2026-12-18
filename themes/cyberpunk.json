@@ -74,7 +74,7 @@
   "DESC_SKILL_FORGE": "Compile, patch, merge, or decommission a program.",
   "DESC_WORKTREE": "Jack a task into its own sandbox, a fresh worktree.",
   "DESC_HANDOFF": "Pass the deck: dump state so a fresh runner picks up.",
-  "DESC_SHIP": "Push it live: open a PR or merge the verified branch.",
+  "DESC_LAND": "Push it live: open a PR or merge the verified branch.",
   "DESC_RELEASE": "Cut a release: version, changelog and tag in sync.",
   "DESC_INGEST": "Rip a PDF, Office or web document to markdown.",
   "DESC_RESEARCH": "Pull the answer off the net, every claim cross-checked.",

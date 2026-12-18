@@ -197,7 +197,7 @@
     { "query": "Démolis mon idée : remplacer tous nos tests par des captures d'écran", "should_trigger": true },
     { "query": "Review my pull request before I merge it", "should_trigger": false }
   ],
-  "ship": [
+  "land": [
     { "query": "The change is committed and the tests pass, open the pull request", "should_trigger": true },
     { "query": "Everything is green on the branch, merge it", "should_trigger": true },
     { "query": "Commit the changes I just made to the parser", "should_trigger": false },

@@ -23,7 +23,7 @@ to be acted on; or the user wants a review criterion recorded ("add a review rul
    [commit {{SKILL}}](commit.md), on the pull request's own branch ({{DOCTRINE:consent-before-push}}) — then
    re-run the checks ({{LAW:verify-before-asserting}}). If the PR has auto-merge armed, disarm it
    before you push the fixes (the commit {{SKILL}}'s push step says how), then re-arm through the
-   [ship {{SKILL}}](ship.md) on the new head.
+   [land {{SKILL}}](land.md) on the new head.
 6. Surface anything the review missed that you noticed while addressing it.
 7. Upgrade the review itself. A finding that recurs, a criterion the user asks for, or a
    defect a review should have caught becomes a rule in the nearest `REVIEW.md` above the

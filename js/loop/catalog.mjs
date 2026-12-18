@@ -19,7 +19,7 @@ import { readdirSync } from 'node:fs';
 import path from 'node:path';
 import { readText, isFile, isDir } from '../lib/fs.mjs';
 import { frontmatter } from '../hosts/memory-files.mjs';
-import { SRC, stripAuthorNotes } from '../build/source.mjs';
+import { RENAMED_SKILLS, SRC, stripAuthorNotes } from '../build/source.mjs';
 import { checkGraph } from './graph.mjs';
 import { machineDir } from '../lib/machine-dir.mjs';
 
@@ -54,7 +54,10 @@ export function parseBrick(text, origin) {
     problems.push(`${name}: effect must be read or mutate, not ${JSON.stringify(effect)}`);
   }
   const agent = get('agent') || null;
-  const skill = get('skill') || null;
+  // A renamed skill's old id (`RENAMED_SKILLS`) names the new one: a brick written for `ship`
+  // still finds `land`, the skill it meant.
+  const named = get('skill') || null;
+  const skill = named && (RENAMED_SKILLS[named] ?? named);
   if (!agent === !skill) problems.push(`${name}: exactly one of agent or skill`);
   const outcomes = get('outcomes').split(',').map((s) => s.trim()).filter(Boolean);
   if (!outcomes.length) problems.push(`${name}: outcomes is empty`);

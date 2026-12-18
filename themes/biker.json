@@ -74,7 +74,7 @@
   "DESC_SKILL_FORGE": "Forge, tune, merge, or scrap a move.",
   "DESC_WORKTREE": "Wrench on a task in its own bay, a fresh worktree.",
   "DESC_HANDOFF": "Snapshot the state so a fresh rider takes the grips.",
-  "DESC_SHIP": "Roll it in: open a PR or merge the verified branch.",
+  "DESC_LAND": "Roll it in: open a PR or merge the verified branch.",
   "DESC_RELEASE": "Cut a release: version, roadbook entry and tag in sync.",
   "DESC_INGEST": "Bring a PDF, Office or web document into markdown.",
   "DESC_RESEARCH": "Find the answer on the open road, every claim proven.",

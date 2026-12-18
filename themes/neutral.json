@@ -74,7 +74,7 @@
   "DESC_SKILL_FORGE": "Author, sharpen, merge or retire a skill.",
   "DESC_WORKTREE": "Isolate a task in its own git worktree from a clean base.",
   "DESC_HANDOFF": "Snapshot task state so a fresh context can resume.",
-  "DESC_SHIP": "Open a pull request, or merge a verified branch.",
+  "DESC_LAND": "Open a pull request, or merge a verified branch.",
   "DESC_RELEASE": "Cut a release: version, changelog and tag in sync.",
   "DESC_INGEST": "Convert a PDF, Office or web document to markdown.",
   "DESC_RESEARCH": "Answer from the web, each claim checked against sources.",

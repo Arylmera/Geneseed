@@ -79,3 +79,15 @@ export function reservedOn(host, name, table = RESERVED_SKILL_NAMES) {
  * OpenClaude) or a command (OpenCode, Bob). Antigravity writes none: it has no hidden-skill flag.
  */
 export const ALIAS_HOSTS = Object.freeze(['claude', 'openclaude', 'opencode', 'bob']);
+
+/**
+ * THE ONE PREDICATE for an alias on a host: the emit writes `alias` on `host` only when the host
+ * writes aliases at all and does not keep the name for itself. An alias under a reserved name would
+ * not answer `/<alias>` there, so it is skipped on that host and written everywhere else: `ship`,
+ * the old name of `land`, is reserved by Claude Code and still an alias on OpenClaude, OpenCode and
+ * Bob. The Claude-dialect folder writer (`writeNativeLayer`, js/hosts/native.mjs), the command writer
+ * (`writeAliasCommands`, js/hosts/opencode.mjs) and the doctor (`reservedNameProblems`) all read it.
+ */
+export function writesAlias(host, alias, table = RESERVED_SKILL_NAMES) {
+  return ALIAS_HOSTS.includes(host) && !reservedOn(host, alias, table);
+}

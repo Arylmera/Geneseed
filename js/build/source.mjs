@@ -710,6 +710,18 @@ export const RETIRED_ALIASES = {
 };
 
 /**
+ * Skills RENAMED, old id -> new id: the same skill under a new name, not a merge. Its old name is an
+ * alias of the new one (`<!-- aliases: -->`, then `RETIRED_ALIASES`), and its notes follow it: a
+ * skill reads `skill-notes/<its id>.md`, so the lessons kept under the old id would go unread. The
+ * next emit merges them into the new id's file (`renameSkillNotes`, js/build/notes-migrate.mjs).
+ * Renames only: a merged skill's notes are about another body, and an alias name may be the
+ * user's own skill (`grill-me`). `ship` became `land` because Claude Code reserves `ship`.
+ */
+export const RENAMED_SKILLS = Object.freeze({
+  ship: 'land',
+});
+
+/**
  * Every declared alias -> the skill that declares it, then each `RETIRED_ALIASES` entry no
  * marker declares. First declaration wins; the doctor names a duplicate.
  */

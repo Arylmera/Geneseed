@@ -1,6 +1,7 @@
-# {{SKILL}}: ship
+# {{SKILL}}: land
 
-> {{DESC_SHIP}}
+> {{DESC_LAND}}
+<!-- aliases: ship; removed in 6.10.0 -->
 
 {{CREDIT:mattpocock-skills-2509:skills/engineering/pr/SKILL.md}}
 
@@ -18,7 +19,7 @@ request or merge the branch.
 2. Review the change before anyone else sees it: run the
    [geneseed-code-review {{SKILL}}](geneseed-code-review.md) on the branch diff (dispatch the
    [reviewer {{AGENT}}](../{{DIR_AGENTS}}/reviewer.md) for a large one). Any `blocking`
-   finding stops the ship until it is fixed, and every **Set aside:** line is ruled on
+   finding stops the landing until it is fixed, and every **Set aside:** line is ruled on
    before pushing.
 3. Confirm the branch carries only this change's commits and is rebased/updated on
    the base branch; resolve any divergence before opening.

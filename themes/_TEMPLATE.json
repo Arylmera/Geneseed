@@ -74,7 +74,7 @@
   "DESC_SKILL_FORGE": "<one-line description: author, sharpen, merge, or retire a skill — reuse first, trigger tested, every satellite registered>",
   "DESC_WORKTREE": "<one-line description: isolate a task in its own git worktree from a clean base, integrate through the normal gate, remove when merged>",
   "DESC_HANDOFF": "<one-line description: snapshot task state so a fresh context can resume in one read>",
-  "DESC_SHIP": "<one-line description: open a PR with a structured body, or finish and merge a branch>",
+  "DESC_LAND": "<one-line description: open a PR with a structured body, or finish and merge a branch>",
   "DESC_RELEASE": "<one-line description: cut a release — bump, changelog, tag, kept in sync>",
   "DESC_INGEST": "<one-line description: convert a PDF/Office/web doc into clean markdown before reading>",
   "DESC_RESEARCH": "<one-line description: answer from the open web, verifying each claim against independent sources>",

@@ -20,6 +20,7 @@ import { isUtf8 } from 'node:buffer';
 import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { NOTES_DIRS } from '../lib/machine-dir.mjs';
+import { RENAMED_SKILLS } from './source.mjs';
 import { normcase } from '../lib/paths.mjs';
 import { relPosix } from '../lib/text.mjs';
 import { isFile } from '../hosts/hooks-prims.mjs';
@@ -94,6 +95,56 @@ export function migrateProjectNotes(cfgDir, projectRoot, say = (s) => process.st
   }
   for (const { rel, why } of report.kept) {
     say(`[geneseed] notes: kept ${rel} where it is, not merged into ${relPosix(projectRoot, target) || target}/ (${why}); merge it by hand\n`);
+  }
+  return report;
+}
+
+/**
+ * A renamed skill's notes, carried to its new id (`RENAMED_SKILLS`, js/build/source.mjs). A skill
+ * reads `skill-notes/<its id>.md`, so after `ship` became `land` the lessons in `ship.md` would go
+ * unread. Each `<notesRoot>/skill-notes/<old>.md` is merged into `<new>.md` with the same no-loss
+ * merge as above (no cap, a line already there is not added twice, read back before the move), and
+ * the old file then moves aside into `<notesRoot>/archived-skill-notes/<stamp>/`. A file that cannot
+ * be merged stays where it was, named in one line. A second run finds nothing to move.
+ *
+ * `notesRoot` is the folder that holds `skill-notes/`: the machine tier's `notes/` (on a canonical
+ * global emit, `foldOnEmit`) or a project's `notebook/` (on a project emit).
+ */
+export function renameSkillNotes(notesRoot, renames = RENAMED_SKILLS, say = (s) => process.stdout.write(s)) {
+  const report = { moved: [], kept: [], archived: [] };
+  const dir = path.join(notesRoot, 'skill-notes');
+  const merged = [];
+  for (const [from, to] of Object.entries(renames)) {
+    const src = path.join(dir, `${from}.md`);
+    if (!isFile(src)) continue;
+    const dst = path.join(dir, `${to}.md`);
+    try {
+      const text = readUtf8(src);
+      const done = withLock(dst, () => {
+        const next = mergeNotesText(existsSync(dst) ? readUtf8(dst) : '', text);
+        if (next !== null) writeFileSync(dst, next, 'utf8');
+        return true;
+      });
+      if (done !== true) throw new Error('the notes file stayed locked');
+      const have = linesOf(readUtf8(dst));
+      if ([...linesOf(text)].some((l) => !have.has(l))) throw new Error(`skill-notes/${to}.md does not hold every line`);
+      merged.push([from, to]);
+    } catch (e) {
+      report.kept.push({ rel: `skill-notes/${from}.md`, why: e.message });
+    }
+  }
+  if (merged.length) {
+    const dest = archiveStore(dir, (_store, into) => {
+      mkdirSync(into, { recursive: true });
+      for (const [from] of merged) renameSync(path.join(dir, `${from}.md`), path.join(String(into), `${from}.md`));
+    }, path.join(notesRoot, 'archived-skill-notes'));
+    report.archived.push(dest);
+    report.moved.push(...merged.map(([from, to]) => `${from} -> ${to}`));
+    say(`[geneseed] notes: renamed skill notes in ${notesRoot} (${report.moved.join(', ')}); `
+      + `the old files are set aside in ${dest}\n`);
+  }
+  for (const { rel, why } of report.kept) {
+    say(`[geneseed] notes: kept ${path.join(notesRoot, rel)} where it is, not merged into its renamed skill's notes (${why}); merge it by hand\n`);
   }
   return report;
 }

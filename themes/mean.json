@@ -74,7 +74,7 @@
   "DESC_SKILL_FORGE": "Author, sharpen, merge, or retire a drill.",
   "DESC_WORKTREE": "Isolate a task in its own git worktree. Hands off others'.",
   "DESC_HANDOFF": "Snapshot the state so the next poor soul picks it up.",
-  "DESC_SHIP": "Ship it: a PR or a merge, once it's actually verified.",
+  "DESC_LAND": "Ship it: a PR or a merge, once it's actually verified.",
   "DESC_RELEASE": "Cut a release: version, changelog and tag. Skip none.",
   "DESC_INGEST": "Turn a PDF, Office or web document into markdown.",
   "DESC_RESEARCH": "Find the answer in the wild; prove each claim before citing.",

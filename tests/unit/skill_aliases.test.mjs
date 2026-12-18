@@ -25,7 +25,7 @@ import path from 'node:path';
 import { test } from 'node:test';
 
 import {
-  RETIRED_ALIASES, RETIRED_SKILL_IDS, SRC, aliasRemovalOf, aliasesOf, resolveSkillNames, skillAliases,
+  RENAMED_SKILLS, RETIRED_ALIASES, RETIRED_SKILL_IDS, SRC, aliasRemovalOf, aliasesOf, knownSkillIds, resolveSkillNames, skillAliases,
 } from '../../js/build/source.mjs';
 import { parseDriverArgs } from '../../js/build/driver.mjs';
 import { excludedSkillsOfDir } from '../../js/hosts/installs.mjs';
@@ -313,4 +313,20 @@ test('every live alias names a removal version this package has not reached', ()
     const text = read(path.join(SRC, 'skills', f));
     if (aliasesOf(text).length) assert.match(aliasRemovalOf(text) ?? '', /^\d+\.\d+\.\d+$/, f);
   }
+});
+
+// A RENAME is an alias whose target is the same skill under a new id: every `RENAMED_SKILLS` entry's
+// old id is an alias of the new one (live while it is announced, `RETIRED_ALIASES` after), the new id
+// is a live skill, and the old id is not. Today the one rename is `ship` -> `land`, with `ship` a live
+// alias until 6.10.0.
+test('every rename maps an alias of a live skill to that skill', () => {
+  assert.deepEqual(RENAMED_SKILLS, { ship: 'land' });
+  const live = knownSkillIds();
+  const aliases = skillAliases();
+  for (const [from, to] of Object.entries(RENAMED_SKILLS)) {
+    assert.ok(live.includes(to), `${to} is no live skill`);
+    assert.ok(!live.includes(from), `${from} is still a live skill`);
+    assert.equal(aliases.get(from), to, `${from} is no alias of ${to}`);
+  }
+  assert.equal(aliasRemovalOf(read(path.join(SRC, 'skills', 'land.md'))), '6.10.0');
 });

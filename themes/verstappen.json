@@ -74,7 +74,7 @@
   "DESC_SKILL_FORGE": "Build, tune, merge, or retire a setup.",
   "DESC_WORKTREE": "Run a task in its own garage, a fresh worktree.",
   "DESC_HANDOFF": "Snapshot the state so a fresh driver takes the wheel.",
-  "DESC_SHIP": "Take the flag: open a PR or merge the verified branch.",
+  "DESC_LAND": "Take the flag: open a PR or merge the verified branch.",
   "DESC_RELEASE": "Cut a release: version, debrief and tag in sync.",
   "DESC_INGEST": "Bring a PDF, Office or web document into markdown.",
   "DESC_RESEARCH": "Find the answer on the open circuit, every claim proven.",

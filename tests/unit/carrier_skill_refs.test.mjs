@@ -122,9 +122,9 @@ for (const row of HOSTS) {
     const out = outOf(row.host);
     const named = namedSkills(carrierText(out, row), universe);
     // The scan must find something to check: every carrier names learn-mode (the Ownership text
-    // and the learning-mode line) and the ship, rule and skill-forge skills. If the theme word or
+    // and the learning-mode line) and the land, rule and skill-forge skills. If the theme word or
     // the carrier wording changes, an empty scan would pass by itself.
-    for (const n of ['learn-mode', 'ship', 'rule', 'skill-forge']) assert.ok(named.includes(n), `${row.host}: ${n} not found in ${named}`);
+    for (const n of ['learn-mode', 'land', 'rule', 'skill-forge']) assert.ok(named.includes(n), `${row.host}: ${n} not found in ${named}`);
     assert.deepEqual(dangling(out, row, universe), [], `${row.host}: carrier names skills the host does not install`);
   });
 }

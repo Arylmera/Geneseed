@@ -460,8 +460,8 @@ test('the primary and command layers are emitted only when their env vars ask fo
   assert.deepEqual(added, [
     '.opencode/agents/orchestrator.md',
     '.opencode/command/commit.md',
+    '.opencode/command/land.md',
     '.opencode/command/research.md',
-    '.opencode/command/ship.md',
   ], 'the opt-in layers no longer add exactly the primary agent and the three commands');
   // And nothing is REMOVED by turning them on: these layers add, they do not replace.
   assert.deepEqual(off.filter((f) => !on.includes(f)), [],
@@ -496,12 +496,12 @@ test("a user's own command/ and orchestrator file survive the opt-in emit and th
       assert.match(err, new RegExp(`kept your existing ${rel}`), `${rel} was kept silently`);
     }
     // The positive control: the commands the user did NOT have are still Geneseed's.
-    assert.ok(owned.includes('command/ship.md'));
+    assert.ok(owned.includes('command/land.md'));
     quiet(() => installUninstall(d, 'opencode', 'project', 'keep'));
     for (const [p, body] of Object.entries(mine)) {
       assert.equal(read(p), body, `uninstall deleted or changed the user's ${p}`);
     }
-    assert.ok(!existsSync(path.join(d, '.opencode', 'command', 'ship.md')),
+    assert.ok(!existsSync(path.join(d, '.opencode', 'command', 'land.md')),
       'uninstall left a command Geneseed did write');
   });
 });

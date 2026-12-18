@@ -26,7 +26,8 @@ import { relPosix } from '../lib/text.mjs';
 import { LEARN_MODEL_RE, LEARN_SESSION, learnCommandFor } from '../hosts/learn-command.mjs';
 import { assertSourceComplete, phaseLog, ensureMemoryStore } from './bundle.mjs';
 import { foldOnEmit } from './fold.mjs';
-import { migrateProjectNotes } from './notes-migrate.mjs';
+import { migrateProjectNotes, renameSkillNotes } from './notes-migrate.mjs';
+import { projectNotesDir } from '../hosts/spec-feedback.mjs';
 import { pruneRetiredSkills } from './retired-skills.mjs';
 import {
   claimAndWrite, globalMemory, globalNotebook, shipLeanLaws, stripCapabilityLinks,
@@ -207,7 +208,7 @@ export function emitClaudeRender(cfg, job) {
   const { nAgents, nSkills, written } = writeNativeLayer(
     items, path.join(cfgDir, 'agents'), path.join(cfgDir, 'skills'),
     loadAgentOverrides(cfgDir),
-    { host: 'claude', bobDialect: isBob, agyDialect: isAgy, oldOwned, cfg: cfgDir, src: cfg.src, skillDirOf, claim,
+    { host: 'claude', installHost: host, bobDialect: isBob, agyDialect: isAgy, oldOwned, cfg: cfgDir, src: cfg.src, skillDirOf, claim,
       // Claude Code, OpenClaude and Antigravity route by tier; Bob's agents take no model.
       tiers: cfg.tiers === 'auto' && !isBob ? { map: loadTierMap(cfgDir), env: process.env, host } : null });
   for (const p of written) owned.push(relPosix(cfgDir, p));
@@ -218,7 +219,7 @@ export function emitClaudeRender(cfg, job) {
   // OpenCode built for its own alias problem is exactly the right shape, reused as-is.
   if (isBob) {
     const commandDir = path.join(cfgDir, 'commands');
-    for (const p of writeAliasCommands(cfg, items, commandDir, claim, skillDirOf, true)) {
+    for (const p of writeAliasCommands(cfg, items, commandDir, claim, skillDirOf, true, 'bob')) {
       owned.push(relPosix(cfgDir, p));
     }
   }
@@ -228,7 +229,10 @@ export function emitClaudeRender(cfg, job) {
   const nbStatus = globalNotebook(cfgDir, items, out, cfg.src);
   ensureNotebookIndex(path.join(cfgDir, 'notebook'));
   // A project's notes live in `<repo>/notebook` now, whatever the host (js/build/notes-migrate.mjs).
-  if (scope === 'project') migrateProjectNotes(cfgDir, path.dirname(cfgDir));
+  if (scope === 'project') {
+    migrateProjectNotes(cfgDir, path.dirname(cfgDir));
+    renameSkillNotes(projectNotesDir(path.dirname(cfgDir)));
+  }
   // context.json too: the root names it as the project's own manifest, and until 2026-10 this
   // emit never seeded one — the bundle and OpenCode did — so §9 pointed at a file that was not
   // there. The context hook reads it from this dir (`resolveContextSets`' last candidate).

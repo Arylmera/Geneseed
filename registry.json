@@ -379,6 +379,13 @@
       "added": "2026-06-07",
       "last_verified": "2026-09-06"
     },
+    "skills/land": {
+      "status": "approved",
+      "version": "1.0.0",
+      "owner": "Guillaume Lemer",
+      "added": "2026-06-07",
+      "last_verified": "2026-09-06"
+    },
     "skills/learn-mode": {
       "status": "approved",
       "version": "1.0.0",
@@ -511,13 +518,6 @@
       "owner": "Guillaume Lemer",
       "added": "2026-09-06",
       "last_verified": "2026-10-13"
-    },
-    "skills/ship": {
-      "status": "approved",
-      "version": "1.0.0",
-      "owner": "Guillaume Lemer",
-      "added": "2026-06-07",
-      "last_verified": "2026-09-06"
     },
     "skills/skill-forge": {
       "status": "approved",

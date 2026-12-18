@@ -74,7 +74,7 @@
   "DESC_SKILL_FORGE": "Draw up, sharpen, merge, or retire a play.",
   "DESC_WORKTREE": "Run a task on its own practice field, a fresh worktree.",
   "DESC_HANDOFF": "Hand off cleanly: snapshot the state for a fresh player.",
-  "DESC_SHIP": "Make the call: open a PR or merge the verified branch.",
+  "DESC_LAND": "Make the call: open a PR or merge the verified branch.",
   "DESC_RELEASE": "Ship the release: version, recap and tag in sync.",
   "DESC_INGEST": "Bring a PDF, Office or web document into markdown.",
   "DESC_RESEARCH": "Work the scouting report, every claim confirmed.",

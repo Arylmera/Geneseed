@@ -471,7 +471,7 @@ test('a global uninstall removes what it owns and keeps the memory store', () =>
     // Sanity FIRST: a removal test against a tree that was never installed passes by
     // describing an absence nobody created.
     assert.ok(fs.statSync(path.join(cfg, 'AGENT.md')).isFile());
-    assert.ok(fs.statSync(path.join(cfg, 'skills', 'ship', 'SKILL.md')).isFile());
+    assert.ok(fs.statSync(path.join(cfg, 'skills', 'land', 'SKILL.md')).isFile());
     assert.ok(fs.statSync(path.join(cfg, 'memory')).isDirectory());
     const agentMd = path.join(cfg, 'AGENT.md').split(path.sep).join('/');
     assert.ok(instructionsOf(cfg).includes(agentMd), JSON.stringify(instructionsOf(cfg)));

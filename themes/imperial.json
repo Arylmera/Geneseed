@@ -74,7 +74,7 @@
   "DESC_SKILL_FORGE": "Forge, sharpen, merge, or retire a rite.",
   "DESC_WORKTREE": "Wall a task off in its own worktree from a clean base.",
   "DESC_HANDOFF": "Inscribe the work's state so a fresh mind takes the watch.",
-  "DESC_SHIP": "Send the finished work to the gate: a PR or a merge.",
+  "DESC_LAND": "Send the finished work to the gate: a PR or a merge.",
   "DESC_RELEASE": "Proclaim a version: number, chronicle and tag in accord.",
   "DESC_INGEST": "Render a PDF, Office or web document into markdown.",
   "DESC_RESEARCH": "Seek the answer in the wider world, every claim proven.",

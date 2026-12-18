@@ -74,7 +74,7 @@
   "DESC_SKILL_FORGE": "Inscribe, sharpen, merge, or retire a spell.",
   "DESC_WORKTREE": "Work a task in its own warded circle, a fresh worktree.",
   "DESC_HANDOFF": "Pass the working: inscribe its state for a fresh mind.",
-  "DESC_SHIP": "Send the working forth: a PR, or a merge once proven.",
+  "DESC_LAND": "Send the working forth: a PR, or a merge once proven.",
   "DESC_RELEASE": "Cut a release: version, chronicle and tag in accord.",
   "DESC_INGEST": "Transmute a PDF, Office or web document into markdown.",
   "DESC_RESEARCH": "Seek the answer in the wider lore, every claim proven.",

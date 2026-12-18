@@ -40,6 +40,7 @@ import { claimLeaf, ownedState } from './owned.mjs';
 // mutating it away leaves the parity gate green — correctly, there is no reachable behaviour to
 // detect. Kept because a spec author adding a leading blank line is one commit from needing it.
 import { lstripNewlines } from '../lib/managed-block-file.mjs';
+import { writesAlias } from './reserved-names.mjs';
 
 /** What a folder skill writes where it needs its own directory — see `writeNativeLayer`. */
 const SKILL_DIR_PLACEHOLDER = '<this-skill-directory>';
@@ -1018,6 +1019,10 @@ export function writeNativeLayer(items, agentsDir, skillsDir, overrides = null, 
   // `--tiers auto`: `{ map, env, host }` (`loadTierMap`, the build env, the real host: Claude Code,
   // OpenClaude or OpenCode), else null — no tier line. Bob's agents take no model at all.
   tiers = null,
+  // The install's real host, where `host` names only the dialect: `claude` is Claude Code's,
+  // OpenClaude's, Bob's and Antigravity's. An alias the real host reserves is not written
+  // (`writesAlias`): Claude Code keeps `ship`, OpenClaude does not.
+  installHost = host,
 } = {}) {
   const ov = overrides || {};
   if (bobDialect) warnBobIgnored(ov);
@@ -1162,6 +1167,7 @@ export function writeNativeLayer(items, agentsDir, skillsDir, overrides = null, 
       const aliasBody = skillDirOf ? body : stripSkillBodyLinks(
         pointSideFiles(lstripNewlines(text), stem, `${SKILL_DIR_PLACEHOLDER}/../${stem}`));
       for (const alias of aliasesOf(text)) {
+        if (!writesAlias(installHost, alias)) continue;
         const aliasDest = path.join(skillsDir, alias, 'SKILL.md');
         if (!claim(aliasDest)) continue;
         write(aliasDest, `---\nname: ${alias}\ndescription: ${jsonDumps(aliasDescription(stem, text))}\n`
