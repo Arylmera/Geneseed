@@ -102,7 +102,7 @@ sequenceDiagram
 |---|---|---|---|---|---|
 | NFR-001 | No runtime dependencies. | 0 installed; vendored only | `tests/unit/dependency_policy.test.mjs` | ✅ | `js/vendor/` |
 | NFR-002 | The hook is cheap: it loads on every tool call. | Paid on every tool call | Measured by the probe in `AGENTS.md`, which holds the current figure; no automated budget found, `⚠ to confirm` | ◐ | `bin/geneseed-hook.mjs` |
-| NFR-003 | Context hook output stays under the host's cap. | 9 000 characters | `OUTPUT_BUDGET` | ✅ | `js/hosts/hooks-context.mjs` |
+| NFR-003 | Context hook output stays under the host's cap. | 9 000 characters; 20 000 on OpenClaude | `HOOK_BUDGET` | ✅ | `js/hosts/hooks-context.mjs` |
 | NFR-004 | The rules file stays within its size ceiling. | One ceiling per footprint, lean and full, set by `CARRIER_CEILING` | `tests/unit/emit_smoke.test.mjs` | ✅ | `js/inspect/cost.mjs` |
 | NFR-005 | The generator and hook path cannot spawn beyond what is declared. | No `child_process` on the generator; two spawn sites on the hook path (`learn`'s model CLI, `loss.mjs`'s one `git` read) | Closure walks | ✅ | `tests/unit/hook_cli.test.mjs` |
 | NFR-006 | The upgrade doctor gate is bounded. | 300 s | A timeout reports a gate that did not finish | ✅ | `js/maintain/update.mjs` |

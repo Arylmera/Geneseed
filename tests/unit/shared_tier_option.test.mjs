@@ -28,7 +28,7 @@ import { installProfile, setupBuildArgs } from '../../js/build/generate.mjs';
 import { diffCollect } from '../../js/inspect/diff.mjs';
 import { statusLines } from '../../js/inspect/status.mjs';
 import { SHARED_TIER_BENEFIT, alwaysOnCost, sharedTierCost, sharedTierFigure } from '../../js/inspect/cost.mjs';
-import { OUTPUT_BUDGET, cmdContext, sessionFiles, sessionStartSize } from '../../js/hosts/hooks-context.mjs';
+import { HOOK_BUDGET, OUTPUT_BUDGET, cmdContext, sessionFiles, sessionStartSize } from '../../js/hosts/hooks-context.mjs';
 import { GLOBAL_MANIFEST } from '../../js/hosts/hosts.mjs';
 import { appendAgentLesson } from '../../js/hosts/memory-files.mjs';
 import { sharedTierOfDir } from '../../js/hosts/installs.mjs';
@@ -382,8 +382,9 @@ test('--help, the console and the docs quote the trade sentences cost.mjs writes
 
 // The sentence writes the budget out for people; the hook spends the constant. One can move alone.
 test('the cost sentence names the budget the hook spends', () => {
-  const spelled = String(OUTPUT_BUDGET).replace(/\B(?=(\d{3})+$)/g, ' ');
-  assert.ok(sharedTierCost().includes(`fixed at ${spelled} characters`), sharedTierCost());
+  const spell = (n) => String(n).replace(/\B(?=(\d{3})+$)/g, ' ');
+  // Both figures the budget table holds for a project with the tier: Claude Code's, and OpenClaude's.
+  assert.ok(sharedTierCost().includes(`fixed at ${spell(OUTPUT_BUDGET)} characters (${spell(HOOK_BUDGET.openclaude)} on OpenClaude)`), sharedTierCost());
 });
 
 test('the token figure: characters over four, rounded to 100, with a space before the thousands; empty says null', () => {
@@ -512,7 +513,8 @@ test('a settings file the wiring cannot touch is reported, and the fold does not
 // The console's measure answers as each host's own hook would, and a daemon keeps serving after
 // it. Hand count: block title and blank 99; the 34-character shared head 36, the 31-character
 // tier rule 33, a blank 2; the 37-character `host: bob` head 39, `mine` 6, a blank 2 = 217.
-// Without the tier: 99, the 25-character plain head 27, 6, 2 = 134.
+// Without the tier: 99, the 25-character plain head 27, 6, 2 = 134. The budget is each host's own
+// (`HOOK_BUDGET`): 9 000 for Bob, 20 000 for OpenClaude, whose hook output is not cut.
 test('the session-start measure reads as the named host and leaves no host behind', () => {
   const w = world(false);
   try {
@@ -521,7 +523,7 @@ test('the session-start measure reads as the named host and leaves no host behin
     fs.writeFileSync(path.join(w.gcfg, 'user-rules.md'), 'mine\n');
     capture(() => cmdContext({ root: w.gcfg }));
     assert.deepEqual(sessionStartSize(w.gcfg, 'bob'), { chars: 217, budget: 9000, cut: false });
-    assert.deepEqual(sessionStartSize(w.gcfg, 'openclaude'), { chars: 134, budget: 9000, cut: false });
+    assert.deepEqual(sessionStartSize(w.gcfg, 'openclaude'), { chars: 134, budget: 20000, cut: false });
     assert.deepEqual(sessionFiles(w.gcfg).map((s) => s.label), ['shared', 'host: claude']);
   } finally { w.restore(); }
 });

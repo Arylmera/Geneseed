@@ -196,8 +196,8 @@ its row, and a figure still read off a project install set as the default (a sug
 names that install once two or more are active. A *Needs you*
 suggestion about a shared file or the shared memory store appears once and names no harness.
 
-The Loaded every turn card also shows the session-start hook output against its 9 000-character
-budget, measured without project context, for the install whose content was cut, else the
+The Loaded every turn card also shows the session-start hook output against its host's budget
+(9 000 characters, 20 000 on OpenClaude), measured without project context, for the install whose content was cut, else the
 largest. It turns amber at 85% of the budget or whenever content was cut, and Needs you adds one
 suggestion at the same point.
 

@@ -175,7 +175,28 @@ function withoutImported(session, host, carrierFile, carrierText) {
 // layers spend first, the project layer before the host's and the host's before the shared one
 // (`rulesText`), so the shared tail is what the budget cuts first. The other session files spend
 // next, in `SESSION_FILES` order, each leaving the floor of the floor files after it.
-export const OUTPUT_BUDGET = 9000;
+//
+// THE ONE TABLE of budgets per host (`budgetFor` reads it). 9 000 where the host cuts a longer hook
+// output, or where nobody has read that it does not. OpenClaude does not: 0.39.0 (`dist/cli.mjs`,
+// read not run) wraps a SessionStart hook's plain stdout whole in one system reminder, and pushes a
+// SubagentStart `additionalContext` whole; its only 10 000 cut (`MAX_HOOK_OUTPUT_LENGTH`) is on
+// UserPromptSubmit, a verb this hook does not print on. Its 20 000 is the user's whole tier measured
+// untruncated (13 151 characters, 2026-12-18) with room for its growth and the repo's docs (review F2,
+// user decision Q5 a). Bob documents no cap either, but nobody has read its source for one, and its
+// global install already carries the rules in a copy. A missing host reads as `claude`.
+export const HOOK_BUDGET = Object.freeze({ claude: 9000, bob: 9000, openclaude: 20000, antigravity: 9000 });
+export const OUTPUT_BUDGET = HOOK_BUDGET.claude;
+// A positive whole number of characters, at most the host's table value: `GENESEED_CONTEXT_BUDGET`
+// can only lower a budget, so it can never reopen a host's cap.
+const BUDGET_RE = /^\d+$/;
+
+/** The budget of `host` (null reads as claude), lowered by `$GENESEED_CONTEXT_BUDGET` when it is valid. */
+export function budgetFor(host) {
+  const table = HOOK_BUDGET[host || 'claude'] ?? OUTPUT_BUDGET;
+  const raw = (process.env.GENESEED_CONTEXT_BUDGET || '').trim();
+  const asked = BUDGET_RE.test(raw) ? Number(raw) : 0;
+  return asked > 0 ? Math.min(asked, table) : table;
+}
 // The profile and the memory map are never the files the budget leaves out first (review F2): each
 // holds back what it needs, up to `SESSION_FLOOR` characters, head and blank line included, from
 // the rules and from every file that spends before it. The rules outrank both (rank 2 against 6),
@@ -1058,8 +1079,9 @@ export function sessionStartSize(hookRoot, host) {
   const [file, carrier] = installCarrierFile(hookRoot, emittedHost(host));
   const [session] = withoutRulesCopy(withoutImported(sessionFiles(hookRoot, emittedHost(host), carrier),
     emittedHost(host), file, carrier), emittedHost(host), hookRoot);
-  const { spent, cut } = renderPayload({ heads: [], session, eager: [], lazy: [], source: '', root: hookRoot });
-  return { chars: spent, budget: OUTPUT_BUDGET, cut };
+  const budget = budgetFor(emittedHost(host));
+  const { spent, cut } = renderPayload({ heads: [], session, eager: [], lazy: [], source: '', root: hookRoot, budget });
+  return { chars: spent, budget, cut };
 }
 
 /**
@@ -1096,13 +1118,13 @@ function subagentRules(root, hookRoot, host) {
   const line = fitJsonLine((budget) => {
     const { text } = renderPayload({ heads: [], session: rules, eager: [], lazy: [], source: '', root, title: USER_RULES_TITLE, budget });
     return JSON.stringify({ hookSpecificOutput: { hookEventName: 'SubagentStart', additionalContext: text } });
-  });
+  }, budgetFor(host));
   if (line) out(`${line}\n`);
   return 0;   // never converged: nothing, rather than a payload the host would cut
 }
 
 /**
- * The first line `make(budget)` returns that fits `OUTPUT_BUDGET` with its line end counted as
+ * The first line `make(budget)` returns that fits `cap` (the host's budget, `budgetFor`) with its line end counted as
  * two, or null. A JSON line runs over the text's budget because escaping adds a character per `"`,
  * `\` and line break, so each pass shrinks the budget by the overrun, scaled to the text (a budget
  * unit of escape-heavy text serializes to two or more). The render cuts at line breaks, so a few
@@ -1111,15 +1133,15 @@ function subagentRules(root, hookRoot, host) {
  * six passes crossed no line break, and the hook printed nothing, rules included. Twelve passes
  * reach far past any line, since the step at least doubles on each pass that changed nothing.
  */
-function fitJsonLine(make) {
-  let budget = OUTPUT_BUDGET;
+function fitJsonLine(make, cap) {
+  let budget = cap;
   let step = 0;
   let prev = -1;
   for (let pass = 0; pass < 12 && budget > 0; pass += 1) {
     const line = make(budget);
-    const over = line.length + 2 - OUTPUT_BUDGET;
+    const over = line.length + 2 - cap;
     if (over <= 0) return line;
-    const scaled = budget - Math.floor((budget * OUTPUT_BUDGET) / (line.length + 2));
+    const scaled = budget - Math.floor((budget * cap) / (line.length + 2));
     step = Math.max(1, scaled, line.length === prev ? step * 2 : 0);
     prev = line.length;
     budget -= step;
@@ -1137,7 +1159,7 @@ function fitJsonLine(make) {
  * shrink a CJK context three-fold on a cap the host has not shown to be byte-based.
  */
 function injectDocument(render) {
-  return fitJsonLine((budget) => JSON.stringify({ injectSteps: [{ systemMessage: { systemMessage: render(budget) } }] }));
+  return fitJsonLine((budget) => JSON.stringify({ injectSteps: [{ systemMessage: { systemMessage: render(budget) } }] }), budgetFor('antigravity'));
 }
 
 /**
@@ -1255,6 +1277,6 @@ export function cmdContext(args) {
 `);
     return 0;
   }
-  out(renderPayload({ heads, session, eager, lazy, source, root }).text);
+  out(renderPayload({ heads, session, eager, lazy, source, root, budget: budgetFor(host) }).text);
   return 0;
 }

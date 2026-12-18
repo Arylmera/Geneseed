@@ -24,7 +24,7 @@
  */
 import path from 'node:path';
 
-import { emittedHost, sessionFiles, tierSessionChars } from '../hosts/hooks-context.mjs';
+import { HOOK_BUDGET, emittedHost, sessionFiles, tierSessionChars } from '../hosts/hooks-context.mjs';
 import { carriersFor } from '../hosts/installs.mjs';
 import { frontmatter } from '../hosts/memory-files.mjs';
 import { listDir } from '../hosts/hooks-prims.mjs';
@@ -77,8 +77,11 @@ export const SKILL_LISTING_CEILING = 4_051;
  */
 export const SHARED_TIER_BENEFIT = 'This project sees your machine-wide rules, profile and memory map, so what you taught '
   + 'one tool or repo applies here too.';
+// A character budget as the sentence writes it, a space before the thousands: 9000 -> `9 000`.
+const spelled = (n) => String(n).replace(/\B(?=(\d{3})+$)/g, ' ');
 export const sharedTierCost = (figure = '1 500') => `About ${figure} tokens at every session start, growing with your rules. `
-  + 'The hook budget is fixed at 9 000 characters, and the tier loads before this project\'s docs, '
+  + `The hook budget is fixed at ${spelled(HOOK_BUDGET.claude)} characters (${spelled(HOOK_BUDGET.openclaude)} on OpenClaude), `
+  + 'and the tier loads before this project\'s docs, '
   + 'so a large tier can push them down to a lazy listing.';
 
 /**
