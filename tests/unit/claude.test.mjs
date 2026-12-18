@@ -2549,11 +2549,10 @@ test('rules over the whole share are cut with a line naming the file, across the
   assert.ok(out.length < 9000, `payload ${out.length} chars is over budget`);
 }));
 
-test('a full budget leaves one line per file it could not inject, and stays under the cap', () => withTier((t) => {
-  // Rules take the share, so every later layer has no room: each gets one line naming its file
-  // rather than a head with nothing under it. Eager docs and the listing still fit behind them.
-  // Keep two skipped session files here so long TMPDIR paths (e.g. acp-temp) do not push the
-  // non-map line into the count-fold tested right below.
+test('a full budget cuts PROFILE and MEMORY to their floor, names each cut file, and stays under the cap', () => withTier((t) => {
+  // Rules take the share, less the floor PROFILE.md and the memory map each hold back (review F2:
+  // before the floor, both were left out whole, each on a `not injected` line). So each keeps its
+  // head and is cut with a line naming its file. Eager docs and the listing still fit behind them.
   const big = `${'x'.repeat(99)}\n`.repeat(100);
   const map = path.join(t.tier.memory, 'MEMORY.md');
   t.put(path.join(t.repo, '.git', 'HEAD'), 'ref: refs/heads/main\n');
@@ -2564,7 +2563,9 @@ test('a full budget leaves one line per file it could not inject, and stays unde
   t.put(map, big);
   const out = t.context();
   for (const [rel, file] of [['PROFILE.md', path.join(t.cfg, 'PROFILE.md')], ['memory/MEMORY.md', map]]) {
-    assert.ok(out.includes(`[context] ${rel} not injected (session budget) — read ${file} on demand`), out);
+    assert.ok(out.includes(`----- ${rel}`), `${rel} was left out:
+${out}`);
+    assert.ok(out.includes(`[context] truncated (session budget) — read ${file} on demand`), out);
   }
   assert.ok(out.includes('- README.md (eager, but over the session budget'), out);
   assert.ok(out.length < 9000, `payload ${out.length} chars is over budget`);
@@ -2946,8 +2947,9 @@ test('the wiki walk does not follow a directory link', () => withTier((t) => {
   assert.ok(!out.includes('foreign.md'), `the walk crossed a link:\n${out}`);
 }));
 
-// The line per file the budget left out names the memory map even when the paths are so long that
-// the rest fold into a count: C12 owes the map's cut a line that names the file.
+// The memory map's cut is named by a line even when the paths are so long that the left-out files
+// fold into a count: C12 owes the map's cut a line that names the file. Since its floor (review F2)
+// the map is cut, not left out, so the line is its own `truncated` line, one per layer.
 test('a count line never replaces the memory map in the leftover listing', () => withTier((t) => {
   const deep = path.join('d'.repeat(100), 'e'.repeat(100), 'f'.repeat(100));
   const cfg = path.join(t.d, deep, 'cfg');
@@ -2961,7 +2963,9 @@ test('a count line never replaces the memory map in the leftover listing', () =>
   t.put(path.join(t.tier.rules), big);
   t.put(path.join(cfg, 'geneseed-wiki.jsonc'), manifestOf('W', t.d));
   const out = capturedOut(() => cmdContext({ root: cfg }))[1].replace(/\r\n/g, '\n');
-  assert.match(out, /\[context\] memory\/MEMORY\.md not injected/, out.slice(-1500));
+  for (const map of [path.join(t.tier.memory, 'MEMORY.md'), path.join(cfg, 'memory', 'MEMORY.md')]) {
+    assert.ok(out.includes(`[context] truncated (session budget) — read ${map} on demand`), out.slice(-1500));
+  }
 }));
 
 // Only a backtick fence was stripped before the import test, so an `@AGENTS.md` in a tilde fence or

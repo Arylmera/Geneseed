@@ -174,7 +174,7 @@ function withoutImported(session, host, carrierFile, carrierText) {
 // listed lazy), then the lazy listing, folded per directory and cut with a count. The user-rules
 // layers spend first, the project layer before the host's and the host's before the shared one
 // (`rulesText`), so the shared tail is what the budget cuts first. The other session files spend
-// next: the floor files first, then the rest in `SESSION_FILES` order.
+// next, in `SESSION_FILES` order, each leaving the floor of the floor files after it.
 export const OUTPUT_BUDGET = 9000;
 // The profile and the memory map are never the files the budget leaves out first (review F2): each
 // holds back what it needs, up to `SESSION_FLOOR` characters, head and blank line included, from
@@ -969,16 +969,15 @@ function renderPayload({ heads, session, eager, lazy, source, root, title = SESS
     push(title, '');
     // Each floor file holds back what it needs, up to `SESSION_FLOOR`, from every file that spends
     // before it. The rules then spend first, and among them the project layer first (`rulesText`).
-    // The floor files spend next, then the others in `SESSION_FILES` order. They print in `session`
-    // order whatever order they spent in.
+    // The other files spend next, in `SESSION_FILES` order, so the wiki still spends before the
+    // memory map (C12) but never into the map's floor.
     const floors = new Map(session.map((s) => [s, FLOOR_FILES.has(s.rel)
       ? Math.min(cost(sessionHead(s)) + cost(s.text) + cost(''), SESSION_FLOOR) : 0]));
     let held = [...floors.values()].reduce((a, b) => a + b, 0);
     const texts = rulesText(session, budget - reserve - spent - held);
     let used = spent;
     for (const [s, t] of texts) if (t !== null) used += cost(sessionHead(s)) + cost(t) + cost('');
-    const rest = session.filter((s) => !texts.has(s));
-    for (const s of [...rest.filter((r) => floors.get(r)), ...rest.filter((r) => !floors.get(r))]) {
+    for (const s of session.filter((r) => !texts.has(r))) {
       held -= floors.get(s);
       const head = sessionHead(s);
       const room = budget - reserve - used - held - cost(head) - cost('');
