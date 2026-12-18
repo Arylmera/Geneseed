@@ -1270,7 +1270,7 @@ const archivedSkills = (cfg) => (exists(cfg, 'archived-skills')
 const pruneLines = (out) => out.split(/\r?\n/).filter((l) => /^\[geneseed\] \w+: pruned retired skill /.test(l));
 const ownedOf = (cfg) => JSON.parse(read(cfg, '.geneseed-manifest.json')).owned;
 
-test('M6: claude-global moves an unowned old render aside, writes the alias, and a second emit does nothing', () => withHome((home) => {
+test('M6: claude-global moves an unowned old render aside, writes nothing back, and a second emit does nothing', () => withHome((home) => {
   const cfg = path.join(home, '.claude');
   seedSkill(cfg, 'repo-map', oldRender('repo-map'));
   const r = emit(home);
@@ -1280,9 +1280,9 @@ test('M6: claude-global moves an unowned old render aside, writes the alias, and
   assert.deepEqual(archivedSkills(cfg), ['repo-map']);
   const [stamp] = fs.readdirSync(path.join(cfg, 'archived-skills', 'repo-map'));
   assert.equal(read(cfg, 'archived-skills', 'repo-map', stamp, 'SKILL.md'), oldRender('repo-map'));
-  // The folder freed, the alias claim held in the same emit: the next one has nothing to add.
-  assert.match(read(cfg, 'skills', 'repo-map', 'SKILL.md'), /^description: "Alias of document-project, removed in 6\.9\.0\."/m);
-  assert.ok(ownedOf(cfg).includes('skills/repo-map/SKILL.md'));
+  // `repo-map` is a retired alias since 6.9.0: the folder is freed and nothing claims it again.
+  assert.ok(!exists(cfg, 'skills', 'repo-map'), 'a retired alias was written back');
+  assert.ok(!ownedOf(cfg).includes('skills/repo-map/SKILL.md'));
   const r2 = emit(home);
   assert.deepEqual(pruneLines(r2.stdout), [], r2.stdout);
   assert.deepEqual(fs.readdirSync(path.join(cfg, 'archived-skills', 'repo-map')), [stamp]);
@@ -1470,15 +1470,24 @@ test('M6: a live name and a manifest-owned folder are never candidates, rendered
   assert.deepEqual(split(['skills/repo-map/SKILL.md']), { prune: ['skills/quiz'], keep: [] });
 });
 
-test('M6: an alias folder the manifest owns is left to the emit, never archived', () => withHome((home) => {
+// An install from before 6.9.0 owns its alias folders (`skills/quiz/SKILL.md`, written by that
+// build and recorded in its manifest). Once the alias is retired, the rebuild's ordinary
+// manifest prune deletes it: an owned path is never archived, and nothing is written back.
+test('M6: an alias folder the manifest owns is removed by the rebuild once the alias retires, never archived', () => withHome((home) => {
   const cfg = path.join(home, '.claude');
   emit(home);
-  assert.ok(ownedOf(cfg).includes('skills/quiz/SKILL.md'), 'claude writes the quiz alias');
-  const before = read(cfg, 'skills', 'quiz', 'SKILL.md');
+  // Forge the 6.8 install: the alias render it wrote, owned by its manifest.
+  const old = '---\nname: quiz\ndescription: "Alias of teach, removed in 6.9.0."\n'
+    + 'disable-model-invocation: true\n---\n\n# Rite: teach\n\n> Old.\n';
+  seedSkill(cfg, 'quiz', old);
+  const man = JSON.parse(read(cfg, '.geneseed-manifest.json'));
+  man.owned.push('skills/quiz/SKILL.md');
+  fs.writeFileSync(path.join(cfg, '.geneseed-manifest.json'), JSON.stringify(man));
   const r = emit(home);
   assert.deepEqual(pruneLines(r.stdout), [], r.stdout);
   assert.deepEqual(archivedSkills(cfg), []);
-  assert.equal(read(cfg, 'skills', 'quiz', 'SKILL.md'), before);
+  assert.ok(!exists(cfg, 'skills', 'quiz'), 'the owned alias folder of a retired alias survived the rebuild');
+  assert.ok(!ownedOf(cfg).includes('skills/quiz/SKILL.md'));
 }));
 
 test('M6: migrate --dry-run says "would prune" for a render and "orphan" for the rest, and moves nothing', () => withHome((home) => {

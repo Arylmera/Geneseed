@@ -35,7 +35,7 @@ A **skill** is a repeatable workflow written as a markdown playbook: when it app
 | stage the right paths and write a focused commit | `commit` |
 | open a pull request, or finish and merge a branch | `ship` |
 | decide whether something is a standing rule or a fact to remember | `rule` |
-| be taught a topic, or quizzed on it (`/quiz` opens it too) | `teach` |
+| be taught a topic, or quizzed on it | `teach` |
 | have every reply lead with the next action and keep the state in view (ADHD mode) | `adhd` |
 
 The full list, with each description, is in the catalog.
@@ -46,8 +46,8 @@ Every skill ends with one beat of reflection: if a step misled or a step was mis
 
 ### Old names keep working
 
-When two skills merge, the old name still works as a slash command: `/deps-audit` runs `dependencies`, and `/ci-fix` runs `debug` (a skill of the [superpowers kit](superpowers-kit.md), so that alias exists only with the kit on). The old names are user-only, so the agent's list shows each skill once. Each old name is
-deprecated: its description names the release that removes it. An Antigravity install has no old names, for the same reason it leaves out user-only skills. If you had left out a skill that was later merged, a rebuild leaves out the merged skill instead. A skill removed with no replacement is dropped from that list, with a note.
+When two skills merge, the old name still works as a slash command for at least one minor release. The old names are user-only, so the agent's list shows each skill once. Each old name is
+deprecated: its description names the release that removes it. Release 6.9.0 removed the old names of the 2026 merges (`/deps-audit`, `/ci-fix`, `/quiz`, `/repo-map` and the rest): type the merged skill's name instead (`/dependencies`, `/debug`, `/teach`, `/document-project`). A rebuild deletes the old-name folders and commands it wrote. An Antigravity install has no old names, for the same reason it leaves out user-only skills. If you had left out a skill that was later merged, a rebuild leaves out the merged skill instead. A skill removed with no replacement is dropped from that list, with a note.
 
 ### What they cost
 

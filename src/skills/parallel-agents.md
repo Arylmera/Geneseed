@@ -1,7 +1,6 @@
 # {{SKILL}}: parallel-agents
 
 > {{DESC_PARALLEL_AGENTS}}
-<!-- aliases: pipeline, workflow; removed in 6.9.0 -->
 
 {{CREDIT:superpowers:skills/subagent-driven-development/SKILL.md}}
 

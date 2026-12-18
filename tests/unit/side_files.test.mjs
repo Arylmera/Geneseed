@@ -214,25 +214,21 @@ function withCommands(fn) {
 }
 
 // Which files carry a pointer, per host family, in a default build: the core skills with side
-// files (document-project, factory, parallel-agents, rule) and the aliases of three of them
-// (repo-map, consolidate-memory; pipeline and workflow, of parallel-agents), on the Claude dialect (alias skills), on OpenCode
-// (alias commands, `command/`) and on Bob (alias commands too, host-compat O2/R1 — but `commands/`,
-// Bob's own documented folder name). The superpowers kit adds brainstorm and debug and debug's alias
-// ci-fix, and OpenCode's opt-in `/debug` command (a second block below, kit on). Each pointer must
+// files (document-project, factory, parallel-agents, rule). Their aliases (repo-map,
+// consolidate-memory, pipeline, workflow) carried the same pointers until 6.9.0 retired them, so
+// every host family now has the same four carriers. The superpowers kit adds brainstorm and debug,
+// and OpenCode's opt-in `/debug` command (a second block below, kit on). Each pointer must
 // resolve to a file the emit wrote.
 const CORE_CARRIERS = ['skills/document-project/SKILL.md', 'skills/factory/SKILL.md',
   'skills/parallel-agents/SKILL.md', 'skills/rule/SKILL.md'];
-const CLAUDE_CARRIERS = ['skills/consolidate-memory/SKILL.md', 'skills/pipeline/SKILL.md', 'skills/repo-map/SKILL.md',
-  'skills/workflow/SKILL.md', ...CORE_CARRIERS].sort();
-const BOB_CARRIERS = ['commands/consolidate-memory.md', 'commands/pipeline.md', 'commands/repo-map.md',
-  'commands/workflow.md', ...CORE_CARRIERS].sort();
-const OPENCODE_CARRIERS = ['command/consolidate-memory.md', 'command/pipeline.md', 'command/repo-map.md',
-  'command/workflow.md', ...CORE_CARRIERS].sort();
+const CLAUDE_CARRIERS = [...CORE_CARRIERS].sort();
+const BOB_CARRIERS = [...CORE_CARRIERS].sort();
+const OPENCODE_CARRIERS = [...CORE_CARRIERS].sort();
 // The same with the superpowers kit on: only the pointers of the kit's own side files are counted.
 const KIT_SIDE_FILES = ['brainstorm/builder-check.md', 'debug/ci.md'];
-const CLAUDE_KIT_CARRIERS = ['skills/brainstorm/SKILL.md', 'skills/ci-fix/SKILL.md', 'skills/debug/SKILL.md'];
-const BOB_KIT_CARRIERS = ['commands/ci-fix.md', 'skills/brainstorm/SKILL.md', 'skills/debug/SKILL.md'];
-const OPENCODE_KIT_CARRIERS = ['command/ci-fix.md', 'command/debug.md', 'skills/brainstorm/SKILL.md', 'skills/debug/SKILL.md'];
+const CLAUDE_KIT_CARRIERS = ['skills/brainstorm/SKILL.md', 'skills/debug/SKILL.md'];
+const BOB_KIT_CARRIERS = ['skills/brainstorm/SKILL.md', 'skills/debug/SKILL.md'];
+const OPENCODE_KIT_CARRIERS = ['command/debug.md', 'skills/brainstorm/SKILL.md', 'skills/debug/SKILL.md'];
 
 function assertResolves(found, carriers) {
   assert.deepEqual(Object.keys(found).sort(), carriers);
