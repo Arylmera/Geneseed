@@ -85,6 +85,8 @@ node tests/heavy.mjs -- tests/host_canary.mjs
 Installs the real hosts from npm (~600 MB): OpenCode V1 and V2, Claude Code, and OpenClaude. It
 points each at a throwaway home holding what this checkout installs, and fails on the host's own
 verdict:
+- npm marks a host package deprecated (the host moved to a new name), or a Node-script host's
+  `engines.node` floor is above the Node running the canary. Both are read before the host starts.
 - OpenCode logs `failed to load plugin` for one of ours.
 - OpenCode writes a key file the guard must refuse. A scripted model on loopback
   (`tests/helpers/fake_model.mjs`) asks `opencode run` for `.ssh/id_rsa` and then `allowed.txt`:

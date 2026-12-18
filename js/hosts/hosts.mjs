@@ -669,7 +669,7 @@ export function antigravityConfigDir() {
 }
 
 /**
- * OpenClaude (`@gitlawb/openclaude`) — `~/.openclaude`, relocatable via `$OPENCLAUDE_CONFIG_DIR`.
+ * OpenClaude (`@twigpine/openclaude`) — `~/.openclaude`, relocatable via `$OPENCLAUDE_CONFIG_DIR`.
  *
  * Unlike Claude's, this env branch is the HOST'S OWN documented variable, not a Geneseed knob:
  * OpenClaude reads it in `src/utils/envUtils.ts` and never falls back to `~/.claude` or

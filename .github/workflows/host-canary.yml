@@ -4,6 +4,8 @@ name: host-canary
 # Claude Code and OpenClaude from npm, points each at a throwaway home holding this checkout's
 # install, and fails on the host's own verdict: OpenCode's "failed to load plugin", Claude's
 # `doctor` listing an invalid setting of ours, or a SessionStart that never ran our context hook.
+# Before each install it also fails a host package npm marks deprecated: a host that moved to a new
+# name (OpenClaude, `@gitlawb` to `@twigpine`) keeps installing and passing under the old one.
 # On both OpenCode majors it also runs the guard's deny: a scripted model on loopback asks for a
 # key file, and the run fails if the host writes it.
 # Every other gate in this repo compares the code with itself, so none of them could see OpenCode 2
@@ -26,6 +28,7 @@ on:
       - "bin/geneseed-hook.mjs"
       - "bin/build-driver.mjs"
       - "tests/host_canary.mjs"
+      - "tests/helpers/host_packages.mjs"
       - "tests/helpers/fake_model.mjs"
       - ".github/workflows/host-canary.yml"
   workflow_dispatch:
@@ -40,7 +43,9 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: "22"
+          # OpenClaude runs on this Node, and since 0.35.0 it refuses anything older than
+          # 24.22.1 (`engines.node`, checked by the canary before it starts the host).
+          node-version: "24"
       # No `npm ci`: the canary and the emit it runs import only node: builtins and vendored code.
       - name: every host loads what Geneseed installs
         run: node tests/host_canary.mjs

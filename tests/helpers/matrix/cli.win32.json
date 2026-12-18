@@ -6108,7 +6108,7 @@
         "  --  OpenCode - install: https://opencode.ai/docs/",
         "  --  Claude Code - install: https://code.claude.com/docs/en/setup",
         "  --  IBM Bob - install: https://bob.ibm.com/",
-        "  --  OpenClaude - install: https://openclaude.gitlawb.com/",
+        "  --  OpenClaude - install: https://openclaude.twigpine.com/",
         "Nothing was installed."
       ],
       "expect_absent": [

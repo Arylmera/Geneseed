@@ -2,7 +2,7 @@
 
 > [← Back to README](../../README.md) · [Install guide](../../docs/guides/install-openclaude.md) · [Claude Code adapter](../claude-code/README.md) · [OpenCode adapter](../opencode/README.md)
 
-[OpenClaude](https://openclaude.gitlawb.com/) (`@gitlawb/openclaude`, binary
+[OpenClaude](https://openclaude.twigpine.com/) (`@twigpine/openclaude`, binary
 `openclaude`) is an open-source coding-agent CLI that "originated from the Claude
 Code codebase" and talks to any model provider. Its config surfaces are Claude
 Code's (`settings.json` hooks, `agents/*.md`, `skills/<name>/SKILL.md`,
@@ -11,9 +11,14 @@ Claude hook dialect verbatim**. What changes is where OpenClaude keeps its confi
 There is nothing to install by hand: `geneseed setup` (or `geneseed-build --emit
 openclaude` / `--emit openclaude-global`) writes everything.
 
-**OpenClaude never reads `~/.claude`, a project `.claude/`, or `$CLAUDE_CONFIG_DIR`.**
-A Claude Code install is invisible to it, so it gets its own, and neither emit
-overwrites the other's files. On one machine the two coexist cleanly. In one
+**OpenClaude never reads a project `.claude/`, `$CLAUDE_CONFIG_DIR`, or Claude
+Code's settings, agents or `CLAUDE.md`.** A Claude Code install is invisible to it,
+so it gets its own, and neither emit overwrites the other's files. The one opening
+(0.39.0): with `claudeCodeSkillsEnabled` on (off by default) it also loads
+`~/.claude/skills`, read-only and after its own, and a skill of the same name in
+`~/.openclaude/skills` wins, so Geneseed's skills never load twice. It also loads
+`~/.agents/skills` by default (`agentsSkillsEnabled`); Geneseed writes nothing there.
+It needs Node 24.22.1 or newer since 0.35.0. On one machine the two coexist cleanly. In one
 repo they do not fully: OpenClaude also reads the root `CLAUDE.md`/`AGENTS.md`
 a Claude Code or Bob per-repo install already wrote there, on top of its own
 `.openclaude/CLAUDE.md` — both harnesses load, and there is no clean exclusion
