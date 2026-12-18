@@ -69,12 +69,19 @@ export const STRUCTURE = {
  * calls this again after prefixing. `LINK_MEMORY` drops the link on a global emit, because an
  * absolute target is what `linkProblems` refuses as non-hermetic. `WIKI_TIER` is the hop a Rite
  * takes past the host's wiki file, which the fold re-seeds to an empty list: nothing off a tier.
+ *
+ * `storePrefix` (F5) is the store's folder as seen from the PROJECT root, where an agent or a
+ * skill opens a path: `.claude/` on a Claude project emit, '' where the store is the project's
+ * own `memory/`. It reaches `PATH_MEMORY` only. The agents' lessons file
+ * (`{{PATH_MEMORY}}/agents/<name>.md`) must name the dir the learn hook writes, its `--memory`;
+ * without it a project install wrote lessons into `.claude/memory/agents/` and told its agents to
+ * read `memory/agents/`. The emitter that knows the layout sends it (`renderAll`'s option).
  */
-export function pathTokens(theme, sharedRoot = null) {
+export function pathTokens(theme, sharedRoot = null, storePrefix = '') {
   const memory = theme.DIR_MEMORY ?? 'memory';
   const at = sharedRoot ? `${sharedRoot}/` : theme.AT_HARNESS ?? '';
   return {
-    PATH_MEMORY: sharedRoot ? `${at}memory` : memory,
+    PATH_MEMORY: sharedRoot ? `${at}memory` : `${storePrefix}${memory}`,
     // The two notes scopes (js/hosts/spec-feedback.mjs `PROJECT_NOTES_DIR`). Machine: the tier,
     // absolute on a global emit, the portable `~` form on any other (a project's files travel).
     // Project: relative to the project root, the same on every host and never prefixed.
@@ -727,7 +734,7 @@ function doctrinesBody(cfg, theme, active, footprint, lawsPrefix) {
  * parity harnesses, which drive this module directly.
  */
 export function effectiveTheme(cfg, themeName, {
-  footprint = 'full', lawsPrefix = '', sharedRoot = null, pluginHost = '', host = '',
+  footprint = 'full', lawsPrefix = '', sharedRoot = null, pluginHost = '', host = '', storePrefix = '',
 } = {}) {
   const theme = { ...loadTheme(cfg, themeName), ...(cfg.structure ?? STRUCTURE) };
   // The host whose plugin stands in for a kit that is off (`replacedBy.hosts`): '' on a host with
@@ -740,7 +747,7 @@ export function effectiveTheme(cfg, themeName, {
   // Neither notes path takes `lawsPrefix`: the machine one is the tier's, and the project one is
   // the project root's `notebook/` on every host. Prefixing it once sent OpenClaude's skills to
   // `notebook/` while its hook wrote `.openclaude/notebook/` (T10).
-  Object.assign(theme, pathTokens(theme, sharedRoot));
+  Object.assign(theme, pathTokens(theme, sharedRoot, storePrefix));
   // Empty without a tier, so a project emit and a default build stay byte-identical (the
   // `EXCLUDED_SKILLS_LINE` contract). Each rides the end of a template line, so its value carries
   // the blank line. C1 lives in this text: the readers only concatenate, shared first.
@@ -881,12 +888,14 @@ export function destRel(rel) {
  * @param {any} cfg
  * @param {string} themeName
  * `sharedRoot` is the tier's root on a global emit (`sharedRootFor`): see `pathTokens`.
- * @param {{ footprint?: string, lawsPrefix?: string, sharedRoot?: string | null, pluginHost?: string, host?: string, nativeCatalog?: boolean | { skills?: boolean, agents?: boolean } }} [opts]
+ * `storePrefix` is the store's folder from the project root (see `pathTokens`), '' by default.
+ * @param {{ footprint?: string, lawsPrefix?: string, sharedRoot?: string | null, pluginHost?: string, host?: string, storePrefix?: string, nativeCatalog?: boolean | { skills?: boolean, agents?: boolean } }} [opts]
  */
 export function renderAll(cfg, themeName, {
   footprint = 'full', lawsPrefix = '', nativeCatalog = false, sharedRoot = null, pluginHost = '', host = '',
+  storePrefix = '',
 } = {}) {
-  const theme = effectiveTheme(cfg, themeName, { footprint, lawsPrefix, sharedRoot, pluginHost, host });
+  const theme = effectiveTheme(cfg, themeName, { footprint, lawsPrefix, sharedRoot, pluginHost, host, storePrefix });
   const items = [];
   const skipped = new Set(cfg.excludeSkills ?? []);
   // Members of every kit `--kits` did not name: kit logic, not `excludeSkills`, so no marker.

@@ -158,7 +158,11 @@ export function emitOpencodeRender(cfg, job) {
   }
 
   const owned = [];
-  const { theme, items } = renderAll(cfg, _theme, { footprint, nativeCatalog, pluginHost: 'opencode', host: 'opencode' });
+  // The bundle's folder from the project root, where the `.opencode/` agents open their lessons
+  // file (F5): the driver's `relUnder` already decided it for `agentPath`, so it is read from there.
+  const bundleDir = path.posix.dirname(agentPath);
+  const storePrefix = bundleDir === '.' ? '' : `${bundleDir}/`;
+  const { theme, items } = renderAll(cfg, _theme, { footprint, nativeCatalog, pluginHost: 'opencode', host: 'opencode', storePrefix });
 
   const {
     nAgents, nSkills, nPlugins, nWorkflows, primary, nCommands, cfgName, skillDenies, editRecord, editRefused, bashGates, kept, keptHashes,
