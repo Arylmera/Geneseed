@@ -28,7 +28,7 @@ import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 
-import { OUTPUT_BUDGET, claudeImports, cmdContext, rulesCopyText } from '../../js/hosts/hooks-context.mjs';
+import { HOOK_BUDGET, OUTPUT_BUDGET, claudeImports, cmdContext, rulesCopyText } from '../../js/hosts/hooks-context.mjs';
 import { ruleImports } from '../../js/build/emit-claude.mjs';
 import { emitGlobalInto, emitProjectInto } from '../../js/build/driver.mjs';
 import { normcase } from '../../js/lib/paths.mjs';
@@ -514,8 +514,8 @@ for (const on of ['antigravity', null]) {
  * its own), a profile and a memory map of 8 lines each; the host layers are seeds. In words, per row:
  *   - `rules: 'out'`: no shared rule is printed, because the host loads them outside the hook:
  *     Claude Code by the `@` imports in CLAUDE.md, Bob and Antigravity by the rules copy;
- *   - `rules: 'cut'`: the shared layer keeps its first rule and loses its last (OpenClaude, which has
- *     neither an import the hook can see nor a copy);
+ *   - `rules: 'whole'`: the shared layer prints whole on the hook path (OpenClaude, which has
+ *     neither an import the hook can see nor a copy, but a 20 000-character budget: `HOOK_BUDGET`);
  *   - every row prints the profile and the memory map whole, and its payload stays within its budget
  *     (for Antigravity, the JSON line with its line end counted as two).
  * OpenCode is not a row: its context plugin injects the session files on every request with no
@@ -525,7 +525,7 @@ const HOST_ROWS = [
   { host: 'claude', rules: 'out' },
   { host: 'bob', rules: 'out' },
   { host: 'antigravity', rules: 'out' },
-  { host: 'openclaude', rules: 'cut' },
+  { host: 'openclaude', rules: 'whole' },
 ];
 for (const row of HOST_ROWS) {
   test(`per host: ${row.host} global, a tier past the budget -> rules ${row.rules}, profile and memory map whole`, () => {
@@ -550,13 +550,13 @@ for (const row of HOST_ROWS) {
       const [raw, folded] = run({ root: cfg, event: 'SessionStart', ...host });
       let text = folded;
       if (row.host === 'antigravity') {
-        assert.ok(raw.replace(/\r?\n$/, '').length + 2 <= OUTPUT_BUDGET, `the JSON line is ${raw.length} chars`);
+        assert.ok(raw.replace(/\r?\n$/, '').length + 2 <= HOOK_BUDGET.antigravity, `the JSON line is ${raw.length} chars`);
         text = JSON.parse(folded).injectSteps[0].systemMessage.systemMessage;
       } else {
-        assert.ok(raw.length <= OUTPUT_BUDGET, `the payload is ${raw.length} chars`);
+        assert.ok(raw.length <= HOOK_BUDGET[row.host], `the payload is ${raw.length} chars`);
       }
       if (row.rules === 'out') assert.ok(!text.includes('SHARED rule'), `shared rules were printed:\n${text}`);
-      else assert.ok(text.includes(first(shared)) && !text.includes(last(shared)), `the shared layer is not cut at its tail:\n${text}`);
+      else assert.ok(text.includes(`----- user-rules.md (shared) -----\n${shared}\n\n`), `the shared layer is not whole:\n${text}`);
       assert.ok(!text.includes('[rules]'), `the copy reads out of date:\n${text}`);
       assert.ok(text.includes(`----- PROFILE.md (shared) -----\n${body('PROFILE', 8)}\n\n`), `the profile is not whole:\n${text}`);
       assert.ok(text.includes(`----- memory/MEMORY.md (shared) -----\n${body('MEMORY', 8)}\n\n`), `the memory map is not whole:\n${text}`);
@@ -571,9 +571,9 @@ for (const row of HOST_ROWS) {
 /**
  * `geneseed status` warns when a global install's session start cuts the session files (review F2):
  * read off the payload the hook prints (`sessionStartSize`), so a host that loads the rules another
- * way warns only when what is left still does not fit. In words, with the 150-rule tier of the table
- * above, installs written by hand (a `.geneseed-emit` marker and the session files):
- *   - OpenClaude, which carries every layer on the hook path, warns, and the status row says so;
+ * way warns only when what is left still does not fit. In words, with a 400-rule tier (about 27 000
+ * characters), installs written by hand (a `.geneseed-emit` marker and the session files):
+ *   - OpenClaude, which carries every layer on the hook path, warns at its 20 000 budget, and the status row says so;
  *   - Antigravity with a current rules copy does not;
  *   - with the tier back to 5 rules, OpenClaude does not;
  *   - a project install is never measured: its payload depends on the repo a session opens.
@@ -582,9 +582,9 @@ test('status: a global install whose session start cuts the session files gets a
   const { sessionBudgetWarning, statusLines } = await import('../../js/inspect/status.mjs');
   withInstall('openclaude-global', ({ cfg, tierRules }) => {
     const put = (file, text) => { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, `${text}\n`); };
-    put(tierRules, body('SHARED', 150));
+    put(tierRules, body('SHARED', 400));
     const warn = sessionBudgetWarning('openclaude', 'global', cfg);
-    assert.equal(warn, 'WARN: the session start cuts your session files at its 9000-character budget '
+    assert.equal(warn, 'WARN: the session start cuts your session files at its 20000-character budget '
       + '(user-rules.md, PROFILE.md, the memory map or the wiki); the agent reads the rest on demand. '
       + 'Shorten them, or rebuild if your rules changed since the last build');
     const lines = statusLines({ theme: 't', accent: 'cyan', emit: '-', agents: 0, skills: 0, laws: 0, memory_dir: null, facts: 0,
@@ -595,7 +595,7 @@ test('status: a global install whose session start cuts the session files gets a
     assert.equal(sessionBudgetWarning('openclaude', 'project', cfg), null);
 
     fs.writeFileSync(path.join(cfg, '.geneseed-emit'), 'antigravity-global\n');
-    const layers = [{ rel: 'user-rules.md', abs: tierRules, label: 'shared', text: body('SHARED', 150) }];
+    const layers = [{ rel: 'user-rules.md', abs: tierRules, label: 'shared', text: body('SHARED', 400) }];
     put(path.join(cfg, 'rules', 'geneseed-user-rules.md'), `---\ntrigger: always_on\n---\n${rulesCopyText(layers)}`);
     assert.equal(sessionBudgetWarning('antigravity', 'global', cfg), null);
 
@@ -603,4 +603,72 @@ test('status: a global install whose session start cuts the session files gets a
     put(tierRules, body('SHARED', 5));
     assert.equal(sessionBudgetWarning('openclaude', 'global', cfg), null);
   });
+});
+
+/**
+ * The budget is per host (`HOOK_BUDGET`): 9 000 characters where the host cuts a longer hook output
+ * (Claude Code's ~10k), 20 000 on OpenClaude, whose SessionStart and SubagentStart keep a hook's
+ * output whole (0.39.0 `dist/cli.mjs`, read not run: plain stdout becomes one system reminder, and
+ * the only 10 000 cut is on UserPromptSubmit). The real tier measured 13 151 characters
+ * untruncated; 20 000 leaves room for its growth and the repo's docs. `GENESEED_CONTEXT_BUDGET` can
+ * only lower a host's budget: a value above the table is clamped to it, and a value that is not a
+ * positive whole number is ignored. In words, per row, a global install with a tier of `rules` lines
+ * (about 67 characters each):
+ *   - `whole`: the shared layer prints whole; `cut`: it keeps its first line and loses its last;
+ *   - the payload stays within `max` characters.
+ */
+const BUDGET_ROWS = [
+  { name: 'OpenClaude: 150 rules (about 10 000 characters) fit its 20 000', host: 'openclaude', rules: 150, env: undefined, whole: true, max: 20000 },
+  { name: 'OpenClaude: 400 rules (about 27 000 characters) are cut at 20 000', host: 'openclaude', rules: 400, env: undefined, whole: false, max: 20000 },
+  { name: 'OpenClaude, GENESEED_CONTEXT_BUDGET=9000: 150 rules are cut at 9 000', host: 'openclaude', rules: 150, env: '9000', whole: false, max: 9000 },
+  { name: 'OpenClaude, GENESEED_CONTEXT_BUDGET=99999: clamped to 20 000, 400 rules still cut', host: 'openclaude', rules: 400, env: '99999', whole: false, max: 20000 },
+  { name: 'OpenClaude, GENESEED_CONTEXT_BUDGET=abc: ignored', host: 'openclaude', rules: 150, env: 'abc', whole: true, max: 20000 },
+  { name: 'OpenClaude, GENESEED_CONTEXT_BUDGET=0: ignored', host: 'openclaude', rules: 150, env: '0', whole: true, max: 20000 },
+  { name: 'OpenClaude, GENESEED_CONTEXT_BUDGET=-5: ignored', host: 'openclaude', rules: 150, env: '-5', whole: true, max: 20000 },
+  { name: 'OpenClaude, GENESEED_CONTEXT_BUDGET=12.5: ignored', host: 'openclaude', rules: 150, env: '12.5', whole: true, max: 20000 },
+  { name: 'Claude, GENESEED_CONTEXT_BUDGET=99999: the Claude cap is never raised', host: null, rules: 150, env: '99999', whole: false, max: 9000 },
+];
+for (const row of BUDGET_ROWS) {
+  test(`budget: ${row.name}`, () => {
+    withInstall(row.host ? `${row.host}-global` : 'claude-global', ({ cfg, repo, tierRules }) => {
+      const prev = process.env.GENESEED_CONTEXT_BUDGET;
+      if (row.env === undefined) delete process.env.GENESEED_CONTEXT_BUDGET; else process.env.GENESEED_CONTEXT_BUDGET = row.env;
+      try {
+        const shared = body('SHARED', row.rules);
+        fs.mkdirSync(path.dirname(tierRules), { recursive: true });
+        fs.writeFileSync(tierRules, `${shared}\n`);
+        const [raw, text] = run({ root: cfg, event: 'SessionStart', ...(row.host ? { host: row.host, cwd: repo } : {}) });
+        assert.ok(raw.length <= row.max, `the payload is ${raw.length} chars, over ${row.max}`);
+        if (row.whole) assert.ok(text.includes(`${shared}\n\n`), `the shared layer is not whole:\n${text.slice(-600)}`);
+        else assert.ok(text.includes(first(shared)) && !text.includes(last(shared)), `the shared layer is not cut at its tail:\n${text.slice(-600)}`);
+      } finally {
+        if (prev === undefined) delete process.env.GENESEED_CONTEXT_BUDGET; else process.env.GENESEED_CONTEXT_BUDGET = prev;
+      }
+    });
+  });
+}
+
+/**
+ * A sub-agent on OpenClaude gets the same budget: its SubagentStart `additionalContext` is pushed
+ * whole too (0.39.0, read not run). With 150 rules the JSON line is about 11 000 characters, over
+ * Claude's 9 000, and every rule arrives; on Claude the same rules are cut and the line stays
+ * within 9 000 with its line end counted as two.
+ */
+test('budget: SubagentStart on OpenClaude carries 150 rules whole, Claude cuts them at 9 000', () => {
+  for (const host of ['openclaude', null]) {
+    withInstall(host ? `${host}-global` : 'claude-global', ({ cfg, tierRules }) => {
+      const shared = body('SHARED', 150);
+      fs.mkdirSync(path.dirname(tierRules), { recursive: true });
+      fs.writeFileSync(tierRules, `${shared}\n`);
+      const [raw, folded] = run({ root: cfg, event: 'SubagentStart', ...(host ? { host } : {}) });
+      const ctx = JSON.parse(folded).hookSpecificOutput.additionalContext;
+      if (host) {
+        assert.ok(ctx.includes(shared), 'the OpenClaude sub-agent lost rules');
+        assert.ok(raw.length > 9000 && raw.length + 1 <= 20000, `the JSON line is ${raw.length} chars`);
+      } else {
+        assert.ok(!ctx.includes(last(shared)), 'the Claude sub-agent kept every rule');
+        assert.ok(raw.length + 1 <= 9000, `the JSON line is ${raw.length} chars`);
+      }
+    });
+  }
 });

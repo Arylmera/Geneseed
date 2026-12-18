@@ -512,7 +512,8 @@ test('a settings file the wiring cannot touch is reported, and the fold does not
 // The console's measure answers as each host's own hook would, and a daemon keeps serving after
 // it. Hand count: block title and blank 99; the 34-character shared head 36, the 31-character
 // tier rule 33, a blank 2; the 37-character `host: bob` head 39, `mine` 6, a blank 2 = 217.
-// Without the tier: 99, the 25-character plain head 27, 6, 2 = 134.
+// Without the tier: 99, the 25-character plain head 27, 6, 2 = 134. The budget is each host's own
+// (`HOOK_BUDGET`): 9 000 for Bob, 20 000 for OpenClaude, whose hook output is not cut.
 test('the session-start measure reads as the named host and leaves no host behind', () => {
   const w = world(false);
   try {
@@ -521,7 +522,7 @@ test('the session-start measure reads as the named host and leaves no host behin
     fs.writeFileSync(path.join(w.gcfg, 'user-rules.md'), 'mine\n');
     capture(() => cmdContext({ root: w.gcfg }));
     assert.deepEqual(sessionStartSize(w.gcfg, 'bob'), { chars: 217, budget: 9000, cut: false });
-    assert.deepEqual(sessionStartSize(w.gcfg, 'openclaude'), { chars: 134, budget: 9000, cut: false });
+    assert.deepEqual(sessionStartSize(w.gcfg, 'openclaude'), { chars: 134, budget: 20000, cut: false });
     assert.deepEqual(sessionFiles(w.gcfg).map((s) => s.label), ['shared', 'host: claude']);
   } finally { w.restore(); }
 });

@@ -37,7 +37,8 @@ byte-identical to its seed is skipped — it says nothing — so a fresh install
 of them; until 2026-10 the hook read them from the repo root, where a Claude-shaped install
 never puts them, and none reached the session at all. The
 eager-injection path is budget-capped on every host. The SessionStart hook (Claude Code,
-Bob, OpenClaude, Antigravity) keeps its whole payload under 9,000 characters: Claude Code persists a
+Bob, OpenClaude, Antigravity) keeps its whole payload under its host's budget, 9,000 characters
+(20,000 on OpenClaude, which keeps a hook output whole): Claude Code persists a
 hook output past ~10k to a file and shows the model a 2 KB preview, so until 2026-10 a
 doc-heavy repo's context was cut off unannounced. Session files come first, in the order
 rules, profile, wiki, memory map, notebook, and a global install counts the shared tier's
@@ -181,7 +182,8 @@ token counter also includes, none of which Geneseed controls:
 2. **Your repo's docs, injected eagerly** — the context delivery
    (plugin on OpenCode, SessionStart hook on Claude Code / Bob / OpenClaude / Antigravity) discovers and
    injects `README.md`, `CONTRIBUTING.md`, and files under `docs/`, up to the
-   budget: 9,000 characters for the whole hook payload (≈2.3k tokens), 48 KB on
+   budget: 9,000 characters for the whole hook payload (≈2.3k tokens; 20,000, ≈5k tokens, on
+   OpenClaude), 48 KB on
    OpenCode (≈12k tokens).
 3. **Wiki eager entries** plus the lazy listing of the rest, if a wiki is
    configured.

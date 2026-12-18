@@ -177,9 +177,12 @@ silently permissive.
 **A hook's stdout is capped by the host, not by us.** Claude Code saves a hook output past
 roughly 10k characters to a file and hands the model a 2 KB preview — no warning, everything
 after the cut is gone (observed 2026-10 on 16.5 KB and 25.6 KB SessionStart outputs; the exact
-threshold is undocumented). So `cmdContext` keeps its *whole* payload under `OUTPUT_BUDGET`
-(9 000), counting each line at +2 because stdout is `\r\n` on Windows — a line-per-entry listing
-overran by its line count before that. Measure a hook change with `node bin/geneseed-hook.mjs
+threshold is undocumented). So `cmdContext` keeps its *whole* payload under its host's budget,
+counting each line at +2 because stdout is `\r\n` on Windows — a line-per-entry listing overran by
+its line count before that. `HOOK_BUDGET` (`js/hosts/hooks-context.mjs`) is the one table of
+budgets per host: 9 000 for Claude Code, Bob and Antigravity, 20 000 for OpenClaude, whose 0.39.0
+source keeps a SessionStart and SubagentStart output whole. `GENESEED_CONTEXT_BUDGET` can only
+lower it. Measure a hook change with `node bin/geneseed-hook.mjs
 context --root <install> | wc -c`. The OpenCode plugin injects a synthetic *user* message on
 every request (`experimental.chat.messages.transform` on V1, with a visible fallback for the first
 turn; `session.hook("context")` on V2), never the system prompt, and has no stdout-style cap at all, which is why its budget

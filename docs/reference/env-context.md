@@ -20,6 +20,7 @@ What gets loaded into the agent's context at session start — your project's do
 | `GENESEED_ROOT` | context hook | Repo root to discover docs from (default: the current directory). |
 | `GENESEED_WIKI` | context + guard plugins, context hook, web console | Explicit `geneseed-wiki.jsonc` path (default `$GENESEED_HARNESS/geneseed-wiki.jsonc`, else beside the install, else the [shared tier](../concepts/shared-tier.md) on a global install). |
 | `GENESEED_STACK_GLOBAL` | context, git-gate and learn hooks, Claude Code project build | `1` lets a global and a project install of the same host both run. By default a live project install in the session's project folder (not a parent of it) that wires the same hook makes the global one stand down. Rebuild the project install after changing it. |
+| `GENESEED_CONTEXT_BUDGET` | context hook | Lowers the session-start and sub-agent payload budget, in characters. It can only lower the host's own budget (9 000 on Claude Code, Bob and Antigravity, 20 000 on OpenClaude), never raise it. A value that is not a positive whole number is ignored. |
 | `GENESEED_CONTEXT_INJECT` | context plugin | `off` disables injection; the agent is only *asked* to read the docs. |
 | `GENESEED_CONTEXT_VISIBLE` | context plugin | `1` shows the visible `PROJECT CONTEXT` block instead of the invisible per-request delivery. |
 | `GENESEED_CONTEXT_TRANSFORM` | context plugin | Legacy. `0`/`off` = same as `GENESEED_CONTEXT_VISIBLE=1`; `1` matches the default. |
