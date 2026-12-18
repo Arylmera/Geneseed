@@ -134,6 +134,32 @@ test('the hook entry reads the event off stdin and prints the JSON', () => {
   } finally { sb.cleanup(); }
 });
 
+test('the hook entry reads agent_type off stdin: a type that loads CLAUDE.md skips the imported layer', () => {
+  // Through the real process (review F7): the repo's CLAUDE.md imports the install's rules, so a
+  // `general-purpose` sub-agent, which loads CLAUDE.md, gets nothing here, and an `Explore` one,
+  // which loads none, gets the layer. Only the payload's `agent_type` tells the two apart.
+  const sb = makeSandbox('gs-subrules-type-');
+  try {
+    const repo = path.join(sb.path, 'repo');
+    const cfg = path.join(repo, '.claude');
+    fs.mkdirSync(cfg, { recursive: true });
+    fs.writeFileSync(path.join(cfg, '.geneseed-emit'), 'claude\n', 'utf8');
+    fs.writeFileSync(path.join(cfg, 'user-rules.md'), '# Rules\n', 'utf8');
+    fs.writeFileSync(path.join(repo, 'CLAUDE.md'), '<!-- BEGIN GENESEED -->\n# harness\n\n@.claude/user-rules.md\n<!-- END GENESEED -->\n', 'utf8');
+    const env = { ...process.env, ...homeOverrides(path.join(sb.path, 'home')), GENESEED_ROOT: repo, GENESEED_ACTIVITY: 'off' };
+    const start = (agentType) => spawnSync(process.execPath, [path.join(ROOT, 'bin', 'geneseed-hook.mjs'), 'context', '--root', cfg], {
+      env, encoding: 'utf8',
+      input: JSON.stringify({ hook_event_name: 'SubagentStart', session_id: 's', agent_id: 'a', agent_type: agentType, cwd: repo }),
+    });
+    const general = start('general-purpose');
+    assert.equal(general.status, 0, general.stderr);
+    assert.equal(general.stdout, '');
+    const explore = start('Explore');
+    assert.equal(explore.status, 0, explore.stderr);
+    assert.equal(explore.stdout.replace(/\r\n/g, '\n'), json(`${USER_RULES_TITLE}\n\n----- user-rules.md -----\n# Rules\n\n`));
+  } finally { sb.cleanup(); }
+});
+
 test('SubagentStart: the budget holds for the JSON line, not only the text inside it', () => {
   // JSON escaping adds one character per `"` and `\`, so rules made of them overran the budget
   // twice over (14 530 stdout chars, review F1) although their text fit. The line itself, with its
