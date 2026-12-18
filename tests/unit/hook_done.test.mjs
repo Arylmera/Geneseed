@@ -10,7 +10,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 
-import { doneDecide, groupPasses, nextBlock, projectDir, runLine, runsUnpiped, weakenedIn } from '../../js/hosts/hooks-done.mjs';
+import { doneDecide, doneReasons, groupPasses, nextBlock, projectDir, runLine, runsUnpiped, weakenedIn } from '../../js/hosts/hooks-done.mjs';
 import { doneLine, inferDoneChecks, parseDoneList } from '../../js/hosts/done-checks.mjs';
 import { isTestPath, tailReader, weakenedBy } from '../../js/hosts/hooks-prims.mjs';
 import { readTail } from '../../js/lib/fs.mjs';
@@ -95,6 +95,37 @@ const notePreambleLine = (id, status, summary, { preamble = HOST_PREAMBLE, origi
   type: 'user', ...(meta ? { isMeta: true } : {}),
   ...(origin ? { origin: { kind: 'task-notification', producer: 'session-task' } } : {}),
   message: { role: 'user', content: preamble + noteText(id, status, summary) } });
+
+// F6 (review 2026-12-18): the one bounce ended unproven in 18 of 21 cases, because the block said
+// only THAT a check was owed. `doneReasons` names WHY each owed check did not count, read from the
+// same turn: the LAST call after the edit that runs one of its forms decides (a later attempt
+// replaces an earlier one), and with none there, a run before that edit is `stale`, else `never`.
+// Only a form at a segment start counts as an attempt, so `echo "npm run lint"` is `never`.
+test('doneReasons: why each owed check did not count', () => {
+  const G = { label: 'mvn test', forms: ['mvn test', 'mvn install'], refuse: /-DskipTests/ };
+  const rows = [
+    ['no call at all is never', [prompt(), edit()], ['npm run lint'], { 'npm run lint': 'never' }],
+    ['a quoted mention is no attempt', [prompt(), edit(), bash('echo "npm run lint"')], ['npm run lint'], { 'npm run lint': 'never' }],
+    ['a run before the edit is stale', [prompt(), bash('npm run lint'), edit()], ['npm run lint'], { 'npm run lint': 'stale' }],
+    ['`; echo EXIT=$?` masks', [prompt(), edit(), bash('npm run lint; echo EXIT=$?')], ['npm run lint'], { 'npm run lint': 'masked' }],
+    ['`|| true` masks', [prompt(), edit(), bash('npm run lint || true')], ['npm run lint'], { 'npm run lint': 'masked' }],
+    ['`2>&1 | tail -5` pipes', [prompt(), edit(), bash('npm run lint 2>&1 | tail -5')], ['npm run lint'], { 'npm run lint': 'piped' }],
+    ['a red foreground run failed', [prompt(), edit(), bash('npm run lint', true)], ['npm run lint'], { 'npm run lint': 'failed' }],
+    ['a background launch with no completion is pending', [prompt(), edit(), bgBash('npm run lint')], ['npm run lint'], { 'npm run lint': 'pending' }],
+    ['a skip-tests flag is skipped', [prompt(), edit(), bash('mvn install -DskipTests')], [G], { 'mvn test': 'skipped' }],
+    ['the last attempt decides: masked, then piped', [prompt(), edit(), bash('npm run lint; echo x'), bash('npm run lint | tee l.txt')],
+      ['npm run lint'], { 'npm run lint': 'piped' }],
+    ['a stale run, then a masked one: masked', [prompt(), bash('npm run lint'), edit(), bash('npm run lint; true')],
+      ['npm run lint'], { 'npm run lint': 'masked' }],
+    ['each owed check gets its own', [prompt(), edit(), bash('npm run lint; echo done')], ['npm run lint', 'node --test'],
+      { 'npm run lint': 'masked', 'node --test': 'never' }],
+    ['a passed check has no reason', [prompt(), edit(), bash('npm run lint'), bash('node --test | tail')], ['npm run lint', 'node --test'],
+      { 'node --test': 'piped' }],
+  ];
+  for (const [what, turn, list, want] of rows) {
+    assert.deepEqual(Object.fromEntries(doneReasons(jsonl(...turn), list, R)), want, what);
+  }
+});
 
 test('doneDecide: a background launch passes only on a completed, exit-0 notification', () => {
   const C = ['npm run lint'];
@@ -302,8 +333,11 @@ test('learn on Stop: a turn that edited without its proof is blocked, once', () 
   const verdict = JSON.parse(r.out);
   assert.equal(verdict.decision, 'block');
   assert.match(verdict.reason, /Verify Before Asserting/);
-  assert.match(verdict.reason, /npm run lint/);
+  // F6: each owed check carries why it did not count; this one never ran.
+  assert.match(verdict.reason, /have not passed since the last edit: npm run lint \(never ran\)\. /);
   assert.match(r.ledger, /"verb":"done-gate","rule":"law-3"/);
+  // The ledger line carries the reason class, never the label (F6).
+  assert.deepEqual(JSON.parse(r.ledger.trim().split('\n').at(-1)).why, ['never'], r.ledger);
   // The line names the session the Stop ended (the payload's `session_id`, here `s`).
   assert.equal(JSON.parse(r.ledger.trim().split('\n').at(-1)).session, 's', r.ledger);
 
@@ -315,7 +349,7 @@ test('learn on Stop: a turn that edited without its proof is blocked, once', () 
   const again = project({ transcriptRows: [prompt(), editIn], active: true });
   assert.equal(again.rc, 0);
   assert.deepEqual(JSON.parse(again.out), { systemMessage: 'Geneseed done gate (advisory) — this turn ends with these '
-    + 'checks from .geneseed/done-checks.txt unproven since the last edit: npm run lint.' });
+    + 'checks from .geneseed/done-checks.txt unproven since the last edit: npm run lint (never ran).' });
   assert.match(again.err, /cap reached/);
   assert.match(again.ledger, /"verb":"done-gate-cap","rule":"law-3"/);
 });
@@ -774,12 +808,17 @@ test('learn on Stop: only pending background proof ends the turn, says so, and b
   assert.equal(said.systemMessage, 'Geneseed done gate — this turn ends while these checks from '
     + '.geneseed/done-checks.txt still run in the background: npm run lint. They are judged when the run completes.');
   assert.doesNotMatch(r.ledger, /"verb":"done-gate"[,}]/);
-  // A check never run beside the pending one still blocks, and the reason names the pending one.
+  // F6 (review 2026-12-18): one pending check is enough. A check never run beside it no longer
+  // bounces the turn: the agent can only wait, and the continuation the run's notification starts
+  // judges both. The message names the pending check apart from the other, with its reason.
   const mixed = project({ checks: 'npm run lint\nnode --test\n', transcriptRows: [prompt(), editIn, bgBash('npm run lint')] });
-  const verdict = JSON.parse(mixed.out);
-  assert.equal(verdict.decision, 'block');
-  assert.match(verdict.reason, /have not passed since the last edit: npm run lint; node --test\./);
-  assert.match(verdict.reason, /Still running in the background, with no completion seen: npm run lint; a launch is no pass\./);
+  const told = JSON.parse(mixed.out);
+  assert.equal(told.decision, undefined, 'one pending check: no block');
+  assert.equal(told.systemMessage, 'Geneseed done gate — this turn ends while these checks from '
+    + '.geneseed/done-checks.txt still run in the background: npm run lint. They are judged when the run completes. '
+    + 'These have not passed since the last edit either: node --test (never ran).');
+  assert.match(mixed.ledger, /"verb":"done-gate-pending","rule":"law-3"/);
+  assert.deepEqual(JSON.parse(mixed.ledger.trim().split('\n').at(-1)).why, ['never', 'pending'], mixed.ledger);
 });
 
 test('learn on Stop: inferred checks are advisory — a systemMessage, never a block', () => {
@@ -1361,8 +1400,9 @@ test('learn on Stop: a pending background run ends the stop, and its failure blo
   ] }));
   assert.equal(first, 'pending');
   assert.equal(second, 'pending', 'still pending: still no block, with no cap spent');
-  assert.match(third, /Run in the background and reported a failure: npm run lint\./);
-  assert.doesNotMatch(third, /Still running/);
+  // F6: the failed background run is named by its reason, in place of a separate sentence.
+  assert.match(third, /have not passed since the last edit: npm run lint \(ran and failed\)\. /);
+  assert.doesNotMatch(third, /no completion seen/);
   // The same run completing green ends the continuation with nothing owed and nothing said.
   const [green] = subagentStops({ event: 'Stop', stops: [{ rows: [p1, e0, launch, passed] }] });
   assert.equal(green.out, '');
@@ -1404,20 +1444,26 @@ test('learn on SubagentStop: a worker waiting on its background suite is not blo
   assert.match(r.err, /\[done-gate\] pending — the turn ends while its proof still runs in the background: npm run lint;/);
 });
 
-// A worker that writes in two projects (its worktree and the parent) owes both lists. Pending only
-// when every root's every owed check is a pending run: one never-run check in either root blocks.
-test('learn on SubagentStop: pending across two roots, and one never-run check that still blocks', () => {
+// A worker that writes in two projects (its worktree and the parent) owes both lists. Pending when
+// one owed check in either root is a pending run (F6, review 2026-12-18): a never-run check in the
+// other root no longer blocks, and the stderr line names it with its reason. With nothing pending,
+// that never-run check blocks.
+test('learn on SubagentStop: pending across two roots, and a never-run check that blocks only with nothing pending', () => {
   const launch = once(() => bgBash('npm run lint'));
   const editParent = (w) => edit(path.join(w, '..', '..', '..', 'p.js'));
-  const run = (parentChecks) => subagentStops({ parentChecks,
-    stops: [{ rows: [prompt('brief'), editWorker, editParent, launch] }] })[0];
+  const run = (parentChecks, rows = [prompt('brief'), editWorker, editParent, launch]) =>
+    subagentStops({ parentChecks, stops: [{ rows }] })[0];
   const both = run('npm run lint\n');
   assert.equal(both.out, '', 'both roots pending: no block');
   assert.match(both.ledger, /"verb":"done-gate-pending"/);
   const mixed = run('make check\n');
-  const verdict = JSON.parse(mixed.out);
+  assert.equal(mixed.out, '', 'one root pending: no block');
+  assert.match(mixed.ledger, /"verb":"done-gate-pending"/);
+  assert.match(mixed.err, /Not counted either: [^\n]*: make check \(never ran\)\./);
+  const idle = run('make check\n', [prompt('brief'), editWorker, editParent]);
+  const verdict = JSON.parse(idle.out);
   assert.equal(verdict.decision, 'block');
-  assert.match(verdict.reason, /: make check/);
+  assert.match(verdict.reason, /: make check \(never ran\)/);
 });
 
 // A sub-agent's turn bounces once too: a new edit after the bounce ends it, and nobody sees a

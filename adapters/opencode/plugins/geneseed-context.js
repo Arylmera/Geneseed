@@ -1868,6 +1868,22 @@ const MANIFEST_CHECKS = [
   ['go.mod', { label: 'go test', forms: ['go test'] }],
 ];
 
+// Why an owed check did not count (F6, review 2026-12-18), in the words every host's reminder
+// gives: the hook's block, Antigravity's `continue` reason and OpenCode 1's reminder. The class is
+// what the ledger line records; `hooks-done.mjs`'s `whyNotCounted` picks it from the turn.
+const NOT_COUNTED = {
+  stale: 'ran before the last edit',
+  masked: 'its exit code was masked: `; echo`, `; true`, `|| …` or a trailing `&` after it exits 0 on a red run',
+  piped: 'piped: a pipe exits with its last stage',
+  skipped: 'run with a flag that skips the tests',
+  pending: 'launched in the background, no completion seen; a launch is no pass',
+  failed: 'ran and failed',
+  never: 'never ran',
+};
+// `label (why)`, joined by `; `: an owed list with each check's reason. `why` maps label to class.
+const withReasons = (labels, why) => labels
+  .map((l) => (NOT_COUNTED[why.get(l)] ? `${l} (${NOT_COUNTED[why.get(l)]})` : l)).join('; ');
+
 // ---- done-check tables twin: END
 const exists = (p) => fs.access(p).then(() => true, () => false)
 // The Node hook's `gitRootOf`: the nearest ancestor holding `.git` (a dir, or a worktree's file).
@@ -1991,7 +2007,13 @@ async function runtimeFloorLine(dir) {
 }
 
 function runsUnpiped(command, line) {
+  return runForm(command, line) === 'run';
+}
+
+// `runForm` and `groupWhy` are js/hosts/hooks-done.mjs's too (F6): why an attempt did not count.
+function runForm(command, line) {
   const cmd = String(command).replace(/[ \t]+/g, ' ');
+  let seen = null;
   for (let i = cmd.indexOf(line); i !== -1; i = cmd.indexOf(line, i + 1)) {
     const next = cmd[i + line.length];
     if (next !== undefined && !/[\s;&|]/.test(next)) continue;
@@ -2018,9 +2040,18 @@ function runsUnpiped(command, line) {
     // the common `npm test; echo "exit: $?"`, which exits 0 on a red suite); or a trailing lone
     // `&`, which backgrounds the check. A real next command is not a mask, and `&&` keeps the status.
     const masked = /\|\||[;\n] ?(?:true|:|exit(?: 0)?|(?:echo|printf)(?: [^;&|\n]*)?)(?= ?(?:$|[;&|\n]))|(?<!&)& ?$/.test(rest);
-    if (!piped && !masked) return true;
+    if (!piped && !masked) return 'run';
+    seen = piped ? 'piped' : seen || 'masked';
   }
-  return false;
+  return seen;
+}
+
+function groupWhy(command, g, sameProject = () => false) {
+  if (groupPasses(command, g, sameProject)) return 'run';
+  const run = normalizeRun(command, sameProject);
+  const why = g.forms.map((f) => runForm(run, normalizeRun(f, sameProject)));
+  if (why.includes('run')) return 'skipped';
+  return why.includes('piped') ? 'piped' : why.includes('masked') ? 'masked' : null;
 }
 
 // `normalizeRun` is js/hosts/hooks-done.mjs's, copied by `node tests/twins.mjs --write`.
@@ -2126,6 +2157,10 @@ function patchSections(patchText) {
 // checks, else the defaults, each after the last edit that owes it: the hand twin of `owedSince`
 // and `missingOf` in js/hosts/hooks-done.mjs (tests/plugins/context_done.test.mjs runs both). A
 // patch with several targets owes what each target owes; one with no derivable target, the defaults.
+// REASONS (F6): `{ owed, why }`, `why` the label -> class map of the hand twin of `whyNotCounted`:
+// the last attempt after the edit decides (`failed` on a numeric non-zero exit or an error,
+// `piped`, `masked` or `skipped` by `groupWhy`); none there, an attempt before it is `stale`, else
+// `never`. No background run is known here, so nothing is `pending`.
 async function doneOwed(messages, list, root) {
   const { checks, sections } = Array.isArray(list) ? { checks: list, sections: [] } : list
   const asGroup = (c) => (typeof c === "string" ? { label: c, forms: [c] } : c)
@@ -2165,14 +2200,13 @@ async function doneOwed(messages, list, root) {
   for (const g of [...defaults, ...scoped.flatMap((s) => s.checks)]) {
     if (at.has(g.label) && !owed.has(g.label)) owed.set(g.label, at.get(g.label))
   }
-  if (!owed.size) return []
+  if (!owed.size) return { owed: [], why: new Map() }
   const runs = []
   tools.forEach((p, i) => {
     const command = DONE_SHELL_TOOLS.has(String(p.tool).toLowerCase()) && p.state.input?.command
-    if (typeof command !== "string" || p.state.status !== "completed") return
+    if (typeof command !== "string" || (p.state.status !== "completed" && p.state.status !== "error")) return
     const exit = p.state.metadata?.exit
-    if (typeof exit === "number" && exit !== 0) return
-    runs.push({ command, i })
+    runs.push({ command, i, ok: p.state.status === "completed" && !(typeof exit === "number" && exit !== 0) })
   })
   // The dirs `normalizeRun` would ask about, resolved once off disk (it is sync, this reads async).
   const asked = []
@@ -2182,10 +2216,24 @@ async function doneOwed(messages, list, root) {
   const ok = await projectDirs(asked, root, root)
   const same = (d) => ok.has(d)
   const passed = new Set()
-  for (const { command, i } of runs) {
-    for (const [label, o] of owed) if (i > o.at && groupPasses(command, o.group, same)) passed.add(label)
+  for (const { command, i, ok } of runs) {
+    for (const [label, o] of owed) if (ok && i > o.at && groupPasses(command, o.group, same)) passed.add(label)
   }
-  return [...owed.keys()].filter((l) => !passed.has(l))
+  const missing = [...owed.keys()].filter((l) => !passed.has(l))
+  const why = new Map()
+  for (const label of missing) {
+    const { group, at } = owed.get(label)
+    let after = null, before = false
+    for (const { command, i, ok } of runs) {
+      const form = groupWhy(command, group, same)
+      if (!form) continue
+      if (i <= at) { before = true; continue }
+      if (form !== "run") after = form
+      else if (!ok) after = "failed"
+    }
+    why.set(label, after || (before ? "stale" : "never"))
+  }
+  return { owed: missing, why }
 }
 
 // The session-scope rule, once for both majors and both deliveries: a child/subagent session
@@ -2370,7 +2418,7 @@ export const GeneseedContext = async (ctx) => {
         if (await doneGateOff()) return
         const { root: gitRoot, source, blocking, checks, sections } = await doneChecks(root)
         if (!checks.length && !sections.some((s) => s.checks.length)) return
-        const owed = await doneOwed(output.messages, { checks, sections }, gitRoot)
+        const { owed, why } = await doneOwed(output.messages, { checks, sections }, gitRoot)
         if (!owed.length) return
         const turn = output.messages.findLast((m) => m?.info?.role === "user" && !String(m.info.id ?? "").startsWith("geneseed-"))?.info?.id ?? null
         if (doneSaid.get(sid) === turn) return
@@ -2380,7 +2428,7 @@ export const GeneseedContext = async (ctx) => {
           info: { id: `geneseed-done-${stamp}`, role: "user", sessionID: sid, time: { created: stamp } },
           parts: [{ id: `geneseed-done-part-${stamp}`, type: "text", text:
             `Geneseed (Verify Before Asserting) — files were edited, and these checks ${blocking ? "from" : "(advisory) inferred from"} `
-            + `${source} have not passed since the last edit: ${owed.join("; ")}. Run them in one call, unpiped: `
+            + `${source} have not passed since the last edit: ${withReasons(owed, why)}. Run them in one call, unpiped: `
             + `\`${owed.join(" && ")}\`, before reporting the work done, or say plainly that they were not run and why. `
             + "This is the turn's one reminder." }],
         })

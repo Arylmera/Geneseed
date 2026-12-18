@@ -119,6 +119,22 @@ const MANIFEST_CHECKS = [
   ['go.mod', { label: 'go test', forms: ['go test'] }],
 ];
 
+// Why an owed check did not count (F6, review 2026-12-18), in the words every host's reminder
+// gives: the hook's block, Antigravity's `continue` reason and OpenCode 1's reminder. The class is
+// what the ledger line records; `hooks-done.mjs`'s `whyNotCounted` picks it from the turn.
+export const NOT_COUNTED = {
+  stale: 'ran before the last edit',
+  masked: 'its exit code was masked: `; echo`, `; true`, `|| …` or a trailing `&` after it exits 0 on a red run',
+  piped: 'piped: a pipe exits with its last stage',
+  skipped: 'run with a flag that skips the tests',
+  pending: 'launched in the background, no completion seen; a launch is no pass',
+  failed: 'ran and failed',
+  never: 'never ran',
+};
+// `label (why)`, joined by `; `: an owed list with each check's reason. `why` maps label to class.
+export const withReasons = (labels, why) => labels
+  .map((l) => (NOT_COUNTED[why.get(l)] ? `${l} (${NOT_COUNTED[why.get(l)]})` : l)).join('; ');
+
 // ---- done-check tables twin: END
 /**
  * Every root manifest the checks are inferred from — what an emit seeds into the protected list.

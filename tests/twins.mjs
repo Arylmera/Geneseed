@@ -73,6 +73,8 @@ export const TWINS = [
   ['decl', 'gateRecord', 'js/hosts/hooks-prims.mjs', plugin('guard')],
   ['block', 'rules preamble', 'js/hosts/hooks-context.mjs', plugin('context')],
   ['decl', 'runsUnpiped', 'js/hosts/hooks-done.mjs', plugin('context')],
+  ['decl', 'runForm', 'js/hosts/hooks-done.mjs', plugin('context')],
+  ['decl', 'groupWhy', 'js/hosts/hooks-done.mjs', plugin('context')],
   ['decl', 'normalizeRun', 'js/hosts/hooks-done.mjs', plugin('context')],
   ['block', 'spec-feedback', 'js/hosts/spec-feedback.mjs', plugin('learn')],
   ['block', 'agent-runs', 'js/hosts/agent-runs.mjs', plugin('learn')],

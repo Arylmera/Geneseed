@@ -173,8 +173,9 @@ test("no done list: the transform adds nothing for the done gate", async () => {
 test("runsUnpiped stays in parity with js/hosts/hooks-done.mjs (twin)", async () => {
   const src = await fs.readFile(path.join(process.cwd(), "adapters/opencode/plugins/geneseed-context.js"), "utf8")
   const m = src.match(/function runsUnpiped\(command, line\) \{[\s\S]*?\n\}\n/)
-  assert.ok(m, "runsUnpiped not found in geneseed-context.js")
-  const twin = new Function(`${m[0]}; return runsUnpiped`)()
+  const f = src.match(/function runForm\(command, line\) \{[\s\S]*?\n\}\n/)
+  assert.ok(m && f, "runsUnpiped or runForm not found in geneseed-context.js")
+  const twin = new Function(`${m[0]}${f[0]}; return runsUnpiped`)()
   // Written out, so the twins are held to the rule and not merely to each other.
   const rows = [
     ["npm test", "npm test", true], ["npm test 2>&1", "npm test", true], ["npm test | tail", "npm test", false],
@@ -274,7 +275,8 @@ test("the V1 transform: a section scopes what an edit owes", async () => {
     const output = { messages: [...messages] }
     await hooks["experimental.chat.messages.transform"]({}, output)
     const text = output.messages.flatMap((m) => m.parts ?? []).map((p) => String(p.text ?? "")).find((t) => t.includes(MARK))
-    return text ? text.split("since the last edit: ")[1].split(". Run")[0] : ""
+    // The labels alone: each reason (F6, " (never ran)") is held by the reasons test below.
+    return text ? text.split("since the last edit: ")[1].split(". Run")[0].replace(/ \([^)]*\)/g, "") : ""
   }
   const at = (rel) => tool("edit", { filePath: path.join(dir, ...rel.split("/")) })
   const ok = (command) => tool("bash", { command }, "completed", { exit: 0 })
@@ -287,6 +289,34 @@ test("the V1 transform: a section scopes what an edit owes", async () => {
     ["an edit in an empty section re-arms nothing",
       [user("u1"), at("js/a.js"), ok("npm run lint"), at("notebook/n.md"), user("u2")], ""],
     ["edits on both sides owe both, defaults first", [user("u1"), at("docs/a.md"), at("js/a.js"), user("u2")], "npm run lint; make docs"],
+  ]
+  for (const [what, messages, want] of rows) assert.equal(await ask(messages), want, what)
+})
+
+// F6 (review 2026-12-18): the V1 reminder names why each owed check did not count, in the hook's
+// words (`NOT_COUNTED`, a twin): the last attempt after the edit decides, else a run before it is
+// stale, else it never ran. V1 knows no background run, so nothing reads as pending here.
+test("the V1 reminder names why each owed check did not count (F6)", async () => {
+  const dir = await gitRepo("reasons-v1", { ".geneseed/done-checks.txt": "npm run lint\nnode --test\n" })
+  const ask = async (messages) => {
+    const hooks = await GeneseedContext({ client, directory: dir, worktree: dir })
+    const output = { messages: [...messages] }
+    await hooks["experimental.chat.messages.transform"]({}, output)
+    const text = output.messages.flatMap((m) => m.parts ?? []).map((p) => String(p.text ?? "")).find((t) => t.includes(MARK))
+    return text ? text.split("since the last edit: ")[1].split(". Run them")[0] : ""
+  }
+  const edit = tool("edit", { filePath: path.join(dir, "a.js") })
+  const run = (command, exit = 0) => tool("bash", { command }, "completed", { exit })
+  const rows = [
+    ["nothing ran", [user("u1"), edit, user("u2")], "npm run lint (never ran); node --test (never ran)"],
+    ["a run before the edit is stale", [user("u1"), run("npm run lint && node --test"), edit, user("u2")],
+      "npm run lint (ran before the last edit); node --test (ran before the last edit)"],
+    ["`; echo` masks, a pipe pipes", [user("u1"), edit, run("npm run lint; echo EXIT=$?"), run("node --test 2>&1 | tail -5"), user("u2")],
+      "npm run lint (its exit code was masked: `; echo`, `; true`, `|| …` or a trailing `&` after it exits 0 on a red run); "
+      + "node --test (piped: a pipe exits with its last stage)"],
+    ["a non-zero exit failed", [user("u1"), edit, run("npm run lint", 1), run("node --test"), user("u2")], "npm run lint (ran and failed)"],
+    ["an error status failed", [user("u1"), edit, tool("bash", { command: "npm run lint" }, "error"), run("node --test"), user("u2")],
+      "npm run lint (ran and failed)"],
   ]
   for (const [what, messages, want] of rows) assert.equal(await ask(messages), want, what)
 })
@@ -353,7 +383,7 @@ test("inferred checks: the V1 reminder says advisory, and any accepted form clea
   const dir = await gitRepo("infer-remind", { "package.json": scripts({ test: "node --test" }) })
   const edit = tool("edit", { filePath: path.join(dir, "a.js") })
   const owed = await injected(dir, [user("u1"), edit, user("u2")])
-  assert.match(owed, /Geneseed \(Verify Before Asserting\) — files were edited, and these checks \(advisory\) inferred from package\.json have not passed since the last edit: npm test\./)
+  assert.match(owed, /Geneseed \(Verify Before Asserting\) — files were edited, and these checks \(advisory\) inferred from package\.json have not passed since the last edit: npm test \(never ran\)\./)
   for (const command of ["npm test", "npm run test", "npm t -- --watch=false"]) {
     const ran = await injected(dir, [user("u1"), edit, tool("bash", { command }, "completed", { exit: 0 }), user("u2")])
     assert.equal(ran.includes(MARK), false, command)
@@ -363,8 +393,9 @@ test("inferred checks: the V1 reminder says advisory, and any accepted form clea
 test("groupPasses stays in parity with js/hosts/hooks-done.mjs (twin), refusals included", async () => {
   const src = await fs.readFile(path.join(process.cwd(), "adapters/opencode/plugins/geneseed-context.js"), "utf8")
   const fn = (name) => src.match(new RegExp(`function ${name}\\(command, [^\\n]*\\) \\{[\\s\\S]*?\\n\\}\\n`))?.[0]
-  assert.ok(fn("runsUnpiped") && fn("normalizeRun") && fn("groupPasses"), "runsUnpiped, normalizeRun or groupPasses not found in geneseed-context.js")
-  const twin = new Function(`${fn("runsUnpiped")}${fn("normalizeRun")}${fn("groupPasses")}; return groupPasses`)()
+  assert.ok(fn("runsUnpiped") && fn("runForm") && fn("normalizeRun") && fn("groupPasses"),
+    "runsUnpiped, runForm, normalizeRun or groupPasses not found in geneseed-context.js")
+  const twin = new Function(`${fn("runsUnpiped")}${fn("runForm")}${fn("normalizeRun")}${fn("groupPasses")}; return groupPasses`)()
   const dir = await gitRepo("infer-refuse", { "pom.xml": "", "build.gradle": "", "Cargo.toml": "" })
   const [mvn, gradle, cargo] = nodeInfer(dir).checks
   const rows = [
@@ -394,7 +425,7 @@ test("groupPasses stays in parity with js/hosts/hooks-done.mjs (twin), refusals 
   // And through the real transform: a skipped-tests run leaves the reminder standing.
   const edit = tool("edit", { filePath: path.join(dir, "a.java") })
   const skipped = await injected(dir, [user("u1"), edit, tool("bash", { command: "mvn install -DskipTests" }, "completed", { exit: 0 }), user("u2")])
-  assert.match(skipped, /have not passed since the last edit: mvn test; gradle test; cargo test\./)
+  assert.match(skipped, /have not passed since the last edit: mvn test \(run with a flag that skips the tests\); gradle test \(never ran\); cargo test \(never ran\)\./)
 })
 
 // C3 on OpenCode: no turn end to report at, so a write is read before it runs and the next request
@@ -489,7 +520,7 @@ test("the V1 transform reminds once per turn, with one command line", async () =
   const ls = tool("bash", { command: "ls" }, "completed", { exit: 0 })
   const first = await send([user("u1"), edit])
   assert.deepEqual(first, [`${MARK} — files were edited, and these checks from .geneseed/done-checks.txt have not passed since `
-    + "the last edit: npm run lint. Run them in one call, unpiped: `npm run lint`, before reporting the work done, or say "
+    + "the last edit: npm run lint (never ran). Run them in one call, unpiped: `npm run lint`, before reporting the work done, or say "
     + "plainly that they were not run and why. This is the turn's one reminder."])
   assert.deepEqual(await send([user("u1"), edit, ls]), [], "a later request of the same turn")
   assert.deepEqual(await send([user("u1"), edit, ls, ls]), [], "and the next")

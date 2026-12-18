@@ -161,7 +161,9 @@ export const SECRET_RE = SECRET_CONTENT_RE;
  * tests/twins.mjs), so the two hosts write the same record for the same verdict.
  *
  * `{ts, verb, rule, cwd}` always; then `textId` (the gate text id, `discard-work`, `outbound`),
- * `target` and `session` (the host's session id), each only when it is there to record.
+ * `target` and `session` (the host's session id), each only when it is there to record, and `why`
+ * (F6): a done-gate line's reason classes, one short lower-case word each (`never`, `masked`), the
+ * labels left out, so no command text lands here.
  *
  * `target` is the one field that reads the call, and a ledger that stored the call would be a
  * place a secret lands (the record is kept for months, and `geneseed gates` prints it). So it
@@ -207,6 +209,8 @@ export function gateRecord(e) {
   }
   if (target) rec.target = target;
   if (typeof e.session === 'string' && e.session) rec.session = e.session.slice(0, 120);
+  const why = Array.isArray(e.why) ? e.why.filter((w) => typeof w === 'string' && /^[a-z]{1,12}$/.test(w)).slice(0, 8) : [];
+  if (why.length) rec.why = why;
   return rec;
 }
 
