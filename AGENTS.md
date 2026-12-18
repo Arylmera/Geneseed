@@ -64,7 +64,11 @@ node tests/shim_intact.mjs
 ```
 
 Right after the suite: the only check that no test touched the machine tier (`~/.config/geneseed`) or left the machine-wide hook shim pointing at a
-deleted temp directory (which silently kills every hook on the machine).
+deleted temp directory (which silently kills every hook on the machine). It reads the tier's change
+report (no fixture or temp path) and, behind CI's `.suite-fence`, any file in the tier. Run
+`node tests/shim_intact.mjs --start` before the suite to add a third check: the next plain run
+compares against that baseline and fails on any new memory fact file or new `.gate-log.jsonl` line
+in the tier. A live session that learns during the window trips it too, so read what it names. `tests/skill_triggers.mjs` runs the same comparison over its own run.
 
 ```bash
 node tests/heavy.mjs -- --test --test-reporter=tap "fuzz/*.fuzz.mjs"

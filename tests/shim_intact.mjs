@@ -28,13 +28,21 @@
  *     the OS temp root, which no real store holds (the checkout's own `Harness/` may be a real one);
  *   - where `.suite-fence` stands (CI creates it, in an otherwise new tier, before the suite):
  *     the tier may hold nothing else. CI needs this, as a report is written only to a tier that exists.
+ * And a third, opt-in, for a run whose window is short enough to judge: `--start` records the
+ * tier's memory fact files and ledger line counts (`tierSnapshot`, `tests/helpers/probe_fence.mjs`)
+ * in a baseline beside the OS temp root, never in the tier; the next plain run compares, names any
+ * memory fact file or `.gate-log.jsonl` line the tier gained, and deletes the baseline. No
+ * baseline, no comparison. A live session that learns during the window trips it too, and so does
+ * a baseline nobody consumed: the failure says when it was recorded, for whoever ran it to judge.
  */
-import { existsSync, readFileSync, readdirSync, realpathSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { existsSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { hookShimPath, shimDeadPaths } from '../js/hosts/shim.mjs';
 import { machineDir } from '../js/lib/machine-dir.mjs';
+import { tierGrowth, tierSnapshot } from './helpers/probe_fence.mjs';
 
 const CHECKOUT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -61,7 +69,27 @@ function tierLeaks(tier = machineDir()) {
   return leaks;
 }
 
+// One baseline per checkout and tier, so two checkouts' fences do not read each other's.
+const BASELINE = path.join(os.tmpdir(),
+  `geneseed-tier-fence-${createHash('sha256').update(`${CHECKOUT}|${machineDir()}`).digest('hex').slice(0, 12)}.json`);
+
+const mode = process.argv.slice(2);
+if (mode.length > 1 || (mode.length && mode[0] !== '--start')) {
+  console.error(`usage: node tests/shim_intact.mjs [--start] (got: ${mode.join(' ')})`);
+  process.exit(2);
+}
+if (mode[0] === '--start') {
+  writeFileSync(BASELINE, JSON.stringify(tierSnapshot()));
+  console.log(`tier baseline recorded for ${machineDir()}; run node tests/shim_intact.mjs after the run`);
+  process.exit(0);
+}
+
 const leaks = tierLeaks();
+if (existsSync(BASELINE)) {
+  const before = JSON.parse(readFileSync(BASELINE, 'utf8'));
+  rmSync(BASELINE, { force: true });
+  leaks.push(...tierGrowth(before, tierSnapshot()).map((g) => `${g} (since the --start of ${before.at})`));
+}
 if (leaks.length) {
   console.error(`the suite touched the real machine tier ${machineDir()}:`);
   for (const l of leaks) console.error(`  ${l}`);

@@ -13,6 +13,17 @@
 // this measures routing, not the hooks, and a hook firing on a throwaway tree is a side effect
 // with nothing to show for it.
 //
+// NO SESSION REACHES THE REAL MACHINE TIER, by construction. Every session's env goes through
+// `probeEnv` (`tests/helpers/probe_fence.mjs`) in the body below, whatever the adapter returned:
+// the memory store, the tier (`XDG_CONFIG_HOME`, except under `--ambient`) and the shim home move
+// into the sandbox, and usage is off. Learn is off on each host: Claude runs every session with
+// `disableAllHooks`, ambient included; OpenCode loses the bundle's plugins and any `plugin` entry
+// in its config, and `--ambient` is refused there, because the operator's global plugins would load
+// and the learn plugin has no off switch. HOME and USERPROFILE stay real, or neither host finds its
+// login. The probe also snapshots the real tier at its start and compares at its end, and fails
+// naming any memory fact file or gate-log line it gained. 2026-12-09: a run wrote five invented facts into the real store
+// through OpenCode 2's shared service, before `--standalone`.
+//
 // EACH CASE IS A FRESH HEADLESS SESSION IN THAT TREE, a few read-only turns (`--turns`, default
 // 4), stopped at the first skill call. Not one turn: the bundle's own AGENT.md opens every
 // session by reading `context.json` and `user-rules.md`, and a one-turn budget spends itself on
@@ -53,7 +64,7 @@
 // inline there is replaced by an `{env:NAME}` reference, and a stored login stays in the data dir,
 // which is not moved.
 // `--ambient` drops the isolation, to answer the other question: does the bundle still route on
-// THIS machine. Each host's built-in skills are present either way.
+// THIS machine (Claude only: see above). Each host's built-in skills are present either way.
 //
 // HAND-RUN, NOT PART OF THE SUITE. It spends model calls on the operator's own login and is
 // non-deterministic by construction (hence `--runs`). The score measures the description AND
@@ -65,7 +76,7 @@
 //   node tests/skill_triggers.mjs --host opencode --model litellm/agent-llm
 //   node tests/skill_triggers.mjs --runs 5 --jobs 4     (--jobs defaults per host: claude 4, opencode 1)
 //   node tests/skill_triggers.mjs --footprint full   the full root file (default lean, the install default)
-//   node tests/skill_triggers.mjs --ambient           against the operator's own setup too
+//   node tests/skill_triggers.mjs --ambient           against the operator's own setup too (Claude only)
 //
 // Cases: `tests/fixtures/skill_triggers.json`, `{ "<skill>": [{ "query", "should_trigger" }] }`.
 import fs from 'node:fs';
@@ -76,6 +87,7 @@ import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 
 import { ensureContextStub } from '../js/build/stubs.mjs';
+import { probeEnv, tierGrowth, tierSnapshot } from './helpers/probe_fence.mjs';
 import { cellEnv, makeSandbox } from './helpers/sandbox.mjs';
 import { claudeScorer, opencodeScorer, scoreCase } from './helpers/trigger_scoring.mjs';
 
@@ -177,6 +189,9 @@ const HOSTS = {
     fired(query, want, out, env) {
       const args = ['-p', query, '--output-format', 'stream-json', '--verbose', '--max-turns', opt.turns,
         '--strict-mcp-config', '--model', opt.model, '--disallowedTools', 'Bash,Write,Edit,WebFetch',
+        // Learn off, ambient included: user and project hooks do not run (a managed policy hook
+        // still would). The routing does not depend on a hook.
+        '--settings', JSON.stringify({ disableAllHooks: true }),
         ...(opt.ambient ? [] : ['--setting-sources', 'project'])];
       return session('claude', args, { cwd: out, env }, claudeScorer(want));
     },
@@ -187,11 +202,15 @@ const HOSTS = {
     // Serial: two `opencode run` at once share one data-dir database, and one of them dies with
     // exit 1 and no event (measured at --jobs 2; clean at 1).
     jobs: 1,
+    ambientLearns: 'the operator\'s global plugins load with their config, and the learn plugin has no '
+      + 'off switch, so it would distil every session on your quota (2026-12-09: five invented facts).',
     skillFile: (out, s) => path.join(out, '.opencode', 'skills', s, 'SKILL.md'),
-    prepare(out, sandbox) {
+    prepare(out) {
       fs.rmSync(path.join(out, '.opencode', 'plugins'), { recursive: true, force: true });
       const cfgPath = path.join(out, 'opencode.json');
       const cfg = JSON.parse(fs.readFileSync(cfgPath, 'utf8'));
+      // Learn off: no plugin of the bundle's, by path or by config entry.
+      delete cfg.plugin;
       // `task` too: a subagent is a second session this probe cannot see or stop.
       cfg.permission = { bash: 'deny', edit: 'deny', webfetch: 'deny', task: 'deny' };
       const env = { ...process.env };
@@ -214,8 +233,7 @@ const HOSTS = {
           env[name] = key;
           p.options.apiKey = `{env:${name}}`;
         }
-        env.XDG_CONFIG_HOME = path.join(sandbox, 'xdg');
-        fs.mkdirSync(env.XDG_CONFIG_HOME);
+        // `XDG_CONFIG_HOME` moves into the sandbox in `probeEnv`, so the global config is never found.
         // OpenCode 2 also loads `~/.claude/skills`, and `~/.claude/CLAUDE.md` when it finds no global
         // AGENTS.md, which the moved config dir guarantees: the operator's own skills and harness
         // joined the session. It finds the home through the OS, so moving HOME/USERPROFILE does not
@@ -257,6 +275,11 @@ const HOSTS = {
 
 const host = HOSTS[opt.host];
 if (!host) throw new Error(`unknown --host "${opt.host}" (known: ${Object.keys(HOSTS).join(', ')})`);
+// Learn off by construction: a host that cannot turn it off under --ambient does not run ambient.
+if (opt.ambient && host.ambientLearns) {
+  console.error(`--ambient is refused on ${opt.host}: ${host.ambientLearns}`);
+  process.exit(2);
+}
 opt.model ??= host.model;
 opt.jobs ??= String(host.jobs);
 const RUNS = Number(opt.runs);
@@ -277,6 +300,7 @@ async function pool(tasks, n) {
 
 const sb = makeSandbox('gs-triggers-');
 let failed = 0;
+const tierBefore = tierSnapshot();
 try {
   const home = path.join(sb.path, 'home');
   const out = path.join(sb.path, 'out');
@@ -299,7 +323,7 @@ try {
   // turns hunting for both and never reaches a skill — measured, 6/12 against a folder.
   ensureContextStub(out);
   spawnSync('git', ['init', '-q'], { cwd: out });
-  const env = host.prepare(out, sb.path);
+  const env = probeEnv(host.prepare(out), sb.path, { ambient: opt.ambient });
 
   const cases = [];
   for (const skill of skills) {
@@ -337,5 +361,14 @@ try {
   }
 } finally {
   sb.cleanup();
+}
+// A live session of the operator's may also write the tier during a long run: the lines name what
+// grew, for the operator to judge, and the probe fails so it is not missed.
+const grew = tierGrowth(tierBefore, tierSnapshot());
+if (grew.length) {
+  console.error(`
+the real machine tier ${tierBefore.tier} grew during the probe:`);
+  for (const g of grew) console.error(`  ${g}`);
+  failed++;
 }
 process.exit(failed ? 1 : 0);

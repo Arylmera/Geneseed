@@ -426,7 +426,10 @@ global emit and leaves the install intact*) proves a refused emit leaves the pri
 9. **Skills only, and optional** — cases in `tests/fixtures/skill_triggers.json` (positives *and*
    near-miss negatives), then `node tests/skill_triggers.mjs --only <name>`. It is the one check
    that asks a real model whether the description routes: every gate above passes a skill that
-   never fires. Hand-run, spends model calls on your own login, not part of the suite.
+   never fires. Hand-run, spends model calls on your own login, not part of the suite. Its
+   sessions run with learn off and the tier in the sandbox (`tests/helpers/probe_fence.mjs`), and
+   it fails if the real tier gained a fact or a gate-log line during the run. `--ambient` runs on
+   Claude only.
 
 **A vendored skill folder** (`src/skills/<name>/SKILL.md`) is a different shape: add it to
 `VENDORED_SKILL_DIRS` (`js/hosts/native.mjs` — the literal is frozen in
@@ -845,7 +848,8 @@ reachable because `ephemeralCheckout` takes the temp root as a parameter), and
 each test file runs in its own process and the file that causes this is not the file that would
 notice — fails if the suite left the shim naming anything that is not there. The same step fails
 if a test touched the machine tier: a change report naming test fixtures or the temp root, or, behind
-CI's `.suite-fence`, any file in the tier.
+CI's `.suite-fence`, any file in the tier. After `node tests/shim_intact.mjs --start`, the next run
+also fails on any memory fact file or `.gate-log.jsonl` line the tier gained since.
 
 This is not hypothetical — it happened while this file was being written. Several agents were
 verifying gates out of copied checkouts (the `copyCheckout` fixture pattern
