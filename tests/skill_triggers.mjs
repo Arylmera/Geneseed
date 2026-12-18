@@ -18,9 +18,10 @@
 // the memory store, the tier (`XDG_CONFIG_HOME`, except under `--ambient`) and the shim home move
 // into the sandbox, and usage is off. Learn is off on each host: Claude runs every session with
 // `disableAllHooks`, ambient included; OpenCode loses the bundle's plugins and any `plugin` entry
-// in its config. HOME and USERPROFILE stay real, or neither host finds its login. The probe also
-// snapshots the real tier at its start and compares at its end, and fails naming any fact file
-// or ledger line it gained. 2026-12-09: a run wrote five invented facts into the real store
+// in its config, and `--ambient` is refused there, because the operator's global plugins would load
+// and the learn plugin has no off switch. HOME and USERPROFILE stay real, or neither host finds its
+// login. The probe also snapshots the real tier at its start and compares at its end, and fails
+// naming any memory fact file or gate-log line it gained. 2026-12-09: a run wrote five invented facts into the real store
 // through OpenCode 2's shared service, before `--standalone`.
 //
 // EACH CASE IS A FRESH HEADLESS SESSION IN THAT TREE, a few read-only turns (`--turns`, default
@@ -63,7 +64,7 @@
 // inline there is replaced by an `{env:NAME}` reference, and a stored login stays in the data dir,
 // which is not moved.
 // `--ambient` drops the isolation, to answer the other question: does the bundle still route on
-// THIS machine. Each host's built-in skills are present either way.
+// THIS machine (Claude only: see above). Each host's built-in skills are present either way.
 //
 // HAND-RUN, NOT PART OF THE SUITE. It spends model calls on the operator's own login and is
 // non-deterministic by construction (hence `--runs`). The score measures the description AND
@@ -75,7 +76,7 @@
 //   node tests/skill_triggers.mjs --host opencode --model litellm/agent-llm
 //   node tests/skill_triggers.mjs --runs 5 --jobs 4     (--jobs defaults per host: claude 4, opencode 1)
 //   node tests/skill_triggers.mjs --footprint full   the full root file (default lean, the install default)
-//   node tests/skill_triggers.mjs --ambient           against the operator's own setup too
+//   node tests/skill_triggers.mjs --ambient           against the operator's own setup too (Claude only)
 //
 // Cases: `tests/fixtures/skill_triggers.json`, `{ "<skill>": [{ "query", "should_trigger" }] }`.
 import fs from 'node:fs';
@@ -201,6 +202,8 @@ const HOSTS = {
     // Serial: two `opencode run` at once share one data-dir database, and one of them dies with
     // exit 1 and no event (measured at --jobs 2; clean at 1).
     jobs: 1,
+    ambientLearns: 'the operator\'s global plugins load with their config, and the learn plugin has no '
+      + 'off switch, so it would distil every session on your quota (2026-12-09: five invented facts).',
     skillFile: (out, s) => path.join(out, '.opencode', 'skills', s, 'SKILL.md'),
     prepare(out) {
       fs.rmSync(path.join(out, '.opencode', 'plugins'), { recursive: true, force: true });
@@ -272,6 +275,11 @@ const HOSTS = {
 
 const host = HOSTS[opt.host];
 if (!host) throw new Error(`unknown --host "${opt.host}" (known: ${Object.keys(HOSTS).join(', ')})`);
+// Learn off by construction: a host that cannot turn it off under --ambient does not run ambient.
+if (opt.ambient && host.ambientLearns) {
+  console.error(`--ambient is refused on ${opt.host}: ${host.ambientLearns}`);
+  process.exit(2);
+}
 opt.model ??= host.model;
 opt.jobs ??= String(host.jobs);
 const RUNS = Number(opt.runs);

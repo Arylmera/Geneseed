@@ -9,10 +9,14 @@
 //   - `probeEnv` is the ONE env every probe session gets, whatever the host adapter returned. It
 //     moves every variable the tier and the learn writers resolve through, and turns usage off.
 //     Applied in the driver's body, around `host.prepare(...)`, so an adapter added later cannot
-//     skip it.
-//   - `tierSnapshot` / `tierGrowth` are the observation: stat and line counts of what a learn run
-//     or a gate writes into a tier. The probe compares its start and its end; `tests/shim_intact.mjs
-//     --start` records a baseline that its next plain run compares against.
+//     skip it. It moves the store, not the host: learn itself is off per host in the driver.
+//   - `tierSnapshot` / `tierGrowth` are the observation: the memory fact files by name and the
+//     gate log's line count, which is all a learn run writes into a tier. The probe compares its
+//     start and its end; `tests/shim_intact.mjs --start` records a baseline that its next plain
+//     run compares against. `gates.jsonl` and `usage.jsonl` are not watched: their writers put them
+//     in an INSTALL's `notebook/` (`~/.claude/notebook/`, an OpenCode config dir), never in the
+//     tier, and a live session appends to those all day. The probe keeps its sessions off them
+//     instead: Claude hooks off, OpenCode plugins removed, usage off, `--ambient` refused on OpenCode.
 //
 // HOME and USERPROFILE stay real. Claude Code finds its subscription login under the OS home and
 // OpenCode finds its home through the OS whatever HOME says; copying a credential into the sandbox
@@ -24,8 +28,6 @@ import path from 'node:path';
 
 import { machineDir } from '../../js/lib/machine-dir.mjs';
 import { GATE_LOG } from '../../js/hosts/memory-files.mjs';
-import { GATE_LEDGER } from '../../js/hosts/hosts.mjs';
-import { USAGE_LEDGER } from '../../js/hosts/usage.mjs';
 
 /**
  * The env a probe session runs with: `env` (what the host adapter prepared) with the tier moved
@@ -63,8 +65,8 @@ function lineCount(file) {
 }
 
 /**
- * What a learn run or a gate has written into `tier`: the memory fact files by name, and the line
- * count of each ledger a writer appends to. Reads nothing else, writes nothing.
+ * What a learn run has written into `tier`: the memory fact files by name, and the gate log's line
+ * count. `at` dates the reading, so a stale baseline says how old it is. Reads nothing else.
  */
 export function tierSnapshot(tier = machineDir()) {
   const mem = path.join(tier, 'memory');
@@ -72,12 +74,9 @@ export function tierSnapshot(tier = machineDir()) {
   try { facts = fs.readdirSync(mem).filter((n) => n.endsWith('.md')).sort(); } catch { /* no store */ }
   return {
     tier,
+    at: new Date().toISOString(),
     facts,
-    lines: {
-      [path.join('memory', GATE_LOG)]: lineCount(path.join(mem, GATE_LOG)),
-      [GATE_LEDGER]: lineCount(path.join(tier, GATE_LEDGER)),
-      [USAGE_LEDGER]: lineCount(path.join(tier, USAGE_LEDGER)),
-    },
+    lines: { [path.join('memory', GATE_LOG)]: lineCount(path.join(mem, GATE_LOG)) },
   };
 }
 

@@ -55,10 +55,9 @@ test('probeEnv under --ambient keeps the operator config dir and still fences th
   });
 });
 
-test('tierGrowth names each new fact file and each ledger that gained lines, and nothing on a still tier', async () => {
+test('tierGrowth names each new fact file and the gate-log lines gained, and nothing on a still tier', async () => {
   await withSandbox('gs-fence-', (tier) => {
     fs.mkdirSync(path.join(tier, 'memory'));
-    fs.mkdirSync(path.join(tier, 'notebook'));
     fs.writeFileSync(path.join(tier, 'memory', 'old-fact.md'), 'x');
     fs.writeFileSync(path.join(tier, 'memory', '.gate-log.jsonl'), '{"a":1}\n');
     const before = tierSnapshot(tier);
@@ -67,11 +66,12 @@ test('tierGrowth names each new fact file and each ledger that gained lines, and
     fs.writeFileSync(path.join(tier, 'memory', 'old-fact.md'), 'y');
     fs.writeFileSync(path.join(tier, 'memory', 'lint-before-commit.md'), 'invented');
     fs.appendFileSync(path.join(tier, 'memory', '.gate-log.jsonl'), '{"b":2}\n{"c":3}\n');
-    fs.writeFileSync(path.join(tier, 'notebook', 'usage.jsonl'), '{"u":1}\n');
+    // A fact under archive/ is a move, not a new fact: only the store's top level is counted.
+    fs.mkdirSync(path.join(tier, 'memory', 'archive'));
+    fs.writeFileSync(path.join(tier, 'memory', 'archive', 'retired.md'), 'old');
     assert.deepEqual(tierGrowth(before, tierSnapshot(tier)), [
       `new memory fact ${path.join('memory', 'lint-before-commit.md')}`,
       `2 new line(s) in ${path.join('memory', '.gate-log.jsonl')}`,
-      `1 new line(s) in ${path.join('notebook', 'usage.jsonl')}`,
     ]);
   });
 });
@@ -109,6 +109,19 @@ test('shim_intact --start over a still tier passes, and an unknown argument is r
     // Fail closed: a typo must not run a check that compares nothing.
     assert.equal(shimIntact(sb, '--strat').status, 2);
   });
+});
+
+test('skill_triggers.mjs refuses --ambient on OpenCode before it emits or starts a session', () => {
+  // Under --ambient OpenCode loads the operator's global plugins, and the learn plugin has no off
+  // switch: it would distil on the operator's quota. PATH holds node alone, so a broken refusal
+  // cannot reach a host, let alone a model.
+  const env = { ...process.env, PATH: path.dirname(process.execPath) };
+  for (const k of Object.keys(env)) if (k.toLowerCase() === 'path' && k !== 'PATH') delete env[k];
+  const r = spawnSync(process.execPath, [path.join(ROOT, 'tests', 'skill_triggers.mjs'), '--host', 'opencode', '--ambient', '--only', 'commit', '--runs', '1'],
+    { env, encoding: 'utf8', timeout: 60_000 });
+  assert.equal(r.status, 2, r.stdout + r.stderr);
+  assert.match(r.stderr, /--ambient is refused on opencode/);
+  assert.doesNotMatch(r.stdout, /cases pass/);
 });
 
 test('skill_triggers.mjs hands every session the fenced env and runs Claude with hooks off', () => {
