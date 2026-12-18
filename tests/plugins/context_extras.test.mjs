@@ -136,6 +136,31 @@ test("session files: the harness dir's changed files are injected, an untouched 
   assert.doesNotMatch(text, /----- memory\/MEMORY\.md -----/)
 })
 
+test("session files: a harness dir with only seeds prints the sentinel line, not the block (F31)", async () => {
+  // The carrier's Session start paragraph reads the session files itself when no SESSION FILES
+  // block is in context. A harness whose files are all seeds now says so in one fixed line, the
+  // hook's own (SESSION_NONE), so the model does not re-read them; the project block still follows.
+  const { PROFILE_STUB } = await import("../../js/build/stubs.mjs")
+  const h = path.join(tmp, "harness-seeds")
+  await fs.mkdir(h, { recursive: true })
+  await fs.writeFile(path.join(h, "AGENT.md"), "# harness\n")
+  await fs.writeFile(path.join(h, "PROFILE.md"), PROFILE_STUB)
+  const plugin = await load({}, "sentinel")
+  const output = { messages: [userMsg("s1")] }
+  const prev = process.env.GENESEED_HARNESS
+  process.env.GENESEED_HARNESS = h
+  try {
+    await plugin["experimental.chat.messages.transform"]({}, output)
+  } finally {
+    if (prev === undefined) delete process.env.GENESEED_HARNESS
+    else process.env.GENESEED_HARNESS = prev
+  }
+  const text = output.messages[0].parts[0].text
+  assert.match(text, /\n=== SESSION FILES — none to inject: each is a seed, absent, or loaded another way ===\n/)
+  assert.doesNotMatch(text, /=== SESSION FILES — your harness files/)
+  assert.match(text, /=== PROJECT CONTEXT/)
+})
+
 // The shared tier through the plugin (C6): a harness dir whose .geneseed-emit names a -global emit
 // reads the machine tier first, then its own layer. Each row: the shared and host files, relative to
 // their dir -> the heads and bodies that must and must not appear. The labels appear only when the

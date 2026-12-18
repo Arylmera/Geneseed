@@ -27,6 +27,8 @@ With no configuration, the context step finds these files:
 
 On Claude Code, Bob and Antigravity the whole injection stays under 9,000 characters, because Claude Code hands the model only a short preview of a hook output past about 10,000 and keeps the rest in a file. On OpenClaude it stays under 20,000: its hook output is not cut. `GENESEED_CONTEXT_BUDGET` can lower either figure, never raise it. Your session files come first, in the order rules, profile, wiki, memory map, notebook, so the memory map is cut before your rules, with a line that names the file, but the profile and the memory map each keep up to 1,000 characters; then eager files whole; an eager file that does not fit is listed instead, to be read on demand. On OpenCode eager files share a 48 KB budget. On every host, three or more docs in one folder are listed as that folder with a count (`docs/guides/ — 30 docs`), not file by file.
 
+When the hook reads your install and finds no session file to inject (each is a seed, absent, or loaded another way, such as a `CLAUDE.md` import), it prints one line where the block would be: `=== SESSION FILES — none to inject: each is a seed, absent, or loaded another way ===`. The instruction file tells the agent that this line means it must not read those files itself.
+
 On OpenCode the context plugin does this work. On Claude Code, Bob, OpenClaude and Antigravity, the session-start hook does it (`geneseed-hook context`). Both read the same override file, described next.
 
 ## Override it with `context.json`

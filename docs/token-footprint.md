@@ -21,7 +21,7 @@ The context every host injects at session start, before you type anything:
 | Root instruction file | ~7.7k (`CLAUDE.md`) | ~7.6k (`AGENT.md`) | ~8.0k (`AGENTS.md`, §3 table inline) |
 | Skill metadata (name + description) | ~3.0k | ~3.0k | ~3.0k (native) |
 | Agent metadata | ~1.0k | ~1.0k | — (in the root's §3 table) |
-| Session files (rules, profile, Memory/Notebook indexes, wiki) | 0 fresh, grows with use (SessionStart hook) | 0 fresh, grows with use (context plugin) | 0 fresh, grows with use (SessionStart hook) |
+| Session files (rules, profile, Memory/Notebook indexes, wiki) | one ~25-token line fresh, grows with use (SessionStart hook) | one ~25-token line fresh, grows with use (context plugin) | one ~25-token line fresh, grows with use (SessionStart hook) |
 | **Total** | **~12k** | **~12k** | **~11k** |
 
 The emits are at parity by design: ~12k tokens, about 6% of a 200k
