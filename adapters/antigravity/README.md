@@ -26,7 +26,10 @@ Under `.agents/`:
 
 ### Global (`--emit antigravity-global`)
 
-The same layout under `~/.gemini/config/`.
+The same layout under `~/.gemini/config/`, plus `rules/geneseed-user-rules.md`: a copy of the
+user-rules layers, `trigger: always_on`, split into `geneseed-user-rules-<n>.md` past 22,000 bytes,
+which the context hook then leaves out of its budget while the copy is current
+([Rules](../../docs/concepts/rules.md)).
 
 ## Antigravity-isms the engine handles
 

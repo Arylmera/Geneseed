@@ -13,7 +13,7 @@ import { LEGACY_WIKI_SEED, WIKI_NAMES, sharedPaths } from '../lib/machine-dir.mj
 import { normcase, toPlatformPath } from '../lib/paths.mjs';
 import { relPosix } from '../lib/text.mjs';
 import {
-  AGY_CHUNK_RE, SHARED_TIER_RE, agyChunkFiles, carriersFor, gateCarrierText, globalHookStandingDown, hookProjectDir, isGlobalInstall, resolvePath, sovereignBypass,
+  AGY_CHUNK_RE, AGY_RULES_HEADER, SHARED_TIER_RE, agyChunkFiles, carriersFor, gateCarrierText, globalHookStandingDown, hookProjectDir, isGlobalInstall, resolvePath, sovereignBypass,
 } from './hosts.mjs';
 import { isFile, isDir, sortPaths, listDir } from './hooks-prims.mjs';
 import { gitRootOf } from '../core/gitref.mjs';
@@ -174,8 +174,16 @@ function withoutImported(session, host, carrierFile, carrierText) {
 // listed lazy), then the lazy listing, folded per directory and cut with a count. The user-rules
 // layers spend first, the project layer before the host's and the host's before the shared one
 // (`rulesText`), so the shared tail is what the budget cuts first. The other session files spend
-// next, in `SESSION_FILES` order.
+// next: the floor files first, then the rest in `SESSION_FILES` order.
 export const OUTPUT_BUDGET = 9000;
+// The profile and the memory map are never the files the budget leaves out first (review F2): each
+// holds back what it needs, up to `SESSION_FLOOR` characters, head and blank line included, from
+// the rules and from every file that spends before it. The rules outrank both (rank 2 against 6),
+// so the floor is small: 1 000 per layer (the profile has one, the memory map one per tier layer),
+// held back only as far as the layer needs it. A sub-agent's payload holds neither, so it holds
+// nothing back.
+const FLOOR_FILES = new Set(['PROFILE.md', 'memory/MEMORY.md']);
+const SESSION_FLOOR = 1000;
 // The most the lazy listing may hold back from the session files and eager docs. It holds back
 // only what the real listing needs (`projectNeed`), up to this.
 const LAZY_RESERVE = 1500;
@@ -497,7 +505,7 @@ function sessionEntry(rel, abs, text, label) {
  * A missing or unreadable file is simply absent — this is best-effort context, never a gate.
  * `host` is what the emitted hook passes (`emittedHost`), null for none, which reads as claude.
  * `tier` is decided from the install when not given; an emit gives it, because the install's
- * markers are written after the render (Bob's rules copy, `bobRulesText`).
+ * markers are written after the render (the rules copy, `rulesCopyText`).
  */
 export function sessionFiles(hookRoot, host = null, carrier = installCarrier(hookRoot, host), rels = SESSION_FILES,
   tier = readsTier(hookRoot, host) || projectReadsTier(carrier)) {
@@ -823,20 +831,41 @@ const LAZY_TITLE = '--- Lazy entries (load only when the task needs them) ---';
 const projectBanner = (source) => `=== PROJECT CONTEXT \u2014 binding for this repo (via ${source}) ===`;
 const sessionHead = (s) => `----- ${s.rel}${s.label ? ` (${s.label})` : ''} -----`;
 
-/** Bob's copy of the user-rules layers, relative to a global install (`bobRulesText`). */
-export const BOB_RULES_FILE = 'rules/geneseed-user-rules.md';
+/**
+ * The user-rules copy, relative to a global install: chunk 1. Antigravity splits it, chunk `n` being
+ * `geneseed-user-rules-<n>.md` beside it (`rulesCopyChunk`). Never a name `AGY_CHUNK_RE` matches,
+ * which would make it a carrier chunk to every reader of the carrier.
+ */
+export const RULES_COPY_FILE = 'rules/geneseed-user-rules.md';
+const RULES_COPY_CHUNK_RE = /^geneseed-user-rules(?:-(\d+))?\.md$/i;
+/** Chunk `n` (from 1) of the user-rules copy, relative to the install. */
+export const rulesCopyChunk = (n) => (n === 1 ? RULES_COPY_FILE : RULES_COPY_FILE.replace(/\.md$/, `-${n}.md`));
 
 /**
- * The text of Bob's rules copy for `layers` (each `{ rel, abs, label, text }`, as `sessionFiles`
- * gives them), or null when none has changed from its seed. Bob loads every file of
- * `~/.bob/rules/` whole into each task, with no cap (bob-code 2.2.3 `dist/extension.js`, read not
- * run: the folder is read per task, files sorted by `localeCompare`, so this file loads before
- * `geneseed.md`), where the 9 000-character hook payload cut the rules (review B1). The ONE
- * renderer of the copy: the emit writes it, and the hook re-renders it from the live layers to
- * see whether the copy is still current (`withoutBobCopy`). Rendered as the hook renders a
- * layer: preamble and `source:` lines dropped (`sessionText`).
+ * The hosts whose GLOBAL emit copies the user-rules layers into rules files the host loads whole into
+ * every session, outside the hook's budget, and whose hook then leaves those layers out
+ * (`withoutRulesCopy`). One row per host:
+ *   - `header`: what each file of the copy carries before its text;
+ *   - `split`: the copy is cut into files under the host's per-file cap (`splitCarrier`).
+ * Bob loads every file of `~/.bob/rules/` with no cap (bob-code 2.2.3 `dist/extension.js`, read not
+ * run; review B1). Antigravity loads each `trigger: always_on` file of its global `rules/` and cuts a
+ * file at 24 000 bytes, so its copy is split as its carrier is (review F2). Not at project scope on
+ * either: `.bob/` and `.agents/` are committed there, and a copy would be a second committed writer
+ * of the same rules, and the tier's rules in a teammate's checkout.
  */
-export function bobRulesText(layers) {
+export const RULES_COPY = Object.freeze({
+  bob: { header: '', split: false },
+  antigravity: { header: AGY_RULES_HEADER, split: true },
+});
+
+/**
+ * The text of the user-rules copy for `layers` (each `{ rel, abs, label, text }`, as `sessionFiles`
+ * gives them), or null when none has changed from its seed. The ONE renderer of the copy: the emit
+ * writes it (split and framed per `RULES_COPY`), and the hook re-renders it from the live layers to
+ * see whether the copy is still current (`withoutRulesCopy`). Rendered as the hook renders a layer:
+ * preamble and `source:` lines dropped (`sessionText`).
+ */
+export function rulesCopyText(layers) {
   if (!layers.length) return null;
   const from = layers.map((s) => `- ${s.abs.split(path.sep).join('/')}`);
   return ['Your standing rules (`user-rules.md`, rank 2 of the precedence), copied by Geneseed from these '
@@ -846,22 +875,47 @@ export function bobRulesText(layers) {
 }
 
 /**
- * `session` without the user-rules layers that Bob's rules copy holds, when the copy holds them
- * exactly as they read now; else `session` untouched and a line saying the copy is out of date,
- * so the current rules arrive here and the model knows which copy wins. A rule the user adds
- * after the emit therefore still reaches Bob, through this hook, until a rebuild refreshes the
- * copy. Bob only, and only the layers `sessionFiles` reads: the repo's own `user-rules.md` is
- * not in the copy (one global file cannot name every repo) and stays on this path.
- * `[session, line or null]`.
+ * The copy as the host loads it, its files in chunk order (1, 2, …, 10: by number, never by name),
+ * each without its header, joined, CRLF folded; null when chunk 1 is missing, or when a file lacks the
+ * header the host needs to load it (Antigravity drops a rules file without `trigger: always_on`).
  */
-function withoutBobCopy(session, host, hookRoot) {
-  if (host !== 'bob' || !hookRoot) return [session, null];
+function readRulesCopy(hookRoot, row) {
+  const dir = path.join(hookRoot, path.dirname(RULES_COPY_FILE));
+  let names = [path.basename(RULES_COPY_FILE)];
+  if (row.split) {
+    try { names = readdirSync(dir).filter((n) => RULES_COPY_CHUNK_RE.test(n)); } catch { return null; }
+    const num = (n) => Number(RULES_COPY_CHUNK_RE.exec(n)[1] ?? 1);
+    names.sort((a, b) => num(a) - num(b));
+    if (!names.length || num(names[0]) !== 1) return null;
+  }
+  let joined = '';
+  for (const n of names) {
+    let text;
+    try { text = readFileSync(path.join(dir, n), 'utf8').replace(/\r\n/g, '\n'); } catch { return null; }
+    if (!text.startsWith(row.header)) return null;
+    joined += text.slice(row.header.length);
+  }
+  return joined.replace(/\n+$/, '');
+}
+
+/**
+ * `session` without the user-rules layers the host's rules copy holds (`RULES_COPY`), when the copy
+ * holds them exactly as they read now; else `session` untouched and a line saying the copy is out of
+ * date, so the current rules arrive here and the model knows which copy wins. A rule the user adds
+ * after the emit, or a layer created after it, therefore still reaches the host through this hook,
+ * until a rebuild refreshes the copy. Only the layers `sessionFiles` reads: the repo's own
+ * `user-rules.md` is not in the copy (one global file cannot name every repo) and stays on this
+ * path. `[session, line or null]`.
+ */
+function withoutRulesCopy(session, host, hookRoot) {
+  const row = RULES_COPY[host];
+  if (!row || !hookRoot) return [session, null];
   const layers = session.filter((s) => s.rel === 'user-rules.md');
-  const want = bobRulesText(layers);
-  let have;
-  try { have = readFileSync(path.join(hookRoot, BOB_RULES_FILE), 'utf8').replace(/\r\n/g, '\n').replace(/\n+$/, ''); } catch { return [session, null]; }
+  const want = rulesCopyText(layers);
+  const have = readRulesCopy(hookRoot, row);
+  if (have === null && !isFile(path.join(hookRoot, RULES_COPY_FILE))) return [session, null];
   if (want !== null && have === want) return [session.filter((s) => !layers.includes(s)), null];
-  return [session, `[rules] ${path.join(hookRoot, BOB_RULES_FILE)} is out of date: the user-rules layers below are current and win; a rebuild refreshes the copy.`];
+  return [session, `[rules] ${path.join(hookRoot, RULES_COPY_FILE)} is out of date: the user-rules layers below are current and win; a rebuild refreshes the copy.`];
 }
 
 /**
@@ -913,16 +967,30 @@ function renderPayload({ heads, session, eager, lazy, source, root, title = SESS
   if (heads.length) push(...heads, '');
   if (session.length) {
     push(title, '');
-    // The rules spend first, and among them the project layer first (`rulesText`). The other
-    // session files spend what is left, in `SESSION_FILES` order.
-    const rules = rulesText(session, budget - reserve - spent);
+    // Each floor file holds back what it needs, up to `SESSION_FLOOR`, from every file that spends
+    // before it. The rules then spend first, and among them the project layer first (`rulesText`).
+    // The floor files spend next, then the others in `SESSION_FILES` order. They print in `session`
+    // order whatever order they spent in.
+    const floors = new Map(session.map((s) => [s, FLOOR_FILES.has(s.rel)
+      ? Math.min(cost(sessionHead(s)) + cost(s.text) + cost(''), SESSION_FLOOR) : 0]));
+    let held = [...floors.values()].reduce((a, b) => a + b, 0);
+    const texts = rulesText(session, budget - reserve - spent - held);
+    let used = spent;
+    for (const [s, t] of texts) if (t !== null) used += cost(sessionHead(s)) + cost(t) + cost('');
+    const rest = session.filter((s) => !texts.has(s));
+    for (const s of [...rest.filter((r) => floors.get(r)), ...rest.filter((r) => !floors.get(r))]) {
+      held -= floors.get(s);
+      const head = sessionHead(s);
+      const room = budget - reserve - used - held - cost(head) - cost('');
+      const text = room > 0 ? capToRoom(s.wiki && cost(s.text) > room ? renderWiki(s.wiki, room) : s.text, room, `${s.abs} on demand`) : null;
+      texts.set(s, text);
+      if (text !== null) used += cost(head) + cost(text) + cost('');
+    }
     const left = [];
     for (const s of session) {
       const head = sessionHead(s);
-      const room = budget - reserve - spent - cost(head) - cost('');
       const where = `${s.abs} on demand`;
-      const text = rules.has(s) ? rules.get(s)
-        : room > 0 ? capToRoom(s.wiki && cost(s.text) > room ? renderWiki(s.wiki, room) : s.text, room, where) : null;
+      const text = texts.get(s);
       if (text === null) {
         left.push({ rel: s.rel, line: `[context] ${s.rel} not injected (session budget) \u2014 read ${where}` });
         continue;
@@ -989,7 +1057,7 @@ function renderPayload({ heads, session, eager, lazy, source, root, title = SESS
  */
 export function sessionStartSize(hookRoot, host) {
   const [file, carrier] = installCarrierFile(hookRoot, emittedHost(host));
-  const [session] = withoutBobCopy(withoutImported(sessionFiles(hookRoot, emittedHost(host), carrier),
+  const [session] = withoutRulesCopy(withoutImported(sessionFiles(hookRoot, emittedHost(host), carrier),
     emittedHost(host), file, carrier), emittedHost(host), hookRoot);
   const { spent, cut } = renderPayload({ heads: [], session, eager: [], lazy: [], source: '', root: hookRoot });
   return { chars: spent, budget: OUTPUT_BUDGET, cut };
@@ -1144,9 +1212,9 @@ export function cmdContext(args) {
   // A session file discovery would also pick up (a `user-rules.md` at the repo root of an
   // install whose harness dir IS the repo root) is injected once, in the session block.
   const seen = new Set(session.map((s) => normcase(path.resolve(s.abs))));
-  // After `seen`, so a layer Bob's copy carries is still never discovered a second time.
-  let bobNote;
-  [session, bobNote] = withoutBobCopy(session, host, hookRoot);
+  // After `seen`, so a layer the rules copy carries is still never discovered a second time.
+  let copyNote;
+  [session, copyNote] = withoutRulesCopy(session, host, hookRoot);
   const fresh = (e) => !seen.has(normcase(path.resolve(path.isAbsolute(e.path)
     ? e.path : path.join(root, e.path))));
   let [eager, lazy, source] = resolveContextSets(root, hookRoot, host || 'claude');
@@ -1168,7 +1236,7 @@ export function cmdContext(args) {
   // built `--no-ownership-gate` carries `Ownership gate: off` and gets no line.
   const owned = gitRoot && !gateOff('Ownership gate') ? ownershipLine(gitRoot) : null;
   const drafts = hookRoot && (readsTier(hookRoot, host) || projectReadsTier(carrier)) ? draftLine() : null;
-  const heads = [done, owned, gitRoot && runtimeFloorLine(gitRoot), drafts, bobNote].filter(Boolean);
+  const heads = [done, owned, gitRoot && runtimeFloorLine(gitRoot), drafts, copyNote].filter(Boolean);
   if (!session.length && !eager.length && !lazy.length) {
     err(`[context] nothing to load for ${root} `
       + '(no docs discovered, no manifest entries).\n');

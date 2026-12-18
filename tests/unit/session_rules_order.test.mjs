@@ -28,7 +28,7 @@ import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 
-import { OUTPUT_BUDGET, claudeImports, cmdContext } from '../../js/hosts/hooks-context.mjs';
+import { OUTPUT_BUDGET, claudeImports, cmdContext, rulesCopyText } from '../../js/hosts/hooks-context.mjs';
 import { ruleImports } from '../../js/build/emit-claude.mjs';
 import { emitGlobalInto, emitProjectInto } from '../../js/build/driver.mjs';
 import { normcase } from '../../js/lib/paths.mjs';
@@ -254,14 +254,20 @@ test('Claude imports: the emitted lines name each layer, and the hook reads back
 });
 
 /**
- * The rules spend before PROFILE.md and MEMORY.md (review B1, the rules' share): at the budget
- * edge the profile and the memory map are the files left out, never a rules line. Here the three
- * rules layers fill the budget with the shared tail cut, so both are named on `not injected`
- * lines, the memory map first. When the rules travel by import instead (Claude), the same two
- * files and the repo's docs get the room back: the profile and the map print whole, and the
- * eager README with them.
+ * PROFILE.md and MEMORY.md keep a floor at the budget edge (review F2, which reverses the B1 row
+ * that left them out whole): each holds back what it needs, up to 1 000 characters per layer, from
+ * the rules. The rules still spend before everything else, so the shared tail is still the cut, and
+ * the host and project layers stay whole. Before, the three rules layers filled the budget and the
+ * profile and the memory map were both left out, so a session lost the user's identity and the
+ * index of what it had learnt. In words:
+ *   - edge (10 lines each, about 650 characters, under the floor): the profile and the map print
+ *     whole; the shared layer keeps its first rule and loses its last; host and project whole;
+ *   - over (40 lines each, about 2 600 characters): each keeps its first line and is cut with a line
+ *     naming its file; the notebook index, which has no floor, is the file left out;
+ * When the rules travel by import instead (Claude), the same two files and the repo's docs get the
+ * room back: the profile and the map print whole, and the eager README with them.
  */
-test('at the budget edge, PROFILE and MEMORY are left out before any rules line', () => {
+test('at the budget edge, PROFILE and MEMORY keep a floor, and the shared rules tail is still the cut', () => {
   withInstall('claude-global', ({ cfg, repo, tierRules }) => {
     const put = (file, text) => { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, `${text}\n`); };
     put(tierRules, body('SHARED', 200));
@@ -272,10 +278,26 @@ test('at the budget edge, PROFILE and MEMORY are left out before any rules line'
     put(path.join(repo, 'README.md'), '# Readme');
     const [, edge] = run({ root: cfg, event: 'SessionStart' });
     assert.ok(edge.includes(`\n${body('PROJECT', 40)}\n`) && edge.includes(`\n${body('HOST', 20)}\n`), edge);
-    assert.ok(!edge.includes('PROFILE rule') && !edge.includes('MEMORY rule'), `PROFILE or MEMORY took rules room:\n${edge}`);
-    const map = edge.indexOf('[context] memory/MEMORY.md not injected (session budget)');
-    const profile = edge.indexOf('[context] PROFILE.md not injected (session budget)');
-    assert.ok(map >= 0 && profile > map, `the left-out lines are missing or out of order:\n${edge}`);
+    assert.ok(edge.includes(`----- PROFILE.md -----\n${body('PROFILE', 10)}\n\n`), `the profile is not whole:\n${edge}`);
+    assert.ok(edge.includes(`----- memory/MEMORY.md -----\n${body('MEMORY', 10)}\n\n`), `the memory map is not whole:\n${edge}`);
+    const shared = body('SHARED', 200);
+    assert.ok(edge.includes(first(shared)) && !edge.includes(last(shared)), `the shared layer is not cut at its tail:\n${edge}`);
+    assert.ok(edge.length <= OUTPUT_BUDGET, `the payload is ${edge.length} chars`);
+
+    put(path.join(cfg, 'PROFILE.md'), body('PROFILE', 40));
+    put(path.join(cfg, 'memory', 'MEMORY.md'), body('MEMORY', 40));
+    put(path.join(cfg, 'notebook', 'NOTEBOOK.md'), body('NOTEBOOK', 3));
+    const [, over] = run({ root: cfg, event: 'SessionStart' });
+    for (const [rel, tag] of [['PROFILE.md', 'PROFILE'], ['memory/MEMORY.md', 'MEMORY']]) {
+      const text = body(tag, 40);
+      assert.ok(over.includes(`----- ${rel} -----\n${first(text)}\n`) && !over.includes(last(text)), `${rel} is not cut at its tail:\n${over}`);
+      assert.ok(over.includes(`[context] truncated (session budget) — read ${path.join(cfg, rel)} on demand`), `no cut line names ${rel}:\n${over}`);
+    }
+    assert.ok(over.includes('[context] notebook/NOTEBOOK.md not injected (session budget)'), `the notebook was not the file left out:\n${over}`);
+    assert.ok(over.includes(`\n${body('PROJECT', 40)}\n`) && over.includes(`\n${body('HOST', 20)}\n`), over);
+    put(path.join(cfg, 'PROFILE.md'), body('PROFILE', 10));
+    put(path.join(cfg, 'memory', 'MEMORY.md'), body('MEMORY', 10));
+    fs.rmSync(path.join(cfg, 'notebook', 'NOTEBOOK.md'));
 
     put(path.join(cfg, 'CLAUDE.md'), `@${tierRules.split(path.sep).join('/')}\n@user-rules.md\n@${path.join(repo, 'user-rules.md').split(path.sep).join('/')}\n`);
     const [, freed] = run({ root: cfg, event: 'SessionStart' });
@@ -355,6 +377,95 @@ test('Bob: a global emit copies the rules into rules/, and the hook skips them o
 });
 
 /**
+ * Antigravity loads every `trigger: always_on` file of its global `rules/` whole into each session,
+ * as Bob loads `~/.bob/rules/` (review F2: the hook's 9 000 characters cut the shared rules after
+ * about 7 000 and left the memory map and the wiki out). So a GLOBAL Antigravity emit copies the
+ * user-rules layers into `rules/geneseed-user-rules.md`, split as the carrier is, because the host
+ * cuts a rules file at 24 000 bytes. In words:
+ *   - the tier's 400 rules (about 27 000 characters) need two files: `geneseed-user-rules.md` and
+ *     `geneseed-user-rules-2.md`; each starts with the `trigger: always_on` frontmatter and weighs
+ *     at most 22 000 bytes;
+ *   - the two files, frontmatter dropped and joined, hold every tier rule, the last included, and
+ *     the host layer;
+ *   - with the copy current, the SessionStart payload holds no tier or host rule and no `[rules]`
+ *     line; the repo's own rules, the profile and the memory map print whole;
+ *   - a chunk without its frontmatter is a file Antigravity drops, so the copy is not current and the
+ *     hook carries the layers again, with the `[rules]` line;
+ *   - after a rule is appended to the tier, the same: the layers are back, the `[rules]` line names
+ *     the copy;
+ *   - a rebuild after the tier shrinks to 20 rules writes one file and removes `-2` (the manifest prunes it);
+ *   - a PROJECT emit writes no copy: `.agents/` is committed.
+ */
+test('Antigravity: a global emit copies the rules into always-on rules files, split under the byte cap', () => {
+  const sb = makeSandbox('gs-agy-rules-');
+  sandboxProcessHome();
+  const prev = ['GENESEED_ROOT', 'GENESEED_WIKI', 'GENESEED_CONTEXT'].map((v) => [v, process.env[v]]);
+  try {
+    delete process.env.GENESEED_WIKI;
+    delete process.env.GENESEED_CONTEXT;
+    const cfg = path.join(os.homedir(), '.gemini', 'config');
+    const repo = path.join(sb.path, 'repo');
+    const put = (file, text) => { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, `${text}\n`); };
+    const emit = () => quiet(() => emitGlobalInto('antigravity', { theme: 'neutral', out: path.join(sb.path, 'a'), cfgDir: cfg, footprint: 'lean' }));
+    put(sharedPaths().rules, body('SHARED', 400));
+    put(path.join(cfg, 'user-rules.md'), body('HOST', 20));
+    put(path.join(repo, 'user-rules.md'), body('PROJECT', 5));
+    emit();
+    fs.writeFileSync(path.join(cfg, '.geneseed-emit'), 'antigravity-global\n');
+    put(sharedPaths().profile, body('PROFILE', 8));
+    put(path.join(sharedPaths().memory, 'MEMORY.md'), body('MEMORY', 8));
+
+    const header = '---\ntrigger: always_on\n---\n';
+    const files = ['geneseed-user-rules.md', 'geneseed-user-rules-2.md'].map((n) => path.join(cfg, 'rules', n));
+    assert.ok(!fs.existsSync(path.join(cfg, 'rules', 'geneseed-user-rules-3.md')), 'a third copy file was written');
+    const texts = files.map((f) => {
+      assert.ok(fs.statSync(f).size <= 22_000, `${f} is ${fs.statSync(f).size} bytes`);
+      const t = fs.readFileSync(f, 'utf8').replace(/\r\n/g, '\n');
+      assert.ok(t.startsWith(header), `${f} has no always_on frontmatter`);
+      return t.slice(header.length);
+    });
+    const copy = texts.join('');
+    assert.ok(copy.includes(`----- user-rules.md (shared) -----\n${body('SHARED', 400)}\n\n`), 'the copy lost tier rules');
+    assert.ok(copy.includes(`----- user-rules.md (host: antigravity) -----\n${body('HOST', 20)}\n`), 'the copy lost host rules');
+
+    process.env.GENESEED_ROOT = repo;
+    const ctx = () => JSON.parse(run({ root: cfg, host: 'antigravity', cwd: repo, event: 'SessionStart' })[1]).injectSteps[0].systemMessage.systemMessage;
+    const current = ctx();
+    assert.ok(!current.includes('SHARED rule') && !current.includes('HOST rule'), `the copied layers were printed:\n${current}`);
+    assert.ok(!current.includes('[rules]'), current);
+    for (const [head, text] of [['user-rules.md', body('PROJECT', 5)], ['PROFILE.md (shared)', body('PROFILE', 8)], ['memory/MEMORY.md (shared)', body('MEMORY', 8)]]) {
+      assert.ok(current.includes(`----- ${head} -----\n${text}\n`), `${head} is not whole:\n${current}`);
+    }
+
+    const second = fs.readFileSync(files[1], 'utf8');
+    fs.writeFileSync(files[1], second.replace(/^---\r?\ntrigger: always_on\r?\n---\r?\n/, ''));
+    const dropped = ctx();
+    assert.ok(dropped.includes(`[rules] ${path.join(cfg, 'rules', 'geneseed-user-rules.md')} is out of date`), `no stale line:\n${dropped}`);
+    fs.writeFileSync(files[1], second);
+
+    fs.appendFileSync(sharedPaths().rules, '- SHARED rule 401: added after the emit.\n');
+    const stale = ctx();
+    assert.ok(stale.includes(`[rules] ${path.join(cfg, 'rules', 'geneseed-user-rules.md')} is out of date`), `no stale line:\n${stale}`);
+    assert.ok(stale.includes(`\n${body('HOST', 20)}\n`) && stale.includes(first(body('SHARED', 1))), `the layers are not back:\n${stale}`);
+
+    put(sharedPaths().rules, body('SHARED', 20));
+    emit();
+    assert.ok(fs.existsSync(files[0]) && !fs.existsSync(files[1]), 'the shrunk copy is not one file');
+    assert.ok(!ctx().includes('SHARED rule'), 'the rebuilt copy is not current');
+
+    const prj = path.join(sb.path, 'prj');
+    put(path.join(prj, '.agents', 'user-rules.md'), body('TEAM', 3));
+    quiet(() => emitProjectInto('antigravity', { theme: 'neutral', out: path.join(sb.path, 'pa'), root: prj, footprint: 'lean' }));
+    assert.ok(fs.existsSync(path.join(prj, '.agents', 'AGENTS.md')), 'the project emit wrote no carrier');
+    assert.ok(!fs.existsSync(path.join(prj, '.agents', 'rules', 'geneseed-user-rules.md')), 'a project emit wrote a rules copy');
+  } finally {
+    for (const [v, val] of prev) { if (val === undefined) delete process.env[v]; else process.env[v] = val; }
+    restoreProcessHome();
+    sb.cleanup();
+  }
+});
+
+/**
  * The JSON-wrapped payloads at the budget edge (Y2): Antigravity's SessionStart document and a
  * sub-agent's SubagentStart line. Every rules line carries two quotes and two backslashes, which
  * JSON escapes, so the first render runs a few characters over. Each pass then shrank the budget
@@ -396,3 +507,100 @@ for (const on of ['antigravity', null]) {
     assert.deepEqual(failed, []);
   });
 }
+
+/**
+ * One machine tier, every host's GLOBAL install, the SessionStart payload each one's hook prints
+ * (review F2). The tier holds 150 shared rules (about 10 000 characters, past the 9 000 budget on
+ * its own), a profile and a memory map of 8 lines each; the host layers are seeds. In words, per row:
+ *   - `rules: 'out'`: no shared rule is printed, because the host loads them outside the hook:
+ *     Claude Code by the `@` imports in CLAUDE.md, Bob and Antigravity by the rules copy;
+ *   - `rules: 'cut'`: the shared layer keeps its first rule and loses its last (OpenClaude, which has
+ *     neither an import the hook can see nor a copy);
+ *   - every row prints the profile and the memory map whole, and its payload stays within its budget
+ *     (for Antigravity, the JSON line with its line end counted as two).
+ * OpenCode is not a row: its context plugin injects the session files on every request with no
+ * stdout cap, under a 48 KB budget of its own, so this budget never cut them there.
+ */
+const HOST_ROWS = [
+  { host: 'claude', rules: 'out' },
+  { host: 'bob', rules: 'out' },
+  { host: 'antigravity', rules: 'out' },
+  { host: 'openclaude', rules: 'cut' },
+];
+for (const row of HOST_ROWS) {
+  test(`per host: ${row.host} global, a tier past the budget -> rules ${row.rules}, profile and memory map whole`, () => {
+    const sb = makeSandbox(`gs-host-budget-${row.host}-`);
+    sandboxProcessHome();
+    const prev = ['GENESEED_ROOT', 'GENESEED_WIKI', 'GENESEED_CONTEXT'].map((v) => [v, process.env[v]]);
+    try {
+      delete process.env.GENESEED_WIKI;
+      delete process.env.GENESEED_CONTEXT;
+      const cfg = path.join(sb.path, 'cfg');
+      const repo = path.join(sb.path, 'repo');
+      fs.mkdirSync(repo, { recursive: true });
+      const put = (file, text) => { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, `${text}\n`); };
+      const shared = body('SHARED', 150);
+      put(sharedPaths().rules, shared);
+      quiet(() => emitGlobalInto(row.host, { theme: 'neutral', out: path.join(sb.path, 'o'), cfgDir: cfg, footprint: 'lean' }));
+      fs.writeFileSync(path.join(cfg, '.geneseed-emit'), `${row.host}-global\n`);
+      put(sharedPaths().profile, body('PROFILE', 8));
+      put(path.join(sharedPaths().memory, 'MEMORY.md'), body('MEMORY', 8));
+      process.env.GENESEED_ROOT = repo;
+      const host = row.host === 'claude' ? {} : { host: row.host, cwd: repo };
+      const [raw, folded] = run({ root: cfg, event: 'SessionStart', ...host });
+      let text = folded;
+      if (row.host === 'antigravity') {
+        assert.ok(raw.replace(/\r?\n$/, '').length + 2 <= OUTPUT_BUDGET, `the JSON line is ${raw.length} chars`);
+        text = JSON.parse(folded).injectSteps[0].systemMessage.systemMessage;
+      } else {
+        assert.ok(raw.length <= OUTPUT_BUDGET, `the payload is ${raw.length} chars`);
+      }
+      if (row.rules === 'out') assert.ok(!text.includes('SHARED rule'), `shared rules were printed:\n${text}`);
+      else assert.ok(text.includes(first(shared)) && !text.includes(last(shared)), `the shared layer is not cut at its tail:\n${text}`);
+      assert.ok(!text.includes('[rules]'), `the copy reads out of date:\n${text}`);
+      assert.ok(text.includes(`----- PROFILE.md (shared) -----\n${body('PROFILE', 8)}\n\n`), `the profile is not whole:\n${text}`);
+      assert.ok(text.includes(`----- memory/MEMORY.md (shared) -----\n${body('MEMORY', 8)}\n\n`), `the memory map is not whole:\n${text}`);
+    } finally {
+      for (const [v, val] of prev) { if (val === undefined) delete process.env[v]; else process.env[v] = val; }
+      restoreProcessHome();
+      sb.cleanup();
+    }
+  });
+}
+
+/**
+ * `geneseed status` warns when a global install's session start cuts the session files (review F2):
+ * read off the payload the hook prints (`sessionStartSize`), so a host that loads the rules another
+ * way warns only when what is left still does not fit. In words, with the 150-rule tier of the table
+ * above, installs written by hand (a `.geneseed-emit` marker and the session files):
+ *   - OpenClaude, which carries every layer on the hook path, warns, and the status row says so;
+ *   - Antigravity with a current rules copy does not;
+ *   - with the tier back to 5 rules, OpenClaude does not;
+ *   - a project install is never measured: its payload depends on the repo a session opens.
+ */
+test('status: a global install whose session start cuts the session files gets a warning row', async () => {
+  const { sessionBudgetWarning, statusLines } = await import('../../js/inspect/status.mjs');
+  withInstall('openclaude-global', ({ cfg, tierRules }) => {
+    const put = (file, text) => { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, `${text}\n`); };
+    put(tierRules, body('SHARED', 150));
+    const warn = sessionBudgetWarning('openclaude', 'global', cfg);
+    assert.equal(warn, 'WARN: the session start cuts your session files at its 9000-character budget '
+      + '(user-rules.md, PROFILE.md, the memory map or the wiki); the agent reads the rest on demand. '
+      + 'Shorten them, or rebuild if your rules changed since the last build');
+    const lines = statusLines({ theme: 't', accent: 'cyan', emit: '-', agents: 0, skills: 0, laws: 0, memory_dir: null, facts: 0,
+      installed_fp: null, source_fp: 's', version_verdict: 'v',
+      installs: [{ host: 'openclaude', scope: 'global', root: cfg, state: 'active', theme: 't', footprint: 'lean', posture: 'p', mode: 'm',
+        trust: 't', doctrines: [], sessionBudgetWarning: warn }] }, false, false);
+    assert.ok(lines.some((l) => /^\s+openclaude:global\s+WARN: the session start cuts/.test(l)), lines.join('\n'));
+    assert.equal(sessionBudgetWarning('openclaude', 'project', cfg), null);
+
+    fs.writeFileSync(path.join(cfg, '.geneseed-emit'), 'antigravity-global\n');
+    const layers = [{ rel: 'user-rules.md', abs: tierRules, label: 'shared', text: body('SHARED', 150) }];
+    put(path.join(cfg, 'rules', 'geneseed-user-rules.md'), `---\ntrigger: always_on\n---\n${rulesCopyText(layers)}`);
+    assert.equal(sessionBudgetWarning('antigravity', 'global', cfg), null);
+
+    fs.writeFileSync(path.join(cfg, '.geneseed-emit'), 'openclaude-global\n');
+    put(tierRules, body('SHARED', 5));
+    assert.equal(sessionBudgetWarning('openclaude', 'global', cfg), null);
+  });
+});
