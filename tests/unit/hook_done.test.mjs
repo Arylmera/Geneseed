@@ -78,6 +78,12 @@ function bgBash(command) {
   use.message.content[0].input.run_in_background = true;
   return [use, { ...result, toolUseResult: { backgroundTaskId: 'b1' } }];
 }
+// A `run_in_background` call the host refused: its input asks for the background, its result is an error.
+function deniedBg(command) {
+  const [use, result] = bash(command, true);
+  use.message.content[0].input.run_in_background = true;
+  return [use, result];
+}
 const lastId = () => `t${n}`;
 const noteText = (id, status, summary) => `<task-notification>\n<task-id>b1</task-id>\n`
   + `<tool-use-id>${id}</tool-use-id>\n<output-file>x.output</output-file>\n<status>${status}</status>\n`
@@ -112,6 +118,9 @@ test('doneReasons: why each owed check did not count', () => {
     ['`2>&1 | tail -5` pipes', [prompt(), edit(), bash('npm run lint 2>&1 | tail -5')], ['npm run lint'], { 'npm run lint': 'piped' }],
     ['a red foreground run failed', [prompt(), edit(), bash('npm run lint', true)], ['npm run lint'], { 'npm run lint': 'failed' }],
     ['a background launch with no completion is pending', [prompt(), edit(), bgBash('npm run lint')], ['npm run lint'], { 'npm run lint': 'pending' }],
+    // A launch the host refused (`is_error`) never started: no notification will come, so it is
+    // `failed`, as a refused foreground run is, never `pending`.
+    ['a refused background launch failed', [prompt(), edit(), deniedBg('npm run lint')], ['npm run lint'], { 'npm run lint': 'failed' }],
     ['a skip-tests flag is skipped', [prompt(), edit(), bash('mvn install -DskipTests')], [G], { 'mvn test': 'skipped' }],
     ['the last attempt decides: masked, then piped', [prompt(), edit(), bash('npm run lint; echo x'), bash('npm run lint | tee l.txt')],
       ['npm run lint'], { 'npm run lint': 'piped' }],
@@ -819,6 +828,17 @@ test('learn on Stop: only pending background proof ends the turn, says so, and b
     + 'These have not passed since the last edit either: node --test (never ran).');
   assert.match(mixed.ledger, /"verb":"done-gate-pending","rule":"law-3"/);
   assert.deepEqual(JSON.parse(mixed.ledger.trim().split('\n').at(-1)).why, ['never', 'pending'], mixed.ledger);
+});
+
+// A background launch the host refused started nothing, so no notification will judge it: the
+// stop blocks, and the reason says the run failed. Read as pending, it would end the turn unbounced.
+test('learn on Stop: a refused background launch blocks, and is not pending', () => {
+  const r = project({ transcriptRows: [prompt(), editIn, deniedBg('npm run lint')] });
+  assert.equal(r.rc, 0, r.err);
+  const verdict = JSON.parse(r.out);
+  assert.equal(verdict.decision, 'block');
+  assert.match(verdict.reason, /npm run lint \(ran and failed\)/);
+  assert.doesNotMatch(r.ledger, /done-gate-pending/);
 });
 
 test('learn on Stop: inferred checks are advisory — a systemMessage, never a block', () => {

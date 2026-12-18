@@ -573,8 +573,9 @@ function whyNotCounted({ calls, results, background, finished }, owed, missing, 
       if (!form) return;
       if (i <= at) { before = true; return; }
       if (form !== 'run') after = form;
-      else if (background.has(c.id)) after = !finished.has(c.id) ? 'pending' : finished.get(c.id) ? after : 'failed';
+      // A refused call started nothing, background or not: no notification will judge it.
       else if (results.get(c.id) === true) after = 'failed';
+      else if (background.has(c.id)) after = !finished.has(c.id) ? 'pending' : finished.get(c.id) ? after : 'failed';
     });
     why.set(label, after || (before ? 'stale' : 'never'));
   }
