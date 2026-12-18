@@ -153,9 +153,9 @@ test('a name that already carries the prefix is not prefixed twice', () => {
     assert.ok(names.includes(n), `${n} is not exported`);
   }
   assert.deepEqual(names.filter((n) => n.startsWith('geneseed-geneseed')), []);
-  const ship = text('skills/geneseed-ship/SKILL.md', p);
-  assert.match(ship, /`geneseed-code-review`/);
-  assert.match(text('skills/geneseed-ship/metadata.yaml', p), /^ {2}- geneseed-code-review$/m);
+  const land = text('skills/geneseed-land/SKILL.md', p);
+  assert.match(land, /`geneseed-code-review`/);
+  assert.match(text('skills/geneseed-land/metadata.yaml', p), /^ {2}- geneseed-code-review$/m);
   // Another library's prefix is still put in front of the whole source name.
   assert.ok(plan.entities.some((e) => e.name === 'acme-geneseed-code-review'));
   assert.ok(plan.entities.some((e) => e.name === 'acme-geneseed'));

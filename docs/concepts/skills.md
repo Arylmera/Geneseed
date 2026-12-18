@@ -33,7 +33,7 @@ A **skill** is a repeatable workflow written as a markdown playbook: when it app
 | present a subject as slides in one offline HTML file | `deck` ([visuals kit](kits.md)) |
 | see what a change does before you agree to commit it | `explain-changes` |
 | stage the right paths and write a focused commit | `commit` |
-| open a pull request, or finish and merge a branch | `ship` |
+| open a pull request, or finish and merge a branch | `land` (`/ship` until 6.10.0, except on Claude Code and Antigravity) |
 | decide whether something is a standing rule or a fact to remember | `rule` |
 | be taught a topic, or quizzed on it | `teach` |
 | have every reply lead with the next action and keep the state in view (ADHD mode) | `adhd` |
@@ -46,7 +46,7 @@ Every skill ends with one beat of reflection: if a step misled or a step was mis
 
 ### Old names keep working
 
-When two skills merge, the old name still works as a slash command for at least one minor release. The old names are user-only, so the agent's list shows each skill once. Each old name is
+When two skills merge, or a skill is renamed, the old name still works as a slash command for at least one minor release: `/ship` opens `land`, the Rite's name since 6.9.0, until 6.10.0. Claude Code is the exception, because it reserves `ship` for its own bundled skill; there, type `/land`. The old names are user-only, so the agent's list shows each skill once. Each old name is
 deprecated: its description names the release that removes it. Release 6.9.0 removed the old names of the 2026 merges (`/deps-audit`, `/ci-fix`, `/quiz`, `/repo-map` and the rest): type the merged skill's name instead (`/dependencies`, `/debug`, `/teach`, `/document-project`). A rebuild deletes the old-name folders and commands it wrote. An Antigravity install has no old names, for the same reason it leaves out user-only skills. If you had left out a skill that was later merged, a rebuild leaves out the merged skill instead. A skill removed with no replacement is dropped from that list, with a note.
 
 ### What they cost

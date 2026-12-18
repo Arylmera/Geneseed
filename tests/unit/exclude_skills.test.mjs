@@ -113,10 +113,10 @@ test('a command whose skill was excluded is skipped, not a build failure', () =>
     const prev = process.env.GENESEED_COMMANDS;
     process.env.GENESEED_COMMANDS = '1';
     try {
-      const cfg = makeCfg({ excludeSkills: ['ship'] });
+      const cfg = makeCfg({ excludeSkills: ['land'] });
       const { items } = renderAll(cfg, 'neutral');
       const written = writeCommandLayer(cfg, items, d).map((p) => path.basename(p));
-      assert.ok(!written.includes('ship.md'), 'the /ship command outlived its skill');
+      assert.ok(!written.includes('land.md'), 'the /land command outlived its skill');
       assert.ok(written.includes('commit.md'), 'the other commands went with it');
     } finally {
       if (prev === undefined) delete process.env.GENESEED_COMMANDS;

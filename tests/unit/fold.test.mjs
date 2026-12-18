@@ -1508,3 +1508,43 @@ test('M6: migrate --dry-run says "would prune" for a render and "orphan" for the
   assert.equal(read(cfg, 'skills', 'deps-audit', 'SKILL.md'), oldRender('deps-audit'));
   assert.deepEqual(archivedSkills(cfg), []);
 }));
+
+// `ship` became `land` (Claude Code reserves `ship`). An install built before the rename owns
+// `skills/ship/SKILL.md`, the skill itself. The rebuild's manifest prune deletes it, and nothing
+// writes it back: on Claude Code `ship` is a reserved name, so not even its alias is written.
+test('rename: a claude-global rebuild removes the owned skills/ship and writes no alias under it', () => withHome((home) => {
+  const cfg = path.join(home, '.claude');
+  emit(home);
+  assert.ok(exists(cfg, 'skills', 'land', 'SKILL.md'));
+  seedSkill(cfg, 'ship', oldRender('ship'));
+  const man = JSON.parse(read(cfg, '.geneseed-manifest.json'));
+  man.owned.push('skills/ship/SKILL.md');
+  fs.writeFileSync(path.join(cfg, '.geneseed-manifest.json'), JSON.stringify(man));
+  const r = emit(home);
+  assert.deepEqual(pruneLines(r.stdout), [], r.stdout);
+  assert.ok(!exists(cfg, 'skills', 'ship'), 'the old ship skill survived the rebuild');
+  assert.ok(!ownedOf(cfg).includes('skills/ship/SKILL.md'));
+}));
+
+// An UNOWNED render of the old skill (an install that lost its manifest) is an older build's copy
+// under a name that is now an alias: moved aside on Claude Code, like any retired alias's render.
+test('rename: claude-global moves an unowned old ship render aside', () => withHome((home) => {
+  const cfg = path.join(home, '.claude');
+  seedSkill(cfg, 'ship', oldRender('ship'));
+  const r = emit(home);
+  assert.equal(pruneLines(r.stdout).length, 1, r.stdout);
+  assert.deepEqual(archivedSkills(cfg), ['ship']);
+  assert.ok(!exists(cfg, 'skills', 'ship'));
+}));
+
+// The machine notes: on a canonical global emit, the tier's `notes/skill-notes/ship.md` is merged
+// into `land.md` and set aside (`renameSkillNotes`), as a tier write the change report records.
+test('rename: a canonical global emit carries the tier\'s ship notes to land', () => withHome((home) => {
+  const notes = path.join(tierOf(home), 'notes', 'skill-notes');
+  fs.mkdirSync(notes, { recursive: true });
+  fs.writeFileSync(path.join(notes, 'ship.md'), '- [skill] wait for CI (ship, 2026-11-01)\n');
+  const r = emit(home);
+  assert.equal(read(notes, 'land.md'), '- [skill] wait for CI (ship, 2026-11-01)\n');
+  assert.ok(!fs.existsSync(path.join(notes, 'ship.md')), r.stdout);
+  assert.deepEqual(fs.readdirSync(path.join(tierOf(home), 'notes', 'archived-skill-notes')).length, 1);
+}));

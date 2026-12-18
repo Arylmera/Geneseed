@@ -47,7 +47,7 @@ and the cover-alongside case where the seam is only known once the change is mad
    ({{DOCTRINE:consent-before-push}}). Loop from step 3, one slice at a time.
 7. **Exit.** When the last slice is in: run the whole suite once, state what was run and
    its result, and name every failure in it — including one this change did not cause
-   ({{DOCTRINE:cover-and-verify}}) — then hand over to the [ship {{SKILL}}](ship.md) when
+   ({{DOCTRINE:cover-and-verify}}) — then hand over to the [land {{SKILL}}](land.md) when
    the change is ready for a PR, or to the [handoff {{SKILL}}](handoff.md) if the
    session ends mid-task. Leave no slice uncommitted and no test you could not make
    fail.

@@ -37,9 +37,9 @@ const MEMBERS = ['brainstorm', 'debug', 'geneseed-code-review', 'plan', 'review-
 // Every skill both hosts write with the kit off, partials (`_x.md`) left out.
 const OPENCODE_OFF = ['adhd', 'brick-forge', 'bruno', 'codebase-design', 'commit',
   'dependencies', 'develop', 'document-project', 'explain-changes', 'factory', 'factory-forge',
-  'forge-mcp', 'fresh-eyes', 'frontend-design', 'geneseed', 'git-history', 'handoff', 'ingest', 'learn-mode', 'loop',
+  'forge-mcp', 'fresh-eyes', 'frontend-design', 'geneseed', 'git-history', 'handoff', 'ingest', 'land', 'learn-mode', 'loop',
   'ownership', 'parallel-agents', 'ponytail', 'profile', 'prose', 'prototype',
-  'refactor', 'release', 'research', 'roast-me', 'rule', 'security-audit', 'ship', 'skill-forge', 'teach',
+  'refactor', 'release', 'research', 'roast-me', 'rule', 'security-audit', 'skill-forge', 'teach',
   'token-report', 'wayfinder', 'wiki', 'worktree'];
 // Claude Code wrote a user-only alias folder per merged skill's old name until 6.9.0 retired them.
 const CLAUDE_OFF = [...OPENCODE_OFF].sort();

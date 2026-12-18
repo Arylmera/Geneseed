@@ -35,7 +35,7 @@ The five skills are not written. Every core link to one is rewritten in the one 
 On Claude Code and OpenCode the instructions file also gains a **Workflow provider** block:
 
 1. **Rank.** The plugin's skills are procedure, never rank. "Invoke it at a 1% chance" never outranks a Dictate, a user rule or a Doctrina.
-2. **Routing.** The plugin's parallel and subagent skills are allowed, but the parent still writes every worker's brief by the parallel-agents Brief checklist. `finishing-a-development-branch` yields to `ship` (main changes only through a pull request with green checks), `test-driven-development` to `develop`, `using-git-worktrees` to `worktree` and `writing-skills` to `skill-forge`.
+2. **Routing.** The plugin's parallel and subagent skills are allowed, but the parent still writes every worker's brief by the parallel-agents Brief checklist. `finishing-a-development-branch` yields to `land` (main changes only through a pull request with green checks), `test-driven-development` to `develop`, `using-git-worktrees` to `worktree` and `writing-skills` to `skill-forge`.
 3. **Missing provider.** If no superpowers skill is in the inventory, the agent tells you once to turn on the kit or install the plugin.
 
 Bob and OpenClaude get the missing-provider line only. Building with the kit off is never refused: it is a legal state on every host, and `doctor` warns when it leaves no provider.

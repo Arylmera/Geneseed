@@ -32,6 +32,7 @@ import {
 } from '../hosts/memory-files.mjs';
 import { foldExcludes } from '../hosts/excludes.mjs';
 import { recordOwnWrites } from '../hosts/store-watch.mjs';
+import { renameSkillNotes } from './notes-migrate.mjs';
 import { isDir, isFile, printErr, printOut, readText, writeTextAtomic } from '../lib/fs.mjs';
 import { jsonDumpsIndent } from '../lib/json.mjs';
 import { LEGACY_WIKI_SEED, NOTES_DIRS, WIKI_NAMES, sharedPaths } from '../lib/machine-dir.mjs';
@@ -487,7 +488,12 @@ export function foldOnEmit(host, cfgDir) {
   if (!isCanonical(cfgDir, host)) return;
   const shared = sharedPaths();
   // Both ends: the fold writes the tier, and moves the host's own files aside.
-  const report = recordOwnWrites(cfgDir, () => recordOwnWrites(shared.root, () => foldHost({ host, cfgDir, shared })));
+  const report = recordOwnWrites(cfgDir, () => recordOwnWrites(shared.root, () => {
+    const folded = foldHost({ host, cfgDir, shared });
+    // A renamed skill's machine notes follow it to the new id (js/build/notes-migrate.mjs).
+    renameSkillNotes(shared.notes);
+    return folded;
+  }));
   const summary = foldSummary(report);
   if (summary) printOut(`[shared] ${host}: ${summary}\n`);
   for (const n of report.notices) printErr(`[shared] ${n}\n`);

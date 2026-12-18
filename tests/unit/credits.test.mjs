@@ -233,8 +233,8 @@ const RETRO_CREDITED = {
   'skills/parallel-agents.md': [SP, MP],
   'skills/prototype.md': [MP],
   'skills/research.md': [MP],
+  'skills/land.md': ['mattpocock-skills-2509'],
   'skills/rule.md': ['mattpocock-skills-2509'],
-  'skills/ship.md': ['mattpocock-skills-2509'],
   'skills/skill-forge.md': [MP],
   'skills/wayfinder.md': [MP],
   'skills/wiki.md': [MP],
@@ -259,8 +259,8 @@ test('the shipped render credits the vendored VENDOR.md files and the retro-cred
   }
   assert.deepEqual(items.filter((i) => /LICENSE-/.test(i.rel)).map((i) => i.rel).sort(), [...want].sort());
   // The second mattpocock pin shares the first one's licence file: one copy per key, one text.
-  const shipLic = items.find((i) => i.rel === 'skills/ship/LICENSE-mattpocock-skills-2509.txt');
-  assert.equal(path.resolve(shipLic.src), path.resolve(makeCfg().src, 'licenses', 'mattpocock-skills.txt'));
+  const landLic = items.find((i) => i.rel === 'skills/land/LICENSE-mattpocock-skills-2509.txt');
+  assert.equal(path.resolve(landLic.src), path.resolve(makeCfg().src, 'licenses', 'mattpocock-skills.txt'));
 });
 
 test('a Claude emit installs the vendored VENDOR.md with its rendered credit line', async () => {

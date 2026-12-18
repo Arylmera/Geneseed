@@ -164,7 +164,7 @@ in it makes the gate ask. On a record line that ask is a false alarm: the user c
    answer, the PR stays open. Red or pending CI: no proposal.
    **Auto-merge** (a separate path, in place of the proposal). Only when the user's standing rule
    *Auto-merge green PRs* allows it, with the same tiers and forge probes as the
-   [ship {{SKILL}}](ship.md)'s auto-merge step, arm it on the final head: `gh pr merge <pr> --auto
+   [land {{SKILL}}](land.md)'s auto-merge step, arm it on the final head: `gh pr merge <pr> --auto
    --squash --match-head-commit <sha>` (`glab mr merge <mr> --auto-merge --squash --sha <sha>`).
    For the `reviewer` tier, the `review-panel` verdict is the reviewer pass: add it to the PR
    body before arming. The final head is often green already, so `--auto` then merges at once:

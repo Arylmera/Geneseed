@@ -7,7 +7,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import test, { after } from 'node:test';
 import { emitProjectInto } from '../../js/build/driver.mjs';
-import { migrateProjectNotes } from '../../js/build/notes-migrate.mjs';
+import { migrateProjectNotes, renameSkillNotes } from '../../js/build/notes-migrate.mjs';
 import { execFileSync } from 'node:child_process';
 import { EXCLUDE_HEAD } from '../../js/hosts/spec-feedback.mjs';
 import { makeSandbox, restoreProcessHome, sandboxProcessHome } from '../helpers/sandbox.mjs';
@@ -194,4 +194,60 @@ test('a project emit moves its host layer\'s notes into <root>/notebook, on ever
       assert.ok(out.join('').includes(`[geneseed] notes: merged 2 project note file(s) from ${layer}/notebook into notebook/`), `${host}: ${out.join('')}`);
     });
   }
+});
+
+// A RENAMED skill's notes follow it (`renameSkillNotes`, `RENAMED_SKILLS`): `ship` became `land`,
+// and a skill reads `skill-notes/<its id>.md`, so `ship.md` would go unread. Its lines are merged
+// into `land.md` after land's own (a line land already holds is not added twice), and `ship.md`
+// moves to `<notesRoot>/archived-skill-notes/<stamp>/`. A second run moves nothing.
+test('a renamed skill\'s notes are merged into the new id\'s file and the old file is set aside', () => {
+  withDir((d) => {
+    const notes = path.join(d, 'notes');
+    put(path.join(notes, 'skill-notes', 'ship.md'), '- [skill] wait for CI (ship, 2026-11-01)\n- [skill] same line (ship, 2026-11-02)\n');
+    put(path.join(notes, 'skill-notes', 'land.md'), '- [skill] same line (ship, 2026-11-02)\n');
+    put(path.join(notes, 'skill-notes', 'debug.md'), '- [skill] untouched (debug, 2026-11-01)\n');
+    const { say, lines } = said();
+    const r = renameSkillNotes(notes, { ship: 'land' }, say);
+    assert.deepEqual(r.moved, ['ship -> land']);
+    assert.deepEqual(r.kept, []);
+    assert.equal(read(notes, 'skill-notes', 'land.md'),
+      '- [skill] same line (ship, 2026-11-02)\n- [skill] wait for CI (ship, 2026-11-01)\n');
+    assert.equal(fs.existsSync(path.join(notes, 'skill-notes', 'ship.md')), false, 'the old file stayed');
+    assert.deepEqual(archived(notes, 'skill-notes'), ['ship.md']);
+    assert.equal(read(notes, 'skill-notes', 'debug.md'), '- [skill] untouched (debug, 2026-11-01)\n');
+    assert.equal(lines.length, 1);
+    assert.ok(lines[0].startsWith('[geneseed] notes: renamed skill notes in '), lines[0]);
+    // Idempotent: nothing left to move, nothing printed, no second archive.
+    const again = said();
+    assert.deepEqual(renameSkillNotes(notes, { ship: 'land' }, again.say).moved, []);
+    assert.deepEqual(again.lines, []);
+    assert.deepEqual(archived(notes, 'skill-notes'), ['ship.md']);
+  });
+});
+
+test('a renamed skill\'s notes become the new file when it has none, and a missing notes root is no error', () => {
+  withDir((d) => {
+    const notes = path.join(d, 'notes');
+    put(path.join(notes, 'skill-notes', 'ship.md'), '- [skill] only lesson (ship, 2026-11-01)\n');
+    renameSkillNotes(notes, { ship: 'land' }, () => {});
+    assert.equal(read(notes, 'skill-notes', 'land.md'), '- [skill] only lesson (ship, 2026-11-01)\n');
+    assert.deepEqual(renameSkillNotes(path.join(d, 'none'), { ship: 'land' }, () => {}),
+      { moved: [], kept: [], archived: [] });
+  });
+});
+
+// Through a project emit: a project's own `notebook/skill-notes/ship.md` is renamed in the same emit.
+test('a project emit renames a renamed skill\'s project notes', () => {
+  withDir((d) => {
+    put(path.join(d, 'notebook', 'skill-notes', 'ship.md'), '- [skill] project lesson (ship, 2026-11-01)\n');
+    const write = process.stdout.write.bind(process.stdout);
+    const ew = process.stderr.write.bind(process.stderr);
+    process.stdout.write = () => true;
+    process.stderr.write = () => true;
+    try {
+      emitProjectInto('claude', { theme: 'neutral', out: path.join(d, 'bundle'), root: d, footprint: 'lean' });
+    } finally { process.stdout.write = write; process.stderr.write = ew; }
+    assert.equal(read(d, 'notebook', 'skill-notes', 'land.md'), '- [skill] project lesson (ship, 2026-11-01)\n');
+    assert.equal(fs.existsSync(path.join(d, 'notebook', 'skill-notes', 'ship.md')), false);
+  });
 });

@@ -74,7 +74,7 @@
   "DESC_SKILL_FORGE": "Forge, sharpen, merge, or retire a knack.",
   "DESC_WORKTREE": "Work a task in its own hold, a fresh worktree.",
   "DESC_HANDOFF": "Pass the watch: log the state for a fresh hand.",
-  "DESC_SHIP": "Hoist the colours: open a PR or merge the proven branch.",
+  "DESC_LAND": "Hoist the colours: open a PR or merge the proven branch.",
   "DESC_RELEASE": "Cut a release: version, log and tag in accord.",
   "DESC_INGEST": "Haul a PDF, Office or web document into markdown.",
   "DESC_RESEARCH": "Hunt the answer across open waters, every claim proven.",

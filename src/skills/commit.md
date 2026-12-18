@@ -37,7 +37,7 @@
    {{LAW:deletion-is-deliberate}}). A dispatched worker, crew, slice or side session never pushes. If the
    branch's PR has auto-merge armed, disarm it before the push (`gh pr merge <pr> --disable-auto`;
    GitLab: `glab api --method POST projects/:id/merge_requests/<iid>/cancel_merge_when_pipeline_succeeds`):
-   an armed PR would merge the new head unreviewed. Re-arm only through the [ship {{SKILL}}](ship.md).
+   an armed PR would merge the new head unreviewed. Re-arm only through the [land {{SKILL}}](land.md).
 
 ## Done when
 - The commit contains only the intended change and the working tree is clean of it,

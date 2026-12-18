@@ -74,7 +74,7 @@
   "DESC_SKILL_FORGE": "Write, tighten, merge, or retire a bit.",
   "DESC_WORKTREE": "Work a task in its own green room, a fresh worktree.",
   "DESC_HANDOFF": "Pass the mic: snapshot the state for a fresh comic.",
-  "DESC_SHIP": "Close the show: open a PR or merge the verified branch.",
+  "DESC_LAND": "Close the show: open a PR or merge the verified branch.",
   "DESC_RELEASE": "Cut a release: version, notes and tag in sync.",
   "DESC_INGEST": "Bring a PDF, Office or web document into markdown.",
   "DESC_RESEARCH": "Find the answer in the open, every claim proven.",

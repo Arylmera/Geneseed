@@ -45,6 +45,14 @@ test('parseBrick strips a note: comment out of the body before it ever reaches t
   assert.equal(brick.body, 'Run lint.\nMore text.');
 });
 
+// A renamed skill's old id names the new one (`RENAMED_SKILLS`): a brick a user wrote for `ship`
+// still runs `land`, the same skill under its new name. Any other name is kept as written.
+test('parseBrick reads a renamed skill id as its new name', () => {
+  const md = (skill) => `---\nname: open\ndescription: open a PR\neffect: mutate\nskill: ${skill}\noutcomes: done\n---\nOpen it.\n`;
+  assert.equal(parseBrick(md('ship'), 'global').brick.skill, 'land');
+  assert.equal(parseBrick(md('commit'), 'global').brick.skill, 'commit');
+});
+
 test('parseBrick names every malformed field', () => {
   const { problems } = parseBrick('---\nname: Bad_Name\neffect: write\nagent: a\nskill: s\noutcomes:\n---\n', 'global');
   assert.deepEqual(problems, [

@@ -23,7 +23,8 @@ import {
   claimAndWrite, globalMemory, globalNotebook, shipLeanLaws, stripCapabilityLinks,
 } from './emit-common.mjs';
 import { foldOnEmit } from './fold.mjs';
-import { migrateProjectNotes } from './notes-migrate.mjs';
+import { migrateProjectNotes, renameSkillNotes } from './notes-migrate.mjs';
+import { projectNotesDir } from '../hosts/spec-feedback.mjs';
 import { pruneRetiredSkills } from './retired-skills.mjs';
 import { renderAll } from './render.mjs';
 import {
@@ -172,6 +173,7 @@ export function emitOpencodeRender(cfg, job) {
   });
   // Notes an install older than #590 kept in `.opencode/notebook` (js/build/notes-migrate.mjs).
   migrateProjectNotes(oc, root);
+  renameSkillNotes(projectNotesDir(root));
 
   return {
     owned,

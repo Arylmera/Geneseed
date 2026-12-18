@@ -74,7 +74,7 @@
   "DESC_SKILL_FORGE": "Craft, tune, merge, or retire a combo.",
   "DESC_WORKTREE": "Run a task in its own save slot, a fresh worktree.",
   "DESC_HANDOFF": "Pass the controller: snapshot the run for a fresh player.",
-  "DESC_SHIP": "Submit the run: open a PR or merge the verified branch.",
+  "DESC_LAND": "Submit the run: open a PR or merge the verified branch.",
   "DESC_RELEASE": "Ship a patch: version, patch notes and tag in sync.",
   "DESC_INGEST": "Load a PDF, Office or web document into markdown.",
   "DESC_RESEARCH": "Look up the answer online, every claim cross-checked.",

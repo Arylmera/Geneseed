@@ -8,14 +8,16 @@
  *      list says "checked, none", so a missing row is a host nobody checked.
  *   2. The match kinds: `ship` is exact; `synced` matches in any capitalisation; `anthropic-skills`
  *      matches itself and every `anthropic-skills:<x>`, and nothing else that merely starts with it.
- *   3. A skill is checked on every host (it is written everywhere); an alias only on the hosts that
- *      write aliases. Antigravity writes none, so an alias named `plugin` passes there while a
- *      skill named `plugin` is refused.
+ *   3. A skill is checked on every host (it is written everywhere). An alias is written only where
+ *      `writesAlias` says so: on a host that writes aliases and does not reserve the name. So an
+ *      alias named `steward` is skipped on Claude Code and written on OpenClaude, OpenCode and Bob,
+ *      and the doctor has nothing to refuse; a skill named `plugin` is refused (Antigravity).
  *   4. The allow-list goes both ways: an allowed name passes, and an entry that excuses nothing is
  *      itself a problem, so it cannot outlive the name.
- *   5. The live tree: red without the allow-list — `ship` is a skill, and Claude Code reserves it —
- *      and green with it. The next pull request renames `ship` and removes the entry.
- * Fixture trees live in a sandbox; the live tree is read, never written.
+ *   5. The live tree is green with an empty allow-list: `ship` became `land`, and `ship` is an alias.
+ *   6. The emit holds the skip: on a real global emit, Claude Code has no `skills/ship/`, OpenClaude
+ *      has the user-only alias folder, OpenCode and Bob have the alias command, Antigravity neither.
+ * Fixture trees and installs live in a sandbox; the live tree is read, never written.
  */
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -24,9 +26,14 @@ import { test } from 'node:test';
 
 import { knownSkillIds } from '../../js/build/source.mjs';
 import { HOSTS } from '../../js/hosts/hosts.mjs';
-import { ALIAS_HOSTS, RESERVED_SKILL_NAMES, reservedOn } from '../../js/hosts/reserved-names.mjs';
+import { ALIAS_HOSTS, RESERVED_SKILL_NAMES, reservedOn, writesAlias } from '../../js/hosts/reserved-names.mjs';
 import { RESERVED_NAME_ALLOW, reservedNameProblems } from '../../js/inspect/checks-repo.mjs';
-import { withSandbox } from '../helpers/sandbox.mjs';
+import { restoreProcessHome, sandboxProcessHome, withSandbox } from '../helpers/sandbox.mjs';
+
+// The emits below run in process: the home is a sandbox, or the shim writer reaches this machine's.
+sandboxProcessHome();
+test.after(() => { restoreProcessHome(); });
+const { emitGlobalInto } = await import('../../js/build/driver.mjs');
 
 const CLAUDE_SRC = '(https://code.claude.com/docs/en/skills.md, read 2026-12-18)';
 const AGY_SRC = '(https://antigravity.google/docs/slash-commands/, read 2026-12-18)';
@@ -77,13 +84,19 @@ test('a skill is checked on every host, an alias only where aliases are written'
     tree(d, { ship: null, alpha: 'plugin, steward', plugin: null, Synced: null, beta: null });
     assert.deepEqual(reservedNameProblems(d, {}), [
       `[authoring] skills/Synced.md: skill 'Synced' is reserved on claude ${CLAUDE_SRC} — the host's own 'synced' wins there; rename it`,
-      `[authoring] skills/alpha.md: alias 'steward' is reserved on claude ${CLAUDE_SRC} — the host's own 'steward' wins there; rename it`,
       `[authoring] skills/plugin.md: skill 'plugin' is reserved on antigravity ${AGY_SRC} — the host's own 'plugin' wins there; rename it`,
       `[authoring] skills/ship.md: skill 'ship' is reserved on claude ${CLAUDE_SRC} — the host's own 'ship' wins there; rename it`,
     ]);
     tree(d, { alpha: 'old-alpha', beta: null });
     assert.deepEqual(reservedNameProblems(d, {}), [], 'a clean tree reported a problem');
   });
+});
+
+test('an alias is written where the host does not reserve it, and nowhere else', () => {
+  assert.equal(writesAlias('claude', 'ship'), false, 'Claude Code reserves ship');
+  for (const host of ['openclaude', 'opencode', 'bob']) assert.equal(writesAlias(host, 'ship'), true, host);
+  assert.equal(writesAlias('antigravity', 'ship'), false, 'Antigravity writes no alias');
+  assert.equal(writesAlias('claude', 'old-name'), true);
 });
 
 test('the allow-list excuses a name, and an entry that excuses nothing is a problem', async () => {
@@ -98,12 +111,43 @@ test('the allow-list excuses a name, and an entry that excuses nothing is a prob
   });
 });
 
-test('the live tree: `ship` is red without the allow-list and green with it', () => {
-  // Not an empty walk: the live tree has dozens of skills.
+test('the live tree is green with an empty allow-list', () => {
+  // Not an empty walk: the live tree has dozens of skills, and `ship` is one alias of them.
   assert.ok(knownSkillIds().length >= 40, `only ${knownSkillIds().length} skills were read`);
-  assert.deepEqual(RESERVED_NAME_ALLOW, { claude: { ship: 'renamed to land in feat/rename-ship-to-land, which removes this entry' } });
-  assert.deepEqual(reservedNameProblems(undefined, {}), [
-    `[authoring] skills/ship.md: skill 'ship' is reserved on claude ${CLAUDE_SRC} — the host's own 'ship' wins there; rename it`,
-  ]);
+  assert.ok(!knownSkillIds().includes('ship') && knownSkillIds().includes('land'));
+  assert.deepEqual(RESERVED_NAME_ALLOW, {});
   assert.deepEqual(reservedNameProblems(), []);
+});
+
+/** One quiet global emit of the live tree into `<d>/<host>`. */
+function emit(d, host) {
+  const cfgDir = path.join(d, host);
+  const w = process.stdout.write;
+  const e = process.stderr.write;
+  process.stdout.write = () => true;
+  process.stderr.write = () => true;
+  try {
+    emitGlobalInto(host, { theme: 'neutral', out: path.join(d, `bundle-${host}`), cfgDir, footprint: 'full' });
+  } finally { process.stdout.write = w; process.stderr.write = e; }
+  return cfgDir;
+}
+const has = (...p) => fs.existsSync(path.join(...p));
+const DESC = /^description: "Alias of land, removed in 6\.10\.0\."\r?$/m;
+
+test('the emit skips `ship` on Claude Code and writes it as an alias everywhere else', async () => {
+  await withSandbox('gsreserved-emit-', (d) => {
+    const claude = emit(d, 'claude');
+    assert.ok(has(claude, 'skills', 'land', 'SKILL.md'), 'claude: the land skill is missing');
+    assert.ok(!has(claude, 'skills', 'ship'), 'claude: the reserved alias was written');
+    const openclaude = emit(d, 'openclaude');
+    assert.match(fs.readFileSync(path.join(openclaude, 'skills', 'ship', 'SKILL.md'), 'utf8'), DESC);
+    const opencode = emit(d, 'opencode');
+    assert.match(fs.readFileSync(path.join(opencode, 'command', 'ship.md'), 'utf8'), DESC);
+    assert.ok(!has(opencode, 'skills', 'ship'), 'opencode: an alias is a command, never a skill');
+    const bob = emit(d, 'bob');
+    assert.match(fs.readFileSync(path.join(bob, 'commands', 'ship.md'), 'utf8'), DESC);
+    assert.ok(!has(bob, 'skills', 'ship'), 'bob: an alias is a command, never a skill');
+    const agy = emit(d, 'antigravity');
+    assert.ok(has(agy, 'skills', 'land', 'SKILL.md') && !has(agy, 'skills', 'ship'), 'antigravity writes no alias');
+  });
 });

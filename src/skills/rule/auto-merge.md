@@ -1,7 +1,7 @@
 # {{SKILL}}: rule — auto-merge flow
 
 **Auto-merge flow** (the user says "turn on auto-merge", or "turn it off"). The wording is fixed
-so the [ship {{SKILL}}](../ship.md) reads it reliably: skip reformulation and the counter-example,
+so the [land {{SKILL}}](../land.md) reads it reliably: skip reformulation and the counter-example,
 never the consent. Ask one question — every repo (`global`) or this project (`project`) — then
 show this text, with the next free `R<n>`, the scope chosen and today's date, and append it to the
 file Branch B step 5 names for that scope, on explicit consent:
@@ -17,7 +17,7 @@ Arm auto-merge on a PR I open, only when the forge has required checks.
 ```
 
 `sensitive` never arms, whatever its line says, and nor does a PR whose Merge danger is a
-one-way door (the [ship {{SKILL}}](../ship.md) holds both). `docs-tests` accepts `auto | human | reviewer |
+one-way door (the [land {{SKILL}}](../land.md) holds both). `docs-tests` accepts `auto | human | reviewer |
 never`, `normal` accepts `human | reviewer | never`; any other value counts as `human`. `human`
 waits for one approving review on the forge. The last line is part of the fixed text: the rule is
 loaded every session, so every path that pushes sees it. `reviewer` is for a solo repo, where the

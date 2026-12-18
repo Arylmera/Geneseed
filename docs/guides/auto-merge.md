@@ -82,7 +82,7 @@ arms, the forge merges at once.
 
 ## On each host
 
-The rule is text in the `ship` and `factory` skills. No Geneseed gate guards a plain merge command,
+The rule is text in the `land` and `factory` skills. No Geneseed gate guards a plain merge command,
 so every host behaves the same. The one exception is `gh pr merge --admin`, which merges past branch
 protection: it asks (*Deletion Is Deliberate*).
 
