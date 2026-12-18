@@ -385,6 +385,8 @@ function gateRecord(e) {
   }
   if (target) rec.target = target;
   if (typeof e.session === 'string' && e.session) rec.session = e.session.slice(0, 120);
+  const why = Array.isArray(e.why) ? e.why.filter((w) => typeof w === 'string' && /^[a-z]{1,12}$/.test(w)).slice(0, 8) : [];
+  if (why.length) rec.why = why;
   return rec;
 }
 

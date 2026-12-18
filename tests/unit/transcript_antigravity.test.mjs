@@ -201,7 +201,9 @@ test('agy done gate: executionNum 0 with a missing check prints one `continue` v
     assert.deepEqual(Object.keys(verdict).sort(), ['decision', 'reason']);
     assert.equal(verdict.decision, 'continue');
     assert.match(verdict.reason, /Verify Before Asserting/);
-    assert.match(verdict.reason, /npm run lint/);
+    // F6: the `continue` reason names why the check did not count, in the hook's words.
+    assert.match(verdict.reason, /have not passed since the last edit: npm run lint \(never ran\)\. /);
+    assert.match(r.ledger, /"why":\["never"\]/);
     // The pass the reason describes is `runPassed`'s (final review M1): an exit 0 in the header and
     // none of `FAILURE_LINES`. A line that merely says "error" or "failed" overrules nothing.
     assert.match(verdict.reason, /`Command exited with code 0\.` in its header/);
@@ -236,6 +238,8 @@ test('agy done gate: a check that passed after the edit lets the turn end; a red
       assert.equal(r.rc, 0, `${what}: ${r.err}`);
       if (blocks) assert.equal(JSON.parse(r.out).decision, 'continue', what);
       else assert.equal(r.out, '', `${what}: stdout must stay empty`);
+      // F6: a red or refused run is named as one that ran and failed, not as never run.
+      if (blocks) assert.match(JSON.parse(r.out).reason, /npm run lint \(ran and failed\)/, what);
     } finally { p.cleanup(); }
   }
 });

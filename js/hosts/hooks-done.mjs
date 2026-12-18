@@ -59,10 +59,15 @@
  *     `<status>completed</status>` and `completed (exit code 0)` (`notificationText`); any other
  *     status or code leaves it owed. Before this, 76 of 112 accepted passes in 30 days of real
  *     transcripts here were launches. The pass is still placed by the CALL: a launch before the
- *     last edit proves nothing, even when it completes after it. A stop whose EVERY owed check is
- *     such a pending run is not blocked (`done-gate-pending`): a block there was followed by the
+ *     last edit proves nothing, even when it completes after it. A stop with AT LEAST ONE owed
+ *     check pending so is not blocked (`done-gate-pending`, F6): a block there was followed by the
  *     cap, and the continuation the notification starts, when the host resumes the agent, judges
- *     the run (`doneGate`).
+ *     every owed check (`doneGate`).
+ *
+ * WHY IT DID NOT COUNT (F6, review 2026-12-18: 18 of 21 bounces ended unproven). Each owed check in
+ * a block, an advisory or a pending notice carries its reason (`whyNotCounted`, words in
+ * `NOT_COUNTED`, ./done-checks.mjs): ran before the last edit, masked, piped, skipped, pending,
+ * failed or never ran; the ledger line records the classes (`why`). All from the turn already read.
  *
  * READ FROM THE END. Only the current turn matters, so the transcript is read
  * backward in growing windows (`tailReader`) until the turn's opening prompt is inside one; a
@@ -123,13 +128,20 @@ import { gitRootOf } from '../core/gitref.mjs';
 import { recordGate } from './hooks-gate.mjs';
 import { ADVISORY_VERB, DONE_GATE_DIR } from './hosts.mjs';
 import { DONE_LIST, editPairs, isTestPath, splitLines, tailReader, weakenedBy } from './hooks-prims.mjs';
-import { doneChecksOf, listsAny, sectionOf } from './done-checks.mjs';
+import { doneChecksOf, listsAny, sectionOf, withReasons } from './done-checks.mjs';
 
 const EDIT_TOOLS = new Set(['Write', 'Edit', 'NotebookEdit', 'MultiEdit']);
 const SHELL_TOOLS = new Set(['Bash', 'PowerShell']);
 
+/** True when `command` runs `line` as a whole command, unpiped and unmasked: `runForm` says `run`. */
+export function runsUnpiped(command, line) {
+  return runForm(command, line) === 'run';
+}
+
 /**
- * True when `command` runs `line` as a whole command with no pipe after it in the same segment.
+ * How `command` runs `line` (F6): `run` when it runs it as a whole command with no pipe after it in
+ * the same segment, else `piped` or `masked` for an attempt that does not count, else null (no
+ * attempt). `piped` wins over `masked` when one attempt is both; any `run` attempt wins.
  * A segment ends at `&&`, `||`, `;` or a newline; a single `|` before that end is a pipe. The
  * check must open a segment (the start, or right after one of those separators) and be followed
  * by the end, whitespace or a separator, never by more of a word (`npm run lint:fix` does not
@@ -150,8 +162,9 @@ const SHELL_TOOLS = new Set(['Bash', 'PowerShell']);
  * exit code is the last command's). Kept so a chained proof line still counts; upgrade by
  * requiring `&&` between checks if that opening is ever seen in a real transcript.
  */
-export function runsUnpiped(command, line) {
+export function runForm(command, line) {
   const cmd = String(command).replace(/[ \t]+/g, ' ');
+  let seen = null;
   for (let i = cmd.indexOf(line); i !== -1; i = cmd.indexOf(line, i + 1)) {
     const next = cmd[i + line.length];
     if (next !== undefined && !/[\s;&|]/.test(next)) continue;
@@ -178,9 +191,10 @@ export function runsUnpiped(command, line) {
     // the common `npm test; echo "exit: $?"`, which exits 0 on a red suite); or a trailing lone
     // `&`, which backgrounds the check. A real next command is not a mask, and `&&` keeps the status.
     const masked = /\|\||[;\n] ?(?:true|:|exit(?: 0)?|(?:echo|printf)(?: [^;&|\n]*)?)(?= ?(?:$|[;&|\n]))|(?<!&)& ?$/.test(rest);
-    if (!piped && !masked) return true;
+    if (!piped && !masked) return 'run';
+    seen = piped ? 'piped' : seen || 'masked';
   }
-  return false;
+  return seen;
 }
 
 /**
@@ -264,6 +278,19 @@ export function groupPasses(command, g, sameProject = () => false) {
   return run.split(/&&|\|\||;|\n/).map((s) => s.trim())
     .some((s) => !s.includes('|') && !g.refuse.test(s)
       && forms.some((f) => s === f || s.startsWith(`${f} `)));
+}
+
+/**
+ * How `command` stands to the check group `g` (F6): `run` when it proves it (`groupPasses`), else
+ * `skipped` when a form runs but every such segment carries a refused flag, else `piped` or
+ * `masked` (`runForm`), else null: no attempt at all.
+ */
+export function groupWhy(command, g, sameProject = () => false) {
+  if (groupPasses(command, g, sameProject)) return 'run';
+  const run = normalizeRun(command, sameProject);
+  const why = g.forms.map((f) => runForm(run, normalizeRun(f, sameProject)));
+  if (why.includes('run')) return 'skipped';
+  return why.includes('piped') ? 'piped' : why.includes('masked') ? 'masked' : null;
 }
 
 const NOTE_OPEN = '<task-notification>';
@@ -524,6 +551,47 @@ function lastOwingId({ calls }, judged) {
   return last === -1 ? null : calls[last].id;
 }
 
+/**
+ * Why each of the `missing` labels did not count (F6), `label -> class` of `NOT_COUNTED`
+ * (./done-checks.mjs), from the turn already read: no file, no model. The last call after the edit
+ * that owes the check and attempts it decides: a background launch with no completion is
+ * `pending`, one that completed with anything but exit 0 or a red foreground run is `failed`, an
+ * attempt that does not count is `piped`, `masked` or `skipped` (`groupWhy`). With none after the
+ * edit, an attempt before it is `stale`, else `never`. A call with no result yet is no attempt.
+ */
+function whyNotCounted({ calls, results, background, finished }, owed, missing, root, cwd) {
+  const same = projectDir(root, cwd);
+  const why = new Map();
+  for (const label of missing) {
+    const { group, at } = owed.get(label);
+    let after = null;
+    let before = false;
+    calls.forEach((c, i) => {
+      const command = SHELL_TOOLS.has(c.name) && c.input && c.input.command;
+      if (typeof command !== 'string' || !results.has(c.id)) return;
+      const form = groupWhy(command, group, same);
+      if (!form) return;
+      if (i <= at) { before = true; return; }
+      if (form !== 'run') after = form;
+      // A refused call started nothing, background or not: no notification will judge it.
+      else if (results.get(c.id) === true) after = 'failed';
+      else if (background.has(c.id)) after = !finished.has(c.id) ? 'pending' : finished.get(c.id) ? after : 'failed';
+    });
+    why.set(label, after || (before ? 'stale' : 'never'));
+  }
+  return why;
+}
+
+/**
+ * `whyNotCounted` over transcript TEXT, for the unit tier: `label -> class` for every check the
+ * turn still owes (`doneDecide`'s answer), in its order.
+ */
+export function doneReasons(transcript, list, root, cwd = root) {
+  const turn = turnOf(transcript, true);
+  const { owed } = owedSince(turn, list, root, cwd);
+  return whyNotCounted(turn, owed, missingOf(turn, owed, root, cwd), root, cwd);
+}
+
 /** The owed labels with no pass after the edit that owes them, in `owed`'s order. */
 function missingOf({ calls, results, background, finished }, owed, root, cwd) {
   const passed = new Set();
@@ -746,11 +814,18 @@ export function doneGate(meta, args, install, read = tailReader(), say = (text) 
     const judged = (sub ? editRoots(turn, at) : [cwdRoot]).map((root) => {
       const d = root === cwdRoot ? here : doneChecksOf(root);
       const since = owedSince(turn, d, root, at);
-      return { root, ...d, since, missing: missingOf(turn, since.owed, root, at), weakened: weakenedTests(turn, root, at) };
+      const missing = missingOf(turn, since.owed, root, at);
+      // Why each owed check did not count (F6): read only when one is owed, from the turn in hand.
+      const why = missing.length ? whyNotCounted(turn, since.owed, missing, root, at) : new Map();
+      return { root, ...d, since, missing, why, weakened: weakenedTests(turn, root, at) };
     });
     // One project names nothing; several say whose each entry is.
     const tag = (r) => (judged.length > 1 ? `${r.root}: ` : '');
     const list = (rs) => rs.flatMap((r) => r.missing.map((m) => `${tag(r)}${m}`)).join('; ');
+    // The same list with each check's reason (`withReasons`), and the reason classes for the ledger.
+    const reasons = (rs) => withReasons(rs.flatMap((r) => r.missing.map((m) => `${tag(r)}${m}`)),
+      new Map(rs.flatMap((r) => [...r.why].map(([l, w]) => [`${tag(r)}${l}`, w]))));
+    const classes = (rs) => ({ ...inSession, why: [...new Set(rs.flatMap((r) => [...r.why.values()]))].sort() });
     // `--no-test-note`: the line goes, the done checks do not.
     const weakened = args.noTestNote ? [] : judged.flatMap((r) => r.weakened.map((w) => `${tag(r)}${w}`));
     const owed = judged.filter((r) => r.blocking && r.missing.length);
@@ -788,7 +863,7 @@ export function doneGate(meta, args, install, read = tailReader(), say = (text) 
       recordGate(install, ADVISORY_VERB, 'law-3', inSession);
       const sources = [...new Set(inferred.map((r) => r.source))].join(', ');
       return [`Geneseed done gate (advisory) — ${who} edited files, and these checks `
-        + `inferred from ${sources} have not passed since the last edit: ${list(inferred)}. `
+        + `inferred from ${sources} have not passed since the last edit: ${reasons(inferred)}. `
         + `List your own in ${DONE_LIST} to make the gate block.`];
     };
     const settle = () => {
@@ -799,23 +874,30 @@ export function doneGate(meta, args, install, read = tailReader(), say = (text) 
     // The owed checks whose proof is a background run still pending, or one that reported a failure.
     const bg = owed.flatMap((r) => [...backgroundOwed(turn, r.since.owed, new Set(r.missing), r.root, at)]
       .map(([l, st]) => [`${tag(r)}${l}`, st]));
-    // PENDING ONLY. Every owed check is a background run with no completion yet. A block here was
-    // followed by the cap in nearly every case (230 blocks against 237 caps in a month of this
-    // machine's ledger; 67 of 80 replayed worker blocks were this, 2026-11): the agent waited by
-    // ending its turn again. The stop ends, saves no cap state, and when the run's notification
-    // resumes the agent, that continuation judges the proof: green passes, red blocks. When the host
-    // does not resume it (a sub-agent not woken, a `-p` run that exits), the turn ends unjudged, as
-    // it did one stop later under the cap; the parent re-runs a worker's proof before any merge.
-    // A main Stop tells the user.
-    const pendingLabels = new Set(bg.filter(([, st]) => st === 'pending').map(([l]) => l));
-    if (owed.every((r) => r.missing.every((m) => pendingLabels.has(`${tag(r)}${m}`)))) {
-      recordGate(install, 'done-gate-pending', 'law-3', inSession);
-      err(`[done-gate] pending — the turn ends while its proof still runs in the background: ${list(owed)}; `
-        + 'it is judged when the run completes.\n');
+    // PENDING. At least one owed check is a background run with no completion yet (`whyNotCounted`).
+    // A block here was followed by the cap in nearly every case (230 blocks against 237 caps in a
+    // month of this machine's ledger; 67 of 80 replayed worker blocks were this, 2026-11; F6, review
+    // 2026-12-18: 18 of 21 bounces ended unproven, 16 replies saying the proof ran in the
+    // background): the agent waited by ending its turn again. The stop ends, saves no cap state, and
+    // when the run's notification resumes the agent, that continuation judges every owed check, the
+    // ones not pending included: green passes, anything still owed blocks. When the host does not
+    // resume it (a sub-agent not woken, a `-p` run that exits), the turn ends unjudged, a never-run
+    // check beside the pending one included: the price of not bouncing an agent that can only wait.
+    // The parent re-runs a worker's proof before any merge. A main Stop tells the user.
+    const isPending = (r, m) => r.why.get(m) === 'pending';
+    const only = (keep) => owed.map((r) => ({ ...r, missing: r.missing.filter((m) => keep(r, m)) }))
+      .filter((r) => r.missing.length);
+    const waiting = only(isPending);
+    if (waiting.length) {
+      const rest = only((r, m) => !isPending(r, m));
+      recordGate(install, 'done-gate-pending', 'law-3', classes(owed));
+      err(`[done-gate] pending — the turn ends while its proof still runs in the background: ${list(waiting)}; `
+        + `it is judged when the run completes.${rest.length ? ` Not counted either: ${reasons(rest)}.` : ''}\n`);
       const said = inferredSaid();
       if (!sub) {
         said.unshift(`Geneseed done gate — ${who} ends while these checks from ${DONE_LIST} still run `
-          + `in the background: ${list(owed)}. They are judged when the run completes.`);
+          + `in the background: ${list(waiting)}. They are judged when the run completes.`
+          + (rest.length ? ` These have not passed since the last edit either: ${reasons(rest)}.` : ''));
       }
       return said.length || weakened.length ? advise(...said) : null;
     }
@@ -839,7 +921,7 @@ export function doneGate(meta, args, install, read = tailReader(), say = (text) 
         lastEdit: lastOwingId(turn, owed) })
       : (active ? null : true);
     if (!next) {
-      recordGate(install, 'done-gate-cap', 'law-3', inSession);
+      recordGate(install, 'done-gate-cap', 'law-3', classes(owed));
       const why = bounced ? 'the turn\'s one bounce is spent'
         : turnCeilingReached(record, turn.opening) ? `total ceiling reached (${TURN_BLOCKS} blocks this turn)` : 'cap reached';
       err(`[done-gate] ${why} — turn ends with unproven checks: ${list(owed)}\n`);
@@ -847,23 +929,19 @@ export function doneGate(meta, args, install, read = tailReader(), say = (text) 
       // the stderr line above).
       const said = inferredSaid();
       said.unshift(`Geneseed done gate (advisory) — ${who} ends with these checks from ${DONE_LIST} `
-        + `unproven since the last edit: ${list(owed)}.`);
+        + `unproven since the last edit: ${reasons(owed)}.`);
       return advise(...said);
     }
     if (capPath) saveCap(capPath, next);
     // The turn goes on, so a weakened test is said at the Stop that really ends it.
-    recordGate(install, 'done-gate', 'law-3', inSession);
-    const named = (st) => bg.filter(([, s]) => s === st).map(([l]) => l).join('; ');
-    const pending = named('pending');
-    const failed = named('failed');
+    recordGate(install, 'done-gate', 'law-3', classes(owed));
     const line = runLine(owed.map((r) => ({ root: judged.length > 1 ? r.root : null, missing: r.missing })));
     out(`${JSON.stringify({
       // `continue` is the verdict that re-enters agy's loop; `block` is Claude's.
       decision: agy ? 'continue' : 'block',
       reason: `${REASON_OPEN} — ${who} edited files, and these `
-        + `checks from ${DONE_LIST} have not passed since the last edit: ${list(owed)}. `
-        + (pending ? `Still running in the background, with no completion seen: ${pending}; a launch is no pass. ` : '')
-        + (failed ? `Run in the background and reported a failure: ${failed}. ` : '')
+        // Each check with the reason it did not count (F6); a pending one never reaches here.
+        + `checks from ${DONE_LIST} have not passed since the last edit: ${reasons(owed)}. `
         // `runPassed`'s rule (./transcript-antigravity.mjs, `FAILURE_LINES`), in words.
         + (agy ? `Run them in one call, unpiped, and let it finish: ${line} (a run counts only when its result says `
           + '`Command exited with code 0.` in its header, with no TAP `not ok`, no `# fail` with a non-zero '

@@ -252,8 +252,9 @@ test('a done-gate advisory and the change report share one stdout document', () 
       JSON.stringify({ hook_event_name: 'Stop', session_id: 's1', cwd: proj, transcript_path: log, stop_hook_active: true }),
       { env: w.env, cwd: proj });
     assert.equal(r.status, 0, r.stderr);
+    // F6: the advisory names why each owed check did not count; the edit was never followed by a run.
     assert.equal(r.stdout.replace(/\r\n/g, '\n'), `${JSON.stringify({ systemMessage: 'Geneseed done gate (advisory) — this turn '
-      + 'ends with these checks from .geneseed/done-checks.txt unproven since the last edit: npm run lint. '
+      + 'ends with these checks from .geneseed/done-checks.txt unproven since the last edit: npm run lint (never ran). '
       + LINE(1, 'install/user-rules.md') })}\n`);
     assert.doesNotMatch(r.stderr, /change report/);
   } finally { w.sb.cleanup(); }
