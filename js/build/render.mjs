@@ -796,7 +796,7 @@ export function effectiveTheme(cfg, themeName, {
   theme.DOCTRINES_LIST = active.length ? active.join(', ') : 'none';
   // ⚠ EMITTED ONLY WHEN SOMETHING IS EXCLUDED, and that is not cosmetic. An unconditional
   // second marker line would put a new line into EVERY carrier — 261 golden cells, both
-  // footprints, nine emit modes — to say "nothing was excluded", which is what the line's
+  // footprints, every emit mode — to say "nothing was excluded", which is what the line's
   // absence already says. Keeping the default build byte-identical is what lets this ship
   // without re-blessing anything, and it is why `excludedRulesOfDir` reads a MISSING line as
   // `[]` rather than as unknown: absence is a real answer here, unlike the pack list.

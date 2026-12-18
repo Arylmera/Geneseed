@@ -1,5 +1,5 @@
 /**
- * The generator driver — the nine emit targets and the per-host emit orchestration (flag parsing
+ * The generator driver — the emit targets (`EMITS`) and the per-host emit orchestration (flag parsing
  * is `args.mjs`).
  * `bin/build-driver.mjs` (`geneseed-build`) is only its entry; this module is what the CLI verbs
  * (`build`, `setup`, `migrate`, `doctor`, `diff`, `validate`, the web console) import. It lived in
@@ -982,7 +982,7 @@ function run(argv) {
   // just rendered into and not `--out` at all — so the emit returns it rather than the
   // caller guessing (returning it keeps one resolution).
   //
-  // NINE ARMS, TWO TABLES ALREADY ON FILE: `GLOBAL_EMITS` and `PROJECT_EMITS` above are
+  // ONE ARM PER EMIT, TWO TABLES ALREADY ON FILE: `GLOBAL_EMITS` and `PROJECT_EMITS` above are
   // exactly this dispatch's `-global` and per-repo halves, keyed by host rather than by
   // `--emit` name, so splitting the suffix reaches both without a third map.
   let markerDir = out;

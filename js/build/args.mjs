@@ -18,7 +18,7 @@ import {
 // what lets it sit inside this module's `child_process` ban.
 import { DEFAULT_PRESET, PRESETS } from '../core/score.mjs';
 
-/** The nine `--emit` choices: a plain bundle, then a project and a global emit per host. */
+/** The `--emit` choices: a plain bundle, then a project and a global emit per host. */
 export const EMITS = ['files', 'opencode', 'opencode-global', 'claude', 'claude-global',
   'bob', 'bob-global', 'openclaude', 'openclaude-global', 'antigravity', 'antigravity-global'];
 

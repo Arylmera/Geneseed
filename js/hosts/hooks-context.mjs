@@ -166,10 +166,12 @@ function withoutImported(session, host, carrierFile, carrierText) {
 }
 
 // The whole payload's budget, in characters. Claude Code does not hand a hook's stdout to the
-// model past roughly 10k characters: it saves the output to a file and the model sees a 2 KB
-// preview, so everything after the cut is lost without a word. Observed 2026-10 (a 25.6 KB and
-// a 16.5 KB SessionStart output, both persisted); the exact threshold is not documented, hence
-// the margin. The old 48 KB eager budget never bound — the host's cap always cut first.
+// model past 10 000 characters: it saves the output to a file and the model sees the path and a
+// preview of the first 2 000 characters, so everything after the cut is lost without a word. The
+// hooks reference documents that cap, per JSON field and on plain stdout measured whole
+// (https://code.claude.com/docs/en/hooks#json-output, read 2026-12-18); it was first observed
+// 2026-10 (a 25.6 KB and a 16.5 KB SessionStart output, both persisted). The 9 000
+// below keeps a margin under that cap. The old 48 KB eager budget never bound — the host's cap always cut first.
 // Priority inside the budget: session files (the user's own), then eager docs (whole, or
 // listed lazy), then the lazy listing, folded per directory and cut with a count. The user-rules
 // layers spend first, the project layer before the host's and the host's before the shared one

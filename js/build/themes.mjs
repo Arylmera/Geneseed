@@ -12,7 +12,7 @@
  *
  * NEITHER `--sync-themes` NOR `--validate-only` IS REACHABLE FROM ANY CELL. `golden.py`'s
  * `_argv` emits neither flag (argued in situ at `bin/build-driver.mjs`'s dispatch), so the
- * acceptance matrix that gates all nine emits is structurally blind to both, and the driver
+ * acceptance matrix that gates every emit is structurally blind to both, and the driver
  * refused them rather than crossing for exactly that reason. The gate is
  * `tests/unit/maintainer_tools.test.mjs`, over the written-out cases in
  * `tests/fixtures/sync_themes_cases.json`: hand-made theme directories, each with the output,
