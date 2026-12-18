@@ -490,6 +490,16 @@ still moved aside on a canonical global emit, with the kit on or off. The doctor
 already a skill, retired, or the name of an OpenCode command, a marker with no removal version,
 and an alias whose removal version the package has reached.
 
+**A skill or alias name must not be one a host keeps for itself.** Claude Code reserves `ship`,
+`ship-local`, `steward`, `synced` (any capitalisation) and `anthropic-skills`; Antigravity reserves
+`plugin`. A skill under such a name does not answer `/<name>` there, because the host's own copy
+wins. The table is `RESERVED_SKILL_NAMES` in `js/hosts/reserved-names.mjs`, one row per host with
+the page it was read from and the date. A host's built-in that a user skill of the same name
+*replaces* (Claude Code's `/debug`, `/loop`, `/plan`) is not listed: shipping a replacement is
+allowed. The doctor (`reservedNameProblems`) checks every skill on every host, and every alias on
+the hosts that write aliases. Before you name a new skill, check the row of every host; when a host
+ships a new release, re-read its page and update the row and its date.
+
 **A rarely-needed half goes in a side file.** A skill body is paid in full every time the skill
 loads. A branch only some runs need, or a big reference, can move into
 `src/skills/<name>/<file>.md` beside the flat spec. The body keeps one pointer line, such as debug's

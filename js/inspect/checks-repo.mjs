@@ -18,6 +18,7 @@ import { HOSTS } from '../hosts/hosts.mjs';
 import { installTargets, installsReferencingShim } from '../hosts/installs.mjs';
 import { VENDORED_SKILL_DIRS } from '../hosts/native.mjs';
 import { COMMAND_SET } from '../hosts/opencode.mjs';
+import { ALIAS_HOSTS, RESERVED_SKILL_NAMES, reservedOn } from '../hosts/reserved-names.mjs';
 import { hookShimPath, shimDeadPaths } from '../hosts/shim.mjs';
 import { readText } from '../lib/fs.mjs';
 import { formatRepr, formatValue } from '../lib/json.mjs';
@@ -425,6 +426,51 @@ export function aliasProblems(src = SRC, version = packageVersionBeside(src)) {
     } else if (version && versionIsNewer(removal, version) === false) {
       problems.push(`[authoring] skills/${id}.md aliases ${names.join(', ')} were due for removal in ${removal}, `
         + `and this is ${version} — delete them and add them to RETIRED_ALIASES`);
+    }
+  }
+  return problems;
+}
+
+/**
+ * TEMPORARY. Names the reserved-name arm lets through, per host, each with the reason. `ship` is
+ * reserved on Claude Code, and the Rite is renamed to `land` in the next pull request
+ * (`feat/rename-ship-to-land`), which deletes this entry. An entry that matches nothing is itself
+ * a problem, so the allow-list cannot outlive the name it excuses.
+ */
+export const RESERVED_NAME_ALLOW = Object.freeze({
+  claude: { ship: 'renamed to land in feat/rename-ship-to-land, which removes this entry' },
+});
+
+/**
+ * No shipped skill or alias takes a name a host keeps for itself (`RESERVED_SKILL_NAMES`,
+ * `js/hosts/reserved-names.mjs`, where each host's source and read date sit). A skill is written
+ * on every host, so its name is checked against every table; an alias only on the hosts that write
+ * one (`ALIAS_HOSTS`). Data only: no host is asked. `allow` is `RESERVED_NAME_ALLOW`, an argument
+ * so a test can show the arm red without it.
+ */
+export function reservedNameProblems(src = SRC, allow = RESERVED_NAME_ALLOW, table = RESERVED_SKILL_NAMES) {
+  const problems = [];
+  const used = new Set();
+  const hit = (host, kind, name, where) => {
+    const entry = reservedOn(host, name, table);
+    if (!entry) return;
+    if (Object.hasOwn(allow[host] ?? {}, name)) { used.add(`${host}/${name}`); return; }
+    problems.push(`[authoring] ${where} ${kind} '${name}' is reserved on ${host} (${table[host].source}, `
+      + `read ${table[host].read}) — the host's own '${entry.name}' wins there; rename it`);
+  };
+  for (const id of knownSkillIds(src)) {
+    for (const host of Object.keys(table)) hit(host, 'skill', id, `skills/${id}.md:`);
+    let text;
+    try { text = readText(path.join(src, 'skills', `${id}.md`)); } catch { continue; }  // a folder skill
+    for (const alias of aliasesOf(text)) {
+      for (const host of ALIAS_HOSTS) hit(host, 'alias', alias, `skills/${id}.md:`);
+    }
+  }
+  for (const [host, names] of Object.entries(allow)) {
+    for (const name of Object.keys(names)) {
+      if (!used.has(`${host}/${name}`)) {
+        problems.push(`[authoring] RESERVED_NAME_ALLOW lets '${name}' through on ${host}, and nothing ships under it — remove the entry`);
+      }
     }
   }
   return problems;
