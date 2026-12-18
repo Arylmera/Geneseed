@@ -481,7 +481,7 @@ function deprecationOf(pkg, spec) {
   });
   if (r.status !== 0) return `npm view ${pkg}@${spec} deprecated exited ${r.status}:\n${r.stdout ?? ''}${r.stderr ?? ''}`;
   const text = (r.stdout ?? '').trim();
-  return text ? `npm marks ${pkg}@${spec} deprecated: ${text}\n  move ${pkg} in tests/helpers/host_packages.mjs` : null;
+  return text ? `npm marks ${pkg}@${spec} deprecated: ${text}\n  name its successor in tests/helpers/host_packages.mjs` : null;
 }
 
 // A node-script host runs on THIS Node, so its `engines.node` floor is this run's floor. OpenClaude
