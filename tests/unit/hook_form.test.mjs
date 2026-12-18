@@ -33,7 +33,7 @@ import test, { after } from 'node:test';
 
 import { shimProblems } from '../../js/inspect/checks-repo.mjs';
 import { gateSummary, statusData, statusLines } from '../../js/inspect/status.mjs';
-import { GATE_DOWN, hookGroups } from '../../js/hosts/settings-groups.mjs';
+import { AGY_GATE_DOWN, GATE_DOWN, hookGroups } from '../../js/hosts/settings-groups.mjs';
 import { GENESEED_HOOK_SNIFF } from '../../js/hosts/settings-core.mjs';
 import { mergeClaudeSettings } from '../../js/hosts/settings-claude.mjs';
 import {
@@ -172,6 +172,8 @@ test('every non-gate hook ends with its shell-specific exit 0 swallow', () => {
 //                prints a fixed ask when the gate did not exit 0. It always runs Git Bash or sh.
 //   Bob          ignores stdout on PreToolUse, and its one refusal is exit 2: a tail that exits
 //                2 whenever the shim cannot start would lock out every tool. Nothing is added.
+//   Antigravity  ignores a hook that fails and runs the call, so its gate ends in a deny tail:
+//                the two tests after the OpenClaude one below.
 // The usage counter (`Skill|Agent|Task`) never gets the tail: a counter that cannot start must
 // not ask. It carries `--host` on OpenClaude so the activity view does not file it under Claude.
 // Every handler also states its `timeout` (15 here, 10 on Bob): tests/unit/hook_timeouts.test.mjs
@@ -229,6 +231,82 @@ test('the OpenClaude tail prints the ask when the shim is gone, and nothing when
     const ran = sh(gate.replace(hookPrefix(HOOK_OPTS()), 'true'));
     assert.equal(ran.stdout, '');
     assert.equal(ran.status, 0);
+  });
+});
+
+// ANTIGRAVITY FAILS OPEN on a hook that cannot run: its hooks page (antigravity.google/docs/hooks,
+// read 2026-12-18, agy 1.5.25 installed) says a user or workspace hook that is missing, exits
+// non-zero, times out or prints invalid JSON is "logged and ignored", PreToolUse included. So the
+// gate ends in a tail that prints a fixed `deny` when the shim did not exit 0. The shell is the
+// one agy runs a hook with: `cmd.exe` on Windows, where `echo` prints the JSON as written (every
+// `"` in it is paired, so nothing cmd reads as special sits outside a quoted run), and `sh`
+// elsewhere, where `printf '%s'` prints it between single quotes. The text holds no `'`, `$`,
+// backtick, `%`, `!`, `^`, `&`, `|`, `<`, `>`, `(` or `)`: each means something to one of the two.
+const AGY_DOWN = '{"decision":"deny","reason":"Geneseed gate error: the gate did not start, so '
+  + 'this call was refused. Run geneseed doctor, then geneseed rebuild-all."}';
+
+test('Antigravity: the gate ends in a deny tail, spelled for cmd on Windows and for sh elsewhere', () => {
+  withGeneseedHome((home) => {
+    const cfg = path.join(home, 'cfg');
+    assert.equal(AGY_GATE_DOWN, AGY_DOWN);
+    assert.doesNotMatch(AGY_GATE_DOWN, /['$`%!^&|<>()]/);
+    assert.equal(JSON.parse(AGY_GATE_DOWN).decision, 'deny');
+    for (const [platform, tail] of [['win32', ` || echo ${AGY_DOWN}`], ['linux', ` || printf '%s' '${AGY_DOWN}'`]]) {
+      const opts = { ...HOOK_OPTS(), platform };
+      const run = hookPrefix(opts);
+      const groups = hookGroups(cfg, opts, null, [], 'antigravity');
+      assert.deepEqual(groups.PreToolUse, [{ hooks: [{ type: 'command',
+        command: `${run} tool-gate --root "${cfg}" --host antigravity${tail}`, timeout: 15 }] }], platform);
+      // The other two keep their never-block tail: a broken context or learn must not deny a tool.
+      assert.ok(groups.SessionStart[0].hooks[0].command.endsWith(' || exit 0'), platform);
+      assert.ok(groups.Stop[0].hooks[0].command.endsWith(' || exit 0'), platform);
+    }
+  });
+});
+
+/** Run an emitted Antigravity command through the shell agy itself uses on this platform. */
+function agyShell(command) {
+  if (process.platform === 'win32') {
+    return spawnSync(process.env.ComSpec || 'cmd.exe', ['/d', '/s', '/c', `"${command}"`], {
+      windowsVerbatimArguments: true, windowsHide: true, encoding: 'utf8', input: '{}',
+    });
+  }
+  return spawnSync('sh', ['-c', command], { encoding: 'utf8', input: '{}' });
+}
+
+test('the Antigravity tail denies when the shim or its node is gone, and adds nothing to a gate that ran', {
+  skip: process.platform !== 'win32' && spawnSync('sh', ['-c', 'exit 0']).status !== 0 && 'no sh on this machine',
+}, () => {
+  withGeneseedHome((home) => {
+    const cfg = path.join(home, 'cfg');
+    const gate = hookGroups(cfg, HOOK_OPTS(), null, [], 'antigravity').PreToolUse[0].hooks[0].command;
+    const prefix = hookPrefix(HOOK_OPTS());
+    assert.ok(gate.startsWith(`${prefix} tool-gate `), gate);
+    const shimFor = (name, runner, entry) => {
+      const p = path.join(home, name + (process.platform === 'win32' ? '.cmd' : ''));
+      assert.notEqual(writeHookShim(p, hookShimBody(runner, entry)), null);
+      return p;
+    };
+    const parse = (out) => JSON.parse(out.trim());
+    // 1. The shim itself is gone: the shell cannot launch it, the tail prints the deny.
+    const gone = agyShell(gate.replace(prefix, `"${path.join(home, 'no-such-shim')}"`));
+    assert.deepEqual(parse(gone.stdout), JSON.parse(AGY_DOWN), gone.stderr);
+    assert.equal(gone.status, 0);
+    // 2. The shim is there, but the node it names is gone: the shim exits non-zero, same deny.
+    const noNode = shimFor('dead-node', path.join(home, 'no-such-node'), path.join(home, 'entry.mjs'));
+    const dead = agyShell(gate.replace(prefix, `"${noNode}"`));
+    assert.deepEqual(parse(dead.stdout), JSON.parse(AGY_DOWN), dead.stderr);
+    // 3. A gate that ran and allowed (exit 0, nothing printed): the tail stays silent.
+    const allow = path.join(home, 'allow.mjs');
+    writeFileSync(allow, '');
+    const ran = agyShell(gate.replace(prefix, `"${shimFor('allow', process.execPath, allow)}"`));
+    assert.equal(ran.stdout, '', ran.stderr);
+    assert.equal(ran.status, 0);
+    // 4. A gate that ran and asked: its own verdict alone, never a second one after it.
+    const ask = path.join(home, 'ask.mjs');
+    writeFileSync(ask, 'process.stdout.write(\'{"decision":"force_ask","reason":"x"}\');\n');
+    const asked = agyShell(gate.replace(prefix, `"${shimFor('ask', process.execPath, ask)}"`));
+    assert.equal(asked.stdout, '{"decision":"force_ask","reason":"x"}', asked.stderr);
   });
 });
 

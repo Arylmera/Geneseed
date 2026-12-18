@@ -10,7 +10,7 @@ Each entry gives the likely cause, the fix, and how to confirm it worked. First 
 
 ## Hooks stopped firing
 
-The agent loads its rules, but nothing is enforced and no memory is written — on Claude Code, Bob or OpenClaude. On Antigravity the same cause shows the other way: every tool call fails, because its gate fails closed.
+The agent loads its rules, but nothing is enforced and no memory is written — on Claude Code, Bob or OpenClaude. On Antigravity the same cause shows the other way: every tool call is refused with `Geneseed gate error: the gate did not start`, because its gate fails closed, and `geneseed doctor` names the missing path under `Antigravity hook paths`.
 
 Every `geneseed` command now says so first, on stderr:
 

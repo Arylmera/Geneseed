@@ -48,7 +48,7 @@ import { formatRepr, isDict } from '../lib/json.mjs';
 import { comparePaths } from '../lib/paths.mjs';
 import { bundleLeftovers, ownedWithin, recordedGates } from './owned.mjs';
 import { prunableGates } from './settings-opencode.mjs';
-import { claudeHookShell, hookShimPath } from './shim.mjs';
+import { claudeHookShell, hookShimPath, shimDeadPaths } from './shim.mjs';
 
 export { carriersFor };
 
@@ -875,6 +875,45 @@ export function hookShellProblems(targets = installTargets(), platform = process
         + 'then confirm with: geneseed doctor --probe'
       : `[note] ${cfg}: hooks were emitted for PowerShell, but Git Bash is now found - they work, `
         + 'and pay PowerShell startup on every call; geneseed rebuild-all switches them back');
+  }
+  return out;
+}
+
+/**
+ * Each active Antigravity install whose `hooks.json` runs its hooks through a path that is gone:
+ * the shim its commands bake, or the node and entry that shim names (`shimDeadPaths`). Since agy
+ * runs a broken hook as if it said nothing, the gate's shell tail then denies every tool call, and
+ * an install emitted before that tail lets every call through: either way nothing judges a call
+ * until `rebuild-all`. A STAT, NOT A RUN: the CLI may not spawn, so this reads the paths and
+ * checks each exists; `doctor --probe` is the check that runs a gate.
+ *
+ * Read from the commands the install records and `hooks.json` still runs (`liveRecordedHooks`),
+ * not from this machine's shim path: an install baked under another `GENESEED_HOME`, or one whose
+ * shim could not be written (`hookPrefix`'s direct form `"<node>" "<entry>"`), names other paths,
+ * which `shimProblems` never reads. The paths are the double-quoted tokens before the hook verb.
+ * `targets` is a parameter, as on `hookShellProblems`, so a test hands it a sandboxed install.
+ */
+export function antigravityHookPathProblems(targets = installTargets()) {
+  const out = [];
+  for (const [host, scope, root] of targets) {
+    if (host !== 'antigravity' || claudeState(root, scope, host) !== 'active') continue;
+    const cfg = claudeCfg(root, scope, host);
+    const gone = new Set();
+    for (const [, h] of liveRecordedHooks(cfg)) {
+      const head = /^((?:"[^"]+" )+)\S/.exec(h.command)?.[1] ?? '';
+      const baked = [...head.matchAll(/"([^"]+)"/g)].map((m) => m[1]);
+      for (const p of baked) {
+        if (!existsSync(p)) { gone.add(p); continue; }
+        if (baked.length !== 1 || !isFile(p)) continue;
+        const body = readMaybe(p);
+        if (body !== null) for (const q of shimDeadPaths(body)) gone.add(q);
+      }
+    }
+    for (const p of gone) {
+      out.push(`[hooks] ${cfg}: hooks.json runs its hooks through ${p}, which does not exist - `
+        + 'Antigravity ignores a hook that cannot start, so its gate denies every tool call (or, '
+        + 'on an older install with no deny tail, lets every call through unjudged) - run: geneseed rebuild-all');
+    }
   }
   return out;
 }

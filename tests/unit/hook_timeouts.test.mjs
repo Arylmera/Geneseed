@@ -17,7 +17,11 @@
  *   large value would let a hung hook hold the session's exit that long.
  *   Bob. Its schema's `timeout` defaults to 10: the gate and `learn` state 10, `context` and
  *   `activity` 5. Bob has no `onFailure`; a timeout there fails open, a host limit.
- *   Antigravity. No `timeout` at all: nothing shows that `hooks.json` accepts one.
+ *   Antigravity. Its hooks page documents `timeout` in seconds, default 30 (read 2026-12-18), and
+ *   says a hook that times out is ignored and the call runs, PreToolUse included. Claude Code's
+ *   values, for Claude Code's reasons: 15 on the gate, 5 on `context`, 60 on `learn` (Stop runs
+ *   the same risk re-score). No `onFailure`: the host has no such field; a gate that cannot start
+ *   prints a deny through its shell tail instead (tests/unit/hook_form.test.mjs).
  */
 import assert from 'node:assert/strict';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -58,9 +62,9 @@ const BOB = [
   ['UserPromptSubmit', undefined, 'activity', 5, undefined],
 ];
 const ANTIGRAVITY = [
-  ['SessionStart', undefined, 'context', undefined, undefined],
-  ['PreToolUse', '*', 'tool-gate', undefined, undefined],
-  ['Stop', undefined, 'learn', undefined, undefined],
+  ['SessionStart', undefined, 'context', 5, undefined],
+  ['PreToolUse', '*', 'tool-gate', 15, undefined],
+  ['Stop', undefined, 'learn', 60, undefined],
 ];
 
 const verbOf = (command) => /" (context|git-gate|rule-gate|tool-gate|learn|activity) /.exec(command)?.[1];
@@ -80,7 +84,7 @@ for (const [host, rows] of [['claude', CLAUDE], ['openclaude', OPENCLAUDE], ['bo
   });
 }
 
-test('antigravity: no timeout and no onFailure in hooks.json', () => {
+test('antigravity: every hook timeout in hooks.json, and no onFailure', () => {
   withGeneseedHome((home) => {
     const groups = hookGroups(path.join(home, 'cfg'), hookRunnerEntry(), null, [], 'antigravity');
     assert.deepEqual(rowsOf(toAntigravityHooks(groups)), ANTIGRAVITY);
