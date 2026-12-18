@@ -106,7 +106,7 @@ A project install does not change. It keeps its own `memory/` and notes and neve
 - `upgrade` takes only a theme: `upgrade imperial` works, and `upgrade main imperial` is an error.
 - `bootstrap` no longer takes `ref` or `extra`.
 - `anamnesis/` is no longer read as a store. `status` reports one that is left over.
-- `quiz` is part of `teach`. `/quiz` still opens it.
+- `quiz` is part of `teach`. `/quiz` opened it until 6.9.0, which removed the old name: type `/teach`.
 - The console's rule limit is gone: each rule shows its token cost, and the page shows a total with no ceiling.
 
 ## Going back
