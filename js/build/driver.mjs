@@ -733,10 +733,11 @@ export const RENDER_INPUTS = Object.freeze({
   // write the default over the user's choice.
   opencode: ['agent-overrides.json'],
   claude: ['agent-overrides.json'],
-  // Its global emit copies the user-rules layers into `rules/geneseed-user-rules.md` (`BOB_RULES_FILE`).
+  // Its global emit copies the user-rules layers into `rules/geneseed-user-rules.md` (`RULES_COPY_FILE`).
   bob: ['agent-overrides.json', 'user-rules.md'],
   openclaude: ['agent-overrides.json'],
-  antigravity: ['agent-overrides.json'],
+  // The same copy as Bob's, split into `rules/geneseed-user-rules*.md` (`RULES_COPY`).
+  antigravity: ['agent-overrides.json', 'user-rules.md'],
 });
 
 /** `RENDER_INPUTS` for `host`, falling back as `emitGlobalInto` does for an unknown one. */

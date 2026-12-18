@@ -20,7 +20,7 @@ Antigravity (`agy`) is Claude-shaped, so it gets the same agents and skills. Per
 - `.agents/hooks.json`: one `"geneseed"` entry, merged by value, so your own hooks stay. It bakes absolute paths, so the install git-ignores it.
 - `.agents/skills/` and `.agents/agents/`. Antigravity offers each project agent to the model as a subagent type, so the preamble has no agents table of its own. A global install writes them to `~/.gemini/config/agents/`, the folder Antigravity documents; see [What is verified](../concepts/host-matrix.md#what-is-verified) for what was checked. Each agent file carries a `tools` allowlist in Antigravity's own tool names, one name per tool: a read-only agent gets the read tools, plus the shell or the web where its spec allows them, and any other agent also gets the file, shell, web and subagent tools. Antigravity refuses to start an agent whose `tools` names one tool twice, so edit that line with care.
 
-Globally the same layout goes under `~/.gemini/config/`.
+Globally the same layout goes under `~/.gemini/config/`, plus `rules/geneseed-user-rules.md`: a copy of your `user-rules.md` layers, `trigger: always_on`, split into `geneseed-user-rules-<n>.md` past 22,000 bytes. Antigravity loads it whole into every session, so the session-start hook no longer cuts your rules at its 9 000-character budget. Edit `user-rules.md`, never the copy: while the copy is out of date, the hook carries the current rules itself, and a rebuild refreshes it. See [Rules](../concepts/rules.md).
 
 ## How it differs
 

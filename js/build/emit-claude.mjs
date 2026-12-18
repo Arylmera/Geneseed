@@ -6,7 +6,7 @@
  * its prior-claim pruning is the reason `deepEquals` exists — read it before changing anything here.
  */
 import path from 'node:path';
-import { VERSION_MARKER } from '../hosts/hosts.mjs';
+import { AGY_RULES_HEADER, VERSION_MARKER } from '../hosts/hosts.mjs';
 import { claimer, learnModel, loadAgentOverrides, loadTierMap, writeNativeLayer } from '../hosts/native.mjs';
 import { ensureAgentOverridesStub, writeAliasCommands } from '../hosts/opencode.mjs';
 import {
@@ -18,7 +18,7 @@ import { managedBlockRemove, managedBlockWrite } from '../lib/managed-block-file
 import { blockDelimiters, blockSpan } from '../lib/managed-block.mjs';
 import { readText } from '../lib/fs.mjs';
 import { carrierClaimedElsewhere } from '../hosts/installs.mjs';
-import { BOB_RULES_FILE, bobRulesText, sessionFiles } from '../hosts/hooks-context.mjs';
+import { RULES_COPY, rulesCopyChunk, rulesCopyText, sessionFiles } from '../hosts/hooks-context.mjs';
 import { splitCarrier } from './carrier-split.mjs';
 import { CONTEXT_WINDOWS } from './source.mjs';
 import { get, isDict, isTruthy } from '../lib/json.mjs';
@@ -40,12 +40,6 @@ import {
 import { writeVersion } from './version.mjs';
 import { existsSync, mkdirSync } from 'node:fs';
 import { EOL, homedir } from 'node:os';
-
-/**
- * What an Antigravity rules file carries before its chunk: the frontmatter without which the host
- * drops the file (`trigger: always_on`). Counted against the per-file cap, so the splitter reserves it.
- */
-const AGY_RULES_HEADER = '---\ntrigger: always_on\n---\n';
 
 /**
  * Stands where the store prefix goes while the carrier is cut. Eight bytes, the length of the
@@ -245,15 +239,24 @@ export function emitClaudeRender(cfg, job) {
   ensureExcludesStub(cfgDir);
   // After the seeds, so what the fold sets aside is all it re-seeds. A project emit has no root.
   if (sharedRoot !== null) foldOnEmit(host, cfgDir);
-  // Bob GLOBAL: the user-rules layers as a rules file of their own, which Bob loads whole into
-  // every task, where the hook's 9 000-character payload cut them (review B1). After the seeds and
-  // the fold, so it copies what the session will read. The hook carries the layers itself again
-  // whenever this copy no longer matches them (`withoutBobCopy`). Not at project scope: `.bob/`
-  // is committed there, and a copy would be a second committed writer of the same rules, and
-  // the tier's rules in a teammate's checkout.
-  if (isBob && scope === 'global') {
-    const rules = bobRulesText(sessionFiles(cfgDir, 'bob', '', ['user-rules.md'], sharedRoot !== null));
-    if (rules !== null) claimAndWrite(cfgDir, path.join(cfgDir, BOB_RULES_FILE), BOB_RULES_FILE, `${rules}\n`, owned);
+  // Bob and Antigravity GLOBAL: the user-rules layers as rules files of their own, which the host
+  // loads whole into every session, where the hook's 9 000-character payload cut them (review B1,
+  // F2). After the seeds and the fold, so it copies what the session will read. The hook carries
+  // the layers itself again whenever this copy no longer matches them (`withoutRulesCopy`).
+  // Antigravity cuts a rules file at 24 000 bytes, so its copy is split as the carrier is; a copy
+  // that shrinks drops its last file from `owned`, and the manifest diff prunes it. Not at project
+  // scope: `RULES_COPY` says why.
+  const copy = RULES_COPY[host];
+  if (copy && scope === 'global') {
+    const rules = rulesCopyText(sessionFiles(cfgDir, host, '', ['user-rules.md'], sharedRoot !== null));
+    if (rules !== null) {
+      const header = copy.header;
+      const chunks = copy.split ? splitCarrier(`${rules}\n`, undefined, agyBytes(header), agyBytes(header), EOL) : [`${rules}\n`];
+      chunks.forEach((chunk, i) => {
+        const rel = rulesCopyChunk(i + 1);
+        claimAndWrite(cfgDir, path.join(cfgDir, rel), rel, header + chunk, owned);
+      });
+    }
   }
 
   // Project hygiene, claim-on-create: an existing (possibly user-authored) .gitignore is

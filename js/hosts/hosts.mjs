@@ -806,6 +806,13 @@ export const AGY_ALIAS_MARKERS = ['.agent', '_agents', '_agent'];
 export const AGY_CHUNK_RE = /^geneseed-(\d+)\.md$/i;
 
 /**
+ * What an Antigravity rules file carries before its text: the frontmatter without which the host
+ * drops the file (`trigger: always_on`). The emit writes it on each carrier chunk and on each file
+ * of the user-rules copy; the context hook reads it back on the copy (`RULES_COPY`).
+ */
+export const AGY_RULES_HEADER = '---\ntrigger: always_on\n---\n';
+
+/**
  * The overflow chunks of the Antigravity carrier `file`, as absolute paths in chunk order (2, 3, …, 10:
  * by number, never by name), listed on disk, never a typed count. `file` is chunk 1 (`AGENTS.md`, whose
  * chunks are in `rules/` beside it) or a chunk itself (then every chunk of its folder but `file`). Every

@@ -56,7 +56,7 @@ import {
 import { installProfile, rebuildCommand } from '../build/generate.mjs';
 import { providerWarning } from '../maintain/kit-migration.mjs';
 import { isDoctorNote } from './scan.mjs';
-import { pendingDrafts } from '../hosts/hooks-context.mjs';
+import { pendingDrafts, sessionStartSize } from '../hosts/hooks-context.mjs';
 import { factCount, learnState, readLearnLast } from '../hosts/memory-files.mjs';
 import { lastStoreReport } from '../hosts/store-watch.mjs';
 import { hookShimPath, shimDead } from '../hosts/shim.mjs';
@@ -347,6 +347,23 @@ function pickedTheme([host, scope, root]) {
     || (CLAUDE_STYLE.includes(host) ? themeOfDir(claudeCfg(root, scope, host), host) : null);
 }
 
+/**
+ * A warning when the session-start hook of a GLOBAL Claude-shaped install cuts the user's session
+ * files at its budget (review F2), else null. Read through `sessionStartSize`, the payload the hook
+ * prints, so the layers the host loads another way (Claude's imports, the Bob and Antigravity rules
+ * copy) are already out of it: a cut here is text the session does not get at its start. Project
+ * installs are not measured: their payload depends on the repo a session opens. Reads, never writes.
+ */
+export function sessionBudgetWarning(host, scope, root) {
+  if (scope !== 'global' || !CLAUDE_STYLE.includes(host)) return null;
+  let size;
+  try { size = sessionStartSize(root, host); } catch { return null; }
+  if (!size.cut) return null;
+  return `WARN: the session start cuts your session files at its ${size.budget}-character budget `
+    + '(user-rules.md, PROFILE.md, the memory map or the wiki); the agent reads the rest on demand. '
+    + 'Shorten them, or rebuild if your rules changed since the last build';
+}
+
 export function statusData() {
   const inst = installedDefaults();
   // The `install` and `theme` lines name the install the console defaults to, when one was chosen.
@@ -428,7 +445,9 @@ export function statusData() {
         const kept = keptKitFiles(host, scope, root, p.kits);
         const rebuild = rebuildCommand(p.argv);
         const warn = providerWarning({ host, scope, root, kits: p.kits });
-        return { ...p, ...(kept ? { keptKitFiles: kept } : {}), ...(warn ? { providerWarning: warn } : {}), rebuild };
+        const budget = sessionBudgetWarning(host, scope, root);
+        return { ...p, ...(kept ? { keptKitFiles: kept } : {}), ...(warn ? { providerWarning: warn } : {}),
+          ...(budget ? { sessionBudgetWarning: budget } : {}), rebuild };
       } catch (e) {
         return { host, scope, root, state: 'unreadable', error: String(e?.message ?? e) };
       }
@@ -577,6 +596,7 @@ export function statusLines(d, color = false, boxed = true) {
         .map((g) => `${g.marker.toLowerCase()}: off${g.law ? ` (Law ${g.law} text still binds)` : ''}`)]
       .join(` ${DOT} `) + where]);
     if (p.providerWarning) rows.push([`${p.host}:${p.scope}`, `${p.providerWarning}${where}`]);
+    if (p.sessionBudgetWarning) rows.push([`${p.host}:${p.scope}`, `${p.sessionBudgetWarning}${where}`]);
     // R6: a member its owner edited outlives its kit; name it, so turning the kit off is visible.
     for (const [kit, rels] of Object.entries(p.keptKitFiles ?? {})) {
       rows.push([`${p.host}:${p.scope}`, `kept from inactive kit ${kit}: ${rels.join(', ')}${where}`]);
