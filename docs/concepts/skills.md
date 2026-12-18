@@ -33,7 +33,7 @@ A **skill** is a repeatable workflow written as a markdown playbook: when it app
 | present a subject as slides in one offline HTML file | `deck` ([visuals kit](kits.md)) |
 | see what a change does before you agree to commit it | `explain-changes` |
 | stage the right paths and write a focused commit | `commit` |
-| open a pull request, or finish and merge a branch | `land` (`/ship` until 6.10.0, except on Claude Code) |
+| open a pull request, or finish and merge a branch | `land` (`/ship` until 6.10.0, except on Claude Code and Antigravity) |
 | decide whether something is a standing rule or a fact to remember | `rule` |
 | be taught a topic, or quizzed on it | `teach` |
 | have every reply lead with the next action and keep the state in view (ADHD mode) | `adhd` |
