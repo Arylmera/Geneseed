@@ -39,7 +39,7 @@ function run(home, bin, args) {
 
 function emit(home, name = 'claude-global', args = []) {
   const r = run(home, 'build-driver.mjs', ['--emit', name, '--theme', 'neutral', '--footprint', 'lean',
-    '--out', path.join(home, 'bundle'), ...args]);
+    '--legacy-bundle', path.join(home, 'bundle'), ...args]);
   assert.equal(r.status, 0, r.stderr);
   return r;
 }

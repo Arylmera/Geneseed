@@ -53,14 +53,14 @@ export function webState(...args) {
 // A REAL INSTALL AT A CHOSEN FOOTPRINT, through the shipping driver rather than through an
 // internal render call. The reference could say `build.emit_opencode_global(..., cfg=...)`
 // because the config dir was a function argument; the port resolves it from the environment,
-// which is the same path a user's `geneseed build` takes. `--out` is the source bundle, `cfg`
+// which is the same path a user's `geneseed build` takes. `--legacy-bundle` is the source bundle, `cfg`
 // is where the install lands.
 export function emitInto(cfg, {
   footprint = 'full', theme = 'neutral', out = null, extra = [],
 } = {}) {
   const proc = spawnSync(process.execPath,
     [path.join(ROOT, 'bin', 'build-driver.mjs'), '--emit', 'opencode-global',
-      '--theme', theme, '--footprint', footprint, '--out', out || `${cfg}-bundle`, ...extra],
+      '--theme', theme, '--footprint', footprint, '--legacy-bundle', out || `${cfg}-bundle`, ...extra],
     { cwd: ROOT, encoding: 'utf8', windowsHide: true,
       env: { ...process.env, OPENCODE_CONFIG_DIR: cfg } });
   assert.equal(proc.status, 0, `emit into ${cfg} failed:\n${proc.stdout}\n${proc.stderr}`);

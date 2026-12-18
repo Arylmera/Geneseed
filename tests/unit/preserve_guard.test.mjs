@@ -195,7 +195,7 @@ test('5. replays run unchanged: the profile argv, rebuild-all, and upgrade\'s in
   assert.equal(capture(() => driverMain(before.argv)).value, 0);
   assert.equal(capture(() => generate.rebuildAll()).value, 0);
   assert.deepEqual(installProfile('claude', 'project', repo), before, 'a replay moved a setting');
-  // `upgrade` rebuilds an OpenCode global install from `--out/--theme/--emit` plus `installAxes`.
+  // `upgrade` rebuilds an OpenCode global install from `--legacy-bundle/--theme/--emit` plus `installAxes`.
   const cfg = sandbox('gs-guard-ocg-');
   const saved = process.env.OPENCODE_CONFIG_DIR;
   process.env.OPENCODE_CONFIG_DIR = cfg;
@@ -204,7 +204,7 @@ test('5. replays run unchanged: the profile argv, rebuild-all, and upgrade\'s in
       '--footprint', 'full', '--mode', 'foreman', '--exclude-rules', 'process 5', '--no-done-gate']));
     assert.equal(built.value, 0, built.err);
     const axes = await installAxes(cfg, generate);
-    const up = capture(() => driverMain(['--out', sandbox('gs-guard-bundle-'), '--theme', 'imperial',
+    const up = capture(() => driverMain(['--legacy-bundle', sandbox('gs-guard-bundle-'), '--theme', 'imperial',
       '--emit', 'opencode-global', ...axes]));
     assert.equal(up.value, 0, up.err);
   } finally {

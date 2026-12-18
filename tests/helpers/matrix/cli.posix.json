@@ -3117,6 +3117,73 @@
     {
       "bin": "cli",
       "expect": [
+        "argument --out/--target: a -global emit never writes into --out (got --emit openclaude-global)",
+        "--config-dir <dir>",
+        "--legacy-bundle <dir>"
+      ],
+      "expect_absent_files": [
+        "home/.openclaude",
+        "preview"
+      ],
+      "id": "build/a-global-emit-refuses-out-and-writes-nothing",
+      "steps": [
+        {
+          "argv": [
+            "build",
+            "--emit",
+            "openclaude-global",
+            "--theme",
+            "neutral",
+            "--out",
+            "{sb}/preview"
+          ],
+          "cwd": "repo"
+        }
+      ],
+      "world": {
+        "repo/.keep": ""
+      }
+    },
+    {
+      "bin": "cli",
+      "expect": [
+        "migrated memory/ -> memory/",
+        "migrated notebook/"
+      ],
+      "expect_absent_files": [
+        "home/.openclaude"
+      ],
+      "expect_files": [
+        "cfg/memory/fact.md",
+        "cfg/notebook/note.md",
+        "cfg/CLAUDE.md"
+      ],
+      "id": "build/a-global-emit-migrates-its-stores-from-legacy-bundle",
+      "steps": [
+        {
+          "argv": [
+            "build",
+            "--emit",
+            "openclaude-global",
+            "--theme",
+            "neutral",
+            "--config-dir",
+            "{cfg}",
+            "--legacy-bundle",
+            "{sb}/old"
+          ],
+          "cwd": "repo"
+        }
+      ],
+      "world": {
+        "old/memory/fact.md": "legacy fact\n",
+        "old/notebook/note.md": "legacy note\n",
+        "repo/.keep": ""
+      }
+    },
+    {
+      "bin": "cli",
+      "expect": [
         "# Geneseed Harness — install prompt (theme: neutral)",
         "### `AGENT.md`"
       ],

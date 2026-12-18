@@ -99,7 +99,7 @@ for (const [label, sub, store] of [['bundle in the root', '', 'memory'], ['bundl
 for (const host of ['claude', 'openclaude', 'bob', 'antigravity', 'opencode']) {
   test(`${host} global: agents read the shared tier's lessons dir`, () => {
     const cfgDir = path.join(sb.path, `global-${host}`);
-    emit(['--emit', `${host}-global`, '--config-dir', cfgDir, '--out', path.join(sb.path, 'unused-out')]);
+    emit(['--emit', `${host}-global`, '--config-dir', cfgDir, '--legacy-bundle', path.join(sb.path, 'unused-out')]);
     const tier = path.join(home, '.config', 'geneseed').split(path.sep).join('/');
     assert.deepEqual(lessonStores(cfgDir), [`${tier}/memory`]);
   });

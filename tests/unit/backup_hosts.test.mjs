@@ -44,7 +44,7 @@ const dirOf = (home, host) => inHome(home, () => HOSTS.find((h) => h.host === ho
 function emit(home, host) {
   inHome(home, () => {
     const r = spawnSync(process.execPath, [path.join(ROOT, 'bin', 'build-driver.mjs'), '--emit', `${host}-global`,
-      '--theme', 'neutral', '--footprint', 'lean', '--out', path.join(home, 'bundle')],
+      '--theme', 'neutral', '--footprint', 'lean', '--legacy-bundle', path.join(home, 'bundle')],
     { cwd: home, env: process.env, encoding: 'utf8', windowsHide: true });
     assert.equal(r.status, 0, `${host}: ${r.stderr}`);
   });

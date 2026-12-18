@@ -93,7 +93,7 @@ const BUILD_FORWARD = [
   ['posture', '--posture'], ['mode', '--mode'], ['trust', '--trust'], ['doctrines', '--doctrines'],
   ['excludeRules', '--exclude-rules'], ['excludeSkills', '--exclude-skills'], ['kits', '--kits'], ['sharedTier', '--shared-tier'],
   ['contextWindow', '--context-window'], ['tiers', '--tiers'], ['learn', '--learn'], ['out', '--out'], ['root', '--root'],
-  ['configDir', '--config-dir'],
+  ['configDir', '--config-dir'], ['legacyBundle', '--legacy-bundle'],
 ];
 
 export function cmdBuild(args) {

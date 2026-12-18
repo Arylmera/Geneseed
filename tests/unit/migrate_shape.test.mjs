@@ -43,7 +43,7 @@ function withInstall(fn) {
   try {
     const home = sb.path;
     const r = spawnSync(process.execPath, [path.join(ROOT, 'bin', 'build-driver.mjs'), '--emit', 'claude-global',
-      '--theme', 'neutral', '--footprint', 'lean', '--out', path.join(home, 'bundle')],
+      '--theme', 'neutral', '--footprint', 'lean', '--legacy-bundle', path.join(home, 'bundle')],
     { cwd: ROOT, encoding: 'utf8', env: childEnv(home), windowsHide: true, maxBuffer: 1 << 26 });
     assert.equal(r.status, 0, r.stderr);
     fs.rmSync(path.join(home, '.geneseed'), { recursive: true, force: true });
