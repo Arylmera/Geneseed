@@ -157,6 +157,20 @@ export function claudeImports(file, text) {
  * of an `@` import is unverified, so it keeps every layer. PROFILE and MEMORY are never imported
  * (an import gives a file an instruction file's authority) and always stay here, framed as data.
  */
+/**
+ * THE ONE TABLE of the sub-agent types (a SubagentStart payload's `agent_type`) known to load
+ * CLAUDE.md, and so each user-rules layer it imports (review F7). Claude Code docs, /en/sub-agents
+ * ("What loads at startup", read 2026-12-18): a non-fork sub-agent's initial context holds "every
+ * level of the CLAUDE.md hierarchy the main conversation loads"; "The built-in Explore, Plan, and
+ * `web-fetch` agents skip this", and so does any agent whose definition sets `omitClaudeMd`. An
+ * allowlist of the built-ins the page lists that are not on that skip list: a custom type may set
+ * `omitClaudeMd`, which the payload does not show. A type off the table, or none, keeps every
+ * layer: a copy too many costs tokens, a missing one costs the rules. Case-sensitive, as the
+ * payload spells it. Residual gap: a user agent that overrides one of these names and sets
+ * `omitClaudeMd: true` loses the imported layers.
+ */
+export const CLAUDE_MD_AGENTS = new Set(['general-purpose', 'claude', 'statusline-setup', 'claude-code-guide']);
+
 function withoutImported(session, host, carrierFile, carrierText) {
   if (host !== null && host !== 'claude') return session;
   const imported = claudeImports(carrierFile, carrierText);
@@ -1111,9 +1125,17 @@ export function userRuleLayers(root, hookRoot, host) {
  * character per `"`, `\` and line break, so a render whose line runs over is redone with a smaller
  * budget (`fitJsonLine`). No rule anywhere prints
  * nothing, as an empty SessionStart does.
+ *
+ * A sub-agent whose type is on `CLAUDE_MD_AGENTS` loads CLAUDE.md, and with it each layer the
+ * carrier imports, so those layers leave here as they leave SessionStart (`withoutImported`, review
+ * F7); a layer the carrier does not import stays. Any other type keeps every layer.
  */
-function subagentRules(root, hookRoot, host) {
-  const rules = userRuleLayers(root, hookRoot, host);
+function subagentRules(root, hookRoot, host, agentType) {
+  let rules = userRuleLayers(root, hookRoot, host);
+  if (hookRoot && CLAUDE_MD_AGENTS.has(agentType)) {
+    const [carrierFile, carrier] = installCarrierFile(hookRoot, host);
+    rules = withoutImported(rules, host, carrierFile, carrier);
+  }
   if (!rules.length) return 0;
   const line = fitJsonLine((budget) => {
     const { text } = renderPayload({ heads: [], session: rules, eager: [], lazy: [], source: '', root, title: USER_RULES_TITLE, budget });
@@ -1226,7 +1248,7 @@ export function cmdContext(args) {
   // running the hook by hand) still prints: no host sends one, and a hand run wants the output.
   if (host === 'antigravity' && args.event && args.event !== 'SessionStart') return 0;
   if (args.event === 'SubagentStart') {
-    try { return subagentRules(root, hookRoot, host); } catch { return 0; }
+    try { return subagentRules(root, hookRoot, host, args.agentType); } catch { return 0; }
   }
   const [carrierFile, carrier, carrierGate] = hookRoot ? installCarrierFile(hookRoot, host) : ['', '', ''];
   let session = hookRoot ? sessionFiles(hookRoot, host, carrier) : [];

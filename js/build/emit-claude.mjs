@@ -348,7 +348,8 @@ export function emitClaudeRender(cfg, job) {
  * block (review B1(b)). The hook's 9 000-character payload cut the shared layer near its middle;
  * an import is not capped, and at user level it loads with no dialog, up to four hops deep (Claude
  * Code docs, /en/memory). The context hook leaves out each layer it finds imported
- * (`withoutImported`), so a layer is never printed twice.
+ * (`withoutImported`), at session start and for a sub-agent type known to load CLAUDE.md
+ * (`CLAUDE_MD_AGENTS`), so a layer reaches an agent once; any other sub-agent still gets it.
  *
  * Which layers, by scope:
  * - global: the machine tier when this install reads it, then the install's own file;
@@ -378,7 +379,8 @@ export function ruleImports(claudeMd, cfgDir, scope, sharedRoot) {
     : path.resolve(abs).split(path.sep).join('/'));
   const lines = files.map(spell).filter((s) => !/\s/.test(s)).map((s) => `@${s}`);
   return lines.length ? '\nThe user\'s standing rules (`user-rules.md`, rank 2 of the precedence), imported whole; '
-    + `the context hook leaves out each layer imported here:\n\n${lines.join('\n')}\n` : '';
+    + 'the context hook leaves out each layer imported here, except for a sub-agent that may load no CLAUDE.md:'
+    + `\n\n${lines.join('\n')}\n` : '';
 }
 
 /**

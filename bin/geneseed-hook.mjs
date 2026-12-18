@@ -270,7 +270,7 @@ function hostNamed(argv) {
  */
 function parse(spec, argv) {
   const args = {
-    root: null, host: null, event: null, memory: null, consolidate: false, noConsent: false, strictConsent: false,
+    root: null, host: null, event: null, agentType: null, memory: null, consolidate: false, noConsent: false, strictConsent: false,
     noDeletionGate: false, noSecretsGate: false, noDoneGate: false, noOwnershipGate: false,
     noExternalGate: false, noTestNote: false, noRuleStore: false, noRootScan: false, file: null,
   };
@@ -376,6 +376,8 @@ async function main(argv) {
       const payload = JSON.parse(readStdin() || '{}');
       parsed.args.event = payload.hook_event_name ?? payload.hookEventName ?? null;
       parsed.args.cwd = typeof payload.cwd === 'string' ? payload.cwd : null;
+      // A sub-agent's type (SubagentStart): whether it loads CLAUDE.md (`CLAUDE_MD_AGENTS`).
+      parsed.args.agentType = typeof payload.agent_type === 'string' ? payload.agent_type : null;
     } catch { /* not JSON: SessionStart */ }
   }
   let rc;

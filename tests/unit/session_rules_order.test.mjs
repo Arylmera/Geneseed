@@ -146,8 +146,12 @@ for (const row of ROWS) {
  * nothing, as in Claude Code) stays on the hook path. In words, per row:
  *   - `skipped` names the layers absent from the SessionStart payload, `kept` those printed whole;
  *   - PROFILE.md is never imported and stays in the payload;
- *   - SubagentStart still prints every layer: Explore, Plan and web-fetch agents load no CLAUDE.md
- *     (Claude Code docs, /en/sub-agents).
+ *   - SubagentStart leaves out the `skipped` layers only for an agent type on `CLAUDE_MD_AGENTS`
+ *     (`general-purpose` here), whose initial context holds CLAUDE.md and its imports; it prints
+ *     every layer for Explore, which loads no CLAUDE.md, for a custom type (`developer`), which may
+ *     set `omitClaudeMd`, and for a payload with no `agent_type` (Claude Code docs, /en/sub-agents,
+ *     read 2026-12-18). An unknown type carries the rules: a copy too many costs tokens, a copy
+ *     missing costs the rules.
  * `scope: 'project'` is a project install: the hook root is `<repo>/.claude`, CLAUDE.md is at the
  * repo root, and its imports are relative to it.
  */
@@ -192,10 +196,17 @@ for (const row of IMPORT_ROWS) {
       assert.ok(text.includes('----- PROFILE.md -----\nI am the profile.\n'), `the profile left the payload:\n${text}`);
       assert.ok(!text.includes('  - user-rules.md'), `the repo rules are listed lazy:\n${text}`);
 
-      const [, sub] = run({ root: cfg, event: 'SubagentStart' });
-      const ctx = JSON.parse(sub).hookSpecificOutput.additionalContext;
-      for (const name of [...row.skipped, ...row.kept]) {
-        assert.ok(ctx.includes(layers[name].text), `SubagentStart lost the ${name} layer:\n${ctx}`);
+      for (const agentType of ['general-purpose', 'Explore', 'developer', null]) {
+        const [, sub] = run({ root: cfg, event: 'SubagentStart', agentType });
+        const loadsClaudeMd = agentType === 'general-purpose';
+        const ctx = sub ? JSON.parse(sub).hookSpecificOutput.additionalContext : '';
+        for (const name of row.skipped) {
+          assert.equal(ctx.includes(layers[name].text.split('\n')[0]), !loadsClaudeMd,
+            `SubagentStart (${agentType}) ${loadsClaudeMd ? 'printed the imported' : 'lost the'} ${name} layer:\n${ctx}`);
+        }
+        for (const name of row.kept) {
+          assert.ok(ctx.includes(layers[name].text), `SubagentStart (${agentType}) lost the ${name} layer:\n${ctx}`);
+        }
       }
     });
   });
