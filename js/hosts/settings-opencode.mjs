@@ -171,16 +171,17 @@ const PUSH_CHAIN = [
  * protection. Deletion Is Deliberate asks for every outward-facing act, so these keys are under no
  * switch, `--no-deletion-gate` included, as the hook's `outboundAct` is not. Their own tier, after
  * `PUSH_CHAIN`: no key there names `npm` or `gh`, so the order between the two is free. Within
- * it, `findLast` order: the dry-run allow comes after the publish ask. It ends in a literal ` *`,
- * which upstream's `Wildcard.match` makes optional, so `--dry-run` matches as the last word or
+ * it, `findLast` order: the dry-run allows come after the publish asks. pnpm and berry's `yarn npm
+ * publish` read `--dry-run` as npm does (F43); v1's `yarn publish` has none, so it has no allow.
+ * Each allow ends in a literal ` *`, which upstream's `Wildcard.match` makes optional, so `--dry-run` matches as the last word or
  * before a space, and `--dry-run=false` still asks. OpenCode judges each parsed command alone, so
  * `npm publish --dry-run && npm publish` meets the ask on its second command. A plain `gh pr merge`
  * stays free: the parent session's merge automation runs it (R13). The guard asks on V2 and
  * refuses on V1 the forms these keys cannot see (`outboundAct`'s `direct`).
  */
 const OUTBOUND_BASH = [
-  [['npm publish*', 'gh release create*', 'gh pr merge *--admin*'], 'ask'],
-  [['npm publish *--dry-run *'], 'allow'],
+  [['npm publish*', 'pnpm publish*', 'yarn publish*', 'yarn npm publish*', 'gh release create*', 'gh pr merge *--admin*'], 'ask'],
+  [['npm publish *--dry-run *', 'pnpm publish *--dry-run *', 'yarn npm publish *--dry-run *'], 'allow'],
 ];
 
 // `deletionGate === false` (`--no-deletion-gate`) drops the `LAW_IV_BASH` tier and nothing else;

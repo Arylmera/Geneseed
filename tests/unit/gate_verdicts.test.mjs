@@ -261,10 +261,21 @@ const ROWS = [
   { id: 'law-4 outbound: a publish behind env', kind: 'shell', cmd: () => 'env FOO=1 npm publish',
     rule: 'The static key cannot see an act behind a wrapper, so the guard refuses it on V1; elsewhere the verdict is the plain form\'s.',
     claude: 'ask', bob: 'exit2', v1: 'deny', v2: 'ask' },
+  // F43 (review 2026-12-18): pnpm and yarn publish too, and a `gh api` POST to `releases` makes a
+  // release. A plain pnpm or yarn publish meets its own static key, as `npm publish` does; no glob
+  // can read a `gh api` method, so V1's guard refuses that form, as it does a wrapped publish.
+  ...[['pnpm publish', 'pnpm publish'], ['yarn npm publish', 'yarn npm publish'], ['yarn publish (v1)', 'yarn publish']]
+    .map(([what, cmd]) => ({ id: `law-4 outbound: ${what}`, kind: 'shell', cmd: () => cmd,
+      rule: 'A publish reaches people outside this machine and cannot be taken back: it asks, blocks on Bob, and OpenCode asks.',
+      claude: 'ask', bob: 'exit2', v1: 'pass', v2: 'ask' })),
+  { id: 'law-4 outbound: gh api POST releases', kind: 'shell', cmd: () => 'gh api -X POST repos/o/r/releases -f tag_name=v1',
+    rule: 'No static key can read a `gh api` method, so the guard refuses it on V1; elsewhere it asks, and Bob blocks.',
+    claude: 'ask', bob: 'exit2', v1: 'deny', v2: 'ask' },
   { id: 'law-4 outbound: gh pr merge --admin', kind: 'shell', cmd: () => 'gh pr merge 12 --admin',
     rule: 'A merge past branch protection asks, and on Bob it only warns: the owner decided an admin merge is no hard block there.',
     claude: 'ask', bob: 'warn', v1: 'pass', v2: 'ask' },
-  ...['gh pr merge 12 --merge', 'gh pr merge --squash --delete-branch', 'gh pr create --fill', 'npm publish --dry-run', 'npm pack']
+  ...['gh pr merge 12 --merge', 'gh pr merge --squash --delete-branch', 'gh pr create --fill', 'npm publish --dry-run', 'npm pack',
+    'pnpm publish --dry-run', 'yarn npm publish --dry-run', 'gh api repos/o/r/releases']
     .map((cmd) => ({ id: `law-4 outbound, free: ${cmd}`, kind: 'shell', cmd: () => cmd,
       rule: 'A plain merge, a PR, a dry run and a pack publish nothing: they pass on every host (the parent\'s merge automation runs a plain merge).',
       claude: 'pass', bob: 'pass', v1: 'pass', v2: 'pass' })),

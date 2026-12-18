@@ -2932,6 +2932,11 @@ test('an outward-facing act asks statically on OpenCode; a dry run, a pack, a pl
         ['npm publish --dry-run', 'allow'], ['npm publish --tag next --dry-run', 'allow'],
         ['npm pack', 'allow'], ['gh pr merge 12 --merge', 'allow'], ['gh pr merge --squash --delete-branch', 'allow'],
         ['gh pr create --fill', 'allow'], ['gh release view v1', 'allow'],
+        // F43: pnpm and berry's `yarn npm publish` mirror npm, dry run included; v1's `yarn
+        // publish` has no dry run, so its key has no allow.
+        ['pnpm publish', 'ask'], ['pnpm publish --access public', 'ask'], ['pnpm publish --dry-run', 'allow'],
+        ['yarn npm publish', 'ask'], ['yarn npm publish --dry-run', 'allow'], ['yarn publish', 'ask'],
+        ['yarn publish --dry-run', 'ask'], ['pnpm pack', 'allow'], ['yarn npm info x', 'allow'],
       ]) assert.equal(evaluateBash(bash, cmd), want, `${build}: ${cmd}`);
     });
   }

@@ -1354,7 +1354,7 @@ test("V1: every ask of the wired permission set holds against a project's \"*\":
       assert.equal(after, OC2_REFUSED(command, key), `${key}: the override dropped the ask`)
     }
   }
-  assert.equal(onlyTheSet, 16)
+  assert.equal(onlyTheSet, 19)
 })
 // The rest of the rule, row by row. `"bash": "allow"` is an override too (a string replaces the whole
 // object in the merge). A config V1 cannot read tells no override apart, so the guard adds nothing. A
