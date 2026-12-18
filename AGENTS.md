@@ -180,10 +180,13 @@ examples and not a budget: on a calm 4-core Windows machine (2026-12), 58 ms aga
 signal through stdout JSON and return 0 on every path, so a printed byte turns a blocking gate
 silently permissive.
 
-**A hook's stdout is capped by the host, not by us.** Claude Code saves a hook output past
-roughly 10k characters to a file and hands the model a 2 KB preview — no warning, everything
-after the cut is gone (observed 2026-10 on 16.5 KB and 25.6 KB SessionStart outputs; the exact
-threshold is undocumented). So `cmdContext` keeps its *whole* payload under its host's budget,
+**A hook's stdout is capped by the host, not by us.** Claude Code caps a hook's plain stdout,
+and each `additionalContext`, `systemMessage` or `initialUserMessage` string, at 10 000
+characters. Past that it saves the output to a file and hands the model the path and a preview
+of the first 2 000 characters. It does not ask the model to read the file, so everything after
+the cut is gone, with no warning. The cap is documented in the [hooks
+reference](https://code.claude.com/docs/en/hooks#json-output) (read 2026-12-18), and was first
+seen 2026-10 on 16.5 KB and 25.6 KB SessionStart outputs. So `cmdContext` keeps its *whole* payload under its host's budget,
 counting each line at +2 because stdout is `\r\n` on Windows — a line-per-entry listing overran by
 its line count before that. `HOOK_BUDGET` (`js/hosts/hooks-context.mjs`) is the one table of
 budgets per host: 9 000 for Claude Code, Bob and Antigravity, 20 000 for OpenClaude, whose 0.39.0

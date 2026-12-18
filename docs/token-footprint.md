@@ -39,7 +39,7 @@ never puts them, and none reached the session at all. The
 eager-injection path is budget-capped on every host. The SessionStart hook (Claude Code,
 Bob, OpenClaude, Antigravity) keeps its whole payload under its host's budget, 9,000 characters
 (20,000 on OpenClaude, which keeps a hook output whole): Claude Code persists a
-hook output past ~10k to a file and shows the model a 2 KB preview, so until 2026-10 a
+hook output past 10,000 characters to a file and shows the model a 2,000-character preview, so until 2026-10 a
 doc-heavy repo's context was cut off unannounced. Session files come first, in the order
 rules, profile, wiki, memory map, notebook, and a global install counts the shared tier's
 layers with its own. Eager docs are injected whole or listed lazy with the reason. The OpenCode plugin has no such cap

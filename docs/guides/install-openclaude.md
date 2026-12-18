@@ -13,7 +13,7 @@ geneseed build --emit openclaude-global                                   # ~/.o
 geneseed build --emit openclaude --out /path/to/repo --root /path/to/repo # one repo
 ```
 
-[OpenClaude](https://openclaude.twigpine.com/) is a fork of Claude Code that can drive any model. You get the same agents, skills and hooks as Claude Code, under a different config directory. OpenClaude reads neither a project `.claude/` nor Claude Code's settings, agents or `CLAUDE.md`, so the two installs can sit side by side. OpenClaude 0.39.0 can also load `~/.claude/skills`, when you turn on `claudeCodeSkillsEnabled` (off by default); a skill of the same name in OpenClaude's own folder wins, so Geneseed's skills do not load twice. The differences:
+[OpenClaude](https://openclaude.twigpine.com/) is a fork of Claude Code that can drive any model. You get the same agents, skills and hooks as Claude Code, under a different config directory. OpenClaude reads neither a project `.claude/` nor Claude Code's settings, agents or `CLAUDE.md`, so the two installs can sit side by side. OpenClaude 0.39.0 can also load `~/.claude/skills`, when you turn on `claudeCodeSkillsEnabled` (off by default); a skill of the same name in OpenClaude's own folder wins, so Geneseed's skills do not load twice. It also loads `~/.agents/skills` by default (`agentsSkillsEnabled`); Geneseed writes nothing there. The differences:
 
 - Per repo, the preamble is written to `.openclaude/CLAUDE.md` rather than a root file, and the hooks go into `.openclaude/settings.local.json`.
 - `$OPENCLAUDE_CONFIG_DIR` moves the global directory (default `~/.openclaude`).
