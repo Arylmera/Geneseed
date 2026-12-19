@@ -2606,15 +2606,6 @@ a.sb-item.on { background: var(--surface-2); color: var(--text); font-weight: 65
   gap: var(--sp-2); font-size: var(--fs-sm); }
 .legend li { display: flex; align-items: center; gap: var(--sp-2); }
 .swatch { width: 10px; height: 10px; border-radius: 3px; flex: none; }
-.hbars { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column;
-  gap: var(--sp-2); font-size: var(--fs-xs); }
-.hbars li { display: flex; align-items: center; gap: 10px; } /* off-scale: between steps */
-.hb-label { width: 84px; flex: none; color: var(--text-2); }
-.hb-track { flex: 1; display: flex; gap: 2px; height: 9px; background: var(--surface-2); /* off-scale: 2px segment gap */
-  border-radius: 2px; }
-.hb-track > span { border-radius: 2px; }
-.hb-ok { background: var(--accent); }
-.hb-n { min-width: 22px; text-align: right; }
 .hbar { display: block; flex: 1; min-width: 40px; height: 8px; border-radius: 3px;
   background: var(--surface-3); overflow: hidden; }
 .hbar > span, .hbar > i { display: block; height: 100%; background: var(--accent); }
@@ -3247,7 +3238,6 @@ section.mem-card:not(.mem-grid > *) { margin-bottom: var(--sp-5); }
 }
 
 /* ---- Personal ---- */
-.hb-n.warn { color: var(--warn-text); }
 .pm-topics { margin-bottom: var(--sp-5); }
 /* A topic slug can be long: let it take the row and wrap, not run into its count. */
 /* Topics are wrapped pills; a family (the slug's first segment) sits together, a faint rule
@@ -3334,7 +3324,6 @@ code.ip-path { padding: 0; background: none; border: 0; font-size: var(--fs-xs);
 .install-panel .h-remove { display: flex; flex-direction: column; align-items: stretch; gap: 10px; /* off-scale: 10px and 14px, 2px from a step */
   padding: 14px; border: 1px solid color-mix(in srgb, var(--bad) 40%, transparent);
   border-radius: var(--r-sm); background: color-mix(in srgb, var(--bad) 5%, transparent); }
-.hr-msg { margin: 0; font-size: var(--fs-sm); }
 .kv-grid { display: grid; grid-template-columns: 96px minmax(0, 1fr); row-gap: var(--sp-2); margin: 0;
   font-size: var(--fs-sm); }
 .kv-grid dt { color: var(--text-3); }
