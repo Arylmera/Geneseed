@@ -862,8 +862,9 @@ export const DEFAULT_CONTEXT_WINDOW = '200k';
  * The hosts whose install offers a `--context-window` pick in the console (`/api/installs` serves
  * it per row as `caps.contextWindow`). Claude Code takes the listing keys above; it, OpenCode and
  * OpenClaude size their relay ceiling by the window (js/hosts/hooks-relay.mjs). Bob reads no
- * window. Antigravity's carrier can hold the line, and `windowOfRoot` reads it there, but the
- * console has never offered it the pick: whether it should is an open question, not a defect.
+ * window. Antigravity is left out by decision (user, 2026-12-19, Q20): its hook payload names no
+ * agent type, so no relay ceiling applies there, and the pick would change only the smart zone of
+ * the handoff and plan skills. `--context-window` still works on an Antigravity emit.
  */
 export const CONTEXT_WINDOW_HOSTS = Object.freeze(['claude', 'opencode', 'openclaude']);
 /**
