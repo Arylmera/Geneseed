@@ -707,6 +707,7 @@ export const RETIRED_ALIASES = {
   workflow: 'parallel-agents',
   'consolidate-memory': 'rule',
   quiz: 'teach',
+  ship: 'land',
 };
 
 /**

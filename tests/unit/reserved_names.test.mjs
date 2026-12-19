@@ -14,9 +14,10 @@
  *      and the doctor has nothing to refuse; a skill named `plugin` is refused (Antigravity).
  *   4. The allow-list goes both ways: an allowed name passes, and an entry that excuses nothing is
  *      itself a problem, so it cannot outlive the name.
- *   5. The live tree is green with an empty allow-list: `ship` became `land`, and `ship` is an alias.
- *   6. The emit holds the skip: on a real global emit, Claude Code has no `skills/ship/`, OpenClaude
- *      has the user-only alias folder, OpenCode and Bob have the alias command, Antigravity neither.
+ *   5. The live tree is green with an empty allow-list: `ship` became `land`.
+ *   6. `ship`, the alias of `land`, was retired at 6.10.0 (`RETIRED_ALIASES`): a real global emit
+ *      writes `land` and no `ship` folder or command on any host. Rule 3's skip is held by
+ *      `writesAlias` above; no live alias is left to emit it through.
  * Fixture trees and installs live in a sandbox; the live tree is read, never written.
  */
 import assert from 'node:assert/strict';
@@ -24,7 +25,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { test } from 'node:test';
 
-import { knownSkillIds } from '../../js/build/source.mjs';
+import { RETIRED_ALIASES, knownSkillIds } from '../../js/build/source.mjs';
 import { HOSTS } from '../../js/hosts/hosts.mjs';
 import { ALIAS_HOSTS, RESERVED_SKILL_NAMES, reservedOn, writesAlias } from '../../js/hosts/reserved-names.mjs';
 import { RESERVED_NAME_ALLOW, reservedNameProblems } from '../../js/inspect/checks-repo.mjs';
@@ -112,7 +113,7 @@ test('the allow-list excuses a name, and an entry that excuses nothing is a prob
 });
 
 test('the live tree is green with an empty allow-list', () => {
-  // Not an empty walk: the live tree has dozens of skills, and `ship` is one alias of them.
+  // Not an empty walk: the live tree has dozens of skills.
   assert.ok(knownSkillIds().length >= 40, `only ${knownSkillIds().length} skills were read`);
   assert.ok(!knownSkillIds().includes('ship') && knownSkillIds().includes('land'));
   assert.deepEqual(RESERVED_NAME_ALLOW, {});
@@ -132,22 +133,15 @@ function emit(d, host) {
   return cfgDir;
 }
 const has = (...p) => fs.existsSync(path.join(...p));
-const DESC = /^description: "Alias of land, removed in 6\.10\.0\."\r?$/m;
 
-test('the emit skips `ship` on Claude Code and writes it as an alias everywhere else', async () => {
+test('the retired `ship` alias is written on no host; `land` is', async () => {
+  assert.equal(RETIRED_ALIASES.ship, 'land');
   await withSandbox('gsreserved-emit-', (d) => {
-    const claude = emit(d, 'claude');
-    assert.ok(has(claude, 'skills', 'land', 'SKILL.md'), 'claude: the land skill is missing');
-    assert.ok(!has(claude, 'skills', 'ship'), 'claude: the reserved alias was written');
-    const openclaude = emit(d, 'openclaude');
-    assert.match(fs.readFileSync(path.join(openclaude, 'skills', 'ship', 'SKILL.md'), 'utf8'), DESC);
-    const opencode = emit(d, 'opencode');
-    assert.match(fs.readFileSync(path.join(opencode, 'command', 'ship.md'), 'utf8'), DESC);
-    assert.ok(!has(opencode, 'skills', 'ship'), 'opencode: an alias is a command, never a skill');
-    const bob = emit(d, 'bob');
-    assert.match(fs.readFileSync(path.join(bob, 'commands', 'ship.md'), 'utf8'), DESC);
-    assert.ok(!has(bob, 'skills', 'ship'), 'bob: an alias is a command, never a skill');
-    const agy = emit(d, 'antigravity');
-    assert.ok(has(agy, 'skills', 'land', 'SKILL.md') && !has(agy, 'skills', 'ship'), 'antigravity writes no alias');
+    for (const host of ['claude', 'openclaude', 'opencode', 'bob', 'antigravity']) {
+      const cfg = emit(d, host);
+      assert.ok(has(cfg, 'skills', 'land', 'SKILL.md'), `${host}: the land skill is missing`);
+      assert.ok(!has(cfg, 'skills', 'ship'), `${host}: a ship skill folder was written`);
+      assert.ok(!has(cfg, 'command', 'ship.md') && !has(cfg, 'commands', 'ship.md'), `${host}: a ship command was written`);
+    }
   });
 });

@@ -333,12 +333,12 @@ const EXPECTED = {
 // 18 specs. `agents/_template.md` does NOT ship: every host loads each `.md` in its agents dir
 // as an agent, so it would register a phantom `_template` agent.
 // Aliases (an old skill name kept answering `/name`, one per name in a skill's `aliases:`
-// marker; the 2026 merges' names retired at 6.9.0 into `RETIRED_ALIASES`, and `ship` is the one left) are
+// marker; the 2026 merges' names retired at 6.9.0 into `RETIRED_ALIASES`, and `ship` at 6.10.0) are
 // extra `skills/<alias>/SKILL.md` folders on Claude Code and OpenClaude, and command files on
 // OpenCode AND Bob (host-compat O2/R1: Bob's skills page has no model-invocation key, so an
 // alias skill there would be a visible duplicate — it gets `.bob/commands/<alias>.md`
 // instead, same as OpenCode's `command/<alias>.md`), so they are counted apart: N_SKILLS real
-// skills on every host, N_ALIASES alias folders on OpenClaude (Claude Code reserves the one alias).
+// skills on every host, N_ALIASES alias folders on OpenClaude (Claude Code skips an alias it reserves).
 //
 // A genuinely user-only skill (not an alias, `<!-- invocation: user -->` on its own target
 // — 3: learn-mode, teach, adhd) is the same story one level up: Bob gets NO
@@ -346,9 +346,9 @@ const EXPECTED = {
 // skills count is N_SKILLS minus N_USER_ONLY and every other host's is the full N_SKILLS.
 const N_AGENTS = 14;   // core only: the seven council-kit seats (advocate, pragmatist, visionary, framer, empiricist, operator, historian) are off in a default build
 const N_SKILLS = 39;   // pipeline and workflow folded into parallel-agents (now aliases); kit skills are off in a default build: council, react-view-transitions (react kit), deck and diagram-design (visuals kit), daydream (wiki kit)
-// `ship`, the old name of `land`, is the one alias. It is a folder on OpenClaude only: Claude Code
-// reserves `ship`, so its emit skips it (`writesAlias`), and OpenCode and Bob get a command instead.
-const N_ALIASES = 1;
+// `ship`, the old name of `land` and the last alias, reached its marker's release, 6.10.0, and is in
+// RETIRED_ALIASES now, so no live alias is left.
+const N_ALIASES = 0;
 const N_USER_ONLY = 3;
 
 // `Path.read_text` collapses CRLF before the reference ever counts a character, and `writeText`
