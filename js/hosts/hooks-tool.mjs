@@ -1,12 +1,15 @@
 /**
  * `tool-gate` — `git-gate` and `rule-gate` behind one command, for a host that runs one command
  * per event (Bob, Antigravity), and the skill/subagent use count. It decides nothing the two named
- * gates do not; see `toolGate`. The shared plumbing is `./hooks-gate.mjs`.
+ * gates do not, except a Claude or OpenClaude `Read`: the context gate's read half
+ * (`./read-size.mjs`), which Claude routes here beside the counter. See `toolGate`. The shared
+ * plumbing is `./hooks-gate.mjs`.
  */
 import path from 'node:path';
 import { agyProjectJudges, hookProjectDir, usageStandingDown } from './hosts.mjs';
 import { recordUse } from './usage.mjs';
-import { HOST, PRINTED, guardGate, payloadUnlessBypassed } from './hooks-gate.mjs';
+import { HOST, PRINTED, deny, guardGate, noteCall, payloadUnlessBypassed } from './hooks-gate.mjs';
+import { readSizeReason, readSizeVerdict } from './read-size.mjs';
 import { shellCallsOf } from './hooks-shell.mjs';
 import { gitDecide } from './hooks-git.mjs';
 import { ruleDecide, bobMcpArguments } from './hooks-rule.mjs';
@@ -68,6 +71,16 @@ function toolGate(args) {
   const projectDir = HOST === 'antigravity' && typeof ws === 'string' && path.isAbsolute(ws) ? ws
     : hookProjectDir(payload && payload.cwd);
   recordUse(args.root, payload, undefined, () => usageStandingDown(args.root, projectDir, args.host, 'tool-gate'));
+  // Claude's and OpenClaude's `Read` reaches this verb for the context gate alone (./read-size.mjs),
+  // and returns here: it is no write, so `ruleDecide` below must never see it (it would record a
+  // touch, apply the relay ceiling and the ownership gate to a read). Bob and Antigravity route
+  // every tool here but have their own read tools and dialects: the gate is not theirs.
+  if (HOST !== 'bob' && HOST !== 'antigravity' && payload && payload.tool_name === 'Read') {
+    const big = args.noContextGate ? null : readSizeVerdict(payload);
+    if (!big) return 0;
+    noteCall('file', big.file, payload);
+    return deny(args, 'tool-gate', 'context-economy', readSizeReason(big));
+  }
   // A global agy install beside a genuine project one: the project's tool-gate judges this call,
   // with every must-keep check, so the user meets one prompt, not two (`agyProjectJudges`, AGY1).
   if (HOST === 'antigravity' && agyProjectJudges(args.root, projectDir)) return 0;

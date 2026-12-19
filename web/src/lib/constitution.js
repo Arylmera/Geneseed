@@ -77,6 +77,7 @@ export const GATE_SWITCH = {
   VIII: { key: 'testNote', label: 'Test note' },
   ownership: { key: 'ownershipGate', label: 'Ownership gate' },
   'rigor.5': { key: 'externalGate', label: 'External gate' },
+  'process.3': { key: 'contextGate', label: 'Context gate' },
 }
 
 // The hooked doctrine rules with no switch of their own whose hook goes with their text: excluding
@@ -163,6 +164,16 @@ export const GATE_COPY = {
       'The rule’s text is not touched: excluding it is the rule’s own switch. Run geneseed ' +
       'rebuild-all first: an older hook shim refuses the new flag, and every gate on that ' +
       'hook goes silent.',
+  },
+  'process.3': {
+    arm:
+      'A whole-file Read over 20 KB is refused again, and the next prompt names the last ' +
+      'turn’s shell output over 20 KB.',
+    off:
+      'Reads of large files go through whole, and oversized shell output gets no note. The ' +
+      'rule’s text still binds the agent; every other gate stays. Run geneseed rebuild-all ' +
+      'first: an older hook shim refuses the new flag, and the skill counter and the activity ' +
+      'view go silent with it.',
   },
 }
 
@@ -296,6 +307,21 @@ export const GATE_HOOK = {
       'Every ask and refusal above stops, except OpenCode’s own permission.edit keys. Excluding ' +
       'the text on this page switches this gate off too; --exclude-rules rigor.5 alone leaves ' +
       'the hook asking.',
+  },
+  'process.3': {
+    on:
+      'A Read with no offset or limit of a text file over 20 KB, and, at your next prompt, ' +
+      'the last turn’s Bash or PowerShell results over 20 KB.',
+    hosts:
+      'Claude Code and OpenClaude refuse the Read and tell the agent to grep, then read a ' +
+      'range, or to read again with limit set. The shell note reaches the agent with your next ' +
+      'prompt. Bob, Antigravity and OpenCode have no context gate.',
+    blind:
+      'Images, PDFs and notebooks; a sub-agent’s shell output; output a command writes to a ' +
+      'file. The shell note comes a turn late: output size is known only after the command ran.',
+    off:
+      'Whole-file Reads go through and no shell note is made. Excluding the text on this page ' +
+      'switches this gate off too; --exclude-rules process.3 alone leaves the hook on.',
   },
   'ops.2': {
     on:

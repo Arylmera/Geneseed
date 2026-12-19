@@ -7,8 +7,9 @@
  *   Claude Code / OpenClaude. A command hook's default is 600 s, and a PreToolUse hook that times
  *   out does NOT block unless it carries `onFailure: "block"` (code.claude.com/docs/en/hooks,
  *   "Timeouts"). So `git-gate` and `rule-gate` get 15 and `onFailure: "block"` (Claude only:
- *   OpenClaude predates the field). `tool-gate` on `Skill|Agent|Task` gets 15 and NO onFailure: it
- *   is the usage counter and judges nothing, so a counter that cannot answer must not stop a skill.
+ *   OpenClaude predates the field). `tool-gate` on `Skill|Agent|Task|Read` gets 15 and NO onFailure:
+ *   it is the usage counter and the context gate's Read size check, so a counter or a size check
+ *   that cannot answer must not stop a skill or a read.
  *   `context` and `activity` get 5. `learn` on Stop, SubagentStop and PreCompact gets 60: Stop runs
  *   the risk re-score's git calls (each capped at 10 s, js/hosts/risk-card.mjs) and then the done
  *   gate's transcript read; the model itself runs in a detached worker, never on the hook path.
@@ -44,7 +45,7 @@ const SHELL = 'Bash|PowerShell|Monitor|mcp__.*__ctx_(execute|batch).*|^mcp__.+__
 const CLAUDE = [
   ['PreToolUse', SHELL, 'git-gate', 15, 'block'],
   ['PreToolUse', '^(?:Write|Edit|NotebookEdit)$|^mcp__.+__.*(?:[Ww]rite|[Ee]dit|[Cc]reate|[Dd]elete|[Mm]ove|[Rr]ename|[Cc]opy)', 'rule-gate', 15, 'block'],
-  ['PreToolUse', 'Skill|Agent|Task', 'tool-gate', 15, undefined],
+  ['PreToolUse', 'Skill|Agent|Task|Read', 'tool-gate', 15, undefined],
   ['SessionStart', undefined, 'context', 5, undefined],
   ['Stop', undefined, 'learn', 60, undefined],
   ['SubagentStop', undefined, 'learn', 60, undefined],

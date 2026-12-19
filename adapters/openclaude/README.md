@@ -61,7 +61,7 @@ global config file.
 ## Hooks
 
 The Claude group set: `PreToolUse` (git gate on `Bash|PowerShell|Monitor|mcp__.*__ctx_(execute|batch).*`, rule gate on
-writes, and a counter on `Skill|Agent|Task` that judges nothing), `SessionStart` (context on every source — one matcher-less group covers
+writes, and a counter on `Skill|Agent|Task|Read` that judges only the context gate's `Read` size check), `SessionStart` (context on every source — one matcher-less group covers
 `startup`, `resume`, `clear`, `compact` and `fork` alike), `Stop`,
 `SubagentStop` and `PreCompact` (learn), `SubagentStart` (`context`, which hands a sub-agent
 your `user-rules.md` layers as `hookSpecificOutput.additionalContext`; OpenClaude 0.32.0's

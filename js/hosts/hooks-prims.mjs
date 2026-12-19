@@ -684,10 +684,14 @@ export function activityOn(root) {
 
 /**
  * The `activity` verb, wired to the events no other verb runs on (UserPromptSubmit; SessionEnd
- * on Claude and OpenClaude; SubagentStart runs `context` since the agent loadout). It decides nothing and prints nothing: the entry's
+ * on Claude and OpenClaude; SubagentStart runs `context` since the agent loadout). It decides nothing: the entry's
  * `trackActivity` records the payload after every verb alike, this one included.
  *
- * Its one act of its own: a prompt typed as `/<skill>` is counted (`recordSlash`, ./usage.mjs).
+ * It prints only the context gate's shell note, on Claude's and OpenClaude's UserPromptSubmit
+ * (`shellFloodNote`, ./shell-floods.mjs), when the turn before held an oversized shell result;
+ * `--no-context-gate` turns that off. Otherwise nothing.
+ *
+ * Its other act: a prompt typed as `/<skill>` is counted (`recordSlash`, ./usage.mjs).
  * The test before the parse is a regex over the raw stdin, so a plain prompt costs no import;
  * only a slash prompt loads the counter and `./hosts.mjs`. It stands down where the tool counter
  * does: an excluded folder, a model-CLI child `learn` spawned, a terminal, and beside a live
@@ -699,12 +703,20 @@ export function activityOn(root) {
 // Leading blanks as `slashSkillOf` takes them (`^\s*`), spelled as JSON spells them: a raw blank,
 // or an escaped `\n`, `\r`, `\t`. Narrower than that and a prompt it would count is never parsed.
 const SLASH_PROMPT_RE = /"prompt"\s*:\s*"(?:\s|\\[nrt])*\//;
+// The hosts whose UserPromptSubmit reads `additionalContext` from this verb's stdout: Bob reads
+// stdout on SessionStart only, and Antigravity wires no `activity`.
+const FLOOD_NOTE_HOSTS = new Set(['claude', 'openclaude']);
 export async function cmdActivity(args) {
   try {
-    if (!args || !args.root || process.env.GENESEED_NO_USAGE || process.env.GENESEED_LEARN_CHILD
-      || isatty(0)) return 0;
+    if (!args || !args.root || process.env.GENESEED_LEARN_CHILD || isatty(0)) return 0;
     const raw = readStdin();
-    if (!SLASH_PROMPT_RE.test(raw)) return 0;
+    // The context gate's shell half (./shell-floods.mjs), loaded only here: no gate process parses
+    // it. Before the usage switch, which silences the counter and never this note.
+    if (!args.noContextGate && FLOOD_NOTE_HOSTS.has(args.host || 'claude') && raw.includes('UserPromptSubmit')) {
+      const { shellFloodNote } = await import('./shell-floods.mjs');
+      shellFloodNote(args.root, raw, args.host || 'claude');
+    }
+    if (process.env.GENESEED_NO_USAGE || !SLASH_PROMPT_RE.test(raw)) return 0;
     const payload = JSON.parse(raw);
     if (payload.hook_event_name && payload.hook_event_name !== 'UserPromptSubmit') return 0;
     const [{ recordSlash }, hosts] = await Promise.all([import('./usage.mjs'), import('./hosts.mjs')]);

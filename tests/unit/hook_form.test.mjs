@@ -174,7 +174,7 @@ test('every non-gate hook ends with its shell-specific exit 0 swallow', () => {
 //                2 whenever the shim cannot start would lock out every tool. Nothing is added.
 //   Antigravity  ignores a hook that fails and runs the call, so its gate ends in a deny tail:
 //                the two tests after the OpenClaude one below.
-// The usage counter (`Skill|Agent|Task`) never gets the tail: a counter that cannot start must
+// The usage counter (`Skill|Agent|Task|Read`) never gets the tail: a counter that cannot start must
 // not ask. It carries `--host` on OpenClaude so the activity view does not file it under Claude.
 // Every handler also states its `timeout` (15 here, 10 on Bob): tests/unit/hook_timeouts.test.mjs
 // is the table of those bounds and says why each value.
@@ -199,7 +199,7 @@ test('a gate that cannot start: Claude blocks, OpenClaude asks through a printf 
         command: `${run} git-gate --root "${cfg}" --host openclaude || printf '%s' '${DOWN}'`, timeout: 15 }] },
       { matcher: '^(?:Write|Edit|NotebookEdit)$|^mcp__.+__.*(?:[Ww]rite|[Ee]dit|[Cc]reate|[Dd]elete|[Mm]ove|[Rr]ename|[Cc]opy)', hooks: [{ type: 'command',
         command: `${run} rule-gate --root "${cfg}" || printf '%s' '${DOWN}'`, timeout: 15 }] },
-      { matcher: 'Skill|Agent|Task', hooks: [{ type: 'command',
+      { matcher: 'Skill|Agent|Task|Read', hooks: [{ type: 'command',
         command: `${run} tool-gate --root "${cfg}" --host openclaude`, timeout: 15 }] },
     ]);
     assert.deepEqual(pre('claude'), [
@@ -207,7 +207,7 @@ test('a gate that cannot start: Claude blocks, OpenClaude asks through a printf 
         command: `${run} git-gate --root "${cfg}"`, timeout: 15, onFailure: 'block' }] },
       { matcher: '^(?:Write|Edit|NotebookEdit)$|^mcp__.+__.*(?:[Ww]rite|[Ee]dit|[Cc]reate|[Dd]elete|[Mm]ove|[Rr]ename|[Cc]opy)', hooks: [{ type: 'command',
         command: `${run} rule-gate --root "${cfg}"`, timeout: 15, onFailure: 'block' }] },
-      { matcher: 'Skill|Agent|Task', hooks: [{ type: 'command',
+      { matcher: 'Skill|Agent|Task|Read', hooks: [{ type: 'command',
         command: `${run} tool-gate --root "${cfg}"`, timeout: 15 }] },
     ]);
     assert.deepEqual(pre('bob'), [
@@ -833,7 +833,7 @@ test('the PowerShell form is emitted for Claude on win32 without Git Bash, and o
         { matcher: '^(?:Write|Edit|NotebookEdit)$|^mcp__.+__.*(?:[Ww]rite|[Ee]dit|[Cc]reate|[Dd]elete|[Mm]ove|[Rr]ename|[Cc]opy)', ...hGate(`& ${run} rule-gate --root "${cfg}"`) },
         // The usage counter (js/hosts/usage.mjs) rides tool-gate WITHOUT onFailure: a counter
         // that cannot start must never block a skill, so it is a plain handler like context's.
-        { matcher: 'Skill|Agent|Task', ...h(`& ${run} tool-gate --root "${cfg}"`, 15) },
+        { matcher: 'Skill|Agent|Task|Read', ...h(`& ${run} tool-gate --root "${cfg}"`, 15) },
       ],
       SessionStart: [h(context, 5)],
       Stop: [h(learn, 60)],
@@ -923,7 +923,7 @@ test('an install emitted before onFailure existed upgrades to it on re-emit', ()
     assert.equal(hooks.PreToolUse.length, 3, JSON.stringify(hooks.PreToolUse));
     // The two GATES upgrade to onFailure: block; the usage counter's group never carries it.
     for (const g of hooks.PreToolUse) {
-      assert.equal(g.hooks[0].onFailure, g.matcher === 'Skill|Agent|Task' ? undefined : 'block', JSON.stringify(g));
+      assert.equal(g.hooks[0].onFailure, g.matcher === 'Skill|Agent|Task|Read' ? undefined : 'block', JSON.stringify(g));
     }
     // Ten: the seven gate/context/learn groups and the activity view's three (no onFailure).
     assert.equal(claims.length, 10, 'the claim set is not the ten current (upgraded) groups');

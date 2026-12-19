@@ -98,11 +98,13 @@ export const STAND_DOWN_VERBS = ['context', 'git-gate', 'learn'];
  */
 const SPLIT_GATE_VERBS = {
   secretsGate: ['rule-gate'], doneGate: ['learn'], deletionGate: ['git-gate'], ownershipGate: ['rule-gate'],
-  externalGate: ['git-gate', 'rule-gate'], testNote: ['rule-gate', 'learn'],
+  externalGate: ['git-gate', 'rule-gate'], testNote: ['rule-gate', 'learn'], contextGate: ['tool-gate', 'activity'],
 };
 const FUSED_GATE_VERBS = {
   secretsGate: ['tool-gate'], doneGate: ['learn'], deletionGate: ['tool-gate'], ownershipGate: ['tool-gate'],
   externalGate: ['tool-gate'], testNote: ['tool-gate', 'learn'],
+  // The context gate is Claude's and OpenClaude's alone: no Bob or Antigravity command carries it.
+  contextGate: [],
 };
 const FUSED_GATE_HOSTS = new Set(['bob', 'antigravity']);
 export const GATE_VERBS = Object.fromEntries(HOSTS.map(({ host, family }) => [host,

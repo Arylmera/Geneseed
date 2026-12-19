@@ -198,13 +198,14 @@ test('a global install beside a project names its armed gates that still run the
       '--emit', 'claude-global', '--footprint', 'lean', '--no-external-gate'],
     { cwd: sb.path, env: cellEnv(sb.path), encoding: 'utf8', windowsHide: true });
     assert.equal(r.status, 0, r.stderr);
-    // Armed and on rule-gate, which never stands down: secrets, ownership, test note. External
+    // Armed and on rule-gate, which never stands down: secrets, ownership, test note. The context
+    // gate's read half rides the counter's tool-gate, which never stands down either. External
     // is off in this install, so it runs nowhere; done and deletion ride verbs that stand down.
     const layer = globalLayering('claude', { configDir: () => cfg });
-    assert.deepEqual(layer, { root: cfg, gates: ['Secrets gate', 'Ownership gate', 'Test note'] });
+    assert.deepEqual(layer, { root: cfg, gates: ['Secrets gate', 'Ownership gate', 'Test note', 'Context gate'] });
     assert.equal(layeringText('Claude Code', layer, '/work/api'),
       `Claude Code: the global install at ${cfg} is active too, so both root files load in /work/api. `
-      + 'Global gates that still run there: Secrets gate, Ownership gate, Test note (see docs/concepts/exclusions.md)');
+      + 'Global gates that still run there: Secrets gate, Ownership gate, Test note, Context gate (see docs/concepts/exclusions.md)');
     assert.equal(layeringText('Claude Code', null, '/x'), null);
   } finally { sb.cleanup(); }
 });

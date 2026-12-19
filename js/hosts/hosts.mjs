@@ -213,7 +213,8 @@ export function globalHookStandingDown(hookRoot, projectDir, host, verb) {
 }
 
 /**
- * The usage counter's stand-down (js/hosts/usage.mjs): the same test, for the COUNT only. Not a
+ * The usage counter's stand-down (js/hosts/usage.mjs): the same test, for the COUNT only. The context
+ * gate's shell note (js/hosts/shell-floods.mjs) stands down through it too, for the NOTE only. Not a
  * `globalHookStandingDown` call with a literal verb, so `STAND_DOWN_VERBS`
  * (js/maintain/profile-scope.mjs) stays the verbs whose whole hook stands down: `tool-gate` still
  * judges every call on Bob beside a project install, and `activity` still records the turn.

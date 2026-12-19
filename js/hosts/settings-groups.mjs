@@ -53,6 +53,12 @@ export const CLAUDE_WRITE_MATCHER = '^(?:Write|Edit|NotebookEdit)$'
   + '|^mcp__.+__.*(?:[Ww]rite|[Ee]dit|[Cc]reate|[Dd]elete|[Mm]ove|[Rr]ename|[Cc]opy)';
 
 /**
+ * The tools Claude's third PreToolUse group, `tool-gate`, matches: the skill and subagent
+ * calls it counts (`Task` is the subagent tool's older name), and `Read`, the context gate's read
+ * half. Plain names joined by `|`, so Claude reads it as an exact list, not a regex.
+ */
+export const CLAUDE_COUNTER_MATCHER = 'Skill|Agent|Task|Read';
+/**
  * `_build_settings._claude_hook_groups` — Geneseed's Claude hooks, keyed by event.
  *
  * ⚠ `doctrines` IS WHERE PROMPT AND BOUNDARY ARE KEPT IN AGREEMENT. The `git-gate` group
@@ -107,7 +113,7 @@ export function hookGroups(cfg, hookOpts, doctrines = null, excluded = [], host 
   gates = {}) {
   // One object keyed as `GATE_SWITCHES` keys it; only an explicit `false` disarms a gate.
   const { secretsGate = true, doneGate = true, deletionGate = true, ownershipGate = true,
-    externalGate = true, testNote = true, ownBranchPass = true, learnModel = null } = gates ?? {};
+    externalGate = true, testNote = true, ownBranchPass = true, contextGate = true, learnModel = null } = gates ?? {};
   const run = hookPrefix(hookOpts);
   const mem = `--memory "${path.join(cfg, 'memory')}"`;
   // --root carries the install's own dir so a GLOBAL hook can stand down when a live, wired
@@ -254,7 +260,11 @@ export function hookGroups(cfg, hookOpts, doctrines = null, excluded = [], host 
   // report must not count it as approved (`storeReport`). Bob's learn reports every change already.
   const learn = `${run} learn ${mem}${h}${lm}${doneGate === false ? ' --no-done-gate' : ''}`
     + `${testNote === false ? ' --no-test-note' : ''}${ruleFlags('learn', doctrines, excluded)} || exit 0`;
-  const activity = `${run} activity --root "${cfg}"${h} || exit 0`;
+  // `--no-context-gate` rides the two verbs that carry the context gate (js/hosts/read-size.mjs,
+  // js/hosts/shell-floods.mjs): the `Skill|Agent|Task|Read` tool-gate and `activity`. Claude and
+  // OpenClaude only; Bob's and Antigravity's groups above never carry it.
+  const cg = contextGate === false ? ' --no-context-gate' : '';
+  const activity = `${run} activity --root "${cfg}"${h}${cg} || exit 0`;
   // Claude Code only (hooks.md, v2.1.295+; Task 1): a `command` hook that can't start, times
   // out, or exits anything but 0 or 2 — even one whose stdout happens to be valid JSON — now
   // BLOCKS the tool call instead of sliding through as the non-blocking default. Only safe to
@@ -293,10 +303,12 @@ export function hookGroups(cfg, hookOpts, doctrines = null, excluded = [], host 
         hooks: [{ type: 'command', command: ruleGate, timeout: 15, ...onFailureBlock }],
       },
       // Usage counting (js/hosts/usage.mjs): `tool-gate` records a Skill or subagent call and
-      // judges nothing else about it. `Task` is the subagent tool's older name. No
-      // `onFailure: 'block'`: a counter that cannot start must never stop a skill. `--host` on
-      // OpenClaude, or the activity view files its skill and agent calls under Claude.
-      { matcher: 'Skill|Agent|Task', hooks: [{ type: 'command', command: `${run} tool-gate --root "${cfg}"${h}`, timeout: 15 }] },
+      // judges nothing else about it. `Task` is the subagent tool's older name. `Read` is the
+      // context gate's read half (js/hosts/read-size.mjs): a whole-file Read over 20 KB is denied
+      // with the way to read a range. No `onFailure: 'block'`: a counter or a size note that cannot
+      // start must never stop a skill or a read. `--host` on OpenClaude, or the activity view files
+      // its skill and agent calls under Claude.
+      { matcher: CLAUDE_COUNTER_MATCHER, hooks: [{ type: 'command', command: `${run} tool-gate --root "${cfg}"${h}${cg}`, timeout: 15 }] },
     ],
     // One matcher-less group, not a `startup|clear` / `resume|compact` split (Claude verdict
     // I4): every SessionStart source — `startup`, `resume`, `clear`, `compact` and `fork` —

@@ -27,7 +27,7 @@ import { doctrinesOfDir, excludedRulesOfDir, gatesOfDir } from '../../js/hosts/i
 import { GLOBAL_MANIFEST, carrierName, gateCarrierText } from '../../js/hosts/hosts.mjs';
 import { buildActionCmds } from '../../js/web/actions.mjs';
 import { webState } from '../../js/web/state.mjs';
-import { hookGroups } from '../../js/hosts/settings-groups.mjs';
+import { CLAUDE_COUNTER_MATCHER, hookGroups } from '../../js/hosts/settings-groups.mjs';
 import { hookRunnerEntry } from '../../js/hosts/shim.mjs';
 import { statusData, statusLines } from '../../js/inspect/status.mjs';
 import { BAD_COMMAND, DISARMED_BAD_COMMAND, badCommandFor } from '../../js/inspect/checks-probe.mjs';
@@ -56,24 +56,27 @@ const agentLines = (dir) => fs.readFileSync(path.join(dir, 'AGENT.md'), 'utf8').
 // `-gate` / ` gate:` spelling alone (`--no-test-note`), so the filters below read every switch.
 // `ownBranchPass` is the seventh (2026-11-13): off is STRICT consent, so its flag is
 // `--strict-consent`, not a `--no-*` disarm, and the filter names it on its own.
+// `contextGate` is the eighth (2026-12-19), Context Economy's hook on Claude and OpenClaude: its
+// flag `--no-context-gate` matches the filter, and no OpenCode plugin reads its marker (cell 4 has
+// no half for it: the OpenCode side is a later change).
 const ARMED = { secretsGate: true, doneGate: true, deletionGate: true, ownershipGate: true, externalGate: true, testNote: true,
-  ownBranchPass: true };
-const MARKER_RE = /^(Secrets gate|Done gate|Deletion gate|Ownership gate|External gate|Test note|Own-branch pass):/;
+  ownBranchPass: true, contextGate: true };
+const MARKER_RE = /^(Secrets gate|Done gate|Deletion gate|Ownership gate|External gate|Test note|Own-branch pass|Context gate):/;
 const isSwitchFlag = (t) => /^--no-.*-(gate|note)$/.test(t) || t === '--strict-consent';
 
 test('each marker is written only when off, in law order under Active packs:, and reads back fail-closed', () => {
   withDir((d) => {
     const all = path.join(d, 'all');
     quiet(() => build(makeCfg({ noSecretsGate: true, noDoneGate: true, noDeletionGate: true,
-      noOwnershipGate: true, noExternalGate: true, noTestNote: true, strictConsent: true }), 'neutral', all));
+      noOwnershipGate: true, noExternalGate: true, noTestNote: true, strictConsent: true, noContextGate: true }), 'neutral', all));
     const lines = agentLines(all);
     const at = lines.indexOf('Secrets gate: off');
     assert.ok(at > 0, 'the Secrets gate: off line is missing or misspelled');
     assert.match(lines[at - 1], /^Active packs: /, 'the markers left the Active packs: block');
-    assert.deepEqual(lines.slice(at, at + 7), ['Secrets gate: off', 'Done gate: off', 'Deletion gate: off',
-      'Ownership gate: off', 'External gate: off', 'Test note: off', 'Own-branch pass: off']);
+    assert.deepEqual(lines.slice(at, at + 8), ['Secrets gate: off', 'Done gate: off', 'Deletion gate: off',
+      'Ownership gate: off', 'External gate: off', 'Test note: off', 'Own-branch pass: off', 'Context gate: off']);
     assert.deepEqual(gatesOfDir(all), { secretsGate: false, doneGate: false, deletionGate: false, ownershipGate: false,
-      externalGate: false, testNote: false, ownBranchPass: false });
+      externalGate: false, testNote: false, ownBranchPass: false, contextGate: false });
 
     // One gate off writes that one line and reads back that one gate.
     const done = path.join(d, 'done');
@@ -212,6 +215,7 @@ test('the driver flags parse to the switches, and setupBuildArgs spells each onl
   assert.deepEqual(flags(at(true, { doneGate: false })), ['--no-done-gate']);
   assert.deepEqual(flags(at(true, { externalGate: false })), ['--no-external-gate']);
   assert.deepEqual(flags(at(true, { testNote: false })), ['--no-test-note']);
+  assert.deepEqual(flags(at(true, { contextGate: false })), ['--no-context-gate']);
   // Law order, so a Law IV-only argv still ends on `--no-deletion-gate` as #319 wrote it.
   assert.deepEqual(flags(at(false, { secretsGate: false, doneGate: false })),
     ['--no-secrets-gate', '--no-done-gate', '--no-deletion-gate']);
@@ -261,8 +265,8 @@ test('the hook commands carry --no-secrets-gate / --no-done-gate only when off',
       assert.ok(off.filter((c) => !/ learn /.test(c.command))
         .every((c) => !c.command.includes('--no-done-gate')), `${host}: done flag leaked`);
     }
-    // Claude's Skill|Agent|Task counter judges no write, so it never needs the switch.
-    const counter = cmds('claude', { secretsGate: false }).filter((c) => c.matcher === 'Skill|Agent|Task');
+    // Claude's Skill|Agent|Task|Read counter judges no write, so it never needs the switch.
+    const counter = cmds('claude', { secretsGate: false }).filter((c) => c.matcher === CLAUDE_COUNTER_MATCHER);
     assert.ok(counter.length && counter.every((c) => !c.command.includes('--no-secrets-gate')));
     // The ownership switch, the same way: only the write gate (Claude/OpenClaude rule-gate, Bob's
     // tool-gate) carries `--no-ownership-gate`, and only when the install switched it off.
@@ -289,9 +293,21 @@ test('the hook commands carry --no-secrets-gate / --no-done-gate only when off',
         host === 'bob' ? ['learn', 'tool-gate'] : ['learn', 'rule-gate'], `${host}: note`);
       assert.ok(cmds(host, { testNote: false }).filter((c) => / learn /.test(c.command))
         .every((c) => / --no-test-note \|\| exit 0$/.test(c.command)), `${host}: the flag sits after || exit 0`);
-      // Claude's Skill|Agent|Task tool-gate judges no write, so neither flag belongs there.
-      assert.ok(cmds(host, { externalGate: false, testNote: false }).filter((c) => c.matcher === 'Skill|Agent|Task')
+      // Claude's Skill|Agent|Task|Read tool-gate judges no write, so neither flag belongs there.
+      assert.ok(cmds(host, { externalGate: false, testNote: false }).filter((c) => c.matcher === CLAUDE_COUNTER_MATCHER)
         .every((c) => !/--no-(external-gate|test-note)/.test(c.command)), `${host}: the counter got a flag`);
+      // The context gate rides the two verbs that carry it, on Claude and OpenClaude only: the
+      // counter's tool-gate (its Read) and activity (the shell note), before activity's `|| exit 0`.
+      assert.deepEqual(carrying({}, '--no-context-gate'), [], `${host}: armed grew the context flag`);
+      assert.deepEqual(carrying({ contextGate: false }, '--no-context-gate'),
+        host === 'bob' ? [] : ['activity', 'tool-gate'], `${host}: context`);
+      if (host !== 'bob') {
+        const ctx = cmds(host, { contextGate: false });
+        assert.ok(ctx.filter((c) => / activity /.test(c.command)).every((c) => / --no-context-gate \|\| exit 0$/.test(c.command)),
+          `${host}: the context flag sits before || exit 0`);
+        assert.ok(ctx.filter((c) => / tool-gate /.test(c.command)).every((c) => c.matcher === CLAUDE_COUNTER_MATCHER),
+          `${host}: only the counter's tool-gate carries the context flag`);
+      }
     }
   });
 });
