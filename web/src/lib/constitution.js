@@ -310,12 +310,13 @@ export const GATE_HOOK = {
   },
   'process.3': {
     on:
-      'A Read with no offset or limit of a text file over 20 KB, and, at your next prompt, ' +
-      'the last turn’s Bash or PowerShell results over 20 KB.',
+      'A read with no range of a text file over 20 KB, and, on Claude Code and OpenClaude, ' +
+      'at your next prompt, the last turn’s Bash or PowerShell results over 20 KB.',
     hosts:
-      'Claude Code and OpenClaude refuse the Read and tell the agent to grep, then read a ' +
-      'range, or to read again with limit set. The shell note reaches the agent with your next ' +
-      'prompt. Bob, Antigravity and OpenCode have no context gate.',
+      'Every host refuses the read and tells the agent to grep, then read a range with its own ' +
+      'keys, or to read the whole file with a range set: Claude Code, OpenClaude and Antigravity ' +
+      'with a deny, Bob with exit 2, OpenCode through its guard. The shell note is Claude Code’s ' +
+      'and OpenClaude’s only.',
     blind:
       'Images, PDFs and notebooks; a sub-agent’s shell output; output a command writes to a ' +
       'file. The shell note comes a turn late: output size is known only after the command ran.',

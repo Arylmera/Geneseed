@@ -94,6 +94,8 @@ export const TWINS = [
   ['block', 'ownership shape', 'js/hosts/ownership-gate.mjs', plugin('guard')],
   ['block', 'ownership shape', 'js/hosts/ownership-gate.mjs', plugin('context')],
   ['block', 'ownership text', 'js/hosts/ownership-gate.mjs', plugin('guard')],
+  // The context gate's read half (js/hosts/read-size.mjs): limit, ungated kinds, range keys, verdict, words.
+  ['block', 'read size', 'js/hosts/read-size.mjs', plugin('guard')],
   ['line', 'WRITE_NAME_RE', 'js/hosts/ownership-gate.mjs', plugin('guard')],
   ['line', 'safeStem', 'js/hosts/ownership-gate.mjs', plugin('guard')],
   ['line', 'DECLINED_RE', 'js/hosts/ownership-gate.mjs', plugin('guard')],

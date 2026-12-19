@@ -101,11 +101,12 @@ export const CLAUDE_COUNTER_MATCHER = 'Skill|Agent|Task|Read';
  */
 function toolGateFlags(gates, doctrines, excluded) {
   const { secretsGate = true, deletionGate = true, ownershipGate = true, externalGate = true,
-    testNote = true, ownBranchPass = true } = gates ?? {};
+    testNote = true, ownBranchPass = true, contextGate = true } = gates ?? {};
   const nc = consentRuleOn(doctrines, excluded) ? (ownBranchPass === false ? ' --strict-consent' : '') : ' --no-consent';
   return `${nc}${secretsGate === false ? ' --no-secrets-gate' : ''}`
     + `${deletionGate === false ? ' --no-deletion-gate' : ''}${ownershipGate === false ? ' --no-ownership-gate' : ''}`
     + `${externalGate === false ? ' --no-external-gate' : ''}${testNote === false ? ' --no-test-note' : ''}`
+    + `${contextGate === false ? ' --no-context-gate' : ''}`
     + ruleFlags('tool-gate', doctrines, excluded);
 }
 

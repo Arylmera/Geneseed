@@ -121,7 +121,6 @@ const DEFER_ROWS = [
   ['a ranged Read', (big) => ({ file_path: big, limit: 2000 }), []],
   ['a small file', (_, small) => ({ file_path: small }), []],
   ['--no-context-gate', (big) => ({ file_path: big }), ['--no-context-gate']],
-  ['Bob routes its own reads; the gate is not its', (big) => ({ file_path: big }), ['--host', 'bob']],
 ];
 for (const [what, input, extra] of DEFER_ROWS) {
   test(`tool-gate defers: ${what}`, () => {
@@ -139,6 +138,52 @@ for (const [what, input, extra] of DEFER_ROWS) {
     });
   });
 }
+
+// Bob and Antigravity route every tool to the fused tool-gate. Each host's read, in its own payload
+// shape (read in each host's bundle, js/hosts/read-size.mjs), against a big file: Bob refuses with
+// exit 2 and its reason on stderr, Antigravity with a `deny` document the model reads verbatim. Each
+// reason names that host's own range keys, so the way on is a call the host takes.
+const bobCall = (tool, input) => JSON.stringify({ event: 'PreToolUse', session_id: 's1', tool, input });
+const agyCall = (name, args, cwd) => JSON.stringify({ conversationId: 'c1', cwd, hookEventName: 'PreToolUse', stepIdx: 1,
+  toolCall: { args, id: 'call_1', name }, workspacePaths: [cwd] });
+const HOST_ROWS = [
+  // [what, host, stdin(big, small, work), rc, stdout match, stderr match]
+  ['Bob: a whole read_file of a big file is refused', 'bob', (big) => bobCall('read_file', { path: big }), 2,
+    /^$/, /BLOCKED: Geneseed \(Context Economy\): big\.txt is 60 KB, and this read_file has no range,.*range set to "1-99999"\.\r?\n$/],
+  ['Bob: a read_file with a range passes', 'bob', (big) => bobCall('read_file', { path: big, range: '1-80' }), 0, /^$/, /^$/],
+  ['Bob: a small file passes', 'bob', (_, small) => bobCall('read_file', { path: small }), 0, /^$/, /^$/],
+  ['Antigravity: a whole view_file of a big file is refused', 'antigravity', (big, _, w) => agyCall('view_file', { AbsolutePath: big }, w), 0,
+    /"decision":\s*"deny".*no StartLine or EndLine/, /^$/],
+  ['Antigravity: a read_file with StartLine passes', 'antigravity', (big, _, w) => agyCall('read_file', { Path: big, StartLine: 1, EndLine: 80 }, w), 0, /^$/, /^$/],
+];
+for (const [what, host, stdin, rc, out, err] of HOST_ROWS) {
+  test(`the read half on ${what}`, () => {
+    withInstall(({ root, work, env }) => {
+      const big = path.join(work, 'big.txt');
+      const small = path.join(work, 'small.txt');
+      fs.writeFileSync(big, 'x'.repeat(KB20 * 3));
+      fs.writeFileSync(small, 'x');
+      const r = hook(['tool-gate', '--root', root, '--host', host], stdin(big, small, work), { env, cwd: work });
+      assert.equal(r.rc, rc, r.err);
+      assert.match(r.out, out);
+      assert.match(r.err, err);
+      // A refusal writes its ledger line; a pass writes none.
+      assert.equal(fs.existsSync(path.join(root, 'notebook', 'gates.jsonl')), rc === 2 || /deny/.test(r.out));
+    });
+  });
+}
+
+test('the read half on Bob and Antigravity stands down under --no-context-gate', () => {
+  withInstall(({ root, work, env }) => {
+    const big = path.join(work, 'big.txt');
+    fs.writeFileSync(big, 'x'.repeat(KB20 * 3));
+    for (const [host, stdin] of [['bob', bobCall('read_file', { path: big })], ['antigravity', agyCall('view_file', { AbsolutePath: big }, work)]]) {
+      const r = hook(['tool-gate', '--root', root, '--host', host, '--no-context-gate'], stdin, { env, cwd: work });
+      assert.equal(r.rc, 0, `${host}: ${r.err}`);
+      assert.equal(r.out, '', host);
+    }
+  });
+});
 
 // A gate that cannot run on a Read lets it through with a line on stderr, never an ask: the
 // context gate is a size note, and an ask on every Read while a module is broken would stop the

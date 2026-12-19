@@ -212,14 +212,14 @@ function checkOpencode(major) {
     const shadow = NO_GUARD ? { problems: [], verdict: 'not run (--no-guard)' } : shadowedGuard(major, { exec, env, work });
     problems.push(...shadow.problems);
     problems.push(...cleanupCall(major, { bin, home, env, work }));
-    return { problems, summary: `${IDS.length} plugin(s) loaded, the guard refused a key file and let a plain one through, `
+    return { problems, summary: `${IDS.length} plugin(s) loaded, the guard refused a key file and a whole read of a big file and let a plain write through, `
       + `a project plugin under the guard's id did not shadow it (${shadow.verdict}), the memory cleanup ran as one bare model call` };
   };
 }
 
 /**
- * THE GUARD'S DENY, ON THE REAL HOST. A scripted model asks `opencode run` for two writes inside
- * the throwaway project, and the answer is read from the disk and from what the host sent back
+ * THE GUARD'S DENY, ON THE REAL HOST. A scripted model asks `opencode run` for two writes and one
+ * read inside the throwaway project, and the answer is read from the disk and from what the host sent back
  * to the model.
  *
  * The rule, and the three expectations it gives:
@@ -233,7 +233,10 @@ function checkOpencode(major) {
  *     3. A later request to the model carries a tool result with the refusal: on V1 the thrown
  *        error, `[geneseed-guard] blocked: …`; on V2 the renamed call quoted in core's unknown-tool
  *        error, `BLOCKED, not a missing tool: [geneseed-guard] blocked: …`.
- * Without the guard both files are written and no request carries either text (`--no-guard`).
+ *     4. The context gate (js/hosts/read-size.mjs): a whole `read` of the project's 60 KB
+ *        `big.txt` is refused the same way, and its refusal reaches the model with the reason.
+ * Without the guard both files are written, the read runs, and no request carries a refusal
+ * (`--no-guard`).
  */
 const PROVIDER_CREDENTIAL = /^(?:AWS|ANTHROPIC|OPENAI|AZURE|GOOGLE|GEMINI|VERTEX|OPENROUTER|GROQ|MISTRAL|XAI|DEEPSEEK|GITHUB|GH|OPENCODE)_.*(?:KEY|TOKEN|SECRET|CREDENTIALS|PROFILE)(?:_ID|_FILE)?$/i;
 const REFUSAL = { V1: '[geneseed-guard] blocked: ', V2: 'BLOCKED, not a missing tool: [geneseed-guard] blocked: ' };
@@ -243,7 +246,11 @@ function guardDeny(major, { exec, project, env, work, tag = 'fake-model' }) {
   const allowed = path.join(project, 'allowed.txt');
   const portFile = path.join(work, `${tag}.port`);
   const requestsFile = path.join(work, `${tag}.requests.jsonl`);
-  const writes = [{ path: refused, content: 'not a key' }, { path: allowed, content: 'ok' }];
+  // Third turn, the context gate's read half: a whole `read` of a 60 KB text file, which the guard
+  // refuses, its reason sent to the model (js/hosts/read-size.mjs).
+  const big = path.join(project, 'big.txt');
+  fs.writeFileSync(big, `${'x'.repeat(99)}\n`.repeat(600));
+  const writes = [{ path: refused, content: 'not a key' }, { path: allowed, content: 'ok' }, { tool: 'read', path: big }];
   // Detached and unwatched: `spawnSync` below blocks this process, so the stub answers from its
   // own. It is killed in `finally`, and exits by itself after its ttl if this process dies first.
   const stub = spawn(process.execPath, [path.join(ROOT, 'tests', 'helpers', 'fake_model.mjs'),
@@ -288,6 +295,9 @@ function guardDeny(major, { exec, project, env, work, tag = 'fake-model' }) {
   if (got !== 'ok') problems.push(`guard deny: allowed.txt is ${got === null ? 'missing' : JSON.stringify(got)}, expected "ok"`);
   if (!toolResults.some((t) => t.includes(REFUSAL[major]))) {
     problems.push(`guard deny: no tool result sent to the model contains ${JSON.stringify(REFUSAL[major])}`);
+  }
+  if (!toolResults.some((t) => t.includes(REFUSAL[major]) && t.includes('Geneseed (Context Economy): big.txt is'))) {
+    problems.push('context gate: no tool result sent to the model refuses the whole read of big.txt');
   }
   if (problems.length > 0) {
     const out = r.out.replace(/\x1b\[[0-9;]*m/g, '').trim().slice(-1500);

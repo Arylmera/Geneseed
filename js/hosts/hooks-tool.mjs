@@ -87,7 +87,7 @@ function toolGate(args) {
   // Claude's and OpenClaude's `Read` reaches this verb for the context gate alone (./read-size.mjs),
   // and returns here: it is no write, so `ruleDecide` below must never see it (it would record a
   // touch, apply the relay ceiling and the ownership gate to a read). Bob and Antigravity route
-  // every tool here but have their own read tools and dialects: the gate is not theirs.
+  // every tool here: their read is judged below, after Antigravity's stand-down.
   if (HOST !== 'bob' && HOST !== 'antigravity' && payload && payload.tool_name === 'Read') {
     const big = args.noContextGate ? null : readSizeVerdict(payload);
     if (!big) return 0;
@@ -97,6 +97,16 @@ function toolGate(args) {
   // A global agy install beside a genuine project one: the project's tool-gate judges this call,
   // with every must-keep check, so the user meets one prompt, not two (`agyProjectJudges`, AGY1).
   if (HOST === 'antigravity' && agyProjectJudges(args.root, projectDir)) return 0;
+  // Bob's `read_file` and Antigravity's lifted `Read`: the same size check, refused in the host's
+  // words, before the rule checks (which pass a read). On Bob the refusal is exit 2 with no
+  // `BOB_ONCE`: the way on is in the reason itself.
+  if ((HOST === 'bob' || HOST === 'antigravity') && !args.noContextGate) {
+    const big = readSizeVerdict(payload);
+    if (big) {
+      noteCall('file', big.file, payload);
+      return deny(args, 'tool-gate', 'context-economy', readSizeReason(big, HOST), '');
+    }
+  }
   const ti = (payload && payload.tool_input) || {};
   // On Antigravity a tool's vocabulary is not known in advance, and a call that carries both a
   // command line and a file (with a body) is judged by both halves, as a Context Mode call is.
