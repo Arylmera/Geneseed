@@ -1092,6 +1092,14 @@ function render(d, limit, topN) {
  * same harness read 25 k on one pair and 120 k on another. So rows are grouped by entry point
  * and model, and the host version is a column: these are shown, never corrected for.
  *
+ * AND THE TOOLS THE HOST LOADED WHOLE. A ~10 k drop between two `orca · opus` sessions on the
+ * same host version (2026-12-10 and 12-17) was one built-in tool, `Artifact`, whose definition
+ * alone was ~35 k characters, loaded on the first and gone on the second: the host's tools, not
+ * the harness. So each row shows the tool definitions its request carried whole (the
+ * `api-request-shape` line, ~4 chars/token; `?` when the host wrote none), and names its MCP set
+ * by a letter, listed below the table: the servers whose tools the request carried
+ * (`mcp__<server>__…`, loaded or deferred), and those still connecting (`pendingMcpServers`).
+ *
  * WHAT IS SKIPPED, each counted with its reason: a file with no main-thread request, and a first
  * request with no context at all (a `<synthetic>` reply, the host's own error), and a file whose
  * first request is another file's (a forked or copied session repeats its source's head: 10 such
@@ -1102,10 +1110,43 @@ function render(d, limit, topN) {
 const BASELINE_ROWS = 20;
 const BASELINE_HEAD_MAX = 16 * 1024 * 1024;
 
+/** The server of an MCP tool name, `mcp__<server>__<tool>`, else null. */
+function mcpServerOf(name) {
+  if (typeof name !== 'string' || !name.startsWith('mcp__')) return null;
+  const end = name.indexOf('__', 5);
+  return end > 5 ? name.slice(5, end) : null;
+}
+
+/**
+ * The tools a request shape carries whole, wherever the host nests them: a dict with a string
+ * `name` and an `input_schema`, `parameters` or `description`. Adds each MCP tool's server to
+ * `servers` and returns the characters of every tool's definition (not descending into one, so
+ * nothing is counted twice).
+ */
+function addShapeTools(shape, servers) {
+  let chars = 0;
+  const stack = [shape];
+  while (stack.length) {
+    const v = stack.pop();
+    if (Array.isArray(v)) { stack.push(...v); continue; }
+    if (!isDict(v)) continue;
+    const name = getOr(v, 'name', null);
+    if (typeof name === 'string' && ['input_schema', 'parameters', 'description'].some((k) => Object.hasOwn(v, k))) {
+      const server = mcpServerOf(name);
+      if (server) servers.add(server);
+      chars += jsonDumps(v).length;
+      continue;
+    }
+    stack.push(...Object.values(v));
+  }
+  return chars;
+}
+
 /** The lines of `file` up to and including the first main-thread request with usage. */
 function firstTurnOf(file) {
   const out = { file: path.basename(file), ts: null, version: null, entrypoint: null,
-    model: null, context: null, userChars: 0, request: null, skip: null };
+    model: null, context: null, userChars: 0, request: null, skip: null,
+    mcp: new Set(), pending: new Set(), schemaChars: null };
   const text = readTextMaybe(file);
   if (text === null) { out.skip = 'unreadable'; return out; }
   const head = text.length > BASELINE_HEAD_MAX ? text.slice(0, BASELINE_HEAD_MAX) : text;
@@ -1119,7 +1160,15 @@ function firstTurnOf(file) {
     out.entrypoint = out.entrypoint || getOr(rec, 'entrypoint', null);
     if (getOr(rec, 'isSidechain', false)) continue;
     const rtype = getOr(rec, 'type', undefined);
-    if (rtype === 'user' && !getOr(rec, 'isMeta', false)) {
+    const att = rtype === 'attachment' ? getOr(rec, 'attachment', {}) : null;
+    if (isDict(att) && getOr(att, 'type', undefined) === 'deferred_tools_delta') {
+      for (const key of ['addedNames', 'surfacedNames', 'readdedNames']) {
+        for (const n of getOr(att, key, null) || []) { const s = mcpServerOf(n); if (s) out.mcp.add(s); }
+      }
+      for (const n of getOr(att, 'pendingMcpServers', null) || []) if (typeof n === 'string') out.pending.add(n);
+    } else if (rtype === 'api-request-shape') {
+      out.schemaChars = (out.schemaChars || 0) + addShapeTools(getOr(rec, 'shape', null), out.mcp);
+    } else if (rtype === 'user' && !getOr(rec, 'isMeta', false)) {
       // Every typed message before the first request is in it: two queued prompts count twice.
       const content = getOr(getOr(rec, 'message', {}), 'content', undefined);
       for (const block of Array.isArray(content) ? content : [content]) {
@@ -1181,21 +1230,38 @@ function renderBaseline(host, dir, turns, limit) {
       .slice(0, BASELINE_ROWS);
     out.push(`## The ${recent.length} newest sessions`);
     out.push('');
-    out.push('| Started | Host version | Entry point | Model | First request | % of limit | Harness (est.) |');
-    out.push('|---|---|---|---|---:|---:|---:|');
+    // One letter per distinct set, in the order the table meets it (newest first).
+    const sets = new Map();
+    const setOf = (t) => {
+      const key = `${[...t.mcp].sort(pyStrCmp).join(', ')}\n${[...t.pending].sort(pyStrCmp).join(', ')}`;
+      if (!sets.has(key)) sets.set(key, { letter: String.fromCharCode(65 + (sets.size % 26)) + (sets.size >= 26 ? Math.floor(sets.size / 26) : ''), t });
+      return sets.get(key).letter;
+    };
+    out.push('| Started | Host version | Entry point | Model | MCP set | First request | % of limit | '
+      + 'Tool schemas (est.) | Harness (est.) |');
+    out.push('|---|---|---|---|---|---:|---:|---:|---:|');
     for (const t of recent) {
       const harness = Math.max(t.context - estTokens(t.userChars), 0);
+      const schemas = t.schemaChars === null ? '?' : fmt(estTokens(t.schemaChars));
       out.push(`| ${String(t.ts ?? '?').slice(0, 16).replace('T', ' ')} | ${pyStrOfJson(t.version ?? '?')} | `
-        + `${pyStrOfJson(t.entrypoint ?? '?')} | ${pyStrOfJson(t.model ?? '?')} | ${fmt(t.context)} | `
-        + `${pct(t.context, limit)} | ${fmt(harness)} |`);
+        + `${pyStrOfJson(t.entrypoint ?? '?')} | ${pyStrOfJson(t.model ?? '?')} | ${setOf(t)} | ${fmt(t.context)} | `
+        + `${pct(t.context, limit)} | ${schemas} | ${fmt(harness)} |`);
+    }
+    out.push('');
+    out.push('MCP sets at the first request (servers whose tools the request carried; still connecting):');
+    out.push('');
+    for (const { letter, t } of sets.values()) {
+      const servers = t.mcp.size ? [...t.mcp].sort(pyStrCmp).join(', ') : 'none';
+      const pending = t.pending.size ? `; connecting: ${[...t.pending].sort(pyStrCmp).join(', ')}` : '';
+      out.push(`- **${letter}** — ${servers}${pending}`);
     }
     out.push('');
     out.push('*The first request is exact: system prompt, tool schemas, skill and agent listings, '
       + 'memory, the context hook\'s files, and the first message. Harness (est.) takes the '
       + 'typed messages away at ~4 chars/token. The floor is the lightest session of a group; '
       + 'the median is the steadier figure. A jump between two dates is a harness change only '
-      + 'when the entry point, the model and the host version stayed the same: match it against '
-      + 'the release dates.*');
+      + 'when the entry point, the model, the host version, the MCP set and the tool schemas '
+      + 'stayed the same: match it against the release dates.*');
     out.push('');
   }
   for (const [why, n] of skipped.entries()) {
