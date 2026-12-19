@@ -106,6 +106,31 @@ test('the overview carries counts, a doctor verdict and an accent', () => {
     `accent ${JSON.stringify(ov.accent)} is not one of the seven`);
 });
 
+// The Overview's Needs-you row reads the store-watch report `geneseed status` shows: the last one in
+// the machine tier's `.store-report.json`, as `lastStoreReport` returns it, and null with no file.
+// `rules` says whether a rule file is among the files (the row then links to Rules, else Memory).
+// The tier is a sandbox (XDG_CONFIG_HOME), so the real one is never read or written.
+test('the overview carries the last store-watch report, and null without one', () => {
+  const sb = makeSandbox();
+  const saved = process.env.XDG_CONFIG_HOME;
+  process.env.XDG_CONFIG_HOME = sb.path;
+  try {
+    assert.equal(apiOverview(neutral()).store_report, null);
+    const tier = path.join(sb.path, 'geneseed');
+    fs.mkdirSync(tier, { recursive: true });
+    const report = { at: new Date().toISOString(), host: 'claude', files: ['/t/user-rules.md', '/t/memory/a.md'] };
+    fs.writeFileSync(path.join(tier, '.store-report.json'), JSON.stringify(report));
+    assert.deepEqual(apiOverview(neutral()).store_report, { ...report, rules: true });
+    const memory = { ...report, files: ['/t/memory/a.md', '/t/PROFILE.md'] };
+    fs.writeFileSync(path.join(tier, '.store-report.json'), JSON.stringify(memory));
+    assert.deepEqual(apiOverview(neutral()).store_report, { ...memory, rules: false });
+  } finally {
+    if (saved === undefined) delete process.env.XDG_CONFIG_HOME;
+    else process.env.XDG_CONFIG_HOME = saved;
+    sb.cleanup();
+  }
+});
+
 // A doctor run walks the whole install. Doing it per REQUEST would make every page load pay for
 // it, so the verdict is memoised on the state and only `refresh()` drops it.
 test('the doctor verdict is cached until refresh', () => {

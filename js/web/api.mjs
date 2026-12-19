@@ -24,6 +24,7 @@ import { excludesSnapshot } from '../hosts/excludes.mjs';
 import { sessionStartSize } from '../hosts/hooks-context.mjs';
 import { CARRIERS, CLAUDE_STYLE, GLOBAL_MANIFEST, VERSION_MARKER } from '../hosts/hosts.mjs';
 import { factCount } from '../hosts/memory-files.mjs';
+import { RULE_FILE_RE, lastStoreReport } from '../hosts/store-watch.mjs';
 import { autostartState } from '../hosts/shim.mjs';
 import {
   footprintOfDir, gatesOfDir, installedDefaults, installState, installTargets, leftoversOf, modeOfDir,
@@ -532,6 +533,11 @@ export function memoCounts(base, fleet, now = Date.now()) {
  * A pinned view runs no doctor: its one reader wants its `install`, and a cold run blocks the request
  * for seconds. It serves the verdict it holds, or null.
  */
+/** The store-watch report as the Overview reads it: the report, and whether a rule file changed. */
+function storeReportView(report) {
+  return report ? { ...report, rules: report.files.some((f) => RULE_FILE_RE.test(String(f))) } : null;
+}
+
 export function apiOverview(state, counts = machineCounts(state, [{ install: null, state }])) {
   let diff = null;
   if (deployed(state)) {
@@ -601,6 +607,10 @@ export function apiOverview(state, counts = machineCounts(state, [{ install: nul
     // an unreadable config, and a console confidently displaying 0.0.0 is worse than one that
     // shows nothing.
     version: releaseLabel(),
+    // The last store-watch report (`{ at, host, files }`, within its 7-day window), the one
+    // `geneseed status` shows as `changes`; null with none. The Overview's Needs-you row. `rules`:
+    // a rule file is among them, so the row links to Rules rather than Memory.
+    store_report: storeReportView(lastStoreReport()),
   };
 }
 

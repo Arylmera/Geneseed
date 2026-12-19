@@ -286,6 +286,28 @@ export const rebuildTarget = (i) => ({
   label: installLabel(i),
 })
 
+// The store-watch report (/api/overview `store_report`, js/hosts/store-watch.mjs): rule or memory
+// files a session changed with no approved write, in the words `geneseed status` uses. A problem,
+// not a suggestion: it may be an agent writing where it was not let. It links to Rules when the
+// server says a rule file changed (`rules`), else to Memory, and its tip names every file. No
+// report, no row.
+function storeReportRow(report) {
+  const files = Array.isArray(report?.files) ? report.files : []
+  if (!files.length) return null
+  const rules = report.rules === true
+  return {
+    id: 'store-report',
+    tag: 'Changes',
+    tone: 'warn',
+    title: `${plural(files.length, 'rule or memory file')} changed outside a session's approved writes`,
+    detail: `last on ${String(report.at).slice(0, 10)}`,
+    tip: files.join('\n'),
+    where: rules ? 'personal/rules' : 'personal/memory',
+    verb: 'Review',
+    href: rules ? '#/personal/rules' : '#/personal/memory',
+  }
+}
+
 // Needs attention for the Ledger: PROBLEMS first (doctor, behind, hand edits), each naming its
 // install, then the older per-install nudges as SUGGESTIONS (`sugg: true`, muted). Usage's
 // never-fired row is held back until 30 days are counted, so a fresh install is not told every
@@ -328,6 +350,8 @@ export function ledgerNeeds({ fleet, usage, defaultLabel = null, ...rest }) {
     const drift = driftRow(`drift:${i.id}`, i.drift, `${installLabel(i)}: `)
     if (drift) out.push(drift)
   }
+  const store = storeReportRow(rest.overview?.store_report)
+  if (store) out.push(store)
   if (usage && usage.days_counted >= 30 && usage.never?.length) {
     const { skills, agents } = neverFired(usage)
     out.push({

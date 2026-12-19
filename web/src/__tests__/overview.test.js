@@ -546,6 +546,43 @@ describe('ledgerNeeds', () => {
     })
     expect(rows[0]).toMatchObject({ id: 'doctor', tone: 'bad', detail: 'shim moved' })
   })
+  // The store-watch report `geneseed status` shows (`changes`), served as /api/overview's
+  // `store_report`. One problem row, worded as status words it, dated by the report's day. It
+  // links to Rules when the server says a rule file is among them (`rules`), else to Memory, and
+  // its tip names every file, one per line. No report, no row.
+  it('raises the store-watch report as a problem row, and nothing without one', () => {
+    const report = (files, rules) => ({
+      overview: { store_report: { at: '2026-12-18T09:15:00.000Z', host: 'claude', files, rules } },
+    })
+    const ofReport = (input) =>
+      ledgerNeeds({ fleet: null, ...input }).filter((r) => r.id === 'store-report')
+    expect(ofReport({})).toEqual([])
+    expect(ofReport({ overview: { store_report: null } })).toEqual([])
+    expect(
+      ofReport(
+        report(['/h/.config/geneseed/memory/a.md', '/h/.config/geneseed/user-rules.md'], true),
+      ),
+    ).toEqual([
+      {
+        id: 'store-report',
+        tag: 'Changes',
+        tone: 'warn',
+        title: "2 rule or memory files changed outside a session's approved writes",
+        detail: 'last on 2026-12-18',
+        tip: ['/h/.config/geneseed/memory/a.md', '/h/.config/geneseed/user-rules.md'].join('\n'),
+        where: 'personal/rules',
+        verb: 'Review',
+        href: '#/personal/rules',
+      },
+    ])
+    expect(ofReport(report(['/h/.config/geneseed/memory/a.md'], false))).toMatchObject([
+      {
+        title: "1 rule or memory file changed outside a session's approved writes",
+        where: 'personal/memory',
+        href: '#/personal/memory',
+      },
+    ])
+  })
   it('holds the never-fired row back until 30 days are counted', () => {
     const never = [
       { kind: 'skill', name: 'a' },
