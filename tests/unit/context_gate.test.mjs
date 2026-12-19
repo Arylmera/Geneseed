@@ -19,7 +19,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 
-import { READ_SIZE_LIMIT, readSizeVerdict, readSizeReason } from '../../js/hosts/read-size.mjs';
+import { READ_PAYLOAD_RE, READ_SIZE_LIMIT, readSizeVerdict, readSizeReason } from '../../js/hosts/read-size.mjs';
 import { FLOOD_CHARS, commandHead, floodText, lastTurnFloods } from '../../js/hosts/shell-floods.mjs';
 import { cellEnv, homeOverrides, makeSandbox } from '../helpers/sandbox.mjs';
 import { spawnHook } from '../helpers/hook_run.mjs';
@@ -140,6 +140,33 @@ for (const [what, input, extra] of DEFER_ROWS) {
   });
 }
 
+// A gate that cannot run on a Read lets it through with a line on stderr, never an ask: the
+// context gate is a size note, and an ask on every Read while a module is broken would stop the
+// user on every file. Two failure paths: a payload that does not parse (inside `toolGate`) and an
+// argv this hook refuses (the entry's `verbFailed`, the stale-shim case). A Skill call on the
+// same paths still asks: only the Read is let through.
+const FAIL_ROWS = [
+  ['a Read payload that does not parse passes', [], '{"tool_name":"Read","tool_input":', false],
+  ['a Skill payload that does not parse still asks', [], '{"tool_name":"Skill","tool_input":', true],
+  ['a Read under a flag this hook refuses passes', ['--no-such-flag'], '{"tool_name":"Read","tool_input":{"file_path":"x"}}', false],
+  ['a Skill under a flag this hook refuses still asks', ['--no-such-flag'], '{"tool_name":"Skill","tool_input":{}}', true],
+];
+for (const [what, extra, stdin, asks] of FAIL_ROWS) {
+  test(`a failing tool-gate: ${what}`, () => {
+    withInstall(({ root, work, env }) => {
+      const r = hook(['tool-gate', '--root', root, ...extra], stdin, { env, cwd: work });
+      assert.equal(r.rc, 0, r.err);
+      if (asks) assert.match(r.out, /"permissionDecision":\s*"ask"/);
+      else { assert.equal(r.out, ''); assert.match(r.err, /let through/); }
+    });
+  });
+}
+
+test('the entry tests a Read with the same pattern as READ_PAYLOAD_RE', () => {
+  const entry = fs.readFileSync(new URL('../../bin/geneseed-hook.mjs', import.meta.url), 'utf8');
+  assert.ok(entry.includes(`/${READ_PAYLOAD_RE.source}/`), 'bin/geneseed-hook.mjs drifted from READ_PAYLOAD_RE');
+});
+
 // ---- 2. the shell half -------------------------------------------------------------------------
 
 const line = (o) => JSON.stringify(o);
@@ -162,13 +189,23 @@ test('the judged turn is the one before the new prompt, in either transcript ord
   // Not yet written: the last prompt (p2) opens the judged turn.
   assert.deepEqual(lastTurnFloods([...TURN1, ...TURN2].join('\n'), true), want);
   // Already written: p3 has no assistant line after it, so p2's turn is judged, not p3's empty one.
-  assert.deepEqual(lastTurnFloods([...TURN1, ...TURN2, NEW].join('\n'), true), want);
+  assert.deepEqual(lastTurnFloods([...TURN1, ...TURN2, NEW].join('\n'), true, 'third'), want);
+  // A last prompt that is not the new one opens the judged turn, even with no reply after it.
+  assert.deepEqual(lastTurnFloods([...TURN1, ...TURN2, NEW].join('\n'), true, 'fourth'), []);
+});
+
+test('a turn the user interrupted is judged on its own, never sent back to the turn before it', () => {
+  // p2 got no reply. Its prompt is not the new one, so its empty turn is judged: p1's flood,
+  // which p2's own note already named, is not named again.
+  const interrupted = [...TURN1, prompt('second', 'p2')];
+  assert.deepEqual(lastTurnFloods(interrupted.join('\n'), true, 'third'), []);
+  assert.deepEqual(lastTurnFloods([...interrupted, NEW].join('\n'), true, 'third'), []);
 });
 
 test('a window without the judged turn\'s prompt asks to read more; the whole file never does', () => {
   const tail = TURN2.slice(1).join('\n');
   assert.equal(lastTurnFloods(tail, false), null);
-  assert.equal(lastTurnFloods(`${tail}\n${NEW}`, false), null);
+  assert.equal(lastTurnFloods(`${tail}\n${NEW}`, false, 'third'), null);
   assert.equal(lastTurnFloods(tail, true).length, 2);
 });
 

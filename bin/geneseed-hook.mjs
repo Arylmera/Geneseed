@@ -241,6 +241,15 @@ function verbFailed(verb, args, e) {
     printErr(`[geneseed] ${gateSafe('gate-error', 'warned', { name })}\n`);
     return 0;
   }
+  // A Claude or OpenClaude `Read` reaches `tool-gate` only for the context gate, a size note that
+  // fails open (js/hosts/read-size.mjs): a broken module or a flag a stale shim refuses lets the
+  // read through with a stderr line, never an ask on every Read. The regex is `READ_PAYLOAD_RE`'s,
+  // spelled here because that module may be the one that failed to load.
+  if (verb === 'tool-gate' && args.host !== 'antigravity' && !isatty(0)
+    && /"tool_name"\s*:\s*"Read"/.test(readStdin())) {
+    printErr(`[geneseed-hook] tool-gate failed on a Read, let through: ${name}\n`);
+    return 0;
+  }
   // Antigravity reads no `hookSpecificOutput`: Claude's ask there is no verdict, so a call through.
   const text = gateSafe('gate-error', 'ask', { name });
   printOut(args.host === 'antigravity' ? agDecision('force_ask', text) : askDecision(text));

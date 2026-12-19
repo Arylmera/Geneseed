@@ -6,10 +6,12 @@
  * plumbing is `./hooks-gate.mjs`.
  */
 import path from 'node:path';
+import { printErr } from '../lib/fs.mjs';
 import { agyProjectJudges, hookProjectDir, usageStandingDown } from './hosts.mjs';
 import { recordUse } from './usage.mjs';
 import { HOST, PRINTED, deny, guardGate, noteCall, payloadUnlessBypassed } from './hooks-gate.mjs';
-import { readSizeReason, readSizeVerdict } from './read-size.mjs';
+import { READ_PAYLOAD_RE, readSizeReason, readSizeVerdict } from './read-size.mjs';
+import { readStdin } from './hooks-prims.mjs';
 import { shellCallsOf } from './hooks-shell.mjs';
 import { gitDecide } from './hooks-git.mjs';
 import { ruleDecide, bobMcpArguments } from './hooks-rule.mjs';
@@ -59,7 +61,18 @@ export function normaliseBobPayload(payload) {
  * the two named gates do not — it only removes the need for a matcher the host does not have.
  */
 function toolGate(args) {
-  const payload = payloadUnlessBypassed(args, normaliseBobPayload);
+  let payload;
+  try {
+    payload = payloadUnlessBypassed(args, normaliseBobPayload);
+  } catch (e) {
+    // A Claude or OpenClaude Read whose payload cannot be read passes: the context gate fails
+    // open (./read-size.mjs). Every other call keeps `guardGate`'s ask.
+    if (HOST !== 'bob' && HOST !== 'antigravity' && READ_PAYLOAD_RE.test(readStdin())) {
+      try { printErr(`[geneseed-hook] tool-gate failed on a Read, let through: ${(e && e.name) || 'Error'}\n`); } catch { /* nothing to say it with */ }
+      return 0;
+    }
+    throw e;
+  }
   if (payload === false) return 0;
   // Count a skill or subagent call before judging it: Bob and Antigravity run this verb on every
   // tool and Claude/OpenClaude route their `Skill|Agent|Task` matcher here (js/hosts/usage.mjs). Only the

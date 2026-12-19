@@ -320,8 +320,8 @@ export const GATE_HOOK = {
       'Images, PDFs and notebooks; a sub-agent’s shell output; output a command writes to a ' +
       'file. The shell note comes a turn late: output size is known only after the command ran.',
     off:
-      'Whole-file Reads go through and no shell note is made. Excluding the text on this page ' +
-      'switches this gate off too; --exclude-rules process.3 alone leaves the hook on.',
+      'Whole-file Reads go through and no shell note is made. Excluding the rule’s text ' +
+      '(--exclude-rules process.3) leaves this hook on: only this switch turns it off.',
   },
   'ops.2': {
     on:

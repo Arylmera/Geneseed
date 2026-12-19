@@ -692,8 +692,10 @@ export function activityOn(root) {
  * `--no-context-gate` turns that off. Otherwise nothing.
  *
  * Its other act: a prompt typed as `/<skill>` is counted (`recordSlash`, ./usage.mjs).
- * The test before the parse is a regex over the raw stdin, so a plain prompt costs no import;
- * only a slash prompt loads the counter and `./hosts.mjs`. It stands down where the tool counter
+ * The test before the parse is a regex over the raw stdin, so a plain prompt never loads the
+ * counter; only a slash prompt does. A prompt on Claude or OpenClaude still loads
+ * `./shell-floods.mjs` and `./hosts.mjs` for the note (~19 ms more per prompt, measured
+ * 2026-12-19), unless `--no-context-gate` is set. It stands down where the tool counter
  * does: an excluded folder, a model-CLI child `learn` spawned, a terminal, and beside a live
  * project install of the same host (`globalHookStandingDown` on `activity`, the verb that
  * install's own UserPromptSubmit runs). Skills resolve in the install's `skills/`, the host's

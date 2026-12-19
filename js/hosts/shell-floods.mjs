@@ -59,11 +59,20 @@ export function commandHead(command) {
   return `${prog}${sub}`.slice(0, 40);
 }
 
+/** A prompt line's text: the string content, or its one text block. */
+const promptText = (e) => {
+  const c = e && e.message && e.message.content;
+  return typeof c === 'string' ? c : Array.isArray(c) && c.length === 1 && c[0] && typeof c[0].text === 'string' ? c[0].text : null;
+};
+
 /**
  * The oversized shell results of the turn before the newest prompt, `[{ head, chars }]` in call
- * order; null when `text` is a window without the turn's opening prompt (read more).
+ * order; null when `text` is a window without the turn's opening prompt (read more). `newPrompt` is
+ * the payload's `prompt`: the last prompt line is skipped only when it IS that prompt, already
+ * written, with nothing after it. Without that test an interrupted turn (a prompt with no reply)
+ * would send the judge back to the turn before it, which the previous prompt already reported.
  */
-export function lastTurnFloods(text, whole) {
+export function lastTurnFloods(text, whole, newPrompt = null) {
   const entries = [];
   for (const line of splitLines(text)) {
     if (!line.trim()) continue;
@@ -73,7 +82,8 @@ export function lastTurnFloods(text, whole) {
   entries.forEach((e, i) => { if (isPrompt(e)) prompts.push(i); });
   // The new prompt, when already written, opens no tool call: the turn before it is the one.
   let last = prompts.length ? prompts[prompts.length - 1] : -1;
-  if (last >= 0 && !entries.slice(last + 1).some((e) => e.type === 'assistant' && !e.isSidechain)) {
+  if (last >= 0 && typeof newPrompt === 'string' && promptText(entries[last]) === newPrompt
+    && !entries.slice(last + 1).some((e) => e.type === 'assistant' && !e.isSidechain)) {
     last = prompts.length > 1 ? prompts[prompts.length - 2] : -1;
   }
   if (last < 0 && !whole) return null;
@@ -123,7 +133,7 @@ export function shellFloodNote(root, raw, host = 'claude', read = tailReader(TAI
     if (sovereignBypass(root)) return;
     // The note alone stands down, as the usage count does: the verb still records the turn.
     if (usageStandingDown(root, hookProjectDir(payload.cwd), host, 'activity')) return;
-    const floods = read(file, (text, whole) => lastTurnFloods(text, whole));
+    const floods = read(file, (text, whole) => lastTurnFloods(text, whole, typeof payload.prompt === 'string' ? payload.prompt : null));
     const text = floods ? floodText(floods) : '';
     if (!text) return;
     // A ledger line like any gate's, so `geneseed gates` shows how often the note fires. The rule

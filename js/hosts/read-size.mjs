@@ -34,6 +34,14 @@ export const READ_SIZE_LIMIT = 20 * 1024;
 export const UNGATED_EXT = new Set(['.png', '.jpg', '.jpeg', '.gif', '.webp', '.bmp', '.ico', '.tif', '.tiff',
   '.pdf', '.ipynb']);
 
+/**
+ * Whether raw hook stdin is a `Read` call, read without parsing it: for the failure paths
+ * (`toolGate`'s payload read, the entry's `verbFailed`), where the payload may not parse at all.
+ * A Read whose gate cannot run is let through, never asked about: this gate is a size note, and
+ * an ask on every Read while a module is broken would stop the user on every file.
+ */
+export const READ_PAYLOAD_RE = /"tool_name"\s*:\s*"Read"/;
+
 /** `offset` or `limit` present with any value the host would read as a range. */
 const ranged = (ti) => ['offset', 'limit', 'pages'].some((k) => ti[k] !== undefined && ti[k] !== null && ti[k] !== '');
 
