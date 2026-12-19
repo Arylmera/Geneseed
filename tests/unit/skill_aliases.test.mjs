@@ -317,8 +317,8 @@ test('every live alias names a removal version this package has not reached', ()
 
 // A RENAME is an alias whose target is the same skill under a new id: every `RENAMED_SKILLS` entry's
 // old id is an alias of the new one (live while it is announced, `RETIRED_ALIASES` after), the new id
-// is a live skill, and the old id is not. Today the one rename is `ship` -> `land`, with `ship` a live
-// alias until 6.10.0.
+// is a live skill, and the old id is not. Today the one rename is `ship` -> `land`; `ship` was a live
+// alias until 6.10.0 and is retired now, so `land.md` carries no alias marker.
 test('every rename maps an alias of a live skill to that skill', () => {
   assert.deepEqual(RENAMED_SKILLS, { ship: 'land' });
   const live = knownSkillIds();
@@ -328,5 +328,6 @@ test('every rename maps an alias of a live skill to that skill', () => {
     assert.ok(!live.includes(from), `${from} is still a live skill`);
     assert.equal(aliases.get(from), to, `${from} is no alias of ${to}`);
   }
-  assert.equal(aliasRemovalOf(read(path.join(SRC, 'skills', 'land.md'))), '6.10.0');
+  assert.equal(RETIRED_ALIASES.ship, 'land');
+  assert.equal(aliasRemovalOf(read(path.join(SRC, 'skills', 'land.md'))), null);
 });
