@@ -1,7 +1,6 @@
 # {{SKILL}}: land
 
 > {{DESC_LAND}}
-<!-- aliases: ship; removed in 6.10.0 -->
 
 {{CREDIT:mattpocock-skills-2509:skills/engineering/pr/SKILL.md}}
 
