@@ -8,6 +8,55 @@ label. For the capability ↔ spec map, see [SHIPPED.md](SHIPPED.md).
 
 ## [Unreleased]
 
+## [6.10.0] — 2026-12-19
+
+### Added
+
+- **`token-report --baseline` shows the MCP set and the tool schemas of each session.** Each of
+  the newest sessions now carries a letter for its MCP set, with the sets listed below the table:
+  the servers the first request carried, and those still connecting. It also shows the estimated
+  weight of the tool definitions the host loaded whole. A jump in the first request can then be
+  told apart from a change in the harness: on this machine, a 10k drop was one built-in host tool
+  that left, not Geneseed.
+- **The console's Activity feed says why the done gate did not count the checks.** On a day the
+  done gate stopped, the feed's gate row now names each reason with its count, for example `done
+  gate 3: ran before the last edit 2, never ran 1`. The reasons are the `why` classes the gate
+  ledger records since 6.9.0, so an older ledger line shows no reason.
+- **The console's Overview shows the change report.** When a rule or memory file changed outside a
+  session's approved writes in the last seven days, *Needs you* shows the row `geneseed status`
+  shows as `changes`: the count, the day of the last report, a link to Rules or Memory, and every
+  file in its tooltip.
+- **The Installs panel shows the Models line on Antigravity.** The panel now reads from the server
+  which hosts take a model and a context-window pick, in place of its own host lists, which left
+  out Antigravity.
+- **The context gate on Bob, Antigravity and OpenCode.** A whole read of a text file over 20 KB
+  is now refused on every host, and the reason names that host's own range keys: `range` on Bob,
+  `StartLine` and `EndLine` on Antigravity, `offset` and `limit` on OpenCode. The refusal reaches
+  the agent, never you: exit 2 on Bob, a `deny` on Antigravity, the guard plugin on OpenCode V1 and
+  V2. The shell note stays on Claude Code and OpenClaude. `--no-context-gate` switches it off on
+  every host. Run `geneseed rebuild-all` before you switch it off, because an older hook shim
+  refuses the flag.
+- **A context gate on Claude Code and OpenClaude.** *Context Economy* now has a hook. A `Read`
+  with no `offset`, `limit` or `pages`, of a text file over 20 KB, is refused, and the reason tells
+  the agent to grep and read a range, or to read again with `limit` set. Images, PDFs and notebooks
+  are never refused. At your next message, the agent is also told which `Bash` or `PowerShell`
+  results of the turn before were over 20 KB. Neither half asks you anything, and the shell half
+  starts no extra process: it rides the `activity` hook. Switch it off per install with
+  `--no-context-gate`, or from the console's Constitution page on process 3's row. Run
+  `geneseed rebuild-all` before you switch it off, because an older hook shim refuses the flag.
+- **`token-report --baseline`: what the harness weighs, session after session.** The token-report
+  script can now list the exact first-turn context of every session in a project, on Claude Code,
+  Bob and OpenClaude. It groups the sessions by entry point and model, with the floor, the median
+  and the maximum, and lists the newest sessions with their host version. A release that made the
+  harness heavier shows as a jump on the day you updated. Forked sessions, sessions with no
+  request and host error replies are skipped, and each skip is counted.
+
+### Removed
+
+- **`/ship` is gone, as announced for 6.10.0.** It opened `land`, the Rite's name since 6.9.0, on
+  OpenClaude, OpenCode and Bob. Type `/land` instead. A rebuild deletes the `ship` folder or command
+  it wrote. `ship` in `--exclude-skills` still excludes `land`.
+
 ## [6.9.0] — 2026-12-18
 
 ### Added
