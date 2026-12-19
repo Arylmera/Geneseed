@@ -40,7 +40,9 @@ which the context hook then leaves out of its budget while the copy is current
   block is `deny`. A plain `ask` is never written: it was let through in `-p`.
 - **One fused gate.** `tool-gate` runs on `PreToolUse` with the matcher `*`. Reads are an
   allowlist of known read tools; any other tool is evaluated whole, with no secret echoed in
-  the reason.
+  the reason. A `view_file` or `read_file` with no `StartLine`/`EndLine`, of a text file over
+  20 KB, gets a `deny` that tells the agent to read a range (the context gate, off with
+  `--no-context-gate`).
 - **Context.** `SessionStart` returns `injectSteps`.
 - **Done gate.** `Stop` returns `continue`, only on `terminationReason` `NO_TOOL_CALL`. A check
   passes on exit code 0 in the header with no TAP `not ok`, `# fail [1-9]` or `npm ERR!` line.

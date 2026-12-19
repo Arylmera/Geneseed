@@ -819,9 +819,10 @@ export const GATE_SWITCHES = [
   // commit and push asks again. A switch that adds asks, so its flag does not read `--no-*`; the
   // contract is the others' all the same: armed by default, a marker line only when off.
   { key: 'ownBranchPass', flag: '--strict-consent', arg: 'strictConsent', marker: 'Own-branch pass', law: null },
-  // Context Economy's hook (process pack), Claude Code and OpenClaude only: a whole-file Read over
-  // 20 KB is denied with the way to read a range (js/hosts/read-size.mjs), and the next prompt
-  // names the last turn's oversized shell output (js/hosts/shell-floods.mjs). Like External gate,
+  // Context Economy's hook (process pack): a whole-file read over 20 KB is denied with the way to
+  // read a range on every host (js/hosts/read-size.mjs; the OpenCode guard reads the marker), and
+  // on Claude Code and OpenClaude the next prompt names the last turn's oversized shell output
+  // (js/hosts/shell-floods.mjs). Like External gate,
   // excluding the doctrine drops its text, never this hook.
   { key: 'contextGate', flag: '--no-context-gate', arg: 'noContextGate', marker: 'Context gate', law: null },
 ];

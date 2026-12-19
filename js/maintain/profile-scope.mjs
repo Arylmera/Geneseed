@@ -103,8 +103,8 @@ const SPLIT_GATE_VERBS = {
 const FUSED_GATE_VERBS = {
   secretsGate: ['tool-gate'], doneGate: ['learn'], deletionGate: ['tool-gate'], ownershipGate: ['tool-gate'],
   externalGate: ['tool-gate'], testNote: ['tool-gate', 'learn'],
-  // The context gate is Claude's and OpenClaude's alone: no Bob or Antigravity command carries it.
-  contextGate: [],
+  // Bob and Antigravity carry only the read half: their `activity` makes no shell note.
+  contextGate: ['tool-gate'],
 };
 const FUSED_GATE_HOSTS = new Set(['bob', 'antigravity']);
 export const GATE_VERBS = Object.fromEntries(HOSTS.map(({ host, family }) => [host,

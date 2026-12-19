@@ -179,7 +179,7 @@ geneseed build --emit claude-global --no-context-gate
 
 The install records `Context gate: off` beside the other gate markers. Rebuilds, upgrades and `geneseed status` carry it. Any other value reads as armed. The flag rides the `Skill|Agent|Task|Read` `tool-gate` and `activity`. **Run `geneseed rebuild-all` before you switch it off**: an older hook shim refuses the flag, and the skill counter and the Activity record go silent with it.
 
-The doctrine and the switch are two axes, as for External Gate: `--exclude-rules process.3` takes the text out and leaves the hook on; `--no-context-gate` stops the hook and leaves the text. The console's Constitution page shows the switch inside process 3's row. Bob, Antigravity and OpenCode have no context gate, so the switch changes nothing there.
+The doctrine and the switch are two axes, as for External Gate: `--exclude-rules process.3` takes the text out and leaves the hook on; `--no-context-gate` stops the hook and leaves the text. The console's Constitution page shows the switch inside process 3's row. On Bob and Antigravity the flag rides the fused `tool-gate` and stops the read half, the only half they have. On OpenCode the guard plugin reads the `Context gate: off` marker.
 
 ### Ownership gate — on or off
 

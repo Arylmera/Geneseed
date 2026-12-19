@@ -256,6 +256,9 @@ const OWNERSHIP_GATE_OFF = gateOff("Ownership gate")
 // `--no-external-gate`: `protectedCheck`, `gateConfig` and `nativeAskFile` below all answer no, so the
 // refusals and V2's `evaluate` ask stand down. The static `permission.edit` keys are host config: they stay.
 const EXTERNAL_GATE_OFF = gateOff("External gate")
+// `--no-context-gate`: the "context" gate below stands down (js/hosts/read-size.mjs). OpenCode has
+// no shell note: its `activity` plugin reads no transcript, so the read half is all of it here.
+const CONTEXT_GATE_OFF = gateOff("Context gate")
 // A rule whose hook goes with its text (owner decision, 2026-11-08), read off the same carrier's
 // `Active packs:` and `Excluded rules:` lines, the state the hook hosts get as `--no-rule-store` /
 // `--no-root-scan` (`ruleOn`, js/hosts/settings-core.mjs). Twin of `doctrinesOfDir` / `excludedRulesOfDir`
@@ -2910,6 +2913,76 @@ const REASON_NO_SECTION = 'Geneseed (Ownership) — this application\'s `AGENTS.
   + `(ownership skill); ${SKIP}? ${TAIL}`;
 
 // ---- ownership text twin: END
+
+// ---- read size twin: BEGIN — adapters/opencode/plugins/geneseed-guard.js carries everything down
+// to the END marker as a byte copy (`node tests/twins.mjs --write`). Edit it here, never there.
+
+/** Above this many bytes, a read with no range is refused. The p95 of Reads here was 43 KB, the median 3.4 KB. */
+const READ_SIZE_LIMIT = 20 * 1024;
+
+/**
+ * Extensions a host's read returns as an image or a document block, not as lines of text, or hands
+ * to another tool (Bob's Office files go to `office_read`).
+ */
+const UNGATED_EXT = new Set(['.png', '.jpg', '.jpeg', '.gif', '.webp', '.bmp', '.ico', '.tif', '.tiff',
+  '.pdf', '.ipynb', '.docx', '.xlsx', '.pptx']);
+
+/** Each host's name for its read tool, as its hook payload carries it: Claude's, Bob's, OpenCode's. */
+const READ_TOOL_NAMES = new Set(['Read', 'read_file', 'read']);
+
+/** A key that bounds a read: each host's own (the table above), and any key spelled like one. */
+const RANGE_KEY_RE = /offset|limit|pages|range|(?:start|end)_?line/i;
+
+/** A range key present with any value the host would read as a range. */
+const readRanged = (ti) => Object.keys(ti).some((k) => RANGE_KEY_RE.test(k) && ti[k] !== undefined && ti[k] !== null && ti[k] !== '');
+
+/**
+ * `{ file, bytes }` when this payload is a whole-file read the gate refuses, else null. The
+ * payload is Claude's shape (`tool_name`, `tool_input`, `cwd`); the file is the first of each
+ * host's keys. `stat` is injectable for the table test; the hook passes none.
+ */
+function readSizeVerdict(payload, stat = statSync) {
+  try {
+    if (!payload || !READ_TOOL_NAMES.has(payload.tool_name)) return null;
+    const ti = payload.tool_input;
+    if (!ti || typeof ti !== 'object' || readRanged(ti)) return null;
+    const file = ti.file_path ?? ti.filePath ?? ti.path;
+    if (typeof file !== 'string' || !file) return null;
+    if (UNGATED_EXT.has(path.extname(file).toLowerCase())) return null;
+    const abs = path.isAbsolute(file) || typeof payload.cwd !== 'string' ? file : path.resolve(payload.cwd, file);
+    const st = stat(abs);
+    if (!st || !st.isFile() || st.size <= READ_SIZE_LIMIT) return null;
+    return { file, bytes: st.size };
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Each host's words for its read: the tool, its range keys, and the call that reads the whole file
+ * anyway. Claude's is the default, and OpenClaude's is Claude's.
+ */
+const READ_HOST_WORDS = {
+  claude: { tool: 'Read', keys: 'offset or limit', range: 'with offset and limit',
+    whole: 'call Read again with limit set (limit: 2000 reads what a plain Read would)' },
+  bob: { tool: 'read_file', keys: 'range', range: 'with range set to "start-end"',
+    whole: 'call read_file again with range set to "1-99999"' },
+  antigravity: { tool: 'view_file', keys: 'StartLine or EndLine', range: 'with StartLine and EndLine',
+    whole: 'call view_file again with StartLine 1 and EndLine set' },
+  opencode: { tool: 'read', keys: 'offset or limit', range: 'with offset and limit',
+    whole: 'call read again with limit set (limit: 2000 reads what a plain read would)' },
+};
+
+/** The deny reason, to the model: what was refused, why, and the two ways on, in `host`'s words. */
+function readSizeReason({ file, bytes }, host = 'claude') {
+  const w = READ_HOST_WORDS[host] || READ_HOST_WORDS.claude;
+  const kb = Math.round(bytes / 1024);
+  return `Geneseed (Context Economy): ${path.basename(file)} is ${kb} KB, and this ${w.tool} has no ${w.keys}, `
+    + 'so the whole file would stay in the context for the rest of the session. '
+    + `Grep for the lines you need, then ${w.tool} that range ${w.range}. `
+    + `If you need the whole file, ${w.whole}.`;
+}
+// ---- read size twin: END
 // The developer's durable, personal decline (`DECLINED_RE` in the hook twin; geneseed-context.js
 // carries it too): with no section, this line in `.geneseed/ownership.md` defers the gate.
 const DECLINED_RE = /^Setup:[ \t]*declined[ \t]+(\d{4}-\d{2}-\d{2})[ \t]*\r?$/m;
@@ -3509,6 +3582,14 @@ export const GeneseedGuard = async (ctx) => {
                 (x) => abs.startsWith(x.prefix) || abs === x.prefix.slice(0, -1))
               if (hit) { await deny(refused("wiki", { name: hit.label }), "wiki"); return }
             }
+          }],
+          // The context gate's read half (the read size twin): a `read` of a whole text file over the
+          // limit is refused, and the reason names `offset`/`limit`. `readSizeVerdict` never throws, so
+          // this gate cannot fail a read; GENESEED_GUARD=off stands it down with every other gate.
+          ["context", async () => {
+            if (CONTEXT_GATE_OFF || tool !== "read") return
+            const big = readSizeVerdict({ tool_name: "read", tool_input: args, cwd })
+            if (big) await deny(readSizeReason(big, "opencode"), "context-economy")
           }],
           // Its own gate, never an else of the write gates: a compound tool name (e.g.
           // exec_and_save) can match both classes, and the shell check must still run.

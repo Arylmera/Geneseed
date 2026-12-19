@@ -10,7 +10,8 @@
  *   --port-file  written once the socket listens: the ephemeral port, as decimal text
  *   --requests   every request body, appended as one JSON line: what the host sent the "model",
  *                tool results included. This file is the canary's evidence
- *   --writes     `[{"path": "...", "content": "..."}, ...]`, one scripted write per turn
+ *   --writes     `[{"path": "...", "content": "..."}, ...]`, one scripted call per turn: a write, or
+ *                a read when the entry says `"tool": "read"` (the context gate's check)
  *   --ttl        seconds until it exits by itself (default 600): a canary that crashed must not
  *                leave a listener behind
  *   --reply      a file whose text answers EVERY request, with no tool call: the learn cleanup's check,
@@ -34,11 +35,11 @@ import http from 'node:http';
 
 const PATH_KEYS = ['filePath', 'file_path', 'path', 'filepath'];
 
-/** The write tool in an OpenAI `tools` array, and the argument that names the file. */
-export function writeTool(tools) {
+/** The tool named `name` in an OpenAI `tools` array, and the argument that names the file. */
+export function writeTool(tools, name = 'write') {
   for (const t of Array.isArray(tools) ? tools : []) {
     const fn = t?.function ?? t;
-    if (String(fn?.name ?? '').toLowerCase() !== 'write') continue;
+    if (String(fn?.name ?? '').toLowerCase() !== name) continue;
     const props = fn?.parameters?.properties ?? {};
     return { name: fn.name, pathKey: PATH_KEYS.find((k) => k in props) ?? 'filePath' };
   }
@@ -56,6 +57,11 @@ export function replyTo(body, writes) {
   const turn = (body?.messages ?? []).filter((m) => m?.role === 'tool').length;
   const w = writes[turn];
   if (!w) return { text: 'done' };
+  if (w.tool === 'read') {
+    const read = writeTool(body?.tools, 'read');
+    if (!read) return { text: 'no read tool' };
+    return { call: { id: `call_canary_${turn + 1}`, name: read.name, args: { [read.pathKey]: w.path } } };
+  }
   return { call: { id: `call_canary_${turn + 1}`, name: tool.name, args: { [tool.pathKey]: w.path, content: w.content } } };
 }
 

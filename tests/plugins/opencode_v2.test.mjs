@@ -106,6 +106,23 @@ const until = async (ok, ms = 5000) => { for (const end = Date.now() + ms; !ok()
 // to the reason and its input emptied: core settles it as "no tool named …", which is why the
 // name opens by saying nothing is missing.
 const REFUSED = "^BLOCKED, not a missing tool: \\[geneseed-guard\\] blocked: "
+// The context gate's read half on V2: V2's `read` names its file `path`. A whole read of a big file
+// is renamed to the reason, which names `offset`/`limit`; the same read with `limit` is untouched.
+test("guard: a whole V2 read of a big file is renamed to the context gate's reason; a ranged one is untouched", async () => {
+  const { ctx, hooks } = fakeCtx()
+  await (await load("guard")).setup(ctx)
+  const before = hooks.tool["execute.before"]
+  const big = path.join(tmp, "ctx-big.txt")
+  await fs.writeFile(big, "x".repeat(60 * 1024))
+  const whole = { tool: "read", input: { path: big } }
+  await before(whole)
+  assert.match(whole.tool, new RegExp(`${REFUSED}Geneseed \\(Context Economy\\): ctx-big\\.txt is 60 KB, and this read has no offset or limit`))
+  assert.deepEqual(whole.input, {})
+  const ranged = { tool: "read", input: { path: big, offset: 1, limit: 80 } }
+  await before(ranged)
+  assert.deepEqual(ranged, { tool: "read", input: { path: big, offset: 1, limit: 80 } })
+})
+
 test("guard: a denied call is renamed to the reason and emptied; an allowed one is untouched", async () => {
   const { ctx, hooks } = fakeCtx()
   await (await load("guard")).setup(ctx)

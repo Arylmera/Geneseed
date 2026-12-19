@@ -86,9 +86,10 @@ outside the hook-pinned ids. See [Exclusions](exclusions.md).
 
 ### The context gate
 
-*Context Economy* (process pack) has a hook on Claude Code and OpenClaude only: `tool-gate` refuses a
-whole-file `Read` over 20 KB with the way to read a range, and `activity` tells the agent, at the next
-prompt, about the last turn's shell output over 20 KB. Neither asks you. It is advisory, so the rule
+*Context Economy* (process pack) has a hook on every host. The read half refuses a whole-file read over
+20 KB with the way to read a range: `tool-gate` on Claude Code, OpenClaude, Bob and Antigravity, the
+guard plugin on OpenCode. The shell half is Claude Code's and OpenClaude's only: `activity` tells the
+agent, at the next prompt, about the last turn's shell output over 20 KB. Neither asks you. It is advisory, so the rule
 stays outside the hook-pinned ids. `--no-context-gate` stops both halves; `--exclude-rules process.3`
 takes out the text and leaves the hook on. See [Hooks](hooks.md) and [Exclusions](exclusions.md).
 

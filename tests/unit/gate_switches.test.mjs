@@ -56,9 +56,8 @@ const agentLines = (dir) => fs.readFileSync(path.join(dir, 'AGENT.md'), 'utf8').
 // `-gate` / ` gate:` spelling alone (`--no-test-note`), so the filters below read every switch.
 // `ownBranchPass` is the seventh (2026-11-13): off is STRICT consent, so its flag is
 // `--strict-consent`, not a `--no-*` disarm, and the filter names it on its own.
-// `contextGate` is the eighth (2026-12-19), Context Economy's hook on Claude and OpenClaude: its
-// flag `--no-context-gate` matches the filter, and no OpenCode plugin reads its marker (cell 4 has
-// no half for it: the OpenCode side is a later change).
+// `contextGate` is the eighth (2026-12-19), Context Economy's hook: its flag `--no-context-gate`
+// matches the filter, and the OpenCode guard reads its marker (the context gate cell below).
 const ARMED = { secretsGate: true, doneGate: true, deletionGate: true, ownershipGate: true, externalGate: true, testNote: true,
   ownBranchPass: true, contextGate: true };
 const MARKER_RE = /^(Secrets gate|Done gate|Deletion gate|Ownership gate|External gate|Test note|Own-branch pass|Context gate):/;
@@ -296,11 +295,12 @@ test('the hook commands carry --no-secrets-gate / --no-done-gate only when off',
       // Claude's Skill|Agent|Task|Read tool-gate judges no write, so neither flag belongs there.
       assert.ok(cmds(host, { externalGate: false, testNote: false }).filter((c) => c.matcher === CLAUDE_COUNTER_MATCHER)
         .every((c) => !/--no-(external-gate|test-note)/.test(c.command)), `${host}: the counter got a flag`);
-      // The context gate rides the two verbs that carry it, on Claude and OpenClaude only: the
-      // counter's tool-gate (its Read) and activity (the shell note), before activity's `|| exit 0`.
+      // The context gate rides the verbs that carry it: on Claude and OpenClaude the counter's
+      // tool-gate (its Read) and activity (the shell note), before activity's `|| exit 0`; on Bob the
+      // fused tool-gate alone, which judges its `read_file` (Bob's activity makes no note).
       assert.deepEqual(carrying({}, '--no-context-gate'), [], `${host}: armed grew the context flag`);
       assert.deepEqual(carrying({ contextGate: false }, '--no-context-gate'),
-        host === 'bob' ? [] : ['activity', 'tool-gate'], `${host}: context`);
+        host === 'bob' ? ['tool-gate'] : ['activity', 'tool-gate'], `${host}: context`);
       if (host !== 'bob') {
         const ctx = cmds(host, { contextGate: false });
         assert.ok(ctx.filter((c) => / activity /.test(c.command)).every((c) => / --no-context-gate \|\| exit 0$/.test(c.command)),
@@ -387,6 +387,44 @@ test('the OpenCode guard drops the ownership gate when the carrier says `Ownersh
     const off = await pluginAt(path.join(sb.path, 'off'), 'geneseed-guard.js', '\nOwnership gate: off');
     assert.equal(await first(armed), true, 'the armed guard let the first write of an application through');
     assert.equal(await first(off), false, 'the disarmed guard still refused the first write');
+  } finally {
+    process.stderr.write = err;
+    sb.cleanup();
+  }
+});
+
+// `--no-context-gate` on OpenCode: the guard's "context" gate, the read half (js/hosts/read-size.mjs).
+// One fixture, armed and off: a whole `read` of a big text file, in V1's key (`filePath`) and V2's
+// (`path`), is refused only by the armed guard, and its reason names `offset`/`limit`. A ranged read,
+// a small file and an image pass on both.
+test('the OpenCode guard refuses a whole read of a big file, and drops it when the carrier says `Context gate: off`', async () => {
+  const sb = makeSandbox('gsctxguard-');
+  const err = process.stderr.write;
+  process.stderr.write = () => true;
+  try {
+    const work = path.join(sb.path, 'work');
+    fs.mkdirSync(work, { recursive: true });
+    const big = path.join(work, 'big.txt');
+    fs.writeFileSync(big, 'x'.repeat(60 * 1024));
+    fs.writeFileSync(path.join(work, 'small.txt'), 'x');
+    fs.writeFileSync(path.join(work, 'shot.png'), 'x'.repeat(60 * 1024));
+    const reason = async (mod, args) => {
+      const hooks = await mod.default.server({ worktree: work, directory: work });
+      try { await hooks['tool.execute.before']({ tool: 'read' }, { args }); return null; } catch (e) {
+        if (String(e?.message || '').startsWith('[geneseed-guard]')) return String(e.message);
+        throw e;
+      }
+    };
+    const armed = await pluginAt(path.join(sb.path, 'armed'), 'geneseed-guard.js', '');
+    const off = await pluginAt(path.join(sb.path, 'off'), 'geneseed-guard.js', '\nContext gate: off');
+    for (const args of [{ filePath: big }, { path: big }, { path: 'big.txt' }]) {
+      assert.match(await reason(armed, args) ?? '', /big\.txt is 60 KB, and this read has no offset or limit,.*call read again with limit set/,
+        `armed guard let ${JSON.stringify(args)} through`);
+      assert.equal(await reason(off, args), null, `disarmed guard still refused ${JSON.stringify(args)}`);
+    }
+    for (const args of [{ path: big, limit: 80 }, { filePath: big, offset: 10 }, { path: path.join(work, 'small.txt') }, { path: path.join(work, 'shot.png') }]) {
+      assert.equal(await reason(armed, args), null, `armed guard refused ${JSON.stringify(args)}`);
+    }
   } finally {
     process.stderr.write = err;
     sb.cleanup();

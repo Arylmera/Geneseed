@@ -265,12 +265,13 @@ const BOB_ONCE = ' On Bob this block is one-time, not final: the same write pass
 /**
  * Refuse, and record it, for a gate whose reason the AGENT must read (`denyDecision`), not a
  * prompt for the user. Not `ask`: the ownership rule is not in `BLOCK_RULES`, so on Bob `ask`
- * would warn and let the call through. Bob: exit 2 with `BOB_ONCE`, never `BOB_FINAL`.
+ * would warn and let the call through. Bob: exit 2 with `bobTail`, `BOB_ONCE` unless the caller
+ * names its own (the context gate names none: its reason says the way on), never `BOB_FINAL`.
  */
-function deny(args, verb, rule, reason) {
+function deny(args, verb, rule, reason, bobTail = BOB_ONCE) {
   ledger(args && args.root, verb, rule, { ...CALL });
   if (HOST === 'bob') {
-    err(`[geneseed] BLOCKED: ${reason}${BOB_ONCE}\n`);
+    err(`[geneseed] BLOCKED: ${reason}${bobTail}\n`);
     return BOB_DENY_EXIT;
   }
   out(HOST === 'antigravity' ? agDecision('deny', reason) : denyDecision(reason));
