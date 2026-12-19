@@ -314,6 +314,7 @@ function GateRow({ gate }) {
       <span className="act-what">
         <span className="act-row-title">{gate.title}</span>
         <span className="dim act-xs">{gate.split || 'Gate ledger'}</span>
+        {gate.why && <span className="dim act-xs">{gate.why}</span>}
       </span>
       <span className="act-dur-none" aria-hidden="true" />
       <span className="badge warn">{gate.split === undefined ? 'asked' : 'gates'}</span>
@@ -424,7 +425,14 @@ export default function Activity() {
 
   const jobs = jobsQ.data?.jobs || []
   const rules = gateRows(gatesQ.data, lawsQ.data)
-  const groups = feedDays(jobs, rules, gatesQ.data?.days, Date.now(), gatesQ.data?.classes)
+  const groups = feedDays(
+    jobs,
+    rules,
+    gatesQ.data?.days,
+    Date.now(),
+    gatesQ.data?.classes,
+    gatesQ.data?.done,
+  )
     .map((g) => ({ ...g, runs: showRuns ? g.runs : [], gate: showGates ? g.gate : null }))
     .filter((g) => g.runs.length || g.gate)
   const longest = Math.max(0, ...jobs.map((j) => j.duration || 0))

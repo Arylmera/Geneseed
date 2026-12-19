@@ -56,6 +56,37 @@ export const GATE_CLASSES = [
 ];
 const LABEL = new Map(GATE_CLASSES);
 
+/**
+ * Why a done-gate stop's owed checks did not count: the `why` classes a `done-gate`,
+ * `done-gate-pending` or `done-gate-cap` line records (since 6.9.0), in the order the console
+ * lists them, with the short words a person reads (the 6.9.0 changelog's). The hook's own text for
+ * each class is `NOT_COUNTED` (js/hosts/done-checks.mjs), an instruction to the agent; this module
+ * imports no hook module, so the two key sets are held equal by tests/unit/gates_api.test.mjs.
+ * @type {Array<[string, string]>}
+ */
+export const DONE_WHY = [
+  ['stale', 'ran before the last edit'],
+  ['masked', 'exit code masked'],
+  ['piped', 'piped'],
+  ['skipped', 'ran with a flag that skips the tests'],
+  ['pending', 'still running in the background'],
+  ['failed', 'ran and failed'],
+  ['never', 'never ran'],
+];
+/** The ledger verbs that carry `why`: the done gate's stops. */
+export const DONE_VERBS = new Set(['done-gate', 'done-gate-pending', 'done-gate-cap']);
+
+/**
+ * A done-gate record's reasons, or null: a record of another verb, or an older line with no list
+ * (the ledger is a plain file, so a `why` that is not a list of strings counts as none).
+ * @returns {string[] | null}
+ */
+export function doneWhy(entry) {
+  if (!entry || !DONE_VERBS.has(entry.verb) || !Array.isArray(entry.why)) return null;
+  const why = [...new Set(entry.why.filter((w) => typeof w === 'string' && w))];
+  return why.length ? why : null;
+}
+
 const ASK_VERBS = new Set(['git-gate', 'rule-gate', 'tool-gate']);
 /** The rules `deny()` records: the agent was refused, nobody was asked. */
 const DENY_RULES = new Set(['relay', 'ownership']);

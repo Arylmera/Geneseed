@@ -152,6 +152,32 @@ describe('feedDays()', () => {
     })
   })
 
+  // The done gate's reasons (/api/gates `done`): the day's line names the stops that recorded a
+  // `why`, then each reason with its count, busiest first (server order on a tie). One stop can
+  // owe two reasons, so they may sum past the stops. A day whose stops recorded no `why` (a ledger
+  // from before 6.9.0, or an older daemon with no `done`) gets no line: its gate row is as before.
+  it("names the done gate's reasons with their counts, and adds nothing without them", () => {
+    const classes = [
+      { class: 'sent-back', label: 'sent the agent back', n: 3, per_day: [0, 0, 0, 2, 0, 0, 1] },
+    ]
+    const done = {
+      per_day: [0, 0, 0, 0, 0, 0, 3],
+      why: [
+        { why: 'stale', label: 'ran before the last edit', n: 2, per_day: [0, 0, 0, 0, 0, 0, 2] },
+        { why: 'never', label: 'never ran', n: 1, per_day: [0, 0, 0, 0, 0, 0, 1] },
+      ],
+    }
+    const [fri, tue] = feedDays(jobs, rows, days, NOW, classes, done)
+    expect(fri.gate.why).toBe('done gate 3: ran before the last edit 2, never ran 1')
+    expect(tue.gate).toEqual({ title: 'Persist Insight 2×', n: 2, split: 'sent the agent back 2' })
+    const [older] = feedDays(jobs, rows, days, NOW, classes)
+    expect(older.gate).toEqual({
+      title: 'Deletion Is Deliberate 4×, Persist Insight 1×',
+      n: 5,
+      split: 'sent the agent back 1',
+    })
+  })
+
   it('tolerates a mocked body with no jobs, rules or days', () => {
     expect(feedDays(undefined, undefined, undefined, NOW)).toEqual([])
   })

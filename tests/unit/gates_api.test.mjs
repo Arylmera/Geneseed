@@ -10,8 +10,9 @@ import { fileURLToPath } from 'node:url';
 import { gateDays } from '../../js/web/gates-api.mjs';
 import { gateSummary } from '../../js/inspect/status.mjs';
 import {
-  GATE_CLASSES, gateClass, gateEvents, gateLines, ledgerEntries, parseSince, ruleName,
+  DONE_WHY, GATE_CLASSES, gateClass, gateEvents, gateLines, ledgerEntries, parseSince, ruleName,
 } from '../../js/inspect/gates.mjs';
+import { NOT_COUNTED } from '../../js/hosts/done-checks.mjs';
 import { makeSandbox } from '../helpers/sandbox.mjs';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -55,6 +56,47 @@ test('gate events are counted per rule and per class per day over the last 30 da
       [['asked', 3], ['sent-back', 1], ['blocked', 0], ['ended', 0], ['unknown', 0]]);
     assert.equal(got.classes[1].per_day[29], 1, 'the send-back is today');
   } finally { sb.cleanup(); }
+});
+
+// WHY THE DONE GATE'S CHECKS DID NOT COUNT, per day. Since 6.9.0 a `done-gate`, `done-gate-pending`
+// or `done-gate-cap` line carries `why`: the sorted, de-duplicated classes of every check it owed.
+// `done.per_day` counts the day's done-gate events that carry a `why`; each reason counts the
+// events whose `why` names it, so a stop owing a stale check and a never-run one adds 1 to each,
+// and the reasons can sum past the events (today: 4 events, 5 reasons). Not counted: an older line
+// with no `why` (it renders as before), the advisory (no event), another verb's stray `why`, and a
+// hand-edited `why` that is not a list. A class the table does not know is kept under its own key.
+// Reasons come in DONE_WHY's order, then unknown keys, each with its label.
+test("the done gate's reasons are counted per class per day, and an older line adds none", () => {
+  const sb = makeSandbox('gatewhy-');
+  try {
+    const today = (verb, more) => rec('2026-10-13T09:00:00.000Z', verb, 'law-3', more);
+    const root = install(sb, 'cc', [
+      today('done-gate', { why: ['stale'] }),
+      today('done-gate', { why: ['never', 'stale'] }),
+      today('done-gate-pending', { why: ['pending'] }),
+      today('done-gate-cap', { why: ['frob'] }),
+      today('done-gate'),
+      today('done-gate-advisory', { why: ['never'] }),
+      rec('2026-10-13T09:00:00.000Z', 'git-gate', 'law-1', { why: ['never'] }),
+      rec('2026-10-12T09:00:00.000Z', 'done-gate', 'law-3'),
+      rec('2026-10-12T09:00:00.000Z', 'done-gate-cap', 'law-3', { why: 'never' }),
+    ]);
+    const got = gateDays({ now: Date.parse('2026-10-13T12:00:00Z'), targets: [['claude', 'global', root]] });
+    assert.equal(got.done.per_day[29], 4, 'today');
+    assert.equal(got.done.per_day[28], 0, '12 Oct: no line carries a list of reasons');
+    assert.deepEqual(got.done.why.map((w) => [w.why, w.label, w.n, w.per_day[29]]), [
+      ['stale', 'ran before the last edit', 2, 2],
+      ['pending', 'still running in the background', 1, 1],
+      ['never', 'never ran', 1, 1],
+      ['frob', 'frob', 1, 1],
+    ]);
+  } finally { sb.cleanup(); }
+});
+
+// The console's short labels and the hook's reasons (`NOT_COUNTED`, the words the agent reads)
+// name the same classes: a class added to one and not the other fails here, either way round.
+test('every class the done gate records has a console label, and no label is orphaned', () => {
+  assert.deepEqual(DONE_WHY.map(([k]) => k).sort(), Object.keys(NOT_COUNTED).sort());
 });
 
 // The CLI's half: `status` counts the same ledger. A done-gate block sent the agent back and
