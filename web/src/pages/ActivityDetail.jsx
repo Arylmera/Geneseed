@@ -166,8 +166,9 @@ export default function ActivityDetail({ sid: item }) {
             },
             (e) => {
               if (!alive()) return
-              if (e.status === 404) setGone(true)
-              else setError(e.message)
+              if (e.status === 404) return setGone(true)
+              setError(e.message)
+              throw e // usePoll backs off on a rejection; a 404 ends the poll instead
             },
           ),
     2000,

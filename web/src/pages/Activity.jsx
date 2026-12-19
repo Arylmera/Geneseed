@@ -341,7 +341,7 @@ export default function Activity() {
     writeView(next)
   }
 
-  // 2s is plenty for a glanceable HUD; a failed poll is held (the next tick
+  // 2s is plenty for a glanceable HUD; a failed poll is held (a later tick, backed off,
   // recovers) so a momentary blip doesn't blank the view.
   usePoll(
     (alive) =>
@@ -357,6 +357,7 @@ export default function Activity() {
         },
         (e) => {
           if (alive()) setError(e.message)
+          throw e // usePoll backs off on a rejection
         },
       ),
     2000,

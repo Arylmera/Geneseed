@@ -12,7 +12,10 @@ export function useActiveFactories() {
     (alive) =>
       api.activeFactories().then(
         (d) => alive() && (setData(sameOr(d)), setError(null)),
-        (e) => alive() && setError(e.message),
+        (e) => {
+          if (alive()) setError(e.message)
+          throw e // usePoll backs off on a rejection
+        },
       ),
     POLL_MS,
     [],
