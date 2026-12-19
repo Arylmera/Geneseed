@@ -1077,6 +1077,164 @@ function render(d, limit, topN) {
 }
 
 // ---------------------------------------------------------------------------
+// --baseline: the first-turn context of every session in one project
+// ---------------------------------------------------------------------------
+
+/*
+ * WHY. The default report gives ONE session's start baseline. What the harness weighs from one
+ * version to the next is a series: the exact context of each session's first request, over
+ * every session of the project. A jump in that series, matched against release dates, is the
+ * harness growing; a flat one is a change that cost nothing.
+ *
+ * WHAT MOVES IT BESIDES THE HARNESS, read on this machine's transcripts (2026-12-19, 400
+ * sessions): the model (its tokenizer and its tool set) and the entry point (`cli`,
+ * `claude-desktop`, `orca`, `sdk-cli`, `sdk-ts`: an SDK or `-p` run carries other tools). The
+ * same harness read 25 k on one pair and 120 k on another. So rows are grouped by entry point
+ * and model, and the host version is a column: these are shown, never corrected for.
+ *
+ * WHAT IS SKIPPED, each counted with its reason: a file with no main-thread request, and a first
+ * request with no context at all (a `<synthetic>` reply, the host's own error), and a file whose
+ * first request is another file's (a forked or copied session repeats its source's head: 10 such
+ * groups among those 400). Compaction
+ * needs no filter: it happens later in the same file, and only the head up to the first request
+ * is read. Subagent transcripts live in subfolders and are never listed.
+ */
+const BASELINE_ROWS = 20;
+const BASELINE_HEAD_MAX = 16 * 1024 * 1024;
+
+/** The lines of `file` up to and including the first main-thread request with usage. */
+function firstTurnOf(file) {
+  const out = { file: path.basename(file), ts: null, version: null, entrypoint: null,
+    model: null, context: null, userChars: 0, request: null, skip: null };
+  const text = readTextMaybe(file);
+  if (text === null) { out.skip = 'unreadable'; return out; }
+  const head = text.length > BASELINE_HEAD_MAX ? text.slice(0, BASELINE_HEAD_MAX) : text;
+  for (const rawLine of head.split('\n')) {
+    const line = rawLine.trim();
+    if (!line) continue;
+    const rec = loadJsonMaybe(line);
+    if (!isDict(rec)) continue;
+    out.ts = out.ts || getOr(rec, 'timestamp', null);
+    out.version = out.version || getOr(rec, 'version', null);
+    out.entrypoint = out.entrypoint || getOr(rec, 'entrypoint', null);
+    if (getOr(rec, 'isSidechain', false)) continue;
+    const rtype = getOr(rec, 'type', undefined);
+    if (rtype === 'user' && !getOr(rec, 'isMeta', false)) {
+      // Every typed message before the first request is in it: two queued prompts count twice.
+      const content = getOr(getOr(rec, 'message', {}), 'content', undefined);
+      for (const block of Array.isArray(content) ? content : [content]) {
+        if (isDict(block) && getOr(block, 'type', undefined) === 'tool_result') continue;
+        out.userChars += textLen(typeof block === 'string' ? block : [block]);
+      }
+    } else if (rtype === 'assistant') {
+      const msg = getOr(rec, 'message', {});
+      const usage = getOr(msg, 'usage', null);
+      if (!isDict(usage) || !Object.keys(usage).length) continue;
+      out.model = getOr(msg, 'model', null);
+      out.context = contextSize(usage);
+      const id = getOr(msg, 'id', null);
+      if (id) out.request = `${pyStrOfJson(id)}|${pyStrOfJson(getOr(rec, 'requestId', ''))}`;
+      if (!out.context) out.skip = 'first reply had no context (a host error)';
+      return out;
+    }
+  }
+  out.skip = 'no main-thread request';
+  return out;
+}
+
+/** `sorted(a)[(len(a) - 1) // 2]`: the lower median, an exact recorded value, never an average. */
+const lowerMedian = (sorted) => sorted[(sorted.length - 1) >> 1];
+
+function renderBaseline(host, dir, turns, limit) {
+  const out = [];
+  const kept = turns.filter((t) => !t.skip);
+  const skipped = new Counter();
+  for (const t of turns) if (t.skip) skipped.add(t.skip, 1);
+  out.push(`# Session-start baseline — ${HOST_NAMES[host]}`);
+  out.push('');
+  out.push(`Project transcripts: \`${dir}\` — ${fmt(turns.length)} session(s), `
+    + `${fmt(kept.length)} with a first request.`);
+  out.push('');
+  if (!kept.length) {
+    out.push('*(No session here recorded a first request with usage.)*');
+    out.push('');
+  } else {
+    // Groups, largest first; a tie keeps the order the key was first met.
+    const groups = new Map();
+    for (const t of kept) {
+      const key = `${pyStrOfJson(t.entrypoint ?? '?')} · ${pyStrOfJson(t.model ?? '?')}`;
+      if (!groups.has(key)) groups.set(key, []);
+      groups.get(key).push(t);
+    }
+    out.push('## By entry point and model (exact, first request)');
+    out.push('');
+    out.push('| Entry point · model | Sessions | Floor | Median | Max | Floor session |');
+    out.push('|---|---:|---:|---:|---:|---|');
+    for (const [key, ts] of [...groups.entries()].sort((a, b) => b[1].length - a[1].length)) {
+      const sorted = [...ts].sort((a, b) => a.context - b.context);
+      const sizes = sorted.map((t) => t.context);
+      out.push(`| ${key} | ${fmt(ts.length)} | ${fmt(sizes[0])} | ${fmt(lowerMedian(sizes))} | `
+        + `${fmt(sizes[sizes.length - 1])} | \`${sorted[0].file}\` |`);
+    }
+    out.push('');
+    const recent = [...kept].sort((a, b) => pyStrCmp(String(b.ts ?? ''), String(a.ts ?? '')))
+      .slice(0, BASELINE_ROWS);
+    out.push(`## The ${recent.length} newest sessions`);
+    out.push('');
+    out.push('| Started | Host version | Entry point | Model | First request | % of limit | Harness (est.) |');
+    out.push('|---|---|---|---|---:|---:|---:|');
+    for (const t of recent) {
+      const harness = Math.max(t.context - estTokens(t.userChars), 0);
+      out.push(`| ${String(t.ts ?? '?').slice(0, 16).replace('T', ' ')} | ${pyStrOfJson(t.version ?? '?')} | `
+        + `${pyStrOfJson(t.entrypoint ?? '?')} | ${pyStrOfJson(t.model ?? '?')} | ${fmt(t.context)} | `
+        + `${pct(t.context, limit)} | ${fmt(harness)} |`);
+    }
+    out.push('');
+    out.push('*The first request is exact: system prompt, tool schemas, skill and agent listings, '
+      + 'memory, the context hook\'s files, and the first message. Harness (est.) takes the '
+      + 'typed messages away at ~4 chars/token. The floor is the lightest session of a group; '
+      + 'the median is the steadier figure. A jump between two dates is a harness change only '
+      + 'when the entry point, the model and the host version stayed the same: match it against '
+      + 'the release dates.*');
+    out.push('');
+  }
+  for (const [why, n] of skipped.entries()) {
+    out.push(`> Skipped ${fmt(n)} session(s): ${why}.`);
+    out.push('');
+  }
+  return out.join('\n');
+}
+
+/** The project folder the baseline reads: the transcript's, else the one the report would pick. */
+async function baselineMain(args) {
+  if (args.host === 'opencode') {
+    sysExit('error: --baseline reads Claude-shaped transcripts (claude, bob, openclaude); '
+      + 'OpenCode keeps its sessions in a database this mode does not read yet');
+  }
+  let host = args.host;
+  let file = args.transcript;
+  if (!file) {
+    const hosts = host ? [host] : ['claude', 'bob', 'openclaude'];
+    for (const h of hosts) {
+      const found = claudeShapedFind(h);
+      if (found && (!file || mtime(found) > mtime(file))) { host = h; file = found; }
+    }
+    if (!file) sysExit(`error: no session data found for ${host ? `host '${host}'` : 'claude, bob or openclaude'}`);
+  }
+  host = host || 'claude';
+  const dir = path.dirname(path.resolve(file));
+  const turns = walkTop(dir, (n) => n.endsWith('.jsonl')).sort(comparePaths).map(firstTurnOf);
+  // A request seen once counts once: the first file in path order keeps it.
+  const seen = new Set();
+  for (const t of turns) {
+    if (t.skip || !t.request) continue;
+    if (seen.has(t.request)) t.skip = "a copy of another session's first request (a fork)";
+    seen.add(t.request);
+  }
+  pyPrint(renderBaseline(host, dir, turns, args.limit));
+}
+
+// ---------------------------------------------------------------------------
 // The argument parser
 // ---------------------------------------------------------------------------
 
@@ -1089,6 +1247,7 @@ const OPTIONS = [
   ['--session SESSION', 'explicit session id (opencode)'],
   ['--limit LIMIT', 'context window limit for % columns (default 200000)'],
   ['--top TOP', 'how many heaviest single items to list (default 5)'],
+  ['--baseline', "the first-turn context of every session in this project, not one session's report"],
 ];
 
 /**
@@ -1105,7 +1264,7 @@ function usage() {
   const pad = ' '.repeat(head.length);
   return [`${head}[-h] [--host {${HOST_CHOICES.join(',')}}]`,
     `${pad}[--transcript TRANSCRIPT] [--session SESSION]`,
-    `${pad}[--limit LIMIT] [--top TOP]`].join('\n');
+    `${pad}[--limit LIMIT] [--top TOP] [--baseline]`].join('\n');
 }
 
 function helpText() {
@@ -1127,7 +1286,7 @@ function argError(msg) {
 }
 
 function parseArgs(argv) {
-  const args = { host: null, transcript: null, session: null, limit: 200000, top: 5 };
+  const args = { host: null, transcript: null, session: null, limit: 200000, top: 5, baseline: false };
   const takesValue = new Set(['--host', '--transcript', '--session', '--limit', '--top']);
   for (let i = 0; i < argv.length; i += 1) {
     let name = argv[i];
@@ -1136,6 +1295,7 @@ function parseArgs(argv) {
       pyPrint(helpText());
       process.exit(0);
     }
+    if (name === '--baseline') { args.baseline = true; continue; }
     const eq = name.indexOf('=');
     if (eq > 0 && name.startsWith('--')) {
       value = name.slice(eq + 1);
@@ -1171,6 +1331,7 @@ function parseArgs(argv) {
 
 async function main() {
   const args = parseArgs(process.argv.slice(2));
+  if (args.baseline) { await baselineMain(args); return; }
   const [host, found] = await detect(args.host, args.transcript, args.session);
   pyPrint(render(await load(host, found), args.limit, args.top));
 }
