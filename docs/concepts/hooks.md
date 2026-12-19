@@ -158,7 +158,7 @@ What happens when a gate cannot decide, where the hooks are written, and the one
 
 ## The change report
 
-Shell is not a boundary. The gates read only parsed forms of a command, and the host's own command permission is the backstop for the rest. So Geneseed also checks afterwards: at session start it records each store file's size and modified time (`user-rules.md`, `user-rules.draft.md`, `PROFILE.md`, the wiki manifest, `memory/**/*.md`, and the project's own `user-rules.md` and `user-rules.draft.md` at the session's git root), and at the end of each turn it compares. A change outside this session's approved writes is told to you once, and `geneseed status` shows a `changes` row for seven days. **The report detects a change. It does not prevent one.**
+Shell is not a boundary. The gates read only parsed forms of a command, and the host's own command permission is the backstop for the rest. So Geneseed also checks afterwards: at session start it records each store file's size and modified time (`user-rules.md`, `user-rules.draft.md`, `PROFILE.md`, the wiki manifest, `memory/**/*.md`, and the project's own `user-rules.md` and `user-rules.draft.md` at the session's git root), and at the end of each turn it compares. A change outside this session's approved writes is told to you once, and `geneseed status` shows a `changes` row for seven days, as does the web console's Overview, under *Needs you*. **The report detects a change. It does not prevent one.**
 
 | Host | Baseline | Approved means | You see |
 | --- | --- | --- | --- |

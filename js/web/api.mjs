@@ -11,7 +11,9 @@
 import { mkdirSync, readdirSync, statSync } from 'node:fs';
 import path from 'node:path';
 
-import { CONFIG, CREDIT_RE, ROOT, SRC, THEMES, discoverNames, loadKits, makeCfg, upstreamOf } from '../build/source.mjs';
+import {
+  CONFIG, CONTEXT_WINDOW_HOSTS, CREDIT_RE, ROOT, SRC, THEMES, discoverNames, loadKits, makeCfg, upstreamOf,
+} from '../build/source.mjs';
 import { readVersion, sourceFingerprint } from '../build/version.mjs';
 import { sourceReleaseVersion } from '../hosts/opencode.mjs';
 import { alwaysOnCost } from '../inspect/cost.mjs';
@@ -22,6 +24,7 @@ import { excludesSnapshot } from '../hosts/excludes.mjs';
 import { sessionStartSize } from '../hosts/hooks-context.mjs';
 import { CARRIERS, CLAUDE_STYLE, GLOBAL_MANIFEST, VERSION_MARKER } from '../hosts/hosts.mjs';
 import { factCount } from '../hosts/memory-files.mjs';
+import { RULE_FILE_RE, lastStoreReport } from '../hosts/store-watch.mjs';
 import { autostartState } from '../hosts/shim.mjs';
 import {
   footprintOfDir, gatesOfDir, installedDefaults, installState, installTargets, leftoversOf, modeOfDir,
@@ -39,7 +42,7 @@ import { writeTextAtomic } from '../lib/fs.mjs';
 import { dget } from '../lib/json.mjs';
 import { sharedPaths } from '../lib/machine-dir.mjs';
 import { comparePaths } from '../lib/paths.mjs';
-import { pinCountOf } from './model-catalog.mjs';
+import { MODEL_HOSTS, pinCountOf } from './model-catalog.mjs';
 import {
   configItems, deployed, fleetCounts, installCounts, memoryDir, memoryItems, notebookItems, orSkip, tierOf, wikiItems,
 } from './catalog.mjs';
@@ -258,6 +261,10 @@ export function apiInstalls(state) {
       leftovers: leftoversOf(root, host, scope),
       // The agents of this install that carry their own model pin: the Installs panel's line to the Models page.
       pins: installState(root, host, scope) === 'absent' ? 0 : pinCountOf(viewCfg(host, scope, root)),
+      // What the host takes, from the server's own tables, so the panel keeps no host list: a
+      // Models line (`MODEL_HOSTS`, the hosts `/api/agent-models` routes) and a context-window
+      // pick (`CONTEXT_WINDOW_HOSTS`).
+      caps: { models: MODEL_HOSTS.includes(host), contextWindow: CONTEXT_WINDOW_HOSTS.includes(host) },
       // OpenCode only: the bash gates a `--prune-gates` rebuild would take out (`strandedGatesOf`).
       strandedGates: strandedGatesOf(root, host, scope),
       // The install a request naming none reads (`defaultView`): the console's pickers start on it.
@@ -526,6 +533,11 @@ export function memoCounts(base, fleet, now = Date.now()) {
  * A pinned view runs no doctor: its one reader wants its `install`, and a cold run blocks the request
  * for seconds. It serves the verdict it holds, or null.
  */
+/** The store-watch report as the Overview reads it: the report, and whether a rule file changed. */
+function storeReportView(report) {
+  return report ? { ...report, rules: report.files.some((f) => RULE_FILE_RE.test(String(f))) } : null;
+}
+
 export function apiOverview(state, counts = machineCounts(state, [{ install: null, state }])) {
   let diff = null;
   if (deployed(state)) {
@@ -595,6 +607,10 @@ export function apiOverview(state, counts = machineCounts(state, [{ install: nul
     // an unreadable config, and a console confidently displaying 0.0.0 is worse than one that
     // shows nothing.
     version: releaseLabel(),
+    // The last store-watch report (`{ at, host, files }`, within its 7-day window), the one
+    // `geneseed status` shows as `changes`; null with none. The Overview's Needs-you row. `rules`:
+    // a rule file is among them, so the row links to Rules rather than Memory.
+    store_report: storeReportView(lastStoreReport()),
   };
 }
 

@@ -213,9 +213,13 @@ const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`
 // into ONE line, busiest rule first: the ledger keeps counts per day, not each event. With
 // `classes` (the server's split), the day's sum names each class, and the line says no "asked":
 // a done-gate send-back asked nobody. Without it (an older server), every event reads as an ask.
-export function feedDays(jobs, rows, days, now = Date.now(), classes = null) {
+// With `done` (/api/gates' reasons the done gate's checks did not count), a day whose stops
+// recorded a `why` gets `gate.why`: "done gate 3: ran before the last edit 2, never ran 1", the
+// stops then each reason, busiest first. A stop may owe two reasons, so they can sum past it. A
+// day with no such stop (a ledger from before 6.9.0, or no `done`) has no `why`, as before.
+export function feedDays(jobs, rows, days, now = Date.now(), classes = null, done = null) {
   const by = {}
-  const day = (key) => (by[key] ||= { key, runs: [], asks: [], split: [] })
+  const day = (key) => (by[key] ||= { key, runs: [], asks: [], split: [], why: null })
   for (const j of newestJobs(jobs, (jobs || []).length)) {
     if (Number.isFinite(j.started)) day(dayKey(j.started * 1000)).runs.push(j)
   }
@@ -223,10 +227,17 @@ export function feedDays(jobs, rows, days, now = Date.now(), classes = null) {
     for (const r of rows || []) if (r.per_day?.[i] > 0) day(key).asks.push([r.name, r.per_day[i]])
     for (const c of classes || [])
       if (c.per_day?.[i] > 0) day(key).split.push([c.label, c.per_day[i]])
+    const stops = done?.per_day?.[i] || 0
+    const why = (done?.why || [])
+      .filter((w) => w.per_day?.[i] > 0)
+      .sort((a, b) => b.per_day[i] - a.per_day[i])
+    if (stops && why.length)
+      day(key).why =
+        `done gate ${stops}: ${why.map((w) => `${w.label} ${w.per_day[i]}`).join(', ')}`
   })
   return Object.values(by)
     .sort((a, b) => (a.key < b.key ? 1 : -1))
-    .map(({ key, runs, asks, split }) => {
+    .map(({ key, runs, asks, split, why }) => {
       asks.sort((a, b) => b[1] - a[1])
       const n = asks.reduce((s, a) => s + a[1], 0)
       const verb = classes ? '' : ' asked'
@@ -241,7 +252,9 @@ export function feedDays(jobs, rows, days, now = Date.now(), classes = null) {
         title: dayLabel(key, now),
         sum: sum.filter(Boolean).join(' · '),
         runs,
-        gate: n ? { title, n, ...(classes ? { split: splitLine } : {}) } : null,
+        gate: n
+          ? { title, n, ...(classes ? { split: splitLine } : {}), ...(why ? { why } : {}) }
+          : null,
       }
     })
 }

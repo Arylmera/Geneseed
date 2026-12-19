@@ -217,9 +217,10 @@ const autostart = (action) => post('/api/autostart', { action })
 // payload's `kind` decides how the frontend renders it (markdown, concept, map,
 // cli, glossary, about) — the server's docs-page endpoint sets it.
 
-// `harness` (a host id: 'opencode' | 'claude' | 'openclaude' | 'bob') filters the
-// menu and strips the other hosts' inline blocks server-side. Omitted → server
-// uses the installed default.
+// `harness` (a host id, one of lib/hosts.js HOSTS: 'opencode' | 'claude' | 'bob' | 'openclaude' |
+// 'antigravity', or 'all' for every host's pages) filters the menu and strips the other hosts'
+// inline blocks server-side.
+// Omitted → server uses the installed default.
 const hq = (harness) => (harness ? `?harness=${encodeURIComponent(harness)}` : '')
 
 const docs = (harness, install) => getIn(`/api/docs${hq(harness)}`, install)

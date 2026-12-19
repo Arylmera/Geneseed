@@ -859,6 +859,14 @@ export const CONTEXT_WINDOWS = Object.freeze({
 });
 export const DEFAULT_CONTEXT_WINDOW = '200k';
 /**
+ * The hosts whose install offers a `--context-window` pick in the console (`/api/installs` serves
+ * it per row as `caps.contextWindow`). Claude Code takes the listing keys above; it, OpenCode and
+ * OpenClaude size their relay ceiling by the window (js/hosts/hooks-relay.mjs). Bob reads no
+ * window. Antigravity's carrier can hold the line, and `windowOfRoot` reads it there, but the
+ * console has never offered it the pick: whether it should is an open question, not a defect.
+ */
+export const CONTEXT_WINDOW_HOSTS = Object.freeze(['claude', 'opencode', 'openclaude']);
+/**
  * The smart zone of each `--context-window`: how full a context may get before the agent hands
  * off, and the size a plan slice or a worker's ticket aims to stay under (`{{SMART_ZONE}}`, in
  * the handoff and plan skills). Its own table, NOT a key of `CONTEXT_WINDOWS`: every key there is

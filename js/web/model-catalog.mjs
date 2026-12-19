@@ -28,6 +28,13 @@ import { isDict, isTruthy } from '../lib/json.mjs';
 import { loadJsonObject } from '../hosts/settings-core.mjs';
 import { loadAgentOverrides } from '../hosts/native.mjs';
 
+/**
+ * The hosts whose agents take a model or a tier route: every host but Bob, which takes no model.
+ * The one list: `/api/agent-models` routes these (`agent-models-api.mjs`), and `/api/installs`
+ * serves it per row as `caps.models`, so the Installs panel's Models line follows it.
+ */
+export const MODEL_HOSTS = Object.freeze(['claude', 'opencode', 'openclaude', 'antigravity']);
+
 /** How many agents of the install at `dir` carry a model pin: the Installs panel's one-line summary. */
 export function pinCountOf(dir) {
   return Object.values(loadAgentOverrides(dir, () => {})).filter((e) => isDict(e) && isTruthy(e.model)).length;

@@ -27,7 +27,8 @@ export function Needs({ rows, pending, partial, onRetry, onAction, onRebuild }) 
           {rows.map((n) => (
             <li key={n.id} className={n.sugg ? 'sugg' : ''}>
               <span className={`tag ${n.tone}`}>{n.tag}</span>
-              <span className="needs-what">
+              {/* `tip`: a row's full list, too long for its line (the store-watch report's files). */}
+              <span className="needs-what" title={n.tip}>
                 <b>{n.title}</b>
                 {n.detail ? <span className="dim"> · {n.detail}</span> : null}
               </span>

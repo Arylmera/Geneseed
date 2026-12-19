@@ -409,6 +409,43 @@ describe('Activity page: Today strip and feed', () => {
     expect(feed.queryAllByText('asked')).toEqual([])
   })
 
+  // The done gate's reasons (/api/gates `done`) add one line to the day's gate row in the feed:
+  // the stops, then each reason with its count. A payload with no `done` (a ledger from before
+  // 6.9.0, or an older daemon) shows the row as before, with no such line.
+  it('names why the done gate did not count the checks, and nothing without the reasons', async () => {
+    const per = new Array(30).fill(0)
+    per[29] = 4
+    const at = (n) => Object.assign(new Array(30).fill(0), { 29: n })
+    const gates = (more) => ({
+      days: utcDays(30),
+      rules: [{ rule: 'law-3', n: 4, per_day: per }],
+      classes: [{ class: 'sent-back', label: 'sent the agent back', n: 4, per_day: per }],
+      ...more,
+    })
+    const done = {
+      per_day: at(4),
+      why: [
+        { why: 'never', label: 'never ran', n: 1, per_day: at(1) },
+        { why: 'stale', label: 'ran before the last edit', n: 3, per_day: at(3) },
+      ],
+    }
+    const base = fixture()
+    const serve = (body) =>
+      vi.fn((url, opts) => (url === '/api/gates' ? Promise.resolve(okResp(body)) : base(url, opts)))
+    global.fetch = serve(gates({ done }))
+    const { unmount } = render(<Activity />)
+    await screen.findAllByRole('img', { name: /^Took / })
+    expect(
+      within(region('Feed')).getByText('done gate 4: ran before the last edit 3, never ran 1'),
+    ).toBeTruthy()
+    unmount()
+    global.fetch = serve(gates({}))
+    render(<Activity />)
+    await screen.findAllByRole('img', { name: /^Took / })
+    expect(within(region('Feed')).getByText('sent the agent back 4')).toBeTruthy()
+    expect(within(region('Feed')).queryByText(/^done gate/)).toBeNull()
+  })
+
   it('says "gate asks", never "block", in the strip and the feed', async () => {
     global.fetch = fixture()
     render(<Activity />)

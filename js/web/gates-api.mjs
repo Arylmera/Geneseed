@@ -8,12 +8,17 @@
  * `gateSummary` keeps its count-only shape for the CLI's status panel.
  *
  * `{ days: ['YYYY-MM-DD' × 30], rules: [{ rule, n, per_day[30], by_class }],
- *    classes: [{ class, label, n, per_day[30] }] }`, busiest rule first, classes in
+ *    classes: [{ class, label, n, per_day[30] }],
+ *    done: { per_day[30], why: [{ why, label, n, per_day[30] }] } }`, busiest rule first, classes in
  * `GATE_CLASSES` order. `by_class` counts a rule's records per class, so a reader can tell the
- * done gate's sends-back from a question to the user. Garbage lines are skipped; nothing here
+ * done gate's sends-back from a question to the user. `done` says why the done gate's checks did
+ * not count (`doneWhy`): `per_day` counts its stops that record a `why`, and each reason the stops
+ * that name it, so one stop can add to several reasons. Reasons with no stop are left out; they
+ * come in `DONE_WHY` order, then a class it does not know, under its own key. An older line with no
+ * `why` adds to neither, so a ledger from before 6.9.0 has no reason to show. Garbage lines are skipped; nothing here
  * writes (the writers already trim at 1000 lines).
  */
-import { GATE_CLASSES, gateClass, ledgerEntries, zeroClasses } from '../inspect/gates.mjs';
+import { DONE_WHY, GATE_CLASSES, doneWhy, gateClass, ledgerEntries, zeroClasses } from '../inspect/gates.mjs';
 import { installTargets } from '../hosts/installs.mjs';
 import { activeInstalls, lastDays } from './api.mjs';
 
@@ -24,6 +29,8 @@ export function gateDays({ now = Date.now(), targets = installTargets() } = {}) 
   const index = new Map(days.map((d, i) => [d, i]));
   const by = new Map();
   const perClass = new Map(GATE_CLASSES.map(([k]) => [k, new Array(WINDOW).fill(0)]));
+  const donePerDay = new Array(WINDOW).fill(0);
+  const perWhy = new Map(DONE_WHY.map(([k]) => [k, new Array(WINDOW).fill(0)]));
   for (const [host, , , dir] of activeInstalls(targets)) {
     for (const e of ledgerEntries(dir)) {
       const i = typeof e.ts === 'string' ? index.get(e.ts.slice(0, 10)) : undefined;
@@ -36,8 +43,16 @@ export function gateDays({ now = Date.now(), targets = installTargets() } = {}) 
       row.by_class[cls] += 1;
       by.set(e.rule, row);
       perClass.get(cls)[i] += 1;
+      const why = doneWhy(e);
+      if (!why) continue;
+      donePerDay[i] += 1;
+      for (const w of why) {
+        if (!perWhy.has(w)) perWhy.set(w, new Array(WINDOW).fill(0));
+        perWhy.get(w)[i] += 1;
+      }
     }
   }
+  const whyLabel = new Map(DONE_WHY);
   return {
     days,
     rules: [...by.values()].sort((a, b) => b.n - a.n || a.rule.localeCompare(b.rule)),
@@ -45,6 +60,12 @@ export function gateDays({ now = Date.now(), targets = installTargets() } = {}) 
       const per = perClass.get(k);
       return { class: k, label, n: per.reduce((s, x) => s + x, 0), per_day: per };
     }),
+    done: {
+      per_day: donePerDay,
+      why: [...perWhy]
+        .map(([w, per]) => ({ why: w, label: whyLabel.get(w) ?? w, n: per.reduce((s, x) => s + x, 0), per_day: per }))
+        .filter((r) => r.n > 0),
+    },
   };
 }
 

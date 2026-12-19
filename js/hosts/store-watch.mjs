@@ -50,8 +50,9 @@ const OWN_LOG = '.own-writes.json';
 const OWN_LOG_CAP = 2000;
 const STALE_MS = 7 * 24 * 60 * 60 * 1000;
 const NAMES_SHOWN = 5;
-// The coined rule-file names, at the end of a `normcase`d path (lower case on Windows).
-const RULE_FILE_RE = /[\\/]user-rules(?:\.draft)?\.md$/i;
+// The coined rule-file names, at the end of a `normcase`d path (lower case on Windows). The web
+// console's Overview reads it too, to link a report to Rules or Memory (`apiOverview`).
+export const RULE_FILE_RE = /[\\/]user-rules(?:\.draft)?\.md$/i;
 
 /** The store files under one home, as `path -> "size:mtime"`. The guard's `storeScan` is its twin. */
 export function storeScan(home, found = {}) {

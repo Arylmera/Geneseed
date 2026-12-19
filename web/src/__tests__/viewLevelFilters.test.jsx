@@ -130,7 +130,14 @@ describe('view level filters the surfaces', () => {
   // Essentials keeps the two picks a newcomer weighs (how big, how chatty); the voice, the
   // mode, loop trust and the context window wait for Standard.
   it('install panel shows only Footprint and Posture at Essentials', () => {
-    const inst = { id: 'c', host: 'claude', scope: 'global', state: 'active', path: '/c' }
+    const inst = {
+      id: 'c',
+      host: 'claude',
+      scope: 'global',
+      state: 'active',
+      path: '/c',
+      caps: { models: true, contextWindow: true },
+    }
     const choice = {
       theme: 'imperial',
       footprint: 'lean',

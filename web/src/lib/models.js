@@ -1,9 +1,6 @@
 // The Models page's pure parts: what a model id means on the page, and the picker's groups.
 // The server (js/web/model-catalog.mjs) lists `models` and `groups`; nothing here reaches a key.
 
-/** The hosts that take a per-agent model: every host but Bob. */
-export const MODEL_HOSTS = ['claude', 'opencode', 'openclaude']
-
 /** Why an agent runs on its model, in words. `routing` is the install's recorded `--tiers`. */
 export function becauseOf(from, routing) {
   if (from === 'pin') return 'pin'

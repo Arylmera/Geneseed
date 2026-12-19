@@ -44,6 +44,26 @@ test('an install row carries its identity and its state per scope', () => {
   });
 });
 
+// What each host takes, served per row so the console keeps no host list of its own. Every host
+// but Bob takes a model (Bob takes none; Antigravity routes its tiers like the others), and the
+// context-window pick is offered on Claude Code, OpenCode and OpenClaude only: Bob reads no
+// window, and Antigravity has never had the pick. The global rows list every host, so all five
+// are checked here.
+test('an install row says what its host takes: a model, a context-window pick', () => {
+  withGlobalRoot(({ root }) => {
+    seedGlobal(root);
+    const caps = Object.fromEntries(apiInstalls(neutral()).installs
+      .filter((r) => r.scope === 'global').map((r) => [r.host, r.caps]));
+    assert.deepEqual(caps, {
+      claude: { models: true, contextWindow: true },
+      opencode: { models: true, contextWindow: true },
+      openclaude: { models: true, contextWindow: true },
+      antigravity: { models: true, contextWindow: false },
+      bob: { models: false, contextWindow: false },
+    });
+  });
+});
+
 test('deactivate then reactivate restores the exact bytes', () => {
   withGlobalRoot(({ root }) => {
     seedGlobal(root);

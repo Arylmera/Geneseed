@@ -201,6 +201,12 @@ The Loaded every turn card also shows the session-start hook output against its 
 largest. It turns amber at 85% of the budget or whenever content was cut, and Needs you adds one
 suggestion at the same point.
 
+Needs you also shows the [change report](concepts/hooks.md#the-change-report) that `geneseed
+status` shows as `changes`: one problem row, "N rule or memory files changed outside a session's
+approved writes", with the day of the last report. It links to Rules when a rule file is among
+them, else to Memory, and its tooltip lists every file. With no report in the last seven days
+there is no row.
+
 A row's details draw the skill list against its own ceiling (`SKILL_LISTING_CEILING`,
 `js/inspect/cost.mjs`) under the cost breakdown, as the row draws the root file against its
 ceiling: a bar, then `part / ceiling · share`, red past 100%. Only a Claude Code install has that
@@ -500,6 +506,11 @@ A hidden part is not off. It keeps working, and a link, a bookmark or a search r
   you) fold into chips, the largest first; the last standing shelf never folds. **Pink blossom** repaints the crowns pink, nothing more.
   A session's detail page shows its tree too, live or ended, with the same pad hovers and a
   legend of its turns, context, compactions and sub-agents; an ended session's tree stands still, without the `!`.
+  The **Feed** groups each day's runs and gate events. A day's gate row names its rules and each
+  class (asked you, sent the agent back, …). When the done gate stopped that day, the row also says
+  why the checks did not count, with a count per reason: `done gate 3: ran before the last edit 2,
+  never ran 1`. One stop can owe two reasons, so they can add up to more than the stops. A ledger
+  line written before 6.9.0 records no reason and adds none.
 - **Local edits** (`#/diff`) — the diff between the install its *Install:* picker names and the source: edited /
   added / missing files, and files only behind the source (unedited; a rebuild updates them)
   listed apart under **Behind source**, with per-file expansion and coloured unified-diff lines. Select
