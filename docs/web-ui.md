@@ -320,7 +320,7 @@ A hidden part is not off. It keeps working, and a link, a bookmark or a search r
   like any doctrine change; a Dictate cannot be excluded, so its cell is locked, with the reason.
   *Hook gate* is the hook's switch: Rules I, III, IV and VIII (the secrets gate, the done gate,
   the deletion gate and the test note: `--no-secrets-gate`, `--no-done-gate`,
-  `--no-deletion-gate`, `--no-test-note`) and doctrine rigor 5 (`--no-external-gate`). Flipping
+  `--no-deletion-gate`, `--no-test-note`), doctrine rigor 5 (`--no-external-gate`) and doctrine process 3 (`--no-context-gate`). Flipping
   one asks, then rebuilds the install once; *Enforced by* reads *Gate off* while one is off. A
   hook with no switch shows a locked cell: process 5 reads *with text*, because excluding it
   drops its commit/push ask (`--no-consent`), and so do process 1 (`--no-rule-store`) and ops 2

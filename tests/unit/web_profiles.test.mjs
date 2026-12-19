@@ -117,7 +117,7 @@ test('a project preview names the global install that keeps running beside it (D
     assert.equal(r.preview.project, resolvePath(sb.path));
     const claude = r.preview.rows.find((x) => x.host === 'claude');
     assert.deepEqual([claude.state, claude.changes], ['absent', []]);
-    assert.deepEqual(claude.layering, { root: cfg, gates: ['Secrets gate', 'External gate', 'Test note'] });
+    assert.deepEqual(claude.layering, { root: cfg, gates: ['Secrets gate', 'External gate', 'Test note', 'Context gate'] });
     assert.equal(r.preview.rows.find((x) => x.host === 'opencode').layering, null);
     const bad = apiProfiles(st, `/api/profiles?profile=starter&project=${encodeURIComponent(path.join(sb.path, 'no'))}`,
       { src: { personalDir: personal }, tools: ALL });

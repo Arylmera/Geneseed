@@ -122,6 +122,7 @@ const BARE_FLAGS = [
   ['--no-external-gate', 'noExternalGate'],
   ['--no-test-note', 'noTestNote'],
   ['--strict-consent', 'strictConsent'],
+  ['--no-context-gate', 'noContextGate'],
   // Not a switch: a one-shot act on an OpenCode config, never written to a marker.
   ['--prune-gates', 'pruneGates'],
   // One build's instruction, not a gate switch: nothing records it or replays it.

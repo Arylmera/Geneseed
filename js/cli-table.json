@@ -3,7 +3,7 @@
   "commands": [
     {
       "name": "activity",
-      "help": "UserPromptSubmit/SessionEnd hook: records the session into <root>/activity/ for the web console's live view (off with $GENESEED_ACTIVITY=off or the console toggle), and counts a typed /<skill> into <root>/notebook/usage.jsonl (off with $GENESEED_NO_USAGE or .usage-off); decides nothing and prints nothing",
+      "help": "UserPromptSubmit/SessionEnd hook: records the session into <root>/activity/ for the web console's live view (off with $GENESEED_ACTIVITY=off or the console toggle), and counts a typed /<skill> into <root>/notebook/usage.jsonl (off with $GENESEED_NO_USAGE or .usage-off); decides nothing, and prints only the context gate's note on Claude and OpenClaude: the last turn's shell results over 20 KB, as additionalContext (off with --no-context-gate)",
       "description": "",
       "positionals": [],
       "options": [
@@ -34,6 +34,21 @@
           "required": false,
           "nargs": null,
           "is_flag": false,
+          "type": null,
+          "hidden": false
+        },
+        {
+          "names": [
+            "--no-context-gate"
+          ],
+          "dest": "no_context_gate",
+          "metavar": null,
+          "help": "skip the context gate's shell note (set by the emit when the install was built --no-context-gate); the session is still recorded and a typed /<skill> still counted",
+          "choices": null,
+          "default": false,
+          "required": false,
+          "nargs": "0",
+          "is_flag": true,
           "type": null,
           "hidden": false
         }
@@ -439,6 +454,21 @@
           "dest": "strict_consent",
           "metavar": null,
           "help": "Consent Before Push asks for every git commit and push, own branch included (records `Own-branch pass: off`); default: only the main branch asks",
+          "choices": null,
+          "default": false,
+          "required": false,
+          "nargs": "0",
+          "is_flag": true,
+          "type": null,
+          "hidden": false
+        },
+        {
+          "names": [
+            "--no-context-gate"
+          ],
+          "dest": "no_context_gate",
+          "metavar": null,
+          "help": "switch the context gate off for this install, on Claude Code and OpenClaude: a whole-file Read over 20 KB is no longer refused, and the next prompt no longer names the last turn's oversized shell output (Context Economy's text still binds); written to the carrier as 'Context gate: off' and replayed by rebuilds",
           "choices": null,
           "default": false,
           "required": false,
@@ -2502,6 +2532,21 @@
           "dest": "no_test_note",
           "metavar": null,
           "help": "skip the weakened-test note (set by the emit when the install was built --no-test-note); every other check still runs",
+          "choices": null,
+          "default": false,
+          "required": false,
+          "nargs": "0",
+          "is_flag": true,
+          "type": null,
+          "hidden": false
+        },
+        {
+          "names": [
+            "--no-context-gate"
+          ],
+          "dest": "no_context_gate",
+          "metavar": null,
+          "help": "skip the context gate's read half (set by the emit when the install was built --no-context-gate): a whole-file Read over 20 KB is let through; every other check still runs",
           "choices": null,
           "default": false,
           "required": false,

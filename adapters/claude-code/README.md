@@ -22,7 +22,7 @@ carries its own `timeout` (seconds): 15 on the three `PreToolUse` gates, 5 on `c
 `activity`, 60 on `learn` (5 on `SessionEnd`). A `timeout` you set on one of ours wins and is
 kept by every re-emit. `git-gate` and `rule-gate` also carry `onFailure: "block"`, so a gate
 that times out or cannot start blocks the call instead of letting it through; the
-`Skill|Agent|Task` counter does not, since it judges nothing. The values and their reasons:
+`Skill|Agent|Task|Read` counter does not: it judges nothing but the context gate's `Read` size check, which must never block a read it could not judge. The values and their reasons:
 [Hook time bounds](../../docs/concepts/host-matrix.md#hook-time-bounds). Uninstall removes the
 same handlers and nothing else. A hook you write yourself that
 runs the shim with this install's `--root` counts as Geneseed's.
@@ -100,7 +100,9 @@ The wiring:
   `hookSpecificOutput.additionalContext`. No sub-agent receives the SessionStart output, so this
   is the only way your rules reach one.
 - on **UserPromptSubmit** and **SessionEnd**, runs `geneseed-hook activity`, which decides
-  nothing and prints nothing: it records the session for the web console's Activity view.
+  nothing: it records the session for the web console's Activity view, and on UserPromptSubmit
+  tells the agent when the turn before held a shell result over 20 KB (the context gate,
+  `docs/concepts/hooks.md`; off with `--no-context-gate`).
   Every other hook above feeds that view too, after it has decided. `GENESEED_ACTIVITY=off`
   (or the console's toggle) turns it off; see `docs/reference/plugin-activity.md`.
 

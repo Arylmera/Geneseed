@@ -84,6 +84,14 @@ touch the rule's text: `--exclude-rules rigor.5` does that, and leaves the hook 
 and at turn end, on every host. That note asks nothing and blocks nothing, so the rule stays
 outside the hook-pinned ids. See [Exclusions](exclusions.md).
 
+### The context gate
+
+*Context Economy* (process pack) has a hook on Claude Code and OpenClaude only: `tool-gate` refuses a
+whole-file `Read` over 20 KB with the way to read a range, and `activity` tells the agent, at the next
+prompt, about the last turn's shell output over 20 KB. Neither asks you. It is advisory, so the rule
+stays outside the hook-pinned ids. `--no-context-gate` stops both halves; `--exclude-rules process.3`
+takes out the text and leaves the hook on. See [Hooks](hooks.md) and [Exclusions](exclusions.md).
+
 | Gate | Claude Code | OpenClaude | OpenCode | Bob | Antigravity |
 |---|---|---|---|---|---|
 | ownership | deny once: rule-gate (`Write`/`Edit`/`NotebookEdit`; sub-agents defer) | same as Claude Code | block once: guard plugin (a child session defers) | block once (exit 2): tool-gate (sub-agent deferral unverified) | deny once: tool-gate. A sub-agent's call names no agent, so it does not defer |

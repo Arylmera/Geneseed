@@ -49,7 +49,7 @@ Every hook Geneseed writes into a settings file states its own `timeout`, in sec
 
 | Host | Gates | `context`, `activity` | `learn` | A gate that times out or cannot start |
 | --- | --- | --- | --- | --- |
-| Claude Code | 15 (`git-gate`, `rule-gate`, and the `Skill\|Agent\|Task` counter) | 5 | 60; 5 on `SessionEnd` | blocks the call: `git-gate` and `rule-gate` carry `onFailure: "block"`. The counter does not, since it judges nothing |
+| Claude Code | 15 (`git-gate`, `rule-gate`, and the `Skill\|Agent\|Task\|Read` counter) | 5 | 60; 5 on `SessionEnd` | blocks the call: `git-gate` and `rule-gate` carry `onFailure: "block"`. The counter does not: it judges only the context gate's `Read` size, and a size check that cannot start must not block a read |
 | OpenClaude | 15, as on Claude Code | 5 | 60; 5 on `SessionEnd` | OpenClaude has no `onFailure`. A gate that cannot start prints an ask through its `\|\| printf` tail; a gate that times out is expected to let the call go on to the permission flow, as on Claude Code without `onFailure` (not measured) |
 | Bob | 10 (`tool-gate`; Bob's own default, written out) | 5 | 10 | goes through: Bob refuses only on exit 2, so a gate that times out or crashes fails open. A host limit |
 | OpenCode | 10 per gate (`GENESEED_GATE_TIMEOUT_S`), inside the guard plugin: OpenCode bounds no plugin hook | none | none | a write or shell call is refused; a read runs, and the user is told once. On OpenCode 2 with the permission domain, a call of the host's edit tools or its shell is asked about instead ([ADR 0007](../adr/0007-gates-fail-closed-per-host-ceiling.md)). The timer cannot cut a `git` read, which the guard bounds at 5 s itself |

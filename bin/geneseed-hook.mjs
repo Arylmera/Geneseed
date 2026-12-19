@@ -103,6 +103,8 @@ const VERBS = {
       '--no-test-note': 'noTestNote', '--no-rule-store': 'noRuleStore', '--no-root-scan': 'noRootScan',
       // Bob's commit/push warning, when process 5 is off: `gitDecide` reads it as on git-gate.
       '--no-consent': 'noConsent', '--strict-consent': 'strictConsent',
+      // The context gate's read half, on Claude's and OpenClaude's `Read` (js/hosts/read-size.mjs).
+      '--no-context-gate': 'noContextGate',
     },
   },
   learn: {
@@ -125,7 +127,10 @@ const VERBS = {
     load: () => import('../js/hosts/hooks-learn.mjs'), fn: 'cmdLearnWorker', flags: {}, positional: 'file',
   },
   // UserPromptSubmit and SessionEnd: no verb runs there, and the activity view needs both.
-  activity: { load: () => import('../js/hosts/hooks-prims.mjs'), fn: 'cmdActivity', flags: HOSTED },
+  // On Claude and OpenClaude its UserPromptSubmit also carries the context gate's shell half: a note
+  // on the last turn's oversized shell output (js/hosts/shell-floods.mjs).
+  activity: { load: () => import('../js/hosts/hooks-prims.mjs'), fn: 'cmdActivity', flags: HOSTED,
+    switches: { '--no-context-gate': 'noContextGate' } },
 };
 
 /** Does this raw payload name a session? Antigravity calls it `conversationId`. */
@@ -234,6 +239,15 @@ function verbFailed(verb, args, e) {
   }
   if (args.host === 'bob') {
     printErr(`[geneseed] ${gateSafe('gate-error', 'warned', { name })}\n`);
+    return 0;
+  }
+  // A Claude or OpenClaude `Read` reaches `tool-gate` only for the context gate, a size note that
+  // fails open (js/hosts/read-size.mjs): a broken module or a flag a stale shim refuses lets the
+  // read through with a stderr line, never an ask on every Read. The regex is `READ_PAYLOAD_RE`'s,
+  // spelled here because that module may be the one that failed to load.
+  if (verb === 'tool-gate' && args.host !== 'antigravity' && !isatty(0)
+    && /"tool_name"\s*:\s*"Read"/.test(readStdin())) {
+    printErr(`[geneseed-hook] tool-gate failed on a Read, let through: ${name}\n`);
     return 0;
   }
   // Antigravity reads no `hookSpecificOutput`: Claude's ask there is no verdict, so a call through.

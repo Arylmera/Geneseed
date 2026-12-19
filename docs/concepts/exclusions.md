@@ -169,6 +169,18 @@ The console's Constitution page shows both on the same doctrine row: the row's o
 
 Limits, as for the gates above: OpenCode reads both markers from `AGENT.md` when it starts, so restart it after a rebuild. `rule-gate` and the `tool-gate` of Bob do not stand down for a project install on any host, and Antigravity's `tool-gate` keeps judging beside a project built with the switch off, so an armed global install still asks inside it. The global `git-gate` keeps its shell-write check beside a project install too: it skips only its commit and push ask.
 
+### Context gate — on or off
+
+The context gate holds *Context Economy* on Claude Code and OpenClaude: a whole-file `Read` of a text file over 20 KB is refused with the way to read a range, and the next prompt names the last turn's shell output over 20 KB ([Hooks](hooks.md)). It is armed by default. Switch it off for one install:
+
+```bash
+geneseed build --emit claude-global --no-context-gate
+```
+
+The install records `Context gate: off` beside the other gate markers. Rebuilds, upgrades and `geneseed status` carry it. Any other value reads as armed. The flag rides the `Skill|Agent|Task|Read` `tool-gate` and `activity`. **Run `geneseed rebuild-all` before you switch it off**: an older hook shim refuses the flag, and the skill counter and the Activity record go silent with it.
+
+The doctrine and the switch are two axes, as for External Gate: `--exclude-rules process.3` takes the text out and leaves the hook on; `--no-context-gate` stops the hook and leaves the text. The console's Constitution page shows the switch inside process 3's row. Bob, Antigravity and OpenCode have no context gate, so the switch changes nothing there.
+
 ### Ownership gate — on or off
 
 The [ownership](ownership.md) first-write gate is not a Rule's gate: it stops the first file write of a session, once, in an application repo whose root `AGENTS.md` has no `## Ownership` section, so the agent proposes the setup first. It is armed by default. Switch it off for one install:
