@@ -8,7 +8,9 @@ chars/4 estimates and shift a little with theme and version.
 the default doctrine packs, 47 skills (plus 12 alias stubs) and 18 agents, and nothing
 re-measures this page automatically. For a
 live figure on your own install, ask the agent for the `token-report` skill —
-that is what it is for. A `--footprint full` build ran about 7k tokens heavier
+that is what it is for. Its `--baseline` mode lists the exact first-turn context of
+every session in a project, grouped by entry point and model, so a release that made
+the harness heavier shows as a jump on the day you updated. A `--footprint full` build ran about 7k tokens heavier
 when the whole request was captured on 2026-11-12 (see
 [Why there is no chat mode](#why-there-is-no-chat-mode)).
 

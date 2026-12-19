@@ -37,6 +37,12 @@ Useful flags: `--host claude|bob|openclaude|opencode` to force a host,
 `--limit <tokens>` for the context-window limit used in the % columns
 (default 200000), `--top <n>` for the heaviest-items list.
 
+`--baseline` reports a different thing: the exact first-turn context of every
+session in this project (Claude Code, Bob, OpenClaude), grouped by entry point
+and model, with the floor and the median, and the newest sessions with their
+host version. Use it when the user asks what the harness weighs, or whether an
+update made it heavier. Relay its tables, and say which group moved.
+
 ## What the report contains, and where the numbers come from
 
 Two kinds of numbers — keep the distinction explicit when presenting:
