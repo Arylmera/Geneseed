@@ -13,10 +13,10 @@ const TIER_COST =
   "About 1 500 tokens at every session start, growing with your rules. The hook budget is fixed at 9 000 characters (20 000 on OpenClaude), and the tier loads before this project's docs, so a large tier can push them down to a lazy listing."
 
 // `--context-window`: the model window the install is built for (CONTEXT_WINDOWS in
-// js/build/source.mjs). Every host with a relay gate reads it for the task worker's relay ceiling
-// (RELAY_CEILINGS, js/hosts/hooks-relay.mjs); Claude Code also gets the skill-listing keys.
+// js/build/source.mjs). The hosts offered the pick are the server's (`inst.caps.contextWindow`,
+// CONTEXT_WINDOW_HOSTS there): they read it for the task worker's relay ceiling (RELAY_CEILINGS,
+// js/hosts/hooks-relay.mjs), and Claude Code also gets the skill-listing keys.
 const CONTEXT_WINDOW_OPTIONS = ['200k', '250k', '1m']
-const CONTEXT_WINDOW_HOSTS = ['claude', 'opencode', 'openclaude']
 const RELAY_NOTE = {
   '200k': 'A Foreman worker hands off past 120k tokens of context.',
   '250k': 'A Foreman worker hands off past 150k tokens of context.',
@@ -31,11 +31,6 @@ const LISTING_NOTE = {
 }
 const contextWindowNote = (host, w) =>
   `For a ${w === '1m' ? '1M' : w}-token model. ${RELAY_NOTE[w]}${host === 'claude' ? ` ${LISTING_NOTE[w]}` : ''}`
-
-// The hosts whose agents take a model; each one's routing and pins are set on the Models page, so
-// this panel only says what they are and links there (the `--tiers` value rides every rebuild from
-// the install's recorded one).
-const MODEL_HOSTS = ['claude', 'opencode', 'openclaude']
 
 // The MCP servers an active install's config already holds, read-only. Which servers to wire
 // depends on the user and on the host, so this shows what is there and where the file lives;
@@ -251,7 +246,7 @@ export default function InstallPanel({
       ) : null}
       {(active || absent) &&
       canAct &&
-      CONTEXT_WINDOW_HOSTS.includes(inst.host) &&
+      inst.caps?.contextWindow &&
       canSee('field:install/context-window') ? (
         <div className="ip-block">
           <label className="dp-field">
@@ -266,7 +261,10 @@ export default function InstallPanel({
           <p className="sub">{contextWindowNote(inst.host, choice.contextWindow || '200k')}</p>
         </div>
       ) : null}
-      {active && MODEL_HOSTS.includes(inst.host) ? (
+      {/* A host whose agents take a model (`inst.caps.models`, the server's MODEL_HOSTS) has its
+          routing and pins set on the Models page, so this only says what they are and links
+          there (the `--tiers` value rides every rebuild from the install's recorded one). */}
+      {active && inst.caps?.models ? (
         <div className="ip-block">
           <p className="sub" data-testid="models-line">
             Models: routing {inst.tiers || 'off'} · {inst.pins || 0} pin{inst.pins === 1 ? '' : 's'}

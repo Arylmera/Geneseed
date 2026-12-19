@@ -82,6 +82,17 @@ vi.mock('../hooks/useConfirm.jsx', () => ({ useConfirm: () => askConfirm }))
 // The confirm is a promise, so the action behind it lands a microtask after the click.
 const answered = () => act(async () => {})
 
+// What `/api/installs` serves per row as `caps` (js/web/api.mjs, from the server's MODEL_HOSTS and
+// CONTEXT_WINDOW_HOSTS; tests/unit/web_api_installs.test.mjs pins that answer for every host). The
+// panel reads only `caps`, never the host id, so these rows hold the server's answer as data.
+const CAPS = {
+  claude: { models: true, contextWindow: true },
+  opencode: { models: true, contextWindow: true },
+  openclaude: { models: true, contextWindow: true },
+  antigravity: { models: true, contextWindow: false },
+  bob: { models: false, contextWindow: false },
+}
+
 import Hosts from '../pages/Installs/Hosts.jsx'
 import { Switch } from '../pages/Installs/controls.jsx'
 import { api } from '../api/index.js'
@@ -535,8 +546,9 @@ describe('Installs / Hosts', () => {
     )
   })
 
-  // `--context-window`: offered on a Claude Code install only, the one host whose settings it
-  // writes. The pick opens on the install's own value and rides the rebuild body.
+  // `--context-window`: offered where the server's `caps.contextWindow` says so; Claude Code is the
+  // one host whose settings it writes. The pick opens on the install's own value and rides the
+  // rebuild body.
   it('a Claude Code install offers the context window, and rebuilds with the pick', async () => {
     const row = (host, over) => ({
       id: `${host}:global`,
@@ -550,6 +562,7 @@ describe('Installs / Hosts', () => {
       mode: 'direct',
       trust: 'balanced',
       contextWindow: '200k',
+      caps: CAPS[host],
       ...over,
     })
     vi.mocked(api.installs).mockResolvedValueOnce({
@@ -595,6 +608,7 @@ describe('Installs / Hosts', () => {
     tiers: 'auto',
     pins: 2,
     ...over,
+    caps: CAPS[over?.host ?? 'claude'],
   })
   const listing = (rows) => ({
     installs: rows,
@@ -603,7 +617,7 @@ describe('Installs / Hosts', () => {
     trusts: ['balanced'],
   })
 
-  it.each(['claude', 'opencode', 'openclaude'])(
+  it.each(['claude', 'opencode', 'openclaude', 'antigravity'])(
     'a %s install says its routing and pins, and links to Models',
     async (host) => {
       vi.mocked(api.installs).mockResolvedValueOnce(
@@ -654,8 +668,9 @@ describe('Installs / Hosts', () => {
     )
   })
 
-  // The window sets the relay ceiling on every host with a relay gate (Claude Code, OpenClaude,
-  // OpenCode); only Claude Code also gets the skill-listing keys. Bob has no relay gate: no picker.
+  // The window sets the relay ceiling on the hosts the server offers the pick (Claude Code,
+  // OpenClaude, OpenCode); only Claude Code also gets the skill-listing keys. Bob reads no window,
+  // and Antigravity has never been offered the pick: no picker on either.
   const oneInstall = (host, path) => ({
     installs: [
       {
@@ -670,6 +685,7 @@ describe('Installs / Hosts', () => {
         posture: 'peer',
         mode: 'direct',
         trust: 'balanced',
+        caps: CAPS[host],
       },
     ],
     postures: ['peer'],
@@ -698,11 +714,33 @@ describe('Installs / Hosts', () => {
     ).toBeTruthy()
   })
 
-  it('Bob does not offer the context window', async () => {
-    vi.mocked(api.installs).mockResolvedValueOnce(oneInstall('bob', '/home/u/.bob'))
+  it.each([
+    ['bob', '/home/u/.bob'],
+    ['antigravity', '/home/u/.gemini/config'],
+  ])('%s does not offer the context window', async (host, path) => {
+    vi.mocked(api.installs).mockResolvedValueOnce(oneInstall(host, path))
     render(<Hosts onAction={() => {}} themes={[{ name: 'neutral' }]} />)
     await screen.findByRole('button', { name: 'Apply and rebuild' })
     expect(screen.queryByRole('combobox', { name: /context window/ })).toBeNull()
+  })
+
+  // The panel follows the server's `caps`, not the host id: a Claude Code row the server says
+  // takes neither shows neither, and a Bob row it says takes both shows both.
+  it('reads what a host takes from the row, not from its id', async () => {
+    const claude = oneInstall('claude', '/home/u/.claude')
+    claude.installs[0].caps = { models: false, contextWindow: false }
+    vi.mocked(api.installs).mockResolvedValueOnce(claude)
+    const { unmount } = render(<Hosts onAction={() => {}} themes={[{ name: 'neutral' }]} />)
+    await screen.findByRole('button', { name: 'Apply and rebuild' })
+    expect(screen.queryByRole('combobox', { name: /context window/ })).toBeNull()
+    expect(screen.queryByTestId('models-line')).toBeNull()
+    unmount()
+    const bob = oneInstall('bob', '/home/u/.bob')
+    bob.installs[0].caps = { models: true, contextWindow: true }
+    vi.mocked(api.installs).mockResolvedValueOnce(bob)
+    render(<Hosts onAction={() => {}} themes={[{ name: 'neutral' }]} />)
+    await screen.findByTestId('models-line')
+    expect(screen.getByRole('combobox', { name: /context window/ })).toBeTruthy()
   })
 
   // THE FORCED REBUILD. An install can hold files that are the user's where Geneseed ships its

@@ -1,8 +1,8 @@
 /**
  * The console's view of the sub-agent models — `GET`/`POST /api/agent-models`.
  *
- * What it reads and writes is `agent-overrides.json` of ONE install (Claude Code, OpenCode or
- * OpenClaude; Bob takes no model): the `tiers` map (`standard`, `light`) and each agent's
+ * What it reads and writes is `agent-overrides.json` of ONE install (Claude Code, OpenCode,
+ * OpenClaude or Antigravity; Bob takes no model): the `tiers` map (`standard`, `light`) and each agent's
  * `agents.<name>.model` pin. The precedence (pin > map > the host's tier default > inherit) is
  * `agentModel` in `js/hosts/native.mjs`, the same function
  * the emit writes agent frontmatter with, so this page can never promise a model the build will
@@ -32,7 +32,7 @@ import { EMIT_HOST_SCOPE, tiersOfDir } from '../hosts/installs.mjs';
 import {
   TIER_DEFAULTS, agentModel, loadAgentOverrides, loadTierMap, overrideProblem,
 } from '../hosts/native.mjs';
-import { readModelCatalog } from './model-catalog.mjs';
+import { MODEL_HOSTS, readModelCatalog } from './model-catalog.mjs';
 import { isFile, readText, writeTextAtomic } from '../lib/fs.mjs';
 import { formatValue, isDict, isTruthy, jsonDumpsIndent, parseJson } from '../lib/json.mjs';
 import { bget } from './actions.mjs';
@@ -72,14 +72,12 @@ function readOverrides(dir) {
   return { file, exists: true, data, problem: null };
 }
 
-/** The hosts whose agents take a model or tier route: every host but Bob. */
-const ROUTES = ['claude', 'opencode', 'openclaude', 'antigravity'];
 const AGY_MODELS = ['inherit', 'flash_lite', 'flash', 'pro'];
 
 /** The view's host, scope and the install's directory; `claude` (routing supported) false only for Bob. */
 function viewOf(state) {
   const [host, scope] = EMIT_HOST_SCOPE.get(state.emit || '') ?? ['opencode', 'global'];
-  return { host, scope, claude: ROUTES.includes(host), dir: state.target };
+  return { host, scope, claude: MODEL_HOSTS.includes(host), dir: state.target };
 }
 
 /** The model ids this install's `agent-overrides.json` holds: the tier map's values and the pins. */

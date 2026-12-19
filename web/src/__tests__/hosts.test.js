@@ -32,6 +32,17 @@ describe('host facts', () => {
       'global',
       "~/.config/opencode's AGENT.md, agents, skills, plugins + the opencode.json entry",
     ],
+    // Antigravity keeps its project data under `.agents/` and its global layer in ~/.gemini/config.
+    [
+      'antigravity',
+      'project',
+      '.agents/ (the AGENTS.md block, rules, hooks.json entry, skills, agents)',
+    ],
+    [
+      'antigravity',
+      'global',
+      "~/.gemini/config's AGENTS.md block, rules, skills, agents + the hooks.json entry",
+    ],
     // An unknown host fell through every chain to OpenCode's answer, and still does.
     ['mystery', 'project', '.opencode/ + AGENT.md + the bundle'],
   ])('remove on %s · %s deletes %s', (host, scope, layer) => {
