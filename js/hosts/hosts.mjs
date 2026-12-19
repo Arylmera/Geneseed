@@ -817,7 +817,9 @@ export const AGY_RULES_HEADER = '---\ntrigger: always_on\n---\n';
  * by number, never by name), listed on disk, never a typed count. `file` is chunk 1 (`AGENTS.md`, whose
  * chunks are in `rules/` beside it) or a chunk itself (then every chunk of its folder but `file`). Every
  * build so far put the install markers past chunk 1, so a reader of `AGENTS.md` alone saw none of them
- * (Gemini review F8): the context hook, the rebuild read-back and the relay ceiling all read these too.
+ * (Gemini review F8): the context hook and the rebuild read-back read these too. `windowOfRoot`
+ * (js/hosts/hooks-relay.mjs) reads them as well, but no Antigravity payload reaches it: the relay
+ * needs a `developer` agent type, which Antigravity's hook payload never names.
  */
 export function agyChunkFiles(file) {
   const own = AGY_CHUNK_RE.test(path.basename(file));

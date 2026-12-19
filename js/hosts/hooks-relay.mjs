@@ -53,7 +53,8 @@ export function windowOfRoot(root) {
     let text;
     try { text = readFileSync(path.join(root, c), 'utf8'); } catch { continue; }
     // Antigravity's `AGENTS.md` goes on in `rules/geneseed-<n>.md`, where the line sits (Gemini
-    // review F8). No other host writes such chunks, so for them this reads nothing more.
+    // review F8). No other host writes such chunks, so for them this reads nothing more. No relay
+    // fires on Antigravity: its payload has no `agent_type`, so `relayDue` stops before this read.
     if (c === 'AGENTS.md' && !WINDOW_LINE_RE.test(text)) {
       for (const f of agyChunkFiles(path.join(root, c))) {
         try { text += `\n${readFileSync(f, 'utf8')}`; } catch { /* a chunk that cannot be read adds nothing */ }
