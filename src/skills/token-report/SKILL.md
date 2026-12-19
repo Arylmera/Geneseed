@@ -40,8 +40,12 @@ Useful flags: `--host claude|bob|openclaude|opencode` to force a host,
 `--baseline` reports a different thing: the exact first-turn context of every
 session in this project (Claude Code, Bob, OpenClaude), grouped by entry point
 and model, with the floor and the median, and the newest sessions with their
-host version. Use it when the user asks what the harness weighs, or whether an
-update made it heavier. Relay its tables, and say which group moved.
+host version, their MCP set (lettered, listed below the table) and the tool
+schemas the host loaded whole. Use it when the user asks what the harness
+weighs, or whether an update made it heavier. Relay its tables, and say which
+group moved. Before you call a jump the harness's, check that the MCP set and
+the tool schemas stayed the same across it: a host tool or a server coming and
+going moves the first request as much as the harness does.
 
 ## What the report contains, and where the numbers come from
 

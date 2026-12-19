@@ -31,14 +31,34 @@ const M2 = meta('2026-12-02T10:00:00Z', 'cli', '1.0.1');
 const M4 = meta('2026-12-04T10:00:00Z', 'sdk-cli', '1.0.1');
 const M7 = meta('2026-12-03T10:00:00Z', 'cli', '1.0.1');
 
+// The tools a request carried whole, as the host records them (`api-request-shape`), and the
+// deferred list (`deferred_tools_delta`). A tool definition `{"name": "T", "description": "<d>"}`
+// is 32 characters plus its description, written as Python's json.dumps spaces it: a 3 968-char
+// description makes it 4 000 characters, 1 000 tokens. `nestedTool` carries, inside its schema, an
+// object that also has a `name` and a `description` (62 more characters:
+// `, "input_schema": {"inner": {"name": "n", "description": "d"}}`), which is part of the tool and
+// must not be counted again as a tool of its own: its description is 62 shorter, so it is 4 000 too.
+const tool = (name) => ({ name, description: 'x'.repeat(3968 + 1 - name.length) });
+const nestedTool = (name) => ({ name, description: 'x'.repeat(3968 + 1 - name.length - 62),
+  input_schema: { inner: { name: 'n', description: 'd' } } });
+const shape = (m, tools) => line({ type: 'api-request-shape', ...m, shape: { system: [{ text: 's' }], tools } });
+const deferred = (m, addedNames, pendingMcpServers = []) => line({ type: 'attachment', ...m,
+  attachment: { type: 'deferred_tools_delta', addedNames, pendingMcpServers } });
+
 // file -> lines. Each comment says the rule the session holds.
 const SESSIONS = {
   // The plain session: 10 + 50 000 + 1 000 = 51 010, the cli·opus floor. "hello" is 5 chars, 1 token.
-  's1.jsonl': [user(M1, 'hello'), reply(M1, OPUS, use(10, 50000, 1000), 'a')],
-  // Two queued prompts before the first request: both are in it, 800 chars = 200 tokens.
-  's2.jsonl': [user(M2, 'p'.repeat(400)), user(M2, 'q'.repeat(400)), reply(M2, OPUS, use(0, 52000, 0), 'b')],
+  // Two tools loaded whole (2 000 tokens), one an MCP server's (`ctx`); `lin` deferred; one
+  // server still connecting. `Monitor` is no MCP tool and names no server.
+  's1.jsonl': [deferred(M1, ['Monitor', 'mcp__lin__a', 'mcp__lin__b'], ['claude.ai X']),
+    shape(M1, [nestedTool('T'), tool('mcp__ctx__q')]), user(M1, 'hello'), reply(M1, OPUS, use(10, 50000, 1000), 'a')],
+  // Two queued prompts before the first request: both are in it, 800 chars = 200 tokens. One MCP
+  // server, deferred; no shape line, so its schemas read `?`.
+  's2.jsonl': [deferred(M2, ['mcp__lin__a']), user(M2, 'p'.repeat(400)), user(M2, 'q'.repeat(400)),
+    reply(M2, OPUS, use(0, 52000, 0), 'b')],
   // A fork of s2: the same first request, counted once.
-  's3.jsonl': [user(M2, 'p'.repeat(400)), user(M2, 'q'.repeat(400)), reply(M2, OPUS, use(0, 52000, 0), 'b')],
+  's3.jsonl': [deferred(M2, ['mcp__lin__a']), user(M2, 'p'.repeat(400)), user(M2, 'q'.repeat(400)),
+    reply(M2, OPUS, use(0, 52000, 0), 'b')],
   // Another entry point and model: its own group.
   's4.jsonl': [user(M4, 'x'), reply(M4, 'claude-sonnet-5-5', use(0, 25000, 0), 'd')],
   // No request at all.
@@ -86,12 +106,25 @@ test('--baseline lists the newest sessions first, the typed messages taken away 
   const r = runBaseline(['--limit', '100000']);
   assert.equal(r.rc, 0, r.err);
   const rows = r.out.split('\n').filter((l) => /^\| 2026-12-0\d /.test(l));
+  // MCP sets lettered as the table meets them, newest first: s4 and s7 carry none (A), s2 `lin` (B),
+  // s1 `ctx` loaded and `lin` deferred (C).
   assert.deepEqual(rows, [
-    '| 2026-12-04 10:00 | 1.0.1 | sdk-cli | claude-sonnet-5-5 | 25,000 | 25.0% | 25,000 |',
+    '| 2026-12-04 10:00 | 1.0.1 | sdk-cli | claude-sonnet-5-5 | A | 25,000 | 25.0% | ? | 25,000 |',
     // "go" is 2 chars, half a token, which rounds half to even: 0.
-    '| 2026-12-03 10:00 | 1.0.1 | cli | claude-opus-5-5 | 53,000 | 53.0% | 53,000 |',
-    '| 2026-12-02 10:00 | 1.0.1 | cli | claude-opus-5-5 | 52,000 | 52.0% | 51,800 |',
-    '| 2026-12-01 10:00 | 1.0.0 | cli | claude-opus-5-5 | 51,010 | 51.0% | 51,009 |',
+    '| 2026-12-03 10:00 | 1.0.1 | cli | claude-opus-5-5 | A | 53,000 | 53.0% | ? | 53,000 |',
+    '| 2026-12-02 10:00 | 1.0.1 | cli | claude-opus-5-5 | B | 52,000 | 52.0% | ? | 51,800 |',
+    '| 2026-12-01 10:00 | 1.0.0 | cli | claude-opus-5-5 | C | 51,010 | 51.0% | 2,000 | 51,009 |',
+  ]);
+});
+
+test('--baseline lists each MCP set: the servers the first request carried, and those still connecting', () => {
+  const r = runBaseline();
+  assert.equal(r.rc, 0, r.err);
+  const sets = r.out.split('\n').filter((l) => /^- \*\*[A-Z]\*\* — /.test(l));
+  assert.deepEqual(sets, [
+    '- **A** — none',
+    '- **B** — lin',
+    '- **C** — ctx, lin; connecting: claude.ai X',
   ]);
 });
 
