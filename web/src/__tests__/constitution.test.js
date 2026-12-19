@@ -126,7 +126,9 @@ describe('HOOK_GATED', () => {
     expect(GATE_SWITCH[ruleCanon().byId.get('cure-the-cause').label].key).toBe('testNote')
     expect(GATE_SWITCH[gateAddress('rigor-5')].key).toBe('externalGate')
     // Context Economy's hook sits on its doctrine row; read off the canon, so a renumber reddens it.
-    expect(GATE_SWITCH[ruleCanon().byId.get('context-economy').label.replace(' ', '.')].key).toBe('contextGate')
+    expect(GATE_SWITCH[ruleCanon().byId.get('context-economy').label.replace(' ', '.')].key).toBe(
+      'contextGate',
+    )
     // A switch on a law no hook gates would toggle nothing.
     for (const g of GATE_SWITCHES.filter((row) => row.law)) {
       expect(HOOK_GATED.has(g.law)).toBe(true)
