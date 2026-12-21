@@ -23,8 +23,9 @@
  * process boundary, so three things here are unreachable from any cell: `versionVerdict`'s
  * "in sync" (needs a marker holding a fingerprint no cell can know), `accentFor`'s cyan
  * fallback (an unknown theme is refused upstream by `effectiveTheme`), and the whole ANSI
- * half of `statusLines` (`colorEnabled` reads `process.stdout.isTTY`, and every harness
- * captures stdout through a pipe). All three are PURE FUNCTIONS of their arguments:
+ * half of `statusLines` (`colorEnabled`, `js/ui/color.mjs`, reads `process.stdout.isTTY`, every
+ * harness captures stdout through a pipe, and only FORCE_COLOR gets past that). All three are
+ * PURE FUNCTIONS of their arguments:
  * `tests/unit/lifecycle.test.mjs` calls `versionVerdict` and both halves of `statusLines`
  * directly, and nothing pins `accentFor`'s fallback.
  *
@@ -67,6 +68,7 @@ import { readDefaultInstall, sharedPaths } from '../lib/machine-dir.mjs';
 import { normcase } from '../lib/paths.mjs';
 import { renamedFilesIn } from '../build/stubs.mjs';
 import { codePointLength, padEndToWidth } from '../lib/text.mjs';
+import { colorEnabled } from '../ui/color.mjs';
 
 // ---- version ---------------------------------------------------------------------------
 
@@ -458,19 +460,6 @@ export function statusData() {
 const ANSI_CODES = {
   red: '31', green: '32', yellow: '33', blue: '34', magenta: '35', cyan: '36', white: '37',
 };
-
-/**
- * Whether to colour the panel.
- *
- * `process.stdout.isTTY` is `undefined` rather than `false` off a terminal, so the Boolean
- * is not optional. Because `&&` short-circuits on the first term, NO_COLOR and TERM are
- * never read through a pipe, which is
- * why `golden.cell_env` clearing them is insurance rather than a fix.
- */
-function colorEnabled() {
-  return Boolean(process.stdout.isTTY) && process.env.NO_COLOR === undefined
-    && process.env.TERM !== 'dumb';
-}
 
 /**
  * Pure, returns the lines.

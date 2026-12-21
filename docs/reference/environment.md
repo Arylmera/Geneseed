@@ -51,6 +51,7 @@ How the `geneseed` command behaves and prints.
 | `GENESEED_TUI_ASCII` | CLI output | Pure-ASCII output: no box-drawing or emoji. |
 | `GENESEED_TUI_PLAIN` | CLI output | Drop emoji and animation. |
 | `GENESEED_NO_ANIM` | install animation | Disable the themed install animation. |
-| `NO_COLOR` | `geneseed status` | Any value disables colour. |
+| `NO_COLOR` | `geneseed status`, install animation | Any non-empty value disables colour and the animation. It wins over `FORCE_COLOR`. |
+| `FORCE_COLOR` | `geneseed status` | Any value but `0` or `false` colours the status panel, even through a pipe. It never turns on the animation off a terminal. |
 | `GENESEED_LOG` | `geneseed upgrade` | Install/upgrade log path (default `~/.geneseed-install.log`). |
 | `GENESEED_NET_TIMEOUT` | `geneseed upgrade` | Seconds before the network fetch gives up (default 120, minimum 30). |

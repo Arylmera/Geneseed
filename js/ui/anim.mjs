@@ -20,6 +20,7 @@
  * place; `tests/unit/no_panel.test.mjs` that this file is the one allowed its cursor escapes.
  */
 import { printOut } from '../lib/fs.mjs';
+import { colorEnabled } from './color.mjs';
 import { parseIntStrict, codePointLength, padEndToWidth } from '../lib/text.mjs';
 
 const ART = {
@@ -195,7 +196,11 @@ function terminalColumns() {
  */
 function animOk() {
   if (process.env.GENESEED_NO_ANIM || process.env.GENESEED_TUI_PLAIN) return false;
+  // The TTY test stays first and stays here: FORCE_COLOR can turn `colorEnabled` on through a
+  // pipe, and cursor-up escapes in a log are garbage, not colour.
   if (!process.stdout.isTTY) return false;
+  // NO_COLOR refuses the animation too: it is the user asking for a terminal without escapes.
+  if (!colorEnabled()) return false;
   const term = (process.env.TERM || '').toLowerCase();
   if (term === 'dumb' || term === '') {
     if (process.platform !== 'win32') return false;
