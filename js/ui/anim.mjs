@@ -20,6 +20,7 @@
  * place; `tests/unit/no_panel.test.mjs` that this file is the one allowed its cursor escapes.
  */
 import { printOut } from '../lib/fs.mjs';
+import { colorEnabled } from './color.mjs';
 import { parseIntStrict, codePointLength, padEndToWidth } from '../lib/text.mjs';
 
 const ART = {
@@ -195,7 +196,11 @@ function terminalColumns() {
  */
 function animOk() {
   if (process.env.GENESEED_NO_ANIM || process.env.GENESEED_TUI_PLAIN) return false;
+  // The TTY test stays first and stays here: FORCE_COLOR can turn `colorEnabled` on through a
+  // pipe, and cursor-up escapes in a log are garbage, not colour.
   if (!process.stdout.isTTY) return false;
+  // NO_COLOR refuses the animation too: it is the user asking for a terminal without escapes.
+  if (!colorEnabled()) return false;
   const term = (process.env.TERM || '').toLowerCase();
   if (term === 'dumb' || term === '') {
     if (process.platform !== 'win32') return false;
@@ -249,9 +254,17 @@ function centerText(s, width) {
   return ' '.repeat(left) + s + ' '.repeat(marg - left);
 }
 
-/** `time.sleep(seconds)`, synchronously. `Atomics.wait` is the stdlib's only sync sleep. */
-const sleep = (ms) => {
-  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+/**
+ * `time.sleep(seconds)`, as a timer the caller awaits.
+ *
+ * It was `Atomics.wait`, a synchronous sleep, and that made Ctrl+C unreachable: Node runs a
+ * SIGINT listener only from the event loop, and a blocked loop never ran it. An awaited timer
+ * lets the loop turn between frames, so the listener below sees Ctrl+C mid-animation.
+ */
+const sleep = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); });
+
+const showCursor = () => {
+  try { printOut('\x1b[?25h'); } catch { /* a closed terminal has no cursor to restore */ }
 };
 
 /**
@@ -260,8 +273,22 @@ const sleep = (ms) => {
  * Never raises: the animation degrades to the static card, and the caller wraps the whole
  * call again ("cosmetic only — never block a successful install"). Both layers are kept. A
  * failed animation must not be able to fail an install that already succeeded.
+ *
+ * CTRL+C. The cursor is hidden for the animation, so an interrupt must not leave it hidden.
+ * A SIGINT listener is added for the animation only. It records the interrupt, and the loop
+ * stops at the next frame. `finally` then removes the listener and shows the cursor, on every
+ * path. Only after that, if a SIGINT was seen, is it RE-RAISED (`process.kill(process.pid,
+ * 'SIGINT')`): with the listener gone, the signal takes its default action and ends the
+ * wizard, as Ctrl+C would have without the animation. The listener must not outlive the
+ * animation: the wizard's next step is a synchronous prompt (`readLine`, `js/lib/prompt.mjs`)
+ * that never turns the event loop, so a listener left behind would make Ctrl+C there do
+ * nothing. `tests/unit/color_stream.test.mjs` holds both: the listener count returns to its
+ * start value, and a SIGINT seen mid-animation is re-raised once, after the cursor is shown.
+ *
+ * Only the animated branch hides the cursor, so a static card (a pipe, a dumb terminal,
+ * NO_COLOR) writes no escape at all.
  */
-export function playLine(theme, ok = true) {
+export async function playLine(theme, ok = true) {
   const art = artFor(theme);
   const width = Math.min(terminalColumns() - 1, 56);
   printOut('\n');
@@ -277,10 +304,14 @@ export function playLine(theme, ok = true) {
   const h = height(poses);
   const canvasH = h + (ground ? 1 : 0);
   const spriteW = Math.max(0, ...poses.flatMap((p) => p.map((r) => codePointLength(r))));
+  let interrupted = false;
+  const onSigint = () => { interrupted = true; };
+  process.on('SIGINT', onSigint);
   try {
+    printOut('\x1b[?25l');
     printOut('\n'.repeat(canvasH));
     const steps = Math.min(width + spriteW, 64);      // cap to ~1.6s of motion
-    for (let i = 0; i <= steps; i += 1) {
+    for (let i = 0; i <= steps && !interrupted; i += 1) {
       const pose = poses[Math.floor(i / 3) % poses.length];
       const x = width - i;                            // enter from the right, travel left
       const lines = [];
@@ -288,7 +319,7 @@ export function playLine(theme, ok = true) {
       if (ground) lines.push(tile(ground, width, i));
       printOut(`\x1b[${canvasH}A`);
       for (const ln of lines) printOut(`\r${cut(padEndToWidth(ln, width), 0, width)}\n`);
-      sleep(25);
+      await sleep(25);
     }
     // settle on the card
     printOut(`\x1b[${canvasH}A`);
@@ -306,5 +337,9 @@ export function playLine(theme, ok = true) {
       for (const r of art.card) printOut(`${cut(r, 0, width)}\n`);
       printOut('\n');
     } catch { /* nothing left to try */ }
+  } finally {
+    process.removeListener('SIGINT', onSigint);
+    showCursor();
   }
+  if (interrupted) process.kill(process.pid, 'SIGINT');
 }

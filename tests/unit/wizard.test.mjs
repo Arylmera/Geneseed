@@ -746,7 +746,7 @@ test('the wizard still plays the animation between the build and the summary', (
   // A weak test on purpose, and honest about which half it covers: the corpus proves the animation
   // is RIGHT, this proves it is WIRED, and neither claims the other.
   const whole = readFileSync(path.join(ROOT, 'js', 'maintain', 'setup.mjs'), 'utf8');
-  const from = whole.indexOf('export function setupLines(');
+  const from = whole.indexOf('export async function setupLines(');
   assert.ok(from > 0, 'js/maintain/setup.mjs no longer exports setupLines under that name');
   const rest = whole.slice(from);
   const to = rest.indexOf('\nexport function ');

@@ -505,7 +505,7 @@ export function npxPathHint(root = ROOT) {
  * and it is kept for the same reason: the animation runs AFTER the build has already
  * succeeded, so nothing it can do may change the exit code.
  */
-export function setupLines() {
+export async function setupLines() {
   const sel = collectSetupLines();
   if (!sel) {
     printOut('[setup] cancelled — nothing written.\n');
@@ -546,7 +546,7 @@ export function setupLines() {
     return rc;
   }
   try {
-    playLine(theme, true);        // themed install animation (motion → reveal card)
+    await playLine(theme, true);  // themed install animation (motion → reveal card)
   } catch { /* cosmetic only — never block a successful install */ }
   for (const [kind, text] of setupSummaryLines(theme, emit, out, root, true)) {
     printOut(`${{ ok: '✓', warn: '!', info: '-' }[kind] ?? '-'} ${text}\n`);
@@ -581,7 +581,7 @@ export async function cmdSetup(args = {}) {
     return 1;
   }
   if (!toolsReport()) return 1;
-  return setupLines();
+  return await setupLines();
 }
 
 /**

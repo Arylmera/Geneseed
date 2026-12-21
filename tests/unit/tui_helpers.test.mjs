@@ -41,11 +41,24 @@ const TUI_URL = pathToFileURL(path.join(ROOT, 'js', 'ui', 'tui.mjs')).href;
  * by patching `__globals__`, and the port turns into an honest one: the tier really is decided
  * by the environment the program starts in.
  */
-function inTier(env, expr) {
+function inTier(env, expr, platform = null) {
+  // `platform` fakes `process.platform` BEFORE the import, the one way to reach the win32 arm
+  // from a POSIX runner and the POSIX arm from Windows.
+  const fake = platform
+    ? `Object.defineProperty(process, 'platform', { value: ${JSON.stringify(platform)} });` : '';
+  // A `null` in `env` REMOVES the variable, matched case-insensitively (a Windows parent may
+  // spell it `Term`), so a row can state that a marker is absent rather than empty.
+  const childEnv = { ...process.env };
+  for (const [k, v] of Object.entries(env)) {
+    for (const have of Object.keys(childEnv)) {
+      if (have.toUpperCase() === k.toUpperCase()) delete childEnv[have];
+    }
+    if (v !== null) childEnv[k] = v;
+  }
   const r = spawnSync(process.execPath, ['--input-type=module', '-e',
-    `const m = await import(${JSON.stringify(TUI_URL)});`
+    `${fake}const m = await import(${JSON.stringify(TUI_URL)});`
     + `process.stdout.write(JSON.stringify(${expr}));`],
-  { encoding: 'utf8', env: { ...process.env, ...env }, windowsHide: true });
+  { encoding: 'utf8', env: childEnv, windowsHide: true });
   if (r.status !== 0) {
     throw new Error(`the tier probe failed (${r.status}): ${(r.stderr || '').slice(-1200)}`);
   }
@@ -54,8 +67,10 @@ function inTier(env, expr) {
 
 // The three tiers, by the variable that selects each. `EMOJI` is the default — neither knob
 // set — and is listed explicitly so the table reads as a partition rather than as two
-// exceptions to an unnamed default.
-const EMOJI = { GENESEED_TUI_ASCII: '', GENESEED_TUI_PLAIN: '' };
+// exceptions to an unnamed default. It sets `WT_SESSION` too: on Windows without it the
+// default is the symbol tier (a legacy console), so a row that wants emoji on every runner
+// must say it is in Windows Terminal.
+const EMOJI = { GENESEED_TUI_ASCII: '', GENESEED_TUI_PLAIN: '', WT_SESSION: 'test' };
 const ASCII = { GENESEED_TUI_ASCII: '1', GENESEED_TUI_PLAIN: '' };
 const PLAIN = { GENESEED_TUI_ASCII: '', GENESEED_TUI_PLAIN: '1' };
 
@@ -186,3 +201,39 @@ test('the three tiers are three and not two', () => {
   assert.notDeepEqual(emoji, plain, 'the plain tier collapsed onto the emoji tier');
   assert.notDeepEqual(plain, ascii, 'the plain tier collapsed onto the ascii tier');
 });
+
+// THE LEGACY-CONSOLE DEFAULT, both ways. No tier knob is set in any row, and every terminal
+// marker is REMOVED unless the row names it, so the platform and the one marker decide. On
+// win32 with no marker the terminal is plain conhost: symbols, because conhost draws an emoji
+// one column wide or two and `fit` counts two. Each marker is one row that must keep the
+// emoji, so dropping any arm of `modernTerminal` turns its row red. `TERM=cygwin` is the
+// control on the TERM arm: a TERM that names neither xterm nor mintty is no marker. Other
+// platforms keep the emoji with no marker at all. A rule that only downgraded would pass by
+// downgrading everywhere, so the emoji rows are what make this a gate.
+const NO_MARKER = {
+  GENESEED_TUI_ASCII: '', GENESEED_TUI_PLAIN: '',
+  WT_SESSION: null, TERM_PROGRAM: null, ConEmuANSI: null, COLORTERM: null, TERM: null,
+};
+const SYMBOLS = ['◆', '✓'];
+const EMOJIS = ['🤖', '✅'];
+const TIER_ROWS = [
+  ['win32', {}, SYMBOLS],
+  ['win32', { TERM: 'cygwin' }, SYMBOLS],
+  ['win32', { ConEmuANSI: 'OFF' }, SYMBOLS],
+  ['win32', { WT_SESSION: 'test' }, EMOJIS],
+  ['win32', { TERM_PROGRAM: 'vscode' }, EMOJIS],
+  ['win32', { ConEmuANSI: 'ON' }, EMOJIS],
+  ['win32', { COLORTERM: 'truecolor' }, EMOJIS],
+  ['win32', { TERM: 'xterm-256color' }, EMOJIS],
+  ['win32', { TERM: 'mintty' }, EMOJIS],
+  ['linux', {}, EMOJIS],
+  ['darwin', {}, EMOJIS],
+];
+
+for (const [platform, marker, want] of TIER_ROWS) {
+  const named = Object.entries(marker).map(([k, v]) => `${k}=${v}`).join(' ') || 'no marker';
+  test(`${platform} with ${named} prints ${want === EMOJIS ? 'emoji' : 'symbols'}`, () => {
+    assert.deepEqual(inTier({ ...NO_MARKER, ...marker }, "[m.icon('agent'), m.mark('ok')]", platform),
+      want);
+  });
+}

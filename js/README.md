@@ -303,6 +303,7 @@ The stdin readers are not here: they live in `js/lib/prompt.mjs`, shared by `set
 | `menu.mjs` | Entry points for a bare `geneseed` and for `menu` — the web-vs-terminal fork |
 | `tui.mjs` | The `tui` verb plus the panel's pure layout half: display width, glyphs, fit/truncate, rows |
 | `anim.mjs` | Per-theme install ASCII art and its line animation — the only ANSI-emitting file here |
+| `color.mjs` | `colorEnabled()`, the one colour switch (`NO_COLOR`, `FORCE_COLOR`, TTY, `TERM=dumb`) for `status` and the animation |
 
 **Before editing:** there is no argument-parser *definition* in the code — every verb, flag, default
 and help string lives in `js/cli-table.json`, and the table IS the parser. Most of `tui.mjs`'s
