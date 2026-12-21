@@ -42,11 +42,16 @@ const CALLERS = {
   status: `const { cmdStatus } = await import(${JSON.stringify(STATUS_URL)});`
     + 'process.exitCode = cmdStatus({});',
   anim: `const { playLine } = await import(${JSON.stringify(ANIM_URL)});`
-    + "playLine('neutral', true);",
+    + "await playLine('neutral', true);",
 };
 
 /** Run `caller` in a child with `vars` set and `tty` faked, and return its stdout as bytes. */
 function run(caller, tty, vars) {
+  return runScript((tty ? 'process.stdout.isTTY = true;' : '') + CALLERS[caller], vars, caller).stdout;
+}
+
+/** Run `script` as an ES module in a sandboxed child; return its stdout and stderr as bytes. */
+function runScript(script, vars, label = 'the probe') {
   const sb = makeSandbox('gs-color-');
   const box = sb.path;
   try {
@@ -55,11 +60,10 @@ function run(caller, tty, vars) {
       if (k.toUpperCase() === 'FORCE_COLOR') delete env[k];
     }
     Object.assign(env, { TERM: 'xterm-256color', COLUMNS: '80' }, vars);
-    const fake = tty ? 'process.stdout.isTTY = true;' : '';
-    const r = spawnSync(process.execPath, ['--input-type=module', '-e', fake + CALLERS[caller]],
+    const r = spawnSync(process.execPath, ['--input-type=module', '-e', script],
       { cwd: box, env, windowsHide: true });
-    assert.equal(r.status, 0, `${caller} exited ${r.status}: ${String(r.stderr).slice(-800)}`);
-    return r.stdout;
+    assert.equal(r.status, 0, `${label} exited ${r.status}: ${String(r.stderr).slice(-800)}`);
+    return r;
   } finally {
     sb.cleanup();
   }
@@ -133,3 +137,42 @@ for (const [stream, env, platform, on] of PURE_ROWS) {
     assert.equal(colorEnabled(stream, env, platform), on);
   });
 }
+
+// CTRL+C DURING THE ANIMATION. `playLine` adds a SIGINT listener for the animation only, and
+// re-raises a SIGINT it saw once the listener is gone and the cursor is back. The child stubs
+// `process.kill` (a real re-raise would end the child before it could report) and writes a
+// `<KILL:...>` marker to stdout from the stub, so the order of the cursor escape and the
+// re-raise can be read from one byte stream. `process.emit('SIGINT')` runs the listeners as a
+// real Ctrl+C does. The report goes to stderr, apart from the animation's output.
+function interruptProbe(emitAfterMs) {
+  const emit = emitAfterMs === null ? '' : `setTimeout(() => process.emit('SIGINT'), ${emitAfterMs});`;
+  const r = runScript(
+    "import { writeSync } from 'node:fs';"
+    + 'process.stdout.isTTY = true;'
+    + 'const kills = [];'
+    + 'process.kill = (pid, sig) => { kills.push([pid === process.pid, sig]); writeSync(1, `<KILL:${sig}>`); return true; };'
+    + "const before = process.listenerCount('SIGINT');"
+    + `const { playLine } = await import(${JSON.stringify(ANIM_URL)});`
+    + emit
+    + "await playLine('neutral', true);"
+    + "process.stderr.write(JSON.stringify({ before, after: process.listenerCount('SIGINT'), kills }));",
+    {}, 'the interrupt probe');
+  return { out: r.stdout.toString('latin1'), report: JSON.parse(String(r.stderr)) };
+}
+
+test('the animation leaves the SIGINT listeners as it found them', () => {
+  const { report } = interruptProbe(null);
+  assert.equal(report.after, report.before, 'playLine left its SIGINT listener behind');
+  // The control for the row below: no SIGINT, so nothing is re-raised.
+  assert.deepEqual(report.kills, [], 'playLine re-raised a SIGINT nobody sent');
+});
+
+test('a SIGINT during the animation is re-raised once, after the cursor is shown', () => {
+  const { out, report } = interruptProbe(100);
+  assert.deepEqual(report.kills, [[true, 'SIGINT']],
+    'a Ctrl+C during the animation was not re-raised to this process exactly once');
+  assert.equal(report.after, report.before, 'the listener was still there after the interrupt');
+  const kill = out.indexOf('<KILL:SIGINT>');
+  assert.ok(out.lastIndexOf('[?25h') >= 0 && out.lastIndexOf('[?25h') < kill,
+    'the SIGINT was re-raised before the cursor was shown again');
+});
