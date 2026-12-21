@@ -26,9 +26,16 @@ import { printOut } from '../lib/fs.mjs';
 // Read into MODULE CONSTANTS at import time, so a process answers one way for its whole
 // life and a probe runs one process per mode rather than monkeypatching. An EMPTY value is
 // not set.
+//
+// A LEGACY WINDOWS CONSOLE GETS THE SYMBOL TIER BY DEFAULT. conhost draws ⚠️ or 🔍 one column
+// wide or two depending on the font and the build, while `dwidth` counts two, so every `fit`
+// row after one drifts. Windows Terminal sets `WT_SESSION`; win32 without it is taken as
+// conhost. The cost, accepted: another modern terminal on Windows that does not set it (the
+// VS Code and Orca terminals) gets the symbol tier too.
 const TUI_ASCII = !!process.env.GENESEED_TUI_ASCII;
 const TUI_PLAIN = !!process.env.GENESEED_TUI_PLAIN;
-const TUI_EMOJI = !(TUI_ASCII || TUI_PLAIN);
+const LEGACY_CONSOLE = process.platform === 'win32' && !process.env.WT_SESSION;
+const TUI_EMOJI = !(TUI_ASCII || TUI_PLAIN || LEGACY_CONSOLE);
 
 /** The one glyph table for the whole TUI, unicode or ASCII stand-ins. */
 export function glyphs(asciiMode) {

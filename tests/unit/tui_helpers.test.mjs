@@ -41,9 +41,13 @@ const TUI_URL = pathToFileURL(path.join(ROOT, 'js', 'ui', 'tui.mjs')).href;
  * by patching `__globals__`, and the port turns into an honest one: the tier really is decided
  * by the environment the program starts in.
  */
-function inTier(env, expr) {
+function inTier(env, expr, platform = null) {
+  // `platform` fakes `process.platform` BEFORE the import, the one way to reach the win32 arm
+  // from a POSIX runner and the POSIX arm from Windows.
+  const fake = platform
+    ? `Object.defineProperty(process, 'platform', { value: ${JSON.stringify(platform)} });` : '';
   const r = spawnSync(process.execPath, ['--input-type=module', '-e',
-    `const m = await import(${JSON.stringify(TUI_URL)});`
+    `${fake}const m = await import(${JSON.stringify(TUI_URL)});`
     + `process.stdout.write(JSON.stringify(${expr}));`],
   { encoding: 'utf8', env: { ...process.env, ...env }, windowsHide: true });
   if (r.status !== 0) {
@@ -54,8 +58,10 @@ function inTier(env, expr) {
 
 // The three tiers, by the variable that selects each. `EMOJI` is the default — neither knob
 // set — and is listed explicitly so the table reads as a partition rather than as two
-// exceptions to an unnamed default.
-const EMOJI = { GENESEED_TUI_ASCII: '', GENESEED_TUI_PLAIN: '' };
+// exceptions to an unnamed default. It sets `WT_SESSION` too: on Windows without it the
+// default is the symbol tier (a legacy console), so a row that wants emoji on every runner
+// must say it is in Windows Terminal.
+const EMOJI = { GENESEED_TUI_ASCII: '', GENESEED_TUI_PLAIN: '', WT_SESSION: 'test' };
 const ASCII = { GENESEED_TUI_ASCII: '1', GENESEED_TUI_PLAIN: '' };
 const PLAIN = { GENESEED_TUI_ASCII: '', GENESEED_TUI_PLAIN: '1' };
 
@@ -185,4 +191,19 @@ test('the three tiers are three and not two', () => {
   const [emoji, plain, ascii] = [answer(EMOJI), answer(PLAIN), answer(ASCII)];
   assert.notDeepEqual(emoji, plain, 'the plain tier collapsed onto the emoji tier');
   assert.notDeepEqual(plain, ascii, 'the plain tier collapsed onto the ascii tier');
+});
+
+// THE LEGACY-CONSOLE DEFAULT, both ways. No knob is set in any row, so the platform and
+// `WT_SESSION` alone decide. Windows without `WT_SESSION` is conhost: symbols, because conhost
+// draws an emoji one column wide or two and `fit` counts two. Windows Terminal and any other
+// platform keep the emoji. A rule that only downgraded would pass by downgrading everywhere,
+// which is the bug in the other direction, so the emoji rows are what make this a gate.
+test('a legacy Windows console defaults to the symbol tier, and nothing else does', () => {
+  const bare = { GENESEED_TUI_ASCII: '', GENESEED_TUI_PLAIN: '', WT_SESSION: '' };
+  const probe = "[m.icon('agent'), m.mark('ok')]";
+  assert.deepEqual(inTier(bare, probe, 'win32'), ['◆', '✓'], 'conhost kept the emoji tier');
+  assert.deepEqual(inTier({ ...bare, WT_SESSION: 'test' }, probe, 'win32'), ['🤖', '✅'],
+    'Windows Terminal lost the emoji tier');
+  assert.deepEqual(inTier(bare, probe, 'linux'), ['🤖', '✅'], 'linux lost the emoji tier');
+  assert.deepEqual(inTier(bare, probe, 'darwin'), ['🤖', '✅'], 'macOS lost the emoji tier');
 });
