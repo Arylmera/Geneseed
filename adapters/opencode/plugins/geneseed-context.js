@@ -452,20 +452,26 @@ function rulesFindings(layers, { today = '', swept = null } = {}) {
     }
   }
   const age = today && swept ? (Date.parse(today) - Date.parse(swept)) / 86400000 : 0;
-  return { files, over, lapsed, alike, alikeSkipped, stale: age > RULE_BUDGET.sweepDays, swept };
+  const recent = Boolean(today && swept) && age <= RULE_BUDGET.sweepDays;
+  return { files, over, lapsed, alike, alikeSkipped, stale: age > RULE_BUDGET.sweepDays, recent, swept };
 }
 
 /**
  * The session's one `[rules-sweep]` line, or '': a layer over its total, a lapsed trial, two rules that
  * look alike, or a stale sweep. A rule over its own budget does not fire it: `geneseed doctor` and
- * the console name those, and most sets hold a few. At most four reasons, then a count.
+ * the console name those, and most sets hold a few. A sweep within `sweepDays` (`recent`) silences
+ * the total and the look-alike pairs too: the user has seen them and kept the set, so asking every
+ * session is a nag (as D23 stopped the memory line for a topic's size, user decision Q2,
+ * 2026-12-21); a lapsed trial is a date, new since that sweep, and still fires. At most four
+ * reasons, then a count.
  */
 function rulesNudge(found) {
   const tag = (r) => `R${r.id}${r.label ? ` (${r.label})` : ''}`;
+  const seen = found.recent === true;
   const why = [
-    ...found.files.map((f) => `${f.label || 'user-rules.md'} loads ${f.chars} characters, over ${RULE_BUDGET.fileChars}`),
+    ...(seen ? [] : found.files.map((f) => `${f.label || 'user-rules.md'} loads ${f.chars} characters, over ${RULE_BUDGET.fileChars}`)),
     ...found.lapsed.map((r) => `${tag(r)}'s trial ended ${r.trial}`),
-    ...found.alike.map((p) => `${tag(p.a)} and ${tag(p.b)} look alike`),
+    ...(seen ? [] : found.alike.map((p) => `${tag(p.a)} and ${tag(p.b)} look alike`)),
     ...(found.stale ? [`the last rule sweep was ${found.swept}`] : []),
   ];
   if (!why.length) return '';

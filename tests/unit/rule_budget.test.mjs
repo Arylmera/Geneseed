@@ -155,6 +155,31 @@ test('the nudge names its reasons and the rule-curator, at most four', () => {
     + 'offer the user to dispatch the rule-curator agent to sweep the user rules.');
 });
 
+// A sweep within 30 days silences the file total and the look-alike pairs: the user saw them and
+// kept the set (user decision Q2, 2026-12-21). On day 31 they come back, with the stale sweep; with
+// no sweep recorded they fire. A lapsed trial is a date, and fires through a recent sweep. Doctor
+// is not a nag and still notes all of them (the doctor test below).
+test('a recent sweep silences the total and the look-alike pairs, never a lapsed trial', () => {
+  const push = rule(1, 'Never push without green tests',
+    'Never push a branch while the test suite is red: run the whole suite first, push once every test passes.');
+  const again = rule(2, 'Run the suite before a push',
+    'Before you push a branch, run the whole test suite; while it is red, do not push.');
+  const text = `${push}${again}${'z'.repeat(8000)}\n`;
+  const at = (swept, extra = '') => rulesNudge(rulesFindings([{ label: 'shared', text: text + extra }],
+    { today: '2026-12-21', swept }));
+  assert.equal(at('2026-11-21'), '', 'day 30: seen, silent');
+  assert.equal(at('2026-12-21'), '', 'swept today: silent');
+  const due = at('2026-11-20');
+  assert.ok(due.includes('over 8000') && due.includes('look alike') && due.includes('last rule sweep was 2026-11-20'), due);
+  const none = at(null);
+  assert.ok(none.includes('over 8000') && none.includes('look alike'), none);
+  const trial = at('2026-12-20', rule(3, 'Probation', 'Ledger audits.', '(scope: global | trial until: 2026-12-01)'));
+  assert.equal(trial, "[rules-sweep] R3 (shared)'s trial ended 2026-12-01: "
+    + 'offer the user to dispatch the rule-curator agent to sweep the user rules.');
+  // With no `today` nothing is dated, so nothing is recent either.
+  assert.equal(rulesFindings([{ label: '', text }], { swept: '2026-12-21' }).recent, false);
+});
+
 test('the sweep date is read from the tier, and a bad record reads as none', () => {
   const file = path.join(sharedPaths().root, RULE_SWEEP_FILE);
   fs.mkdirSync(path.dirname(file), { recursive: true });
