@@ -29,7 +29,7 @@
   },
   "superpowers": {
     "repo": "obra/superpowers",
-    "commit": "22f0b463e7a5e579904dd6211a520321035526f7",
+    "commit": "522986dabe61efd8bee711a6ffe30df679cf6195",
     "author": "Jesse Vincent",
     "license": "MIT",
     "licenseFile": "licenses/superpowers.txt"

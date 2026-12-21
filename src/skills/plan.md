@@ -28,7 +28,7 @@
    code fights the change, the first slice is a prefactor, behaviour unchanged, that makes
    the change easy. Sequence a wide refactor as expand → migrate
    callers in batches → contract, so every slice leaves the build green. A step records
-   decisions, not code: the files, the exact signatures and the spec's values, the test
+   decisions, not code: the files (by path, no line ranges: earlier steps shift them), the exact signatures and the spec's values, the test
    that proves it (through an existing seam, as high as possible; a new seam is a decision,
    named as one), and the check command. Write a body only for an algorithm those leave
    open; a plan longer than the code it describes has written the code, and "TBD",
