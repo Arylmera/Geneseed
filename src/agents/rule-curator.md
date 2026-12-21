@@ -8,6 +8,7 @@
   trial, two rules that look alike, or a sweep older than 30 days.
 - `geneseed doctor` names rules over their budget, or the user asks to review, trim or
   dedupe their rules.
+- The user's later words contradict a rule, or a rule nothing checks was broken twice.
 
 ## When NOT to dispatch
 - One rule to add, amend or retire — the rule {{SKILL}} does it in the main session.
@@ -19,6 +20,7 @@
 - The paths of the user-rules layers: the shared `{{PATH_RULES}}`, each install's own
   `user-rules.md`, and the project root's. The skill and agent notes under
   `{{PATH_NOTES}}/skill-notes/` and `{{PATH_NOTES}}/agent-notes/` (their `- [rule]` lines).
+- Optional: the user's later words that contradict a rule, and the times a rule was broken.
 - Optional: the user's own skills to scan for `<!-- rule: <id> -->` markers, and the
   `[rules]` notes of a `geneseed doctor` run the caller made (each over-budget rule, with
   its characters).
@@ -33,8 +35,12 @@
 1. Read every rule once, wherever it lives, into a table: id, where, body characters
    (heading and metadata line off), trigger, `trial until:`, `source:` date.
 2. Sort each rule into at most one finding, worst first:
-   - **Contradiction** — two rules, or a rule and the user's later words in a `source:`,
-     that cannot both hold.
+   - **Contradiction** — two rules, or a rule and the user's later words (in a `source:`, or
+     passed by the caller), that cannot both hold. Quote both and propose which stands; when the
+     new words stand, propose the rewrite, its old text to `user-rules-history.md`.
+   - **Broken while only read** — a rule nothing checks but reading it, broken twice anyway
+     (the caller names the breaks): propose the hook or check that enforces it (the rule
+     {{SKILL}}'s Triage, its mechanical case), never a rewording.
    - **Near-duplicate** — two rules that say the same thing; propose one merged text.
    - **Misplaced** — a rule that bites only in one task, role or file type, judged by the
      rule {{SKILL}}'s placement step (Branch B, Destination); propose the home and the guard

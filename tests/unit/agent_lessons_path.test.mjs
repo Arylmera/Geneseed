@@ -75,8 +75,9 @@ for (const [host, layer, store, wired] of PROJECT) {
     assert.deepEqual(lessonStores(path.join(repo, layer)), [store]);
     assert.equal(path.resolve(repo, store, 'agents'),
       path.join(hookMemory(path.join(repo, layer, wired)), 'agents'));
-    const consolidate = readFileSync(path.join(repo, layer, 'skills', 'rule', 'consolidate.md'), 'utf8');
-    assert.ok(consolidate.includes(`\`${store}/archive/\``), 'the rule skill must name the same store');
+    // The consolidation flow lives in the memory-curator since the rule skill shed it (P2, 2026-12-21).
+    const curator = readFileSync(path.join(repo, layer, 'agents', 'memory-curator.md'), 'utf8');
+    assert.ok(curator.includes(`\`${store}/archive/\``), 'the memory-curator must name the same store');
   });
 }
 
