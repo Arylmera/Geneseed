@@ -57,11 +57,20 @@ describe('reduced motion', () => {
   it('has a catch-all that stops every element animation', () => {
     const catchAll = reducedBlocks(code)
       .flatMap((b) => [...b.matchAll(/([^{}]+)\{([^{}]*)\}/g)])
-      .filter(([, sel]) => sel.split(',').map((s) => s.trim()).includes('*'))
+      .filter(([, sel]) =>
+        sel
+          .split(',')
+          .map((s) => s.trim())
+          .includes('*'),
+      )
       .map(([, , body]) => body.replace(/\s+/g, ' '))
-    expect(catchAll.some((b) =>
-      /animation-iteration-count:\s*1\s*!important/.test(b)
-      && /animation-duration:\s*\.01ms\s*!important/.test(b))).toBe(true)
+    expect(
+      catchAll.some(
+        (b) =>
+          /animation-iteration-count:\s*1\s*!important/.test(b) &&
+          /animation-duration:\s*\.01ms\s*!important/.test(b),
+      ),
+    ).toBe(true)
   })
 
   it('lets no looping animation outrank the catch-all', () => {

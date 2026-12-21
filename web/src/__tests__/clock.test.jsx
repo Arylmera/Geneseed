@@ -36,14 +36,24 @@ describe('the shared clock', () => {
     const spy = vi.spyOn(globalThis, 'setInterval')
     const { container, unmount } = render(
       <p>
-        <span><Elapsed startedAt={start} /></span>
-        <span><Elapsed startedAt={start - 60} /></span>
-        <span><Elapsed startedAt={start - 3600} /></span>
+        <span>
+          <Elapsed startedAt={start} />
+        </span>
+        <span>
+          <Elapsed startedAt={start - 60} />
+        </span>
+        <span>
+          <Elapsed startedAt={start - 3600} />
+        </span>
       </p>,
     )
     expect(spy).toHaveBeenCalledTimes(1)
     act(() => vi.advanceTimersByTime(3000))
-    expect([...container.querySelectorAll('span')].map((s) => s.textContent)).toEqual(['3s', '1m 3s', '1h 0m'])
+    expect([...container.querySelectorAll('span')].map((s) => s.textContent)).toEqual([
+      '3s',
+      '1m 3s',
+      '1h 0m',
+    ])
     unmount()
     expect(clockRunning()).toBe(false)
   })

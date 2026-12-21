@@ -23,25 +23,39 @@ describe('fontPreloadTags', () => {
   ]
 
   it('preloads the default faces only, as CORS font preloads', () => {
-    expect(fontPreloadTags(names)).toEqual([
-      ['geist-mono-latin-500-normal-YINYabwD'],
-      ['hanken-grotesk-latin-400-normal-BG6hkEXj'],
-      ['hanken-grotesk-latin-700-normal-CeQ8H3UY'],
-    ].map(([stem]) => ({
-      tag: 'link',
-      attrs: { rel: 'preload', as: 'font', type: 'font/woff2', href: `/assets/${stem}.woff2`, crossorigin: true },
-      injectTo: 'head',
-    })))
+    expect(fontPreloadTags(names)).toEqual(
+      [
+        ['geist-mono-latin-500-normal-YINYabwD'],
+        ['hanken-grotesk-latin-400-normal-BG6hkEXj'],
+        ['hanken-grotesk-latin-700-normal-CeQ8H3UY'],
+      ].map(([stem]) => ({
+        tag: 'link',
+        attrs: {
+          rel: 'preload',
+          as: 'font',
+          type: 'font/woff2',
+          href: `/assets/${stem}.woff2`,
+          crossorigin: true,
+        },
+        injectTo: 'head',
+      })),
+    )
   })
 
   it('preloads nothing when no default face is in the bundle', () => {
-    expect(fontPreloadTags(['assets/index.js', 'assets/space-mono-latin-400-normal-a.woff2'])).toEqual([])
+    expect(
+      fontPreloadTags(['assets/index.js', 'assets/space-mono-latin-400-normal-a.woff2']),
+    ).toEqual([])
   })
 })
 
 describe('the committed web/dist', () => {
   const html = readFileSync(`${DIST}index.html`, 'utf8')
-  const preloaded = [...html.matchAll(/<link rel="preload" as="font" type="font\/woff2" href="\/(assets\/[^"]+)" crossorigin>/g)]
+  const preloaded = [
+    ...html.matchAll(
+      /<link rel="preload" as="font" type="font\/woff2" href="\/(assets\/[^"]+)" crossorigin>/g,
+    ),
+  ]
     .map((m) => m[1])
     .sort()
   const built = readdirSync(`${DIST}assets`).map((n) => `assets/${n}`)
