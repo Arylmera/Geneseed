@@ -33,6 +33,39 @@ function dropWoffFallback() {
   }
 }
 
+// The faces the DEFAULT flavour draws its first screen with (styles.css :root: --font-display
+// and --font-ui are Hanken Grotesk, --font-mono Geist Mono), at the weights the shell sets.
+// Italics and the other flavours' families stay lazy: a preload the page never uses costs a
+// request and a console warning, and a flavour switch is a user's choice, not a first paint.
+const PRELOAD_FONTS = /^assets\/(hanken-grotesk-latin-(400|500|600|700)|geist-mono-latin-(400|500))-normal-[\w-]+\.woff2$/
+
+// The bundle's file names to the `<link rel=preload>` tags for those faces. Without them the
+// browser finds a font only once the CSS has parsed and a rule using it has matched, so the
+// first paint waits on a second round of requests. `crossorigin` is required: fonts are
+// always fetched in CORS mode, and a preload without it is fetched twice.
+export function fontPreloadTags(names) {
+  return [...names]
+    .filter((n) => PRELOAD_FONTS.test(n))
+    .sort()
+    .map((n) => ({
+      tag: 'link',
+      attrs: { rel: 'preload', as: 'font', type: 'font/woff2', href: `/${n}`, crossorigin: true },
+      injectTo: 'head',
+    }))
+}
+
+function preloadFonts() {
+  return {
+    name: 'geneseed-preload-fonts',
+    transformIndexHtml: {
+      order: 'post',
+      handler(_html, ctx) {
+        return ctx.bundle ? fontPreloadTags(Object.keys(ctx.bundle)) : []
+      },
+    },
+  }
+}
+
 export function stampSwCache(src, assetNames) {
   const digest = createHash('sha256')
     .update([...assetNames].sort().join('\n'))
@@ -70,7 +103,7 @@ function stampServiceWorker() {
 }
 
 export default defineConfig({
-  plugins: [react(), dropWoffFallback(), stampServiceWorker()],
+  plugins: [react(), dropWoffFallback(), preloadFonts(), stampServiceWorker()],
   base: '/',
   build: {
     outDir: 'dist',
