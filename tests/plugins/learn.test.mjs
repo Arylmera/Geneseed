@@ -194,6 +194,23 @@ test("spec-feedback: the plugin writes the same notes as the hook for the same r
     "a second run on the same report adds nothing")
 })
 
+// The rule-curator sweep stamp, the plugin's hand twin of js/hosts/spec-feedback.mjs `stampRuleSweep`:
+// the same refusals, and the same file and bytes as the hook for the same report and day.
+test("rule sweep: the plugin stamps the same file as the hook, and only for a finished curator", async () => {
+  const { stampRuleSweep: hookStamp } = await import("../../js/hosts/spec-feedback.mjs")
+  const report = "| C1 | R4 | over budget |\n\nSwept: 2026-12-21"
+  const a = path.join(makeSandbox("gs-sweep-").path, "notes")
+  const b = path.join(makeSandbox("gs-sweep-").path, "notes")
+  const day = new Date(2026, 11, 22, 12)
+  assert.equal(await GeneseedLearn.stampRuleSweep("reviewer", report, a, day), false)
+  assert.equal(await GeneseedLearn.stampRuleSweep("rule-curator", "no date line", a, day), false)
+  assert.equal(await GeneseedLearn.stampRuleSweep("rule-curator", report, a, day), true)
+  assert.equal(hookStamp("rule-curator", report, b, "2026-12-22"), true)
+  assert.equal(await fs.readFile(path.join(a, "rule-sweep.json"), "utf8"),
+    await fs.readFile(path.join(b, "rule-sweep.json"), "utf8"))
+  assert.equal(await fs.readFile(path.join(a, "rule-sweep.json"), "utf8"), "{\"swept\":\"2026-12-22\"}\n")
+})
+
 test("spec-feedback: finalAssistantText reads the last assistant message, V1 and V2 shapes", () => {
   const { finalAssistantText } = GeneseedLearn
   assert.equal(finalAssistantText([

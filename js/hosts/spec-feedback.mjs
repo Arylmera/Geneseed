@@ -450,6 +450,24 @@ export function liveSkill(skillsDir, name) {
   } catch { return false; }
 }
 
+// The rule-curator's report ends with this line once its sweep is whole (src/agents/rule-curator.md).
+const SWEPT_RE = /^Swept:[ \t]*\d{4}-\d{2}-\d{2}[ \t]*$/m;
+
+/**
+ * The rule-curator sweep stamp, written by the hook when that agent ends, not by the parent model,
+ * which forgot it (user decision Q1, 2026-12-21). `{ "swept": <today> }` into
+ * `<machine notes>/rule-sweep.json`, the file `lastRuleSweep` (./hooks-context.mjs, `RULE_SWEEP_FILE`)
+ * reads; a test writes through this and reads through that, so the two names cannot drift. Only a
+ * report carrying its `Swept:` line counts: a curator that stopped half way swept nothing. Dated by
+ * the hook's clock, never the report's. Returns whether it wrote.
+ */
+export function stampRuleSweep(agent, report, machineNotes, day = today()) {
+  if (agent !== 'rule-curator' || !machineNotes || !SWEPT_RE.test(report || '')) return false;
+  mkdirSync(machineNotes, { recursive: true });
+  writeFileSync(path.join(machineNotes, 'rule-sweep.json'), `${JSON.stringify({ swept: day })}\n`);
+  return true;
+}
+
 /**
  * THE ONE RESOLVER of a project's notes folder, for the hook, the migration and `diff`:
  * `<base>/notebook`, where a `base` inside a linked git worktree is mapped to the same place in

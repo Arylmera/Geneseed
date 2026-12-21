@@ -118,7 +118,9 @@ Then take exactly one branch.
    propose merges, moves (step 5) or prunes — every rule is loaded every session, and a
    bloated set dilutes the rules that matter. A sweep of every rule, wherever it lives, is the
    rule-curator {{AGENT}}'s: pass it doctor's `[rules]` notes, since it runs no command. It
-   proposes, each change comes back here for consent, and once the user has seen its table, write its `Swept:` date to `{{PATH_NOTES}}/rule-sweep.json`.
+   proposes, and each change comes back here for consent. The hook dates the sweep when the agent
+   ends; on a host with no sub-agent end event (Bob, Antigravity), write `{"swept": "<date>"}` to
+   `{{PATH_NOTES}}/rule-sweep.json` yourself.
 
 The asymmetry is deliberate: Branch A costs no question, Branch B costs several.
 The price is the safeguard — make remembering cheap and legislating expensive, or

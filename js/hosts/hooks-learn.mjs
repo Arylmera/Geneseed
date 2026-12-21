@@ -33,7 +33,7 @@ import { recordOwnWrites, storeReport } from './store-watch.mjs';
 import {
   existingSlugs, readFacts, writeMemories, consolidateMemory, appendAgentLesson, writeLearnLast, appendGateLog, gateEntries,
 } from './memory-files.mjs';
-import { captureSpecFeedback, projectNotesDir, subagentReport, turnReply } from './spec-feedback.mjs';
+import { captureSpecFeedback, projectNotesDir, stampRuleSweep, subagentReport, turnReply } from './spec-feedback.mjs';
 import { gitRootOf } from '../core/gitref.mjs';
 import { pickStored, storedLine } from './memory-search.mjs';
 import { learnCommandFor, llmTimeoutSeconds } from './learn-command.mjs';
@@ -684,6 +684,10 @@ function subagentFeedback(meta, args, read, install) {
   let report = '';
   try { report = subagentReport(meta, read); } catch { /* no report: nothing to capture */ }
   captureFeedback(agent, report, args, install, meta);
+  // A rule-curator that finished its sweep dates it; silent, and a failure costs only the date.
+  if (agent === 'rule-curator') {
+    try { if (stampRuleSweep(agent, report, sharedPaths().notes)) err('[learn] rule sweep stamped\n'); } catch { /* fail open */ }
+  }
   return { agent, report };
 }
 function subagentEnded(meta, args, read, install, { agent, report }) {

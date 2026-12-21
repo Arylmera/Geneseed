@@ -50,9 +50,8 @@
 - A coded table — `C1`, `C2`… — with: rule, where, characters, finding, proposed text
   or home, characters saved, risk. Then the totals: always-on characters before and
   after, per file.
-- `Swept: <today's date>` as the last line. The caller writes it to
-  `{{PATH_NOTES}}/rule-sweep.json` as `{"swept": "<date>"}` once the user has seen the table,
-  which resets the session's sweep reminder.
+- `Swept: <today's date>` as the last line, and only when every rule was read: the hook that
+  sees this agent end dates the sweep from it, which resets the session's sweep reminder.
 - Nothing applied: if asked to apply, say that the rule {{SKILL}} does it, item by item,
   with consent ({{LAW:deletion-is-deliberate}}).
 

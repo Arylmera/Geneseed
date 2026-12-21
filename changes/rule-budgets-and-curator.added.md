@@ -4,4 +4,5 @@
   session start (all hosts, OpenCode included) offers a sweep when a file is over its total, a trial
   has lapsed, two rules overlap, or the last sweep is over 30 days old. The new `rule-curator` agent
   reads every rule wherever it lives and proposes merges, moves, compressions and retirements as
-  exact text; the rule skill still applies each one with your consent.
+  exact text; the rule skill still applies each one with your consent. The learn hook dates a
+  finished sweep when that agent ends, so the reminder resets without anyone writing a file.
