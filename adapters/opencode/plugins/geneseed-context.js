@@ -362,7 +362,8 @@ function withoutRuleSources(text) {
  * `geneseed doctor`, the session's `[rules-sweep]` line and the console's Rules page read them here, and
  * the rule Rite names them in words. `ruleChars`: a rule's body, heading and metadata line off, in
  * code points; past it, the detail belongs in the skill that uses it. `fileChars`: one layer as a
- * session loads it, seed preamble and sources dropped. `sweepDays`: a rule-curator sweep older than
+ * session loads it: as injected (seed preamble and sources dropped), or the raw file where Claude
+ * Code imports it (`loadedLayers`). `sweepDays`: a rule-curator sweep older than
  * this is due. `alike`: two rules whose content words overlap this much (Jaccard) look alike. 0.4
  * because the user's 15 real rules peak at 0.22 (two worktree rules that cite each other), and a
  * reworded duplicate scores 0.5 or more (tests/unit/rule_budget.test.mjs holds both cases).
@@ -422,7 +423,9 @@ function jaccard(x, y) {
 }
 
 /**
- * What the budgets find in the rules layers `[{ label, text }]` (each text as the context hook injects it).
+ * What the budgets find in the rules layers `[{ label, text, loaded }]`: `text` as the context hook injects
+ * it, which the rules are read from; `loaded`, when given, is what the host loads of the file (the raw
+ * file, on Claude Code, for a layer its CLAUDE.md imports), which the file total counts.
  * `today` and `swept` are `YYYY-MM-DD` dates, passed in so a test pins them; an empty `today`
  * checks no date, and no `swept` (no sweep recorded) is never stale, so a fresh install is not
  * told to sweep two rules. `alikeSkipped` is the rule count when it is past `alikeRules`, else 0.
@@ -432,8 +435,8 @@ function rulesFindings(layers, { today = '', swept = null } = {}) {
   const over = [];
   const lapsed = [];
   const all = [];
-  for (const { label, text } of layers) {
-    const chars = [...String(text)].length;
+  for (const { label, text, loaded } of layers) {
+    const chars = [...String(loaded ?? text)].length;
     if (chars > RULE_BUDGET.fileChars) files.push({ label, chars });
     for (const r of ruleBlocks(text)) {
       const rule = { ...r, label };

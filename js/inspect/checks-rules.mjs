@@ -7,11 +7,15 @@
  * doctor run on a machine whose rules grew, which is when the user needs the doctor most.
  *
  * Each file is measured as the context hook injects it (`sessionText`: the seed preamble and each rule's
- * `source:` dropped), the same text the session's `[rules]` line measures, so the two never disagree.
+ * `source:` dropped), the same text the session's `[rules]` line measures, so the two never disagree;
+ * a file some Claude Code install's CLAUDE.md imports is totalled whole (`rawRulesText`), as that host
+ * loads it (user decision Q3, 2026-12-21).
  */
 import path from 'node:path';
 
-import { lastRuleSweep, localDay, sessionText, RULE_BUDGET, rulesFindings } from '../hosts/hooks-context.mjs';
+import {
+  claudeCarrierImports, lastRuleSweep, localDay, rawRulesText, sessionText, RULE_BUDGET, rulesFindings,
+} from '../hosts/hooks-context.mjs';
 import { HOSTS } from '../hosts/hosts.mjs';
 import { installTargets } from '../hosts/installs.mjs';
 import { sharedPaths } from '../lib/machine-dir.mjs';
@@ -42,13 +46,39 @@ export function userRuleFiles(targets = installTargets(), tierRules = sharedPath
   return out;
 }
 
-/** The doctor's notes over `files`, one per finding; `today` and `swept` are passed so a test pins them. */
-export function userRulesNotes(files = userRuleFiles(), { today = localDay(), swept = lastRuleSweep() } = {}) {
-  const layers = files.map((abs) => ({ label: abs, text: sessionText(abs) })).filter((l) => l.text !== null);
+/**
+ * The user-rules files a Claude Code install on this machine imports whole, normcased: each Claude
+ * Code target's carrier read as the hook reads it (`claudeCarrierImports`). The install's folder is
+ * the target's root for a global install, `<root>/.claude` for a project one.
+ */
+export function claudeImportedRules(targets = installTargets()) {
+  const out = new Set();
+  for (const [host, scope, root] of targets) {
+    if (host !== 'claude') continue;
+    const marker = HOSTS.find((h) => h.host === host)?.projectMarker;
+    const hookRoot = scope === 'global' ? root : path.join(root, marker);
+    for (const abs of claudeCarrierImports(hookRoot)) out.add(abs);
+  }
+  return out;
+}
+
+/**
+ * The doctor's notes over `files`, one per finding; `today` and `swept` are passed so a test pins
+ * them, and `imported` (`claudeImportedRules`) names the files whose total counts the raw file.
+ */
+export function userRulesNotes(files = userRuleFiles(), {
+  today = localDay(), swept = lastRuleSweep(), imported = claudeImportedRules(),
+} = {}) {
+  const whole = (abs) => imported.has(normcase(path.resolve(abs)));
+  const layers = files.map((abs) => ({
+    label: abs,
+    text: sessionText(abs),
+    loaded: whole(abs) ? rawRulesText(abs) ?? undefined : undefined,
+  })).filter((l) => l.text !== null);
   const f = rulesFindings(layers, { today, swept });
   const { ruleChars, fileChars, sweepDays } = RULE_BUDGET;
   return [
-    ...f.files.map((x) => `${NOTE}[rules] ${x.label} loads ${x.chars} characters, over its ${fileChars}: `
+    ...f.files.map((x) => `${NOTE}[rules] ${x.label} loads ${x.chars} characters${whole(x.label) ? ' (imported whole by Claude Code)' : ''}, over its ${fileChars}: `
       + 'merge, move or prune rules (the rule skill, or the rule-curator agent for a sweep)'),
     ...f.over.map((r) => `${NOTE}[rules] R${r.id} in ${r.label} has ${r.chars} characters, over its ${ruleChars}: `
       + 'move its detail into the skill or note that uses it'),

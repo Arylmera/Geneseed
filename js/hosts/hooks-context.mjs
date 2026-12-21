@@ -183,6 +183,39 @@ function withoutImported(session, host, carrierFile, carrierText) {
     || !imported.has(normcase(path.resolve(s.abs))));
 }
 
+/**
+ * A user-rules file as Claude Code's `@` import loads it: whole, the seed preamble and each rule's
+ * `source:` kept, CRLF folded; null when it will not read (user decision Q3, 2026-12-21).
+ */
+export function rawRulesText(abs) {
+  try { return readFileSync(abs, 'utf8').replace(/\r\n/g, '\n').replace(/\n+$/, ''); } catch { return null; }
+}
+
+/**
+ * The files a Claude Code install's carrier imports (`claudeImports`), for a reader that is not the
+ * hook: `geneseed doctor` and the console. `hookRoot` is the install's folder, as the hook gets it.
+ */
+export function claudeCarrierImports(hookRoot) {
+  const [file, text] = installCarrierFile(hookRoot, 'claude');
+  return claudeImports(file, text);
+}
+
+/**
+ * `layers` with `loaded` set on each one the host loads whole (user decision Q3, 2026-12-21): on
+ * Claude Code (`host` null or `claude`, as `withoutImported` reads it), a layer the carrier
+ * imports is the raw file there, seed preamble and sources in, and its file total counts that.
+ * Every other host gets the injected text (this hook, the OpenCode plugin, or a rules copy built
+ * from `sessionText`), and its layers stay as they are. The rules themselves are still read from
+ * `text`: a rule's budget counts its body, which the import does not change.
+ */
+export function loadedLayers(layers, host, carrierFile, carrierText) {
+  if (host !== null && host !== 'claude') return layers;
+  const imported = claudeImports(carrierFile, carrierText);
+  if (!imported.size) return layers;
+  return layers.map((l) => (imported.has(normcase(path.resolve(l.abs)))
+    ? { ...l, loaded: rawRulesText(l.abs) ?? l.text } : l));
+}
+
 // The whole payload's budget, in characters. Claude Code does not hand a hook's stdout to the
 // model past 10 000 characters: it saves the output to a file and the model sees the path and a
 // preview of the first 2 000 characters, so everything after the cut is lost without a word. The
@@ -358,7 +391,8 @@ export function withoutRuleSources(text) {
  * `geneseed doctor`, the session's `[rules-sweep]` line and the console's Rules page read them here, and
  * the rule Rite names them in words. `ruleChars`: a rule's body, heading and metadata line off, in
  * code points; past it, the detail belongs in the skill that uses it. `fileChars`: one layer as a
- * session loads it, seed preamble and sources dropped. `sweepDays`: a rule-curator sweep older than
+ * session loads it: as injected (seed preamble and sources dropped), or the raw file where Claude
+ * Code imports it (`loadedLayers`). `sweepDays`: a rule-curator sweep older than
  * this is due. `alike`: two rules whose content words overlap this much (Jaccard) look alike. 0.4
  * because the user's 15 real rules peak at 0.22 (two worktree rules that cite each other), and a
  * reworded duplicate scores 0.5 or more (tests/unit/rule_budget.test.mjs holds both cases).
@@ -418,7 +452,9 @@ function jaccard(x, y) {
 }
 
 /**
- * What the budgets find in the rules layers `[{ label, text }]` (each text as the context hook injects it).
+ * What the budgets find in the rules layers `[{ label, text, loaded }]`: `text` as the context hook injects
+ * it, which the rules are read from; `loaded`, when given, is what the host loads of the file (the raw
+ * file, on Claude Code, for a layer its CLAUDE.md imports), which the file total counts.
  * `today` and `swept` are `YYYY-MM-DD` dates, passed in so a test pins them; an empty `today`
  * checks no date, and no `swept` (no sweep recorded) is never stale, so a fresh install is not
  * told to sweep two rules. `alikeSkipped` is the rule count when it is past `alikeRules`, else 0.
@@ -428,8 +464,8 @@ export function rulesFindings(layers, { today = '', swept = null } = {}) {
   const over = [];
   const lapsed = [];
   const all = [];
-  for (const { label, text } of layers) {
-    const chars = [...String(text)].length;
+  for (const { label, text, loaded } of layers) {
+    const chars = [...String(loaded ?? text)].length;
     if (chars > RULE_BUDGET.fileChars) files.push({ label, chars });
     for (const r of ruleBlocks(text)) {
       const rule = { ...r, label };
@@ -570,7 +606,7 @@ export function lastRuleSweep() {
  * its rules still count. The OpenCode context plugin's `rulesLine` is its twin.
  */
 function rulesLine(layers, today = localDay(), swept = lastRuleSweep()) {
-  const named = layers.map((s) => ({ label: s.label ? `${s.rel}, ${s.label}` : s.rel, text: s.text }));
+  const named = layers.map((s) => ({ label: s.label ? `${s.rel}, ${s.label}` : s.rel, text: s.text, loaded: s.loaded }));
   return rulesNudge(rulesFindings(named, { today, swept })) || null;
 }
 
@@ -1262,7 +1298,7 @@ export function sessionStartSize(hookRoot, host) {
   const budget = budgetFor(emittedHost(host));
   // The `[rules-sweep]` line rides in the same payload, so it counts; the other head lines need a session's repo.
   let rules = null;
-  try { rules = rulesLine(userRuleLayers(null, hookRoot, emittedHost(host))); } catch { /* no line */ }
+  try { rules = rulesLine(loadedLayers(userRuleLayers(null, hookRoot, emittedHost(host)), emittedHost(host), file, carrier)); } catch { /* no line */ }
   const { spent, cut } = renderPayload({ heads: rules ? [rules] : [], session, eager: [], lazy: [], source: '', root: hookRoot, budget });
   return { chars: spent, budget, cut };
 }
@@ -1450,7 +1486,7 @@ export function cmdContext(args) {
   const drafts = hookRoot && (readsTier(hookRoot, host) || projectReadsTier(carrier)) ? draftLine() : null;
   // Best-effort, like every head line: a rules file that will not parse costs the line, not the payload.
   let rules = null;
-  try { rules = rulesLine(userRuleLayers(root, hookRoot, host)); } catch { /* no line */ }
+  try { rules = rulesLine(loadedLayers(userRuleLayers(root, hookRoot, host), host, carrierFile, carrier)); } catch { /* no line */ }
   // An install read and no session file left: the sentinel stands where the session block would.
   const none = hookRoot && !session.length ? SESSION_NONE : null;
   const heads = [done, owned, gitRoot && runtimeFloorLine(gitRoot), drafts, rules, copyNote, none].filter(Boolean);

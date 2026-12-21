@@ -683,3 +683,32 @@ test('budget: SubagentStart on OpenClaude carries 150 rules whole, Claude cuts t
     });
   }
 });
+
+/**
+ * The rules budget counts what the host loads (user decision Q3, 2026-12-21). Claude Code loads a
+ * layer its CLAUDE.md imports as the raw file, each rule's `source:` quote included, so the file
+ * total counts that; the hook's own copy drops the sources. Here the host layer holds three rules
+ * whose quotes run 3 000 characters each: 9 000-odd characters raw, a few hundred injected. Imported,
+ * the session's `[rules-sweep]` line names the raw size; not imported, nothing is over and no line.
+ */
+test('Claude imports: the rules budget counts an imported layer as the raw file', () => {
+  withInstall('claude-global', ({ cfg }) => {
+    const said = 'q'.repeat(3000);
+    const text = ['# User rules', '', ...[1, 2, 3].flatMap((n) => [`## R${n} — Topic ${n}`,
+      `(scope: global | source: user 2026-12-01 "${said}")`, `Rule ${n} keeps its own subject apart.`, ''])].join('\n');
+    fs.writeFileSync(path.join(cfg, 'user-rules.md'), text);
+    const raw = [...text.replace(/\n+$/, '')].length;
+    assert.ok(raw > 8000, `the fixture is not over the total raw (${raw})`);
+    const carrier = (lines) => fs.writeFileSync(path.join(cfg, 'CLAUDE.md'),
+      ['<!-- BEGIN GENESEED -->', '# harness', '', ...lines, '<!-- END GENESEED -->', ''].join('\n'));
+
+    carrier(['@user-rules.md']);
+    const [, imported] = run({ root: cfg, event: 'SessionStart' });
+    assert.ok(imported.includes(`loads ${raw} characters, over 8000`), `no raw total in:\n${imported}`);
+
+    carrier(['no import here']);
+    const [, injected] = run({ root: cfg, event: 'SessionStart' });
+    assert.ok(injected.includes('Rule 1 keeps its own subject apart.'), `the layer did not load — the absence below is vacuous:\n${injected}`);
+    assert.ok(!injected.includes('[rules-sweep]'), `an injected layer was counted raw:\n${injected}`);
+  });
+});

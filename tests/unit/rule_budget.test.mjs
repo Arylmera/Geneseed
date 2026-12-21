@@ -263,6 +263,59 @@ test('doctor names each finding as a note, and a clean file as nothing', async (
   } finally { sb.cleanup(); }
 });
 
+// A file a Claude Code install imports is totalled raw, sources in (user decision Q3, 2026-12-21);
+// the same file unimported is totalled as injected. `claudeImportedRules` reads each Claude Code
+// target's CLAUDE.md as the hook does, and only Claude Code's: an OpenClaude target importing the
+// same file adds nothing, since that host's handling of an import is unverified.
+test('doctor totals a file Claude Code imports as the raw file', async () => {
+  const { claudeImportedRules, userRulesNotes } = await import('../../js/inspect/checks-rules.mjs');
+  const { normcase } = await import('../../js/lib/paths.mjs');
+  const sb = makeSandbox('rules-raw-');
+  try {
+    const cfg = path.join(sb.path, 'cfg');
+    fs.mkdirSync(cfg);
+    const f = path.join(cfg, 'user-rules.md');
+    const said = 'q'.repeat(3000);
+    const text = [1, 2, 3].map((n) => rule(n, `Topic ${n}`, `Rule ${n} keeps its own subject apart.`,
+      `(scope: global | source: user 2026-12-01 "${said}")`)).join('\n');
+    fs.writeFileSync(f, text);
+    // A global install reads its carrier from its own folder (`readsTier`), as the emit marks it.
+    fs.writeFileSync(path.join(cfg, '.geneseed-emit'), 'claude-global\n');
+    fs.writeFileSync(path.join(cfg, 'CLAUDE.md'), '# harness\n\n@user-rules.md\n');
+    const key = normcase(path.resolve(f));
+    assert.ok(claudeImportedRules([['claude', 'global', cfg]]).has(key));
+    assert.equal(claudeImportedRules([['openclaude', 'global', cfg]]).size, 0);
+    const raw = [...text.replace(/\n+$/, '')].length;
+    const at = { today: '', swept: null };
+    assert.deepEqual(userRulesNotes([f], { ...at, imported: new Set([key]) }).map((n) => n.replace(f, 'F')), [
+      `[note] [rules] F loads ${raw} characters (imported whole by Claude Code), over its 8000: `
+        + 'merge, move or prune rules (the rule skill, or the rule-curator agent for a sweep)',
+    ]);
+    assert.deepEqual(userRulesNotes([f], { ...at, imported: new Set() }), []);
+  } finally { sb.cleanup(); }
+});
+
+// Only Claude Code loads an imported layer raw (`emit-claude.mjs` writes the imports for that host
+// alone): OpenClaude and every other host keep the injected text, even under a carrier that
+// imports the file. `host` null is the hook's spelling of Claude Code.
+test('loadedLayers sets the raw text on Claude Code only', async () => {
+  const { loadedLayers } = await import('../../js/hosts/hooks-context.mjs');
+  const sb = makeSandbox('rules-loaded-');
+  try {
+    const f = path.join(sb.path, 'user-rules.md');
+    fs.writeFileSync(f, '# User rules\r\n\r\nraw text\r\n');
+    const carrier = path.join(sb.path, 'CLAUDE.md');
+    const layers = [{ abs: f, text: 'injected' }];
+    for (const host of [null, 'claude']) {
+      assert.equal(loadedLayers(layers, host, carrier, '@user-rules.md')[0].loaded, '# User rules\n\nraw text', String(host));
+    }
+    for (const host of ['openclaude', 'opencode', 'bob', 'antigravity']) {
+      assert.equal(loadedLayers(layers, host, carrier, '@user-rules.md')[0].loaded, undefined, host);
+    }
+    assert.equal(loadedLayers(layers, 'claude', carrier, 'no import')[0].loaded, undefined);
+  } finally { sb.cleanup(); }
+});
+
 // Past 100 rules the doctor says the look-alike check did not run, instead of reporting no pair.
 test('doctor says when it skipped the look-alike check', async () => {
   const { userRulesNotes } = await import('../../js/inspect/checks-rules.mjs');
