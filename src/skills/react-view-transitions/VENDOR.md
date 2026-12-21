@@ -10,7 +10,7 @@ listed in the generator's `VENDORED_SKILL_DIRS`.
 - **Credit:** {{CREDIT:react-view-transitions:skills/react-view-transitions}}
 
 The licence is MIT, declared in the upstream repo README's `## License`. Upstream ships no LICENSE
-file (neither at the pinned commit nor on `main`; re-checked at 5a37a632), so there is no license text to carry here
+file (neither at the pinned commit nor on `main`; re-checked at 18e8440f), so there is no license text to carry here
 and the entry's `licenseFile` is null; the README's declaration is the whole grant.
 
 The skill follows the [Agent Skills](https://agentskills.io/) format (`SKILL.md` +
@@ -31,15 +31,15 @@ here it is `` `ViewTransition` ``. The Agent Skills spec forbids XML tags in a d
 `checkBuild`'s description arm reports one for every first-party skill — the tag would be the
 only one left in any install's catalogue.
 
-**Deviation 4:** upstream's `AGENTS.md` is compiled from `SKILL.md` and the `references/` files,
-and keeps the references' sibling-relative links, which miss at the folder root. In `AGENTS.md`
+**Deviation 4:** upstream's `REFERENCE.md` is compiled from `SKILL.md` and the `references/` files,
+and keeps the references' sibling-relative links, which miss at the folder root. In `REFERENCE.md`
 only, `](<name>.md` becomes `](references/<name>.md` for `<name>` in `css-recipes`,
 `implementation`, `nextjs`, `patterns` and `troubleshooting` (any `#anchor` kept), and
 `](../SKILL.md` becomes `](SKILL.md`. Links already written `](references/…` are left alone.
 The other files keep upstream's links byte for byte: they already resolve.
 
 **Deliberately not copied:** upstream's `README.md` (the repo-facing readme: install
-command and folder tree, nothing an agent reads). `AGENTS.md`, upstream's compiled
+command and folder tree, nothing an agent reads). `REFERENCE.md`, upstream's compiled
 all-in-one copy, IS kept — `SKILL.md`'s closing section points the agent at it.
 
 `SKILL.md`'s frontmatter also carries `disable-model-invocation: true`, which upstream lacks: the
