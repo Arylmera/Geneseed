@@ -738,6 +738,9 @@ test("workflow: the tool registers via transform and a child runs through the V2
   const [tool] = tools
   assert.equal(tool.name, "workflow")
   assert.equal(tool.input.type, "object")
+  // A direct tool call: without this option OpenCode 2.3 offers the tool only as JavaScript inside
+  // Code Mode's `execute`. tests/host_canary.mjs asks the real host; this keeps the line from being dropped.
+  assert.deepEqual(tool.options, { codemode: false })
   const listed = await tool.execute({})
   assert.match(listed.content, /Available workflows: demo/)
   const res = await tool.execute({ name: "demo" })
