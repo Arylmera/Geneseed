@@ -4,7 +4,7 @@
  * (`notebook/gates.jsonl`, and its rotated `gates.1.jsonl`, written by js/hosts/hooks-gate.mjs and
  * the OpenCode guard plugin) already stamps each record with an ISO `ts` and a `rule`
  * (`law-1`, `process-1`, `wiki`…); this only reads it, through `js/inspect/gates.mjs`, which
- * also classes each record (asked you, sent the agent back, blocked, turn ended unproven).
+ * also classes each record (asked you, sent the agent back, blocked, turn ended unproven, noted to the agent).
  * `gateSummary` keeps its count-only shape for the CLI's status panel.
  *
  * `{ days: ['YYYY-MM-DD' × 30], rules: [{ rule, n, per_day[30], by_class }],
