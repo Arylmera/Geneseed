@@ -262,32 +262,36 @@ const sleep = (ms) => {
 const showCursor = () => {
   try { printOut('\x1b[?25h'); } catch { /* a closed terminal has no cursor to restore */ }
 };
-let sigintArmed = false;
+const onSigint = () => {
+  showCursor();
+  process.exit(130);
+};
 
 /**
- * Hide the cursor for the animation, and make sure it comes back.
+ * Hide the cursor for the animation; `playLine`'s `finally` shows it again and calls
+ * `releaseCursor`.
  *
- * `playLine`'s `finally` is the restore for every normal and failed path. The SIGINT listener
- * covers Ctrl+C, and it is NEVER removed, for a reason that is not obvious: the loop sleeps
- * with `Atomics.wait`, which blocks the event loop, and Node dispatches a signal listener only
- * from the event loop. So a Ctrl+C pressed mid-animation is queued, and runs only after
- * `playLine` returns. Removing the listener in `finally` would drop that queued signal, and the
- * install would carry on as if Ctrl+C had never been pressed. Kept, it restores the cursor and
- * exits 130, the status the default handler's exit reports. It is armed once per process:
- * `playLine` has one caller, but a second call must not stack a second listener.
+ * WHY A SIGINT LISTENER, AND WHY IT IS REMOVED. Without one, Ctrl+C kills the process mid-frame
+ * with the cursor hidden — the bug this fixes. With one, Node does not kill on Ctrl+C, but it
+ * runs the listener only from the event loop, and the animation never yields to it: the loop
+ * sleeps with `Atomics.wait`. So a Ctrl+C pressed during the ~1.6 s animation is absorbed: the
+ * animation finishes, `finally` shows the cursor, and the listener goes. It MUST go: the wizard's
+ * next step is a synchronous prompt (`readLine`, `js/lib/prompt.mjs`) that never yields either,
+ * so a listener left behind would make Ctrl+C at that prompt do nothing at all. The listener's
+ * own body (show the cursor, exit 130) runs only if the loop ever yields mid-animation.
  *
  * Only the animated branch calls this, so a static card (a pipe, a dumb terminal, NO_COLOR)
  * writes no escape at all.
  */
-function hideCursorUntilExit() {
-  if (!sigintArmed) {
-    sigintArmed = true;
-    process.once('SIGINT', () => {
-      showCursor();
-      process.exit(130);
-    });
-  }
+function hideCursor() {
+  process.once('SIGINT', onSigint);
   printOut('\x1b[?25l');
+}
+
+/** The `finally` half of `hideCursor`. */
+function releaseCursor() {
+  process.removeListener('SIGINT', onSigint);
+  showCursor();
 }
 
 /**
@@ -314,7 +318,7 @@ export function playLine(theme, ok = true) {
   const canvasH = h + (ground ? 1 : 0);
   const spriteW = Math.max(0, ...poses.flatMap((p) => p.map((r) => codePointLength(r))));
   try {
-    hideCursorUntilExit();
+    hideCursor();
     printOut('\n'.repeat(canvasH));
     const steps = Math.min(width + spriteW, 64);      // cap to ~1.6s of motion
     for (let i = 0; i <= steps; i += 1) {
@@ -344,6 +348,6 @@ export function playLine(theme, ok = true) {
       printOut('\n');
     } catch { /* nothing left to try */ }
   } finally {
-    showCursor();
+    releaseCursor();
   }
 }
