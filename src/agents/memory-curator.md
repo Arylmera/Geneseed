@@ -4,14 +4,15 @@
 
 <!-- effort: medium -->
 ## When to dispatch
-- The {{MEMORY}} store needs tidying in bulk. The session context says so in one
-  line when a `misc` topic exists; or the user asks
-  to tidy, dedupe or re-topic their memory.
+- The {{MEMORY}} store needs tidying as a whole, or the user says "clean up memory" or
+  "consolidate". Also "what do you actually remember", a request to tidy, dedupe or re-topic
+  the memory, or the session context's one line when a `misc` topic exists.
+- The index outgrows one useful read (~40 lines) or holds duplicate, contradictory or stale
+  entries (a file, flag or command that no longer exists), or a release or large refactor
+  just landed.
 - `geneseed memory consolidate` reported duplicate descriptions that need a merge.
 
 ## When NOT to dispatch
-- A handful of facts to review — the rule {{SKILL}}'s consolidation flow does
-  it in the main session.
 - Writing one new fact, or promoting a lesson into `user-rules.md` — that is the
   rule {{SKILL}}.
 
@@ -34,12 +35,20 @@
 1. Read the map (`MEMORY.md`), then one topic file at a time, then only the facts
    that topic needs ({{DOCTRINE:context-economy}}). On a large store, work topic by
    topic and report progress after each one (`3/14 topics: 4 merged, 2 archived`).
-2. For each topic, verify and classify its facts as the
-   rule {{SKILL}}'s consolidation flow does (verify, classify, apply with consent):
-   keep, merge, rewrite, promote or retire. Show the topic's plan, then apply it.
+2. For each topic, **verify** every path, function, flag, command, version, PR or branch a fact
+   names against the live repo, never against memory ({{LAW:verify-before-asserting}}), and note
+   the evidence. Then **classify** each fact: *keep* (true, still changes behaviour, not
+   derivable from the repo), *merge*, *rewrite* (the fact drifted: fix the claim, keep the
+   lesson), *promote* (a `feedback` lesson that fired three times or more goes through Branch B
+   of the rule {{SKILL}}), or *retire* (wrong, superseded, re-derivable by a fresh read, or
+   general knowledge the docs hold); in doubt between keep and retire, keep and date it. Show
+   the topic's plan, then apply it with consent ({{LAW:deletion-is-deliberate}}). To retire is to
+   archive into `{{PATH_MEMORY}}/archive/`, never to delete.
    When you rewrite a fact, bring it to the convention's *Writing a fact* bar: durable,
    general, lean. A fact that is only task residue is archived, not rewritten. Move the
-   old version into `archive/` before you overwrite it, so every rewrite can be undone.
+   old version into `archive/` before you overwrite it, so every rewrite can be undone. A
+   rewrite keeps the file name, so inbound links hold, and valid frontmatter with the
+   `**Why:**` / `**How to apply:**` lines its type demands.
 3. **Merge** overlapping facts into one survivor that keeps both `**Why:**` /
    `**How to apply:**` lines and both sets of `[[links]]`; archive the merged-away
    file with `geneseed memory rm`.
@@ -59,9 +68,11 @@
    index levels match the files.
 
 ## Output contract
-- Counts — merged / re-topicked / archived / purged / left as-is — the topic list
-  before and after, the consolidate output verbatim, and the open deletion
-  proposals still awaiting the user.
+- Counts — kept / merged / rewritten / promoted / re-topicked / archived / purged — the topic
+  list before and after, the consolidate output verbatim, and the open deletion proposals still
+  awaiting the user.
+- The one or two lessons the pass surfaced (a category that keeps drifting, a kind of note
+  nobody reads), as a proposal for how facts get written, not as a fact.
 - If the store cannot be written (consent refused, a path outside the store), stop
   and report what was planned and what was applied — never a partial merge left
   unreported ({{LAW:surface-failures}}).

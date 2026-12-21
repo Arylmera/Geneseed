@@ -10,11 +10,8 @@ rule") or a durable fact ("note that…", "keep in mind…"). Also fires when a
 `user-rules.md` needs review — a trial rule past its date, a stale rule, a bloated
 set. Nothing reaches `user-rules.md` except through here, with the user's consent; a fact you
 write to {{MEMORY}} on your own still follows Branch A ({{DOCTRINE:persist-insight}}).
-It also tends the {{MEMORY}} set as a whole — run the **consolidation flow**, not the
-fork — when the index outgrows one useful read (~40 lines) or holds duplicate,
-contradictory or stale entries (a file, flag or command that no longer exists), after
-a release or large refactor, or when the user says "clean up memory", "consolidate",
-"what do you actually remember". The user's wiki is the [wiki {{SKILL}}](wiki.md)'s.
+Tidying the {{MEMORY}} set as a whole is the memory-curator {{AGENT}}'s; the user's wiki is the
+[wiki {{SKILL}}](wiki.md)'s.
 Run the **approval flow**, not the fork, when an emit reports items `to approve`, when
 `user-rules.draft.md` holds pending items, or when the user asks to review them. The console's
 Pending section decides the same items by the same steps; a user who decides there needs no flow here.
@@ -134,8 +131,6 @@ whether it fired since adoption, then graduate it (drop the trial marker), demot
 {{MEMORY}} fact, or delete it, with the same consent gate as adoption. A rule the user's later
 words contradict, or one nothing checks that was broken twice, goes to the rule-curator
 {{AGENT}}; each change it proposes comes back here for consent.
-
-**Consolidation flow** → read [rule/consolidate.md](rule/consolidate.md) and follow it.
 
 **Approval flow** → read [rule/approve.md](rule/approve.md) and follow it.
 

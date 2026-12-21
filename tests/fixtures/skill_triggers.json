@@ -100,7 +100,8 @@
     { "query": "What rules does ESLint enforce by default?", "should_trigger": false },
     { "query": "Add a validation rule to the signup form", "should_trigger": false },
     { "query": "À partir de maintenant, toujours lancer le lint avant de commiter", "should_trigger": true },
-    { "query": "Do you always run the linter before a commit?", "should_trigger": false }
+    { "query": "Do you always run the linter before a commit?", "should_trigger": false },
+    { "query": "Clean up my memory, it has duplicates and stale facts", "should_trigger": false }
   ],
   "ponytail": [
     { "query": "This is over-engineered, give me the simplest solution that works", "should_trigger": true },
