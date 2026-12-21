@@ -29,12 +29,22 @@ import { printOut } from '../lib/fs.mjs';
 //
 // A LEGACY WINDOWS CONSOLE GETS THE SYMBOL TIER BY DEFAULT. conhost draws ⚠️ or 🔍 one column
 // wide or two depending on the font and the build, while `dwidth` counts two, so every `fit`
-// row after one drifts. Windows Terminal sets `WT_SESSION`; win32 without it is taken as
-// conhost. The cost, accepted: another modern terminal on Windows that does not set it (the
-// VS Code and Orca terminals) gets the symbol tier too.
+// row after one drifts. On win32 a terminal counts as modern, and keeps the emoji, when any of
+// these says so: `WT_SESSION` (Windows Terminal), `TERM_PROGRAM` (VS Code and others),
+// `ConEmuANSI=ON` (ConEmu, Cmder), `COLORTERM`, or a `TERM` naming xterm or mintty (Git Bash's
+// mintty, an SSH client, and the Orca terminal, whose only marker was `TERM=xterm-256color`
+// when checked on 2026-12-21). Plain conhost sets none of them, so none set is taken as
+// conhost. Every other platform keeps the emoji.
 const TUI_ASCII = !!process.env.GENESEED_TUI_ASCII;
 const TUI_PLAIN = !!process.env.GENESEED_TUI_PLAIN;
-const LEGACY_CONSOLE = process.platform === 'win32' && !process.env.WT_SESSION;
+
+/** Whether `env` names a terminal that draws emoji at the width `dwidth` counts. */
+export function modernTerminal(env = process.env) {
+  return Boolean(env.WT_SESSION || env.TERM_PROGRAM || env.ConEmuANSI === 'ON' || env.COLORTERM
+    || /xterm|mintty/i.test(env.TERM || ''));
+}
+
+const LEGACY_CONSOLE = process.platform === 'win32' && !modernTerminal();
 const TUI_EMOJI = !(TUI_ASCII || TUI_PLAIN || LEGACY_CONSOLE);
 
 /** The one glyph table for the whole TUI, unicode or ASCII stand-ins. */
