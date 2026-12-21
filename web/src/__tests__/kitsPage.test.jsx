@@ -172,7 +172,8 @@ describe('Kits page', () => {
     expect(confirm.mock.calls[0][0]).toBe(
       'Rebuild 2 installs, one after another? Claude Code · global with kits: spring-boot; ' +
         'p · Claude Code with kits: spring-boot. Members of kits turned off are removed; files ' +
-        'you edited are kept. A failed rebuild stops the rest, which stay staged.',
+        'you edited are kept. A failed rebuild stops the rest, which stay staged. A rebuild that ' +
+        'restarts the server reloads the console and stops the rest there.',
     )
     // The first goes at once; the second waits for that job to end (this mount has no provider
     // feeding job events, so it never does).
@@ -198,11 +199,11 @@ describe('Kits page', () => {
     })
     const call = (i) => ['install', { host: HOSTS[i], path: IDS[i].slice(-1), kits: [] }]
 
-    let view, confirm, onAction, rev
+    let view, confirm, onAction, onError, rev
     const page = () => <Kits onAction={onAction} dataRev={rev} />
     const ui = (activeId, finish, child = page()) => (
       <ConfirmContext.Provider value={confirm}>
-        <StagingProvider activeId={activeId} finish={finish} onAction={onAction}>
+        <StagingProvider activeId={activeId} finish={finish} onAction={onAction} onError={onError}>
           {child}
         </StagingProvider>
       </ConfirmContext.Provider>
@@ -221,6 +222,7 @@ describe('Kits page', () => {
       off = []
       rev = 0
       confirm = vi.fn(async () => true)
+      onError = vi.fn()
       let n = 0
       onAction = vi.fn(async () => `job-${++n}`)
       api.kits.mockImplementation(async () => payload())
@@ -298,6 +300,82 @@ describe('Kits page', () => {
       off.push(IDS[1])
       await end(0, 'done')
       expect(onAction.mock.calls).toEqual([call(0), call(2)])
+    })
+    // Every head left is judged on the same refetch: two installs that moved are both skipped,
+    // neither rebuilt from the set confirmed against their old kits, and the bar names them.
+    it('skips every install that moved, not only the next one', async () => {
+      await show('job-1', null)
+      off.push(IDS[1], IDS[2])
+      await end(0, 'done')
+      await show(null, null)
+      expect(onAction.mock.calls).toEqual([call(0)])
+      expect(screen.getByRole('button', { name: 'Apply and rebuild' })).toBeTruthy()
+      expect(barText()).toContain(
+        'Skipped, kits changed since the confirm: Claude Code · global, Antigravity · global',
+      )
+    })
+
+    // Stopped: Apply offers the staged installs again, and Discard is back. How many depends on
+    // whether the page's own refetch landed, so the name is matched on its prefix.
+    const stopped = () => {
+      expect(screen.getByRole('button', { name: /^Apply and rebuild \d/ }).disabled).toBe(false)
+      expect(screen.getByRole('button', { name: 'Discard staged kits' }).disabled).toBe(false)
+    }
+
+    it('a refetch that fails stops the queue and says why', async () => {
+      await show('job-1', null)
+      api.kits.mockImplementation(async () => {
+        throw new Error('offline')
+      })
+      await end(0, 'done')
+      expect(onAction.mock.calls).toEqual([call(0)])
+      expect(onError).toHaveBeenCalledTimes(1)
+      expect(onError.mock.calls[0][0].message).toBe(
+        'Kit rebuilds stopped: the kits could not be refetched (offline). ' +
+          'The installs not rebuilt stay staged.',
+      )
+      stopped()
+    })
+
+    it('a runner that throws once the head is sent does not leave the queue stuck', async () => {
+      await show('job-1', null)
+      onAction.mockRejectedValueOnce(new Error('boom'))
+      await end(0, 'done')
+      expect(onAction.mock.calls).toEqual([call(0), call(1)])
+      expect(onError.mock.calls[0][0].message).toBe(
+        'Kit rebuilds stopped: the rebuild of claude did not start (boom). ' +
+          'The installs not rebuilt stay staged.',
+      )
+      expect(barText()).toContain('Claude Code · global: Last rebuild failed — see console')
+      stopped()
+    })
+
+    // A rebuild that restarts the server ends with no `finish`: the console reloads instead.
+    // The queue must stop there, not sit in 'sent' with Apply and Discard off.
+    it('a job that ends with no finish event stops the queue', async () => {
+      await show('job-1', null)
+      off.push(IDS[0])
+      await show(null, null)
+      expect(onAction.mock.calls).toEqual([call(0)])
+      stopped()
+    })
+
+    it('a refused job marks its install failed and stops the queue', async () => {
+      await show('job-1', null)
+      onAction.mockResolvedValueOnce(undefined)
+      await end(0, 'done')
+      expect(onAction.mock.calls).toEqual([call(0), call(1)])
+      expect(barText()).toContain('Claude Code · global: Last rebuild failed — see console')
+      stopped()
+    })
+
+    it('a cancelled job stops the queue', async () => {
+      await show('job-1', null)
+      await end(0, 'cancelled')
+      await show(null, null)
+      expect(onAction.mock.calls).toEqual([call(0)])
+      expect(barText()).toContain('OpenCode · global: Last rebuild failed — see console')
+      expect(screen.getByRole('button', BAR_APPLY(3)).disabled).toBe(false)
     })
   })
 

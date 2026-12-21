@@ -83,7 +83,8 @@ export function useKitStaging(data, onAction) {
         ? `Rebuild ${installTag(list[0])} with kits: ${kitList(list[0])}? ${MSG_TAIL}`
         : `Rebuild ${list.length} installs, one after another? ` +
           list.map((r) => `${installTag(r)} with kits: ${kitList(r)}`).join('; ') +
-          `. ${MSG_TAIL} A failed rebuild stops the rest, which stay staged.`
+          `. ${MSG_TAIL} A failed rebuild stops the rest, which stay staged. A rebuild that ` +
+          'restarts the server reloads the console and stops the rest there.'
     if (!(await confirm(msg, { confirmLabel: 'Rebuild' }))) return
     store.enqueue(
       list.map((r) => ({
@@ -111,6 +112,7 @@ export function useKitStaging(data, onAction) {
     failed,
     discard,
     queue,
+    skipped: store.skipped,
     busy: store.busy || queueing,
     jobBusy: store.busy,
   }

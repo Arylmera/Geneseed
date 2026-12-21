@@ -33,7 +33,11 @@ import { api } from '../api/index.js'
 // keeps going whatever page is shown. After a settle it refetches the kits itself (no page may
 // be mounted to do it), and sends the head only if that install still has the kits the head was
 // confirmed against: one that moved (the CLI, another tab) is skipped, never rebuilt from a stale
-// set. A refused job, or a refetch that fails, stops the queue.
+// set. Every head left is checked against that one payload, so two installs that moved are both
+// skipped; the skipped ones are listed (`skipped`) until the next queue. A refused job, a cancelled
+// or failed one, a refetch that fails, or a job that ends with no `finish` (a rebuild that
+// restarts the server reloads the console instead) stops the queue; App's `onError` says why
+// when nothing else does (the job runner toasts its own refusals).
 const StagingContext = createContext(null)
 
 // The kits payload's row helpers, here because the queue's driver needs them too.
@@ -42,12 +46,23 @@ export const kitsLocked = (row) => !row.editable || row.state === 'unreadable'
 export const sortedKey = (v) => [...v].sort().join(',')
 const dirtyIn = (m) => [...m.values()].some((e) => !e.applied && sortedKey(e.value) !== e.base)
 
-function useStore(activeId, finish, onAction) {
+function useStore(activeId, finish, onAction, onError) {
   const [maps, setMaps] = useState(() => ({ kits: new Map(), rules: new Map(), skills: new Map() }))
   const [applying, setApplying] = useState(null) // { kind, key } | null
   const [queue, setQueue] = useState(null) // see the header; null when no queue runs
+  const [skipped, setSkipped] = useState([]) // the keys the last queue skipped
   // Settled during render on the EVENT's identity (React's "adjust state on prop change").
   const [seen, setSeen] = useState(finish)
+  // The job runner clears `activeId` and emits `finish` in one batch, so a job id that goes with
+  // no new `finish` ended without one: the poller is reloading the console after a server restart.
+  const [seenActive, setSeenActive] = useState(activeId)
+  if (seenActive !== activeId) {
+    setSeenActive(activeId)
+    if (seenActive && !activeId && seen === finish && queue?.phase === 'sent') {
+      setApplying(null)
+      setQueue(null)
+    }
+  }
   if (seen !== finish) {
     setSeen(finish)
     if (applying && finish) {
@@ -140,8 +155,10 @@ function useStore(activeId, finish, onAction) {
   const running = (kind, key) => !!activeId && applying?.kind === kind && applying?.key === key
   // The queue's writers. Each is a no-op once the queue is gone (stopped, or a new one replaced
   // it), so a late answer from a job runner cannot revive it.
-  const enqueue = (items) =>
+  const enqueue = (items) => {
+    setSkipped([])
     setQueue(items.length ? { items, total: items.length, phase: 'start' } : null)
+  }
   const queueStop = () => setQueue(null)
 
   // The driver. `sentFor` holds the queue state a head was taken for, so a re-render while the
@@ -153,33 +170,57 @@ function useStore(activeId, finish, onAction) {
     if (sentFor.current === queue) return
     const taken = queue
     sentFor.current = taken
-    const head = taken.items[0]
-    const still = (fn) => setQueue((q) => (q === taken ? fn(q) : q))
+    // The queue state this run may still change: `taken`, then the 'sent' one it writes. A stop
+    // or a new queue moves the store off it, and every later write here is a no-op.
+    let mine = taken
+    // `at` is read now: React runs the updater later, after `mine` may have moved on.
+    const still = (fn) => {
+      const at = mine
+      setQueue((q) => (q === at ? fn(q) : q))
+    }
+    const stop = (why) => {
+      still(() => null)
+      if (why)
+        onError?.(new Error(`Kit rebuilds stopped: ${why}. The installs not rebuilt stay staged.`))
+    }
     // 'start' goes at once: the user just confirmed this set against the kits on screen.
     const fresh = taken.phase === 'settled' ? api.kits() : Promise.resolve(null)
-    fresh
-      .then((data) => {
+    fresh.then(
+      (data) => {
+        let items = taken.items
         if (data) {
-          const row = (data.installs || []).find((r) => r.id === head.key)
-          if (!row || kitsLocked(row) || sortedKey(kitsOf(row)) !== head.base) {
-            // Gone, locked, or moved under it: the next one goes in its place, on this payload.
-            still((q) =>
-              q.items.length > 1 ? { ...q, items: q.items.slice(1), phase: 'start' } : null,
-            )
-            return
+          // Gone, locked, or moved under it: skip it, and judge the next on the same payload.
+          const ok = (it) => {
+            const row = (data.installs || []).find((r) => r.id === it.key)
+            return row && !kitsLocked(row) && sortedKey(kitsOf(row)) === it.base
           }
+          const at = items.findIndex(ok)
+          const gone = (at < 0 ? items : items.slice(0, at)).map((it) => it.key)
+          if (gone.length) setSkipped((k) => [...k, ...gone])
+          if (at < 0) return stop()
+          items = items.slice(at)
         }
-        const sent = { ...taken, phase: 'sent' }
+        const head = items[0]
+        const sent = { ...taken, items, phase: 'sent' }
         still(() => sent)
+        mine = sent
         return Promise.resolve(
           onAction('install', { host: head.host, path: head.path, kits: head.kits }),
-        ).then((job) => {
-          if (job) return startApply('kits', head.key)
-          fail('kits', head.key)
-          setQueue((q) => (q === sent ? null : q))
-        })
-      })
-      .catch(() => still(() => null))
+        ).then(
+          (job) => {
+            if (job) return startApply('kits', head.key)
+            // Refused: the runner has already said why.
+            fail('kits', head.key)
+            stop()
+          },
+          (e) => {
+            fail('kits', head.key)
+            stop(`the rebuild of ${head.host} did not start (${e?.message || e})`)
+          },
+        )
+      },
+      (e) => stop(`the kits could not be refetched (${e?.message || e})`),
+    )
   })
   return {
     get,
@@ -191,14 +232,16 @@ function useStore(activeId, finish, onAction) {
     running,
     busy: !!activeId,
     queue,
+    skipped,
     enqueue,
     queueStop,
   }
 }
 
-// `onAction` is App's job runner: the queue sends its rebuilds through it from here.
-export function StagingProvider({ activeId, finish, onAction, children }) {
-  const store = useStore(activeId, finish, onAction)
+// `onAction` is App's job runner: the queue sends its rebuilds through it from here. `onError`
+// is App's toast, for a queue that stops with no job to say why.
+export function StagingProvider({ activeId, finish, onAction, onError, children }) {
+  const store = useStore(activeId, finish, onAction, onError)
   return <StagingContext.Provider value={store}>{children}</StagingContext.Provider>
 }
 
