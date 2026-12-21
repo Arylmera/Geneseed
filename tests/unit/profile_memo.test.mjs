@@ -1,7 +1,8 @@
 // `installProfile`'s memo (js/build/profile.mjs) never answers with a profile a file it reads has
 // since moved past. Written out, not recorded. The properties this file holds:
 //   1. a same-size edit of a marker (`.geneseed-footprint`, `lean` -> `full`) shows on the next call
-//   2. an edit that changes the carrier's size (an `Active kits: docker` line added) shows on the next call
+//   2. an edit that changes the carrier's size (an `Active kits: docker` line added) shows on the
+//      next call, for each of the five project emits, in the carrier file that host reads
 //   3. the disabled stash appearing (`.claude/.geneseed-disabled/claude`) turns `state` to `disabled`
 //   4. a kit manifest added under `src/kits/` shows on the next macrotask: a carrier naming kit `fx`
 //      reads back `[]` while the checkout ships no `fx`, and `['fx']` once it does
@@ -51,18 +52,31 @@ function pinPast(dir) {
 
 const nextTick = () => new Promise((r) => { setImmediate(r); });
 
-let template;
+// Each project emit, and the carrier file its read-back takes the `Active kits:` line from:
+// Bob's root `AGENTS.md` (its `rules/geneseed.md` is under `.bob/`, not the root), OpenClaude's
+// nested `CLAUDE.md`, and Antigravity's second chunk, which `agyChunkFiles` finds by listing.
+const CARRIER_OF = {
+  claude: 'CLAUDE.md',
+  opencode: 'AGENT.md',
+  bob: 'AGENTS.md',
+  openclaude: path.join('.openclaude', 'CLAUDE.md'),
+  antigravity: path.join('.agents', 'rules', 'geneseed-2.md'),
+};
+const templates = {};
 before(() => {
-  template = sandbox('gsmemo-tpl-');
-  assert.equal(quiet(() => driverMain(['--emit', 'claude', '--out', template, '--root', template])), 0);
+  for (const host of Object.keys(CARRIER_OF)) {
+    const t = sandbox(`gsmemo-tpl-${host}-`);
+    assert.equal(quiet(() => driverMain(['--emit', host, '--out', t, '--root', t])), 0, host);
+    templates[host] = t;
+  }
 });
 
-/** A copy of the template install, pinned into the past, with its first profile read (and stored). */
-function stored() {
+/** A copy of `host`'s template install, pinned into the past, with its first profile read (and stored). */
+function stored(host = 'claude') {
   const d = sandbox('gsmemo-');
-  fs.cpSync(template, d, { recursive: true });
+  fs.cpSync(templates[host], d, { recursive: true });
   pinPast(d);
-  return { d, first: installProfile('claude', 'project', d) };
+  return { d, first: installProfile(host, 'project', d) };
 }
 
 test('1: a same-size edit of a marker shows on the next call', () => {
@@ -73,12 +87,15 @@ test('1: a same-size edit of a marker shows on the next call', () => {
   assert.equal(installProfile('claude', 'project', d).footprint, 'full');
 });
 
-test('2: an edit that changes the carrier\'s size shows on the next call', () => {
-  const { d, first } = stored();
-  assert.deepEqual(first.kits, []);
-  fs.appendFileSync(path.join(d, 'CLAUDE.md'), '\nActive kits: docker\n');
-  assert.deepEqual(installProfile('claude', 'project', d).kits, ['docker']);
-});
+for (const [host, carrier] of Object.entries(CARRIER_OF)) {
+  test(`2: an edit that changes the carrier's size shows on the next call (${host})`, () => {
+    const { d, first } = stored(host);
+    assert.deepEqual(first.kits, []);
+    assert.deepEqual(installProfile(host, 'project', d), first, 'a repeat read with nothing changed');
+    fs.appendFileSync(path.join(d, carrier), '\nActive kits: docker\n');
+    assert.deepEqual(installProfile(host, 'project', d).kits, ['docker']);
+  });
+}
 
 test('3: the disabled stash appearing turns the state to disabled', () => {
   const { d, first } = stored();
