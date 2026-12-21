@@ -43,6 +43,7 @@ import { PROJECT_NOTES_DIR } from '../hosts/spec-feedback.mjs';
 import { PORTABLE_MACHINE_DIR } from '../lib/machine-dir.mjs';
 import { VENDORED_SKILL_DIRS, vendoredWithCatalogueLine } from '../hosts/native.mjs';
 import { DEFAULT_PRESET, PRESETS, WEIGHTS } from '../core/score.mjs';
+import { SETTLE_MS } from '../lib/stat-key.mjs';
 
 /** Document STRUCTURE is theme-INDEPENDENT — mirrors `_build_render.STRUCTURE`. */
 export const STRUCTURE = {
@@ -448,7 +449,6 @@ function leanVoice(text, src) {
  * keeps the same rule (`installProfile`'s, `js/build/profile.mjs`): an equal stamp means equal
  * mtimes, so a shared generation's `newest` is the tree's.
  */
-const SETTLE_MS = 3_000;
 const GENERATIONS = new Map();     // cfg.src -> the latest generation: one per tree, never a history
 const GENERATION_OF = new WeakMap();
 export function sourceGeneration(cfg) {

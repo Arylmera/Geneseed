@@ -12,6 +12,13 @@
 import { statSync } from 'node:fs';
 
 /**
+ * The racy window every stat-keyed memo shares: a file modified in the last 3 s is never stored,
+ * because a same-length rewrite inside one timestamp tick (2 s on FAT) can leave its stat line as
+ * it was, the way git distrusts a racy index entry.
+ */
+export const SETTLE_MS = 3_000;
+
+/**
  * One file's stat as a memo key line: size, mtime, ctime and inode, or the path alone for an
  * absent one, so a file appearing or going changes the key.
  *

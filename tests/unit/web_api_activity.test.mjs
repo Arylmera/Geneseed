@@ -721,11 +721,14 @@ test('the activity route merges installs; detail and toggle act on the install n
 // The summary keeps each parsed file between polls, keyed on its stat line, so an unchanged
 // archive is not read again every 2 s. What a caller sees must not change: a snapshot or a
 // detail file rewritten between two polls is read again on the second, and the memo holds only
-// what the last poll read, so a removed file leaves it.
+// what the last poll read, so a removed file leaves it. Both files are aged a minute first, out of
+// the racy window, so the first parse is STORED and only the changed stat line can make the
+// second poll read them again: without the ageing this row passes with a memo that ignores its key.
 test('a snapshot or detail file rewritten between two polls is read again', () => {
   withActivity((box) => {
-    box.write('s.json', liveSnap('s', { title: 'one', root: R, repo: R }));
-    box.write('s.detail.json', { files: filesOf([item('a.js')]) });
+    const old = new Date(Date.now() - 60_000);
+    fs.utimesSync(box.write('s.json', liveSnap('s', { title: 'one', root: R, repo: R })), old, old);
+    fs.utimesSync(box.write('s.detail.json', { files: filesOf([item('a.js')]) }), old, old);
     const first = box.read().activity[0];
     assert.equal(first.title, 'one');
     assert.deepEqual(first.files_all.map((f) => f.path), ['a.js']);
@@ -739,13 +742,49 @@ test('a snapshot or detail file rewritten between two polls is read again', () =
 
 test('the parse memo holds only the files the last poll read', () => {
   withActivity((box) => {
-    box.write('s1.json', liveSnap('s1'));
+    // A minute old, out of the racy window: a file written just now is never stored.
+    const old = new Date(Date.now() - 60_000);
+    fs.utimesSync(box.write('s1.json', liveSnap('s1')), old, old);
     const gone = box.write('s2.json', liveSnap('s2'));
+    fs.utimesSync(gone, old, old);
     box.read();
     // Two snapshots and the two detail paths their live sessions look up (absent here).
     assert.equal(activityMemoSize(), 4);
     fs.rmSync(gone);
     assert.deepEqual(box.read().activity.map((s) => s.session_id), ['s1']);
     assert.equal(activityMemoSize(), 2);
+  });
+});
+
+// The racy window. A same-length rewrite IN PLACE inside one timestamp tick leaves size, mtime,
+// ctime and inode as they were (seen on the Windows CI runner), so the stat line cannot tell the
+// two writes apart. The memo therefore stores no parse of a file modified in the last 3 s, and
+// the next poll reads it again; a file older than that is served from the memo. A real
+// filesystem moves ctime on every write, so the rows pin the stat through `activitySummary`'s
+// `stat`: the file's line is identical on both reads, only its mtime's age differs. Perturbed,
+// storing whatever the age reddens the first row, and never storing reddens the second.
+function pinnedStat(target, mtimeMs) {
+  return (p, o) => (p === target
+    ? { size: 1n, mtimeMs: BigInt(Math.round(mtimeMs)), ctimeMs: BigInt(Math.round(mtimeMs)), ino: 7n }
+    : fs.statSync(p, o));
+}
+
+test('a file rewritten in place inside the racy window is read again though its stat is pinned', () => {
+  withActivity((box) => {
+    const p = box.write('s.json', liveSnap('s', { title: 'one' }));
+    const stat = pinnedStat(p, Date.now() - 500);
+    assert.equal(activitySummary({ targets: [['opencode', 'global', box.sb.path]], stat }).activity[0].title, 'one');
+    box.write('s.json', liveSnap('s', { title: 'two' }));
+    assert.equal(activitySummary({ targets: [['opencode', 'global', box.sb.path]], stat }).activity[0].title, 'two');
+  });
+});
+
+test('a file older than the racy window is served from the memo while its stat line holds', () => {
+  withActivity((box) => {
+    const p = box.write('s.json', liveSnap('s', { title: 'one' }));
+    const stat = pinnedStat(p, Date.now() - 60_000);
+    assert.equal(activitySummary({ targets: [['opencode', 'global', box.sb.path]], stat }).activity[0].title, 'one');
+    box.write('s.json', liveSnap('s', { title: 'two' }));
+    assert.equal(activitySummary({ targets: [['opencode', 'global', box.sb.path]], stat }).activity[0].title, 'one');
   });
 });

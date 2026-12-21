@@ -47,7 +47,7 @@
  * `0.0` instead of collapsing to the fallback `0`. `isTruthy` is what makes a wrapped zero
  * read as falsy, so a `"cost": 0.0` entry correctly comes back `0`.
  */
-import { mkdirSync, readdirSync, realpathSync } from 'node:fs';
+import { mkdirSync, readdirSync, realpathSync, statSync } from 'node:fs';
 import path from 'node:path';
 
 import { readText, writeText, isDir, isFile } from '../lib/fs.mjs';
@@ -58,7 +58,7 @@ import {
   ARCHIVE_KEEP, ARCHIVE_MAX_AGE_SECONDS, foldPending, isLive, safeStem, sweepActivity,
 } from '../hosts/activity.mjs';
 import { installState, installTargets } from '../hosts/installs.mjs';
-import { statLine } from './stat-key.mjs';
+import { SETTLE_MS, lineOf } from '../lib/stat-key.mjs';
 import { runningLoops } from '../loop/registry.mjs';
 import { NotFound, stemOf } from './catalog.mjs';
 import { fleetSort, viewCfg } from './state.mjs';
@@ -265,18 +265,34 @@ function readEntry(p) {
  */
 const parsedMemo = new Map();
 let memoSeen = null;
+// The pass's stat (`activitySummary`'s `stat`) and clock in ms, set for one pass as `memoSeen` is.
+let memoStat = statSync;
+let memoNowMs = 0;
+
+// The racy window is `SETTLE_MS` (`js/lib/stat-key.mjs`): a same-length rewrite IN PLACE inside
+// one timestamp tick keeps size, times and inode (the Windows CI runner showed neither mtime nor
+// ctime moving between two writes milliseconds apart), so a parse of a file modified inside it is
+// not stored and the next poll reads the file again. The cost is a live session's file parsed on
+// every poll while its session writes it: the cost before the memo, for that file only.
 
 /** How many files `parsedMemo` holds: for a test of the pruning. */
 export const activityMemoSize = () => parsedMemo.size;
 
-/** `readEntry` through `parsedMemo`: re-read only when the file's stat line changed. */
+/**
+ * `readEntry` through `parsedMemo`: re-read only when the file's stat line changed, and store a
+ * parse only when the file is out of the racy window (`SETTLE_MS`). An absent file has no mtime
+ * and is stored: its line changes when it appears.
+ */
 function readEntryMemo(p) {
   memoSeen?.add(p);
-  const key = statLine(p);
+  let s = null;
+  try { s = memoStat(p, { bigint: true, throwIfNoEntry: false }) ?? null; } catch { /* unreadable: as absent */ }
+  const key = lineOf(p, s);
   const hit = parsedMemo.get(p);
   if (hit !== undefined && hit.key === key) return hit.entry;
   const entry = readEntry(p);
-  parsedMemo.set(p, { key, entry });
+  if (s === null || memoNowMs - Number(s.mtimeMs) > SETTLE_MS) parsedMemo.set(p, { key, entry });
+  else parsedMemo.delete(p);
   return entry;
 }
 
@@ -381,15 +397,20 @@ function mergeCopies(live, ended, rank) {
  * active install in `targets`. An install whose flag is off contributes no card. `enabled` is
  * true when ANY install tracks (or none is active), so the Overview's "tracking is off" notice
  * fires only once every install is off. `ended` is capped after the merge, to one archive's rule.
+ * `stat` is injectable for the tests: a real filesystem moves ctime on every write, so only a
+ * pinned stat can show the racy window (`SETTLE_MS`) holding.
  */
-export function activitySummary({ targets = installTargets() } = {}) {
+export function activitySummary({ targets = installTargets(), stat = statSync } = {}) {
   const now = nowSeconds();
   memoSeen = new Set();
+  memoStat = stat;
+  memoNowMs = now * 1000;
   try {
     return summaryPass(targets, now);
   } finally {
     for (const p of parsedMemo.keys()) if (!memoSeen.has(p)) parsedMemo.delete(p);
     memoSeen = null;
+    memoStat = statSync;
   }
 }
 
