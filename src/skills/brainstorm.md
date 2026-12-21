@@ -25,9 +25,11 @@ the design is skipped.
    reasonable form — do not manufacture ambiguity from a fair ask. If goal, scope and
    success criteria are already unambiguous, restate them in one line (naming any
    platform or language choice, and any constraint, conflict or cheaper path you found),
-   get it confirmed — a handed-in spec is often incomplete — and go to step 4. When the
-   whole change fits in that message, show the exact lines instead, say why, and get an
-   explicit yes: it covers those lines only, so make them, with no ledger and no spec. Otherwise
+   get it confirmed — a handed-in spec is often incomplete — and go to step 4. A *Quick*
+   change that fits whole in that message, with every fact looked up in step 1: show all its
+   exact lines instead, say why, and get an explicit yes. The yes covers those lines only: make
+   them, with no ledger and no spec. Never take this path for a public interface, a deletion, a
+   migration, security or user data. Otherwise
    ask ONE numbered round of every question answerable now, each with your recommended
    answer so "yes" accepts it; dependent questions wait a round. Drive at *why* (the
    outcome wanted), *scope* (in and out), *done* (how success is judged) and which build

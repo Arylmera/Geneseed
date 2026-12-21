@@ -21,7 +21,8 @@
    in another worktree cannot see the {{NOTEBOOK}}, so its brief carries the plan's path
    or text. The plan holds ordered steps, each
    independently checkable. Group the steps into milestones — coherent chunks after
-   which the work can be verified and reviewed. Cut the steps as **vertical slices** —
+   which the work can be verified and reviewed; the last one names the check of the whole
+   change. Cut the steps as **vertical slices** —
    thin end-to-end pieces, each green and verifiable on its own, never one horizontal
    layer at a time — and give each a `Blocked by:` line naming the slices it waits on
    (`none` when it can start now). Size each slice to finish in one fresh context, under about {{SMART_ZONE}} tokens. When the
