@@ -45,6 +45,7 @@ function backupFrom(sb, file, extra = () => {}) {
   put(path.join(tier, 'profiles', 'mine.json'), `${JSON.stringify({ description: path.join(a, 'x') })}\n`);
   put(path.join(tier, '.fold-state.json'), `${JSON.stringify({ version: 1, items: { k1: { kind: 'rule', state: 'approved' }, k2: { kind: 'rule', state: 'approved' } } })}\n`);
   put(path.join(tier, 'user-rules-retired.md'), '## R7 — old one\nbody\n## R8 — old two\nbody\n');
+  put(path.join(tier, 'user-rules-history.md'), '## R3 — before\nold A\n## R4 — before\nold B\n');
   extra(tier);
   inHome(a, () => {
     const { entries, manifest } = collectBackup({ targets: [] });
@@ -114,6 +115,7 @@ function inUse(sb) {
   put(path.join(tier, 'notebook', 'ledger.md'), 'B ledger\n');
   put(path.join(tier, '.fold-state.json'), `${JSON.stringify({ version: 1, items: { k1: { kind: 'rule', state: 'rejected' } } })}\n`);
   put(path.join(tier, 'user-rules-retired.md'), '## R7 — old one\nbody\n');
+  put(path.join(tier, 'user-rules-history.md'), '## R3 — before\nold A\n');
   return { b, tier };
 }
 
@@ -142,6 +144,8 @@ test('in-use tier merges without overwrite', () => {
     assert.equal(items.k1.state, 'rejected');
     assert.equal(items.k2.state, 'approved');
     assert.equal(read(path.join(tier, 'user-rules-retired.md')), '## R7 — old one\nbody\n## R8 — old two\nbody\n');
+    // The rule history merges as the retired file does: B's sections stay, A's missing ones append.
+    assert.equal(read(path.join(tier, 'user-rules-history.md')), '## R3 — before\nold A\n## R4 — before\nold B\n');
   } finally { sb.cleanup(); }
 });
 

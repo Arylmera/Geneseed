@@ -83,6 +83,10 @@ function fnTranslate(pat) {
 // Kept in step with adapters/opencode/plugins/geneseed-context.js.
 const EAGER_ROOT = ['AGENTS.md', 'AGENT.md', 'CLAUDE.md', '.cursorrules',
   'README.md', 'README.adoc', 'CONTRIBUTING.md', 'CONTRIBUTING.adoc', 'user-rules.md', 'PROFILE.md'];
+// Beside a `user-rules.md`, the files no session reads: the retired rules and the amended rules'
+// earlier text (`RETIRED_RULES_FILE`, `RULES_HISTORY_FILE` in js/build/rule-decide.mjs, which the
+// hook path does not import; tests/unit/harness.test.mjs holds the two equal, and the plugin's copy).
+const NEVER_LOADED = new Set(['user-rules-retired.md', 'user-rules-history.md']);
 // Project docs are Markdown or AsciiDoc: the document-project skill writes AsciiDoc when the
 // user asks for it or the docs already are, so a loader blind to `.adoc` would hide those docs.
 // Agent-runtime files (AGENTS.md, CLAUDE.md, specs) stay Markdown whatever the project uses.
@@ -612,7 +616,7 @@ export function discoverContext(root, host = 'claude') {
     const name = path.basename(full);
     if (native.includes(name)) continue;
     if (EAGER_ROOT.includes(name)) eager.set(full, null);
-    else if (isDoc(name) && name !== 'user-rules-retired.md') lazy.set(full, null);  // retired rules are never loaded
+    else if (isDoc(name) && !NEVER_LOADED.has(name)) lazy.set(full, null);  // retired rules and rule history are never loaded
   }
   for (const d of LAZY_DIRS) {
     const sub = path.join(root, d);

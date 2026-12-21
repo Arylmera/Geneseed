@@ -81,7 +81,9 @@ Then take exactly one branch.
    the {{LAW}} it would repeal, and offer the nearest compliant version. Never write
    rules into the {{ONTOLOGY}}, {{LAWS}}, or {{DOCTRINES}} files themselves: they are
    regenerated on every update and the edit would be silently lost.
-5. **Destination.** Scope decides the file: a rule that holds across all the user's
+5. **Destination.** Place it first: read [rule/place.md](rule/place.md) and follow it — a rule
+   that bites only in one task, role or file type goes there, not into `user-rules.md`. For the
+   rule that stays, scope decides the file: a rule that holds across all the user's
    work goes to the *global* install's `{{PATH_RULES}}`, a rule bound to this
    codebase to the project's. Tag it to match: `scope: project` — this repo, committable,
    binds the team; `scope: global` — every repository on the machine. `user` is still read
@@ -98,15 +100,23 @@ Then take exactly one branch.
    say so when you show the draft. For a promotion from {{MEMORY}}, set
    `source:` to the memory's name and add `trial until:` about a month out — a
    promoted rule starts on probation.
+   **Budget:** about 400 characters of body per rule (the doctor's per-rule budget). Past it,
+   keep the rule and its trigger here and move the detail — formats, lists, exceptions — into
+   the skill or note that uses it, with a one-line pointer.
+   **An amendment rewrites the rule whole**, never appends an "Exception (…)": the body states
+   the rule as it now stands, and `source:` keeps one quote, the latest. The old text and its
+   quote move to `user-rules-history.md` beside the file, under the rule's heading and the date;
+   like the retired file, it is never loaded.
 7. Show the exact text to the user and wait for explicit consent ({{LAW:deletion-is-deliberate}}) before
    appending it to `user-rules.md` (retired rules live in `user-rules-retired.md`, which is
    never loaded — never write a rule there). For a promotion, after the rule lands, archive the source memory into
    `archive/` (with the same consent) so the lesson is not loaded twice.
 8. **Keep the set lean.** After writing, state the file's token total (characters / 4;
-   the console's Rules page shows it, with each rule's cost). If that total has grown
-   beyond what the rules earn, or any rule no longer changes behaviour, say so and propose
-   merges or prunes — every rule is loaded every session, and a bloated set dilutes the
-   rules that matter.
+   the console's Rules page shows it, with each rule's cost). For each rule over its budget,
+   propose a compression: the shorter text, and where its detail goes (step 6). If the file
+   is over its total (`geneseed doctor` says so), or any rule no longer changes behaviour,
+   propose merges, moves (step 5) or prunes — every rule is loaded every session, and a
+   bloated set dilutes the rules that matter.
 
 The asymmetry is deliberate: Branch A costs no question, Branch B costs several.
 The price is the safeguard — make remembering cheap and legislating expensive, or
