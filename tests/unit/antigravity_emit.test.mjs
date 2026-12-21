@@ -42,7 +42,9 @@ test('the user prose around the block counts against .agents/AGENTS.md, and a sh
   const layer = path.join(out, '.agents');
   mkdirSync(layer, { recursive: true });
   const agents = path.join(layer, 'AGENTS.md');
-  const prose = `# My own notes\n${'my own line of notes that stays\n'.repeat(400)}`; // ~12 800 bytes
+  // ~19 200 bytes: with the lean carrier at ~28 KB, AGENTS.md keeps ~3 KB of it under its cap and
+  // the rest overflows one 22 KB rules file, so the carrier needs a third file.
+  const prose = `# My own notes\n${'my own line of notes that stays\n'.repeat(600)}`;
   writeFileSync(agents, prose);
   emit(out);
 
@@ -51,7 +53,7 @@ test('the user prose around the block counts against .agents/AGENTS.md, and a sh
   assert.ok(size(agents) <= 22_000, `AGENTS.md is ${size(agents)} bytes`);
   const rules = path.join(layer, 'rules');
   assert.ok(existsSync(path.join(rules, 'geneseed-2.md')) && existsSync(path.join(rules, 'geneseed-3.md')),
-    'with 12 800 bytes of user prose the carrier needs three files');
+    'with 19 200 bytes of user prose the carrier needs three files');
   for (const n of ['geneseed-2.md', 'geneseed-3.md']) {
     assert.ok(size(path.join(rules, n)) <= 22_000, `${n} is ${size(path.join(rules, n))} bytes`);
   }
