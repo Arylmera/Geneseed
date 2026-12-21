@@ -30,6 +30,7 @@ harness was not read.
 
 > {{LOADED_SIGIL}}
 
+<!-- LEAN:begin -->
 **Session start.** The harness hook injects your session files (any still at its seed is
 skipped) and the `eager` entries of `context.json`. If no `=== SESSION FILES ===` or
 `=== PROJECT CONTEXT ===` block is in your context, read them yourself first:
@@ -37,6 +38,11 @@ skipped) and the `eager` entries of `context.json`. If no `=== SESSION FILES ===
 A `=== SESSION FILES — none to inject` line means the hook ran and found nothing: skip
 these reads. A dispatched agent (a sub-agent or a worker) skips them too.
 If the block marks a file as cut, or leaves one out, read that file yourself.
+<!-- LEAN:else -->
+**Session start.** With no `=== SESSION FILES` and no `=== PROJECT CONTEXT` line in your context, the hook did not
+run: read `{{PATH_RULES}}`{{TIER_DEF}}, `{{ROOT_PROFILE}}`, `{{ROOT_MEMORY}}/MEMORY.md`, §6's index, §8's wiki file and
+`{{AT_HARNESS}}context.json` yourself. A dispatched agent skips them; a file the hook marks as truncated or leaves out, read it yourself.
+<!-- LEAN:end -->
 
 **Response voice.** {{VOICE}} It sets tone and vocabulary only: the section layout, rule
 numbers, file paths and folder names stay plain English. The voice never overrides clarity,

@@ -409,12 +409,18 @@ test('T4: one first-reply order — the Skill, then the context', () => {
   }
 });
 
+// Session start must not trust a truncated injection. Full says it at length; lean says it in one
+// clause that names both cases: a truncated file and one left out (a `not injected` line, which does not
+// always say to read it, js/hosts/hooks-context.mjs `[context] N more session files not injected`).
+const TRUNCATED = {
+  full: 'If the block marks a file as cut, or leaves one out, read that file yourself.',
+  lean: 'a file the hook marks as truncated or leaves out, read it yourself.',
+};
 test('T4: Direct mode and Session start say what happens in the edge case', () => {
   for (const footprint of ['lean', 'full']) {
     const text = rootOf({ footprint });
     assert.ok(text.includes('Otherwise a clear change in one area of the code'), `${footprint}: the straight-through line overrides a blocking score`);
-    assert.ok(text.includes('If the block marks a file as cut, or leaves one out, read that file yourself.'),
-      `${footprint}: Session start trusts a truncated injection`);
+    assert.ok(text.includes(TRUNCATED[footprint]), `${footprint}: Session start trusts a truncated injection`);
   }
 });
 
