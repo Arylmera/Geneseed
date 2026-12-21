@@ -7,15 +7,20 @@ import { installTag } from '../lib/hosts.js'
 export function kitHint(row, stage) {
   const { on, off } = stage.change(row)
   if (stage.running(row)) return 'Rebuilding…'
+  if (stage.queued(row)) return 'Queued for rebuild'
   const staged = [...on.map((k) => `turn on ${k}`), ...off.map((k) => `turn off ${k}`)].join(' · ')
   const failed = stage.failed(row) ? 'Last rebuild failed — see console' : ''
   return [failed, staged].filter(Boolean).join(' · ') || 'No staged changes'
 }
 
+// Why an Apply waits, as its title: a job in flight, or the Kits page's queue between two jobs.
+export const waitReason = (stage) =>
+  stage.jobBusy ? 'A job is running' : stage.queue ? 'Rebuilds are queued' : undefined
+
 // The staged-changes hint and the Apply action closing one install's kit switches, the same
 // footer on a kit's page. While this row's rebuild runs it says so and
-// Apply waits; while any other job runs Apply waits too, titled why; after a failed one the
-// staged set is still there, and the hint says why.
+// Apply waits; while any other job runs, or the queue holds rebuilds, Apply waits too, titled
+// why; after a failed one the staged set is still there, and the hint says why.
 export default function KitApply({ row, stage }) {
   const { on, off } = stage.change(row)
   const dirty = on.length + off.length > 0
@@ -30,7 +35,7 @@ export default function KitApply({ row, stage }) {
         className="btn soft sm"
         aria-label={`Apply kits for ${installTag(row)}`}
         disabled={kitsLocked(row) || !dirty || running || stage.busy}
-        title={stage.busy && !running ? 'A job is running' : undefined}
+        title={running ? undefined : waitReason(stage)}
         onClick={() => stage.apply(row)}
       >
         Apply

@@ -363,7 +363,12 @@ export default function App() {
               {/* Staged kit and doctrine switches, held ABOVE the per-page boundary so they
                   survive a page change (and a page crash); see hooks/useStaging.jsx. */}
               <InstallListStatus unreadable={!instLoading && !instData} />
-              <StagingProvider activeId={activeId} finish={finish}>
+              <StagingProvider
+                activeId={activeId}
+                finish={finish}
+                onAction={runAction}
+                onError={onError}
+              >
                 <LevelBanner route={route} />
                 {/* Keyed on the page ONLY: a new page clears a crash, while an item change keeps
                     the one slot below. */}

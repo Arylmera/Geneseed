@@ -189,8 +189,10 @@ export function useRuleSelection({ items, packs, install, canApply, onAction, ga
   }
 
   // The automatic apply. It waits for the switches to settle, for any job this console started
-  // (the server runs one at a time and would answer a second with a 409), and never re-sends a
-  // value already handed to a job or one that failed: a failure stays on screen with Retry.
+  // (the server runs one at a time and would answer a second with a 409) and for the Kits page's
+  // rebuild queue (between two of its jobs nothing runs, but the queue's next one is due), and
+  // never re-sends a value already handed to a job or one that failed: a failure stays on
+  // screen with Retry.
   // The timer calls the latest render's applyPacks, refreshed after every commit.
   const apply = useRef(applyPacks)
   useEffect(() => {
@@ -198,7 +200,7 @@ export function useRuleSelection({ items, packs, install, canApply, onAction, ga
   })
   const pickedKey = pickedRules.join(',')
   const pending = Boolean(
-    canApply && dirty && live && !live.sent && !running && !failed && !store.busy,
+    canApply && dirty && live && !live.sent && !running && !failed && !store.busy && !store.queue,
   )
   useEffect(() => {
     if (!pending) return undefined

@@ -43,8 +43,8 @@ const row = (over) => ({
 })
 const PROJECT = { id: 'claude:project:/p', scope: 'project', path: '/p' }
 const APPLY_PROJECT = { name: 'Apply kits for p · Claude Code' }
-// The bar's accessible name starts with its visible text (WCAG 2.5.3, label in name).
-const BAR_APPLY = (who) => ({ name: `Apply and rebuild kits for ${who}` })
+// The bar's Apply is named by its visible text, which counts the installs it rebuilds.
+const BAR_APPLY = (n) => ({ name: `Apply and rebuild ${n === 1 ? '1 install' : `${n} installs`}` })
 
 const mount = async (
   data,
@@ -114,7 +114,7 @@ describe('Kits page', () => {
     expect(screen.getByRole('link', { name: 'Kits' }).getAttribute('href')).toBe('#/kits')
   })
 
-  // The matrix stages; the bar applies ONE install per rebuild (the server runs one job at a time).
+  // The matrix stages; the bar applies it.
   it('stages a switch in the matrix, shows it everywhere, and applies it from the bar', async () => {
     const { confirm, onAction } = await mount({
       kits: [kit('spring-boot'), kit('other')],
@@ -122,7 +122,7 @@ describe('Kits page', () => {
     })
     expect(screen.getAllByRole('switch')).toHaveLength(4)
     expect(screen.getByText('No staged changes')).toBeTruthy()
-    expect(screen.getByRole('button', { name: 'Apply and rebuild kits' }).disabled).toBe(true)
+    expect(screen.getByRole('button', { name: 'Apply and rebuild' }).disabled).toBe(true)
     fireEvent.click(screen.getByRole('switch', { name: 'spring-boot for p · Claude Code' }))
     expect(screen.getByText('staged on')).toBeTruthy()
     expect(screen.getByText('+ spring-boot')).toBeTruthy()
@@ -130,7 +130,7 @@ describe('Kits page', () => {
     expect(screen.getAllByRole('article')[0].textContent).toContain('· 1 staged')
     const bar = screen.getByRole('region', { name: 'Staged changes' })
     expect(bar.textContent).toContain('p · Claude Code: turn on spring-boot')
-    await act(async () => fireEvent.click(screen.getByRole('button', BAR_APPLY('p · Claude Code'))))
+    await act(async () => fireEvent.click(screen.getByRole('button', BAR_APPLY(1))))
     expect(confirm).toHaveBeenCalledTimes(1)
     expect(confirm.mock.calls[0][0]).toContain('with kits: spring-boot?')
     expect(onAction).toHaveBeenCalledWith('install', {
@@ -140,19 +140,23 @@ describe('Kits page', () => {
     })
   })
 
-  it('Discard drops the staged switch', async () => {
+  it('Discard drops the staged switches of every install', async () => {
     await mount({ kits: [kit('spring-boot')], installs: [row(), row(PROJECT)] })
     const sw = screen.getByRole('switch', { name: 'spring-boot for p · Claude Code' })
+    const sw2 = screen.getByRole('switch', { name: 'spring-boot for Claude Code · global' })
     fireEvent.click(sw)
+    fireEvent.click(sw2)
     expect(sw.checked).toBe(true)
-    fireEvent.click(screen.getByRole('button', { name: 'Discard staged kits for p · Claude Code' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Discard staged kits' }))
     expect(sw.checked).toBe(false)
+    expect(sw2.checked).toBe(false)
     expect(screen.getByText('No staged changes')).toBeTruthy()
     expect(screen.queryByText('staged on')).toBeNull()
   })
 
-  it('with two installs staged, the bar applies the first and counts the rest', async () => {
-    const { onAction } = await mount({
+  // The bar names every staged install, and one click with ONE confirm queues them all.
+  it('with two installs staged, the bar names both and one confirm covers both', async () => {
+    const { confirm, onAction } = await mount({
       kits: [kit('spring-boot')],
       installs: [row(), row(PROJECT)],
     })
@@ -160,43 +164,219 @@ describe('Kits page', () => {
     fireEvent.click(screen.getByRole('switch', { name: 'spring-boot for Claude Code · global' }))
     expect(screen.getByText('2 changes on 2 installs')).toBeTruthy()
     const bar = screen.getByRole('region', { name: 'Staged changes' })
-    expect(bar.textContent).toContain('Claude Code · global: turn on spring-boot — 1 more staged')
-    await act(async () =>
-      fireEvent.click(screen.getByRole('button', BAR_APPLY('Claude Code · global'))),
+    expect(bar.textContent).toContain(
+      'Claude Code · global: turn on spring-boot · p · Claude Code: turn on spring-boot',
     )
-    expect(onAction).toHaveBeenCalledWith('install', {
-      host: 'claude',
-      path: 'C:/c',
-      kits: ['spring-boot'],
-    })
+    await act(async () => fireEvent.click(screen.getByRole('button', BAR_APPLY(2))))
+    expect(confirm).toHaveBeenCalledTimes(1)
+    expect(confirm.mock.calls[0][0]).toBe(
+      'Rebuild 2 installs, one after another? Claude Code · global with kits: spring-boot; ' +
+        'p · Claude Code with kits: spring-boot. Members of kits turned off are removed; files ' +
+        'you edited are kept. A failed rebuild stops the rest, which stay staged. A rebuild that ' +
+        'restarts the server reloads the console and stops the rest there.',
+    )
+    // The first goes at once; the second waits for that job to end (this mount has no provider
+    // feeding job events, so it never does).
+    expect(onAction.mock.calls).toEqual([
+      ['install', { host: 'claude', path: 'C:/c', kits: ['spring-boot'] }],
+    ])
   })
 
-  // A failed rebuild keeps its staging, but must not hide the next staged install behind it.
-  it('after a failed rebuild the bar moves on to the next staged install', async () => {
-    api.kits.mockResolvedValue({ kits: [kit('spring-boot')], installs: [row(), row(PROJECT)] })
-    api.catalog.mockResolvedValue({ items: [] })
-    const onAction = vi.fn(async () => 'job-1')
-    const ui = (activeId, finish) => (
-      <ConfirmContext.Provider value={async () => true}>
-        <StagingProvider activeId={activeId} finish={finish}>
-          <Kits onAction={onAction} dataRev={0} />
+  // The user report (2026-12-21): council turned off on three installs took three clicks.
+  // Now one click and one confirm queue all three. The App-level store drives the queue (App
+  // hands its job runner to the provider), so each rebuild goes only after the one before it
+  // ENDED and the store's own refetch of the kits landed, on whatever page is shown.
+  describe('one Apply rebuilds every staged install, one job at a time', () => {
+    const IDS = ['opencode:global:O', 'claude:global:C', 'antigravity:global:A']
+    const HOSTS = ['opencode', 'claude', 'antigravity']
+    // The server's state: the installs already rebuilt. Every fetch sends a fresh payload.
+    let off
+    const payload = () => ({
+      kits: [kit('council')],
+      installs: IDS.map((id, i) =>
+        row({ id, host: HOSTS[i], path: id.slice(-1), kits: off.includes(id) ? [] : ['council'] }),
+      ),
+    })
+    const call = (i) => ['install', { host: HOSTS[i], path: IDS[i].slice(-1), kits: [] }]
+
+    let view, confirm, onAction, onError, rev
+    const page = () => <Kits onAction={onAction} dataRev={rev} />
+    const ui = (activeId, finish, child = page()) => (
+      <ConfirmContext.Provider value={confirm}>
+        <StagingProvider activeId={activeId} finish={finish} onAction={onAction} onError={onError}>
+          {child}
         </StagingProvider>
       </ConfirmContext.Provider>
     )
-    let view
-    await act(async () => {
-      view = render(ui(null, null))
+    const show = (activeId, finish, child) =>
+      act(async () => view.rerender(ui(activeId, finish, child)))
+    // Job `i` ends with `status`; App bumps dataRev with it, so the page refetches too.
+    const end = async (i, status, child) => {
+      if (status === 'done') off.push(IDS[i])
+      rev += 1
+      await show(null, { status, at: rev }, child)
+    }
+    const barText = () => screen.getByRole('region', { name: 'Staged changes' }).textContent
+
+    beforeEach(async () => {
+      off = []
+      rev = 0
+      confirm = vi.fn(async () => true)
+      onError = vi.fn()
+      let n = 0
+      onAction = vi.fn(async () => `job-${++n}`)
+      api.kits.mockImplementation(async () => payload())
+      api.catalog.mockResolvedValue({ items: [] })
+      await act(async () => {
+        view = render(ui(null, null))
+      })
+      for (const who of ['OpenCode · global', 'Claude Code · global', 'Antigravity · global'])
+        fireEvent.click(screen.getByRole('switch', { name: `council for ${who}` }))
+      await act(async () => fireEvent.click(screen.getByRole('button', BAR_APPLY(3))))
     })
-    fireEvent.click(screen.getByRole('switch', { name: 'spring-boot for Claude Code · global' }))
-    fireEvent.click(screen.getByRole('switch', { name: 'spring-boot for p · Claude Code' }))
-    await act(async () =>
-      fireEvent.click(screen.getByRole('button', BAR_APPLY('Claude Code · global'))),
-    )
-    await act(async () => view.rerender(ui('job-1', null)))
-    expect(screen.getByText(/Claude Code · global: Rebuilding…/)).toBeTruthy()
-    await act(async () => view.rerender(ui(null, { status: 'failed' })))
-    expect(screen.getByRole('button', BAR_APPLY('p · Claude Code')).disabled).toBe(false)
-    expect(screen.getByText('2 changes on 2 installs')).toBeTruthy()
+
+    it('rebuilds all three after one click and one confirm, in order', async () => {
+      expect(confirm).toHaveBeenCalledTimes(1)
+      expect(confirm.mock.calls[0][0]).toContain(
+        'Rebuild 3 installs, one after another? OpenCode · global with kits: none; ' +
+          'Claude Code · global with kits: none; Antigravity · global with kits: none.',
+      )
+      expect(onAction.mock.calls).toEqual([call(0)])
+      await show('job-1', null)
+      expect(screen.getByRole('button', { name: 'Rebuilding 1 of 3' }).disabled).toBe(true)
+      expect(barText()).toContain('OpenCode · global: Rebuilding…')
+      expect(barText()).toContain('Claude Code · global: Queued for rebuild')
+      // The job ended, but the store's refetch has not landed: nothing new is sent.
+      // Every fetch (the page's and the store's) waits on `land`.
+      let land
+      const held = new Promise((r) => (land = r))
+      api.kits.mockImplementation(() => held.then(payload))
+      await end(0, 'done')
+      expect(onAction).toHaveBeenCalledTimes(1)
+      await act(async () => land())
+      expect(onAction.mock.calls).toEqual([call(0), call(1)])
+      await show('job-2', null)
+      expect(screen.getByRole('button', { name: 'Rebuilding 2 of 3' })).toBeTruthy()
+      await end(1, 'done')
+      expect(onAction.mock.calls).toEqual([call(0), call(1), call(2)])
+      await show('job-3', null)
+      await end(2, 'done')
+      expect(onAction).toHaveBeenCalledTimes(3)
+      expect(screen.getByText('No staged changes')).toBeTruthy()
+      expect(screen.getByRole('button', { name: 'Apply and rebuild' }).disabled).toBe(true)
+    })
+
+    // The queue is App's, not the page's: leaving the Kits page mid-queue does not stall it.
+    it('keeps going after the Kits page is left', async () => {
+      const elsewhere = <p>Another page</p>
+      await show('job-1', null, elsewhere)
+      expect(screen.queryByRole('region', { name: 'Staged changes' })).toBeNull()
+      await end(0, 'done', elsewhere)
+      expect(onAction.mock.calls).toEqual([call(0), call(1)])
+      await show('job-2', null, elsewhere)
+      await end(1, 'done', elsewhere)
+      expect(onAction.mock.calls).toEqual([call(0), call(1), call(2)])
+    })
+
+    it('a failed rebuild stops the queue; the failed install says so, the rest stay staged', async () => {
+      await show('job-1', null)
+      await end(0, 'done')
+      expect(onAction.mock.calls).toEqual([call(0), call(1)])
+      await show('job-2', null)
+      await end(1, 'failed')
+      await show(null, null)
+      expect(onAction.mock.calls).toEqual([call(0), call(1)])
+      expect(barText()).toContain('Claude Code · global: Last rebuild failed — see console')
+      expect(barText()).toContain('Antigravity · global: turn off council')
+      expect(screen.getByText('2 changes on 2 installs')).toBeTruthy()
+      // Both can go again, in one more click.
+      expect(screen.getByRole('button', BAR_APPLY(2)).disabled).toBe(false)
+    })
+
+    // An install whose kits moved under the queue (the CLI, another tab) is not rebuilt from
+    // the set confirmed against its old kits; the next one goes in its place.
+    it('skips an install whose kits changed since the confirm', async () => {
+      await show('job-1', null)
+      off.push(IDS[1])
+      await end(0, 'done')
+      expect(onAction.mock.calls).toEqual([call(0), call(2)])
+    })
+    // Every head left is judged on the same refetch: two installs that moved are both skipped,
+    // neither rebuilt from the set confirmed against their old kits, and the bar names them.
+    it('skips every install that moved, not only the next one', async () => {
+      await show('job-1', null)
+      off.push(IDS[1], IDS[2])
+      await end(0, 'done')
+      await show(null, null)
+      expect(onAction.mock.calls).toEqual([call(0)])
+      expect(screen.getByRole('button', { name: 'Apply and rebuild' })).toBeTruthy()
+      expect(barText()).toContain(
+        'Skipped, kits changed since the confirm: Claude Code · global, Antigravity · global',
+      )
+    })
+
+    // Stopped: Apply offers the staged installs again, and Discard is back. How many depends on
+    // whether the page's own refetch landed, so the name is matched on its prefix.
+    const stopped = () => {
+      expect(screen.getByRole('button', { name: /^Apply and rebuild \d/ }).disabled).toBe(false)
+      expect(screen.getByRole('button', { name: 'Discard staged kits' }).disabled).toBe(false)
+    }
+
+    it('a refetch that fails stops the queue and says why', async () => {
+      await show('job-1', null)
+      api.kits.mockImplementation(async () => {
+        throw new Error('offline')
+      })
+      await end(0, 'done')
+      expect(onAction.mock.calls).toEqual([call(0)])
+      expect(onError).toHaveBeenCalledTimes(1)
+      expect(onError.mock.calls[0][0].message).toBe(
+        'Kit rebuilds stopped: the kits could not be refetched (offline). ' +
+          'The installs not rebuilt stay staged.',
+      )
+      stopped()
+    })
+
+    it('a runner that throws once the head is sent does not leave the queue stuck', async () => {
+      await show('job-1', null)
+      onAction.mockRejectedValueOnce(new Error('boom'))
+      await end(0, 'done')
+      expect(onAction.mock.calls).toEqual([call(0), call(1)])
+      expect(onError.mock.calls[0][0].message).toBe(
+        'Kit rebuilds stopped: the rebuild of claude did not start (boom). ' +
+          'The installs not rebuilt stay staged.',
+      )
+      expect(barText()).toContain('Claude Code · global: Last rebuild failed — see console')
+      stopped()
+    })
+
+    // A rebuild that restarts the server ends with no `finish`: the console reloads instead.
+    // The queue must stop there, not sit in 'sent' with Apply and Discard off.
+    it('a job that ends with no finish event stops the queue', async () => {
+      await show('job-1', null)
+      off.push(IDS[0])
+      await show(null, null)
+      expect(onAction.mock.calls).toEqual([call(0)])
+      stopped()
+    })
+
+    it('a refused job marks its install failed and stops the queue', async () => {
+      await show('job-1', null)
+      onAction.mockResolvedValueOnce(undefined)
+      await end(0, 'done')
+      expect(onAction.mock.calls).toEqual([call(0), call(1)])
+      expect(barText()).toContain('Claude Code · global: Last rebuild failed — see console')
+      stopped()
+    })
+
+    it('a cancelled job stops the queue', async () => {
+      await show('job-1', null)
+      await end(0, 'cancelled')
+      await show(null, null)
+      expect(onAction.mock.calls).toEqual([call(0)])
+      expect(barText()).toContain('OpenCode · global: Last rebuild failed — see console')
+      expect(screen.getByRole('button', BAR_APPLY(3)).disabled).toBe(false)
+    })
   })
 
   // The server runs one job at a time, so while ANY job runs (another install's rebuild, a
@@ -233,7 +413,7 @@ describe('Kits page', () => {
       )
     })
     fireEvent.click(screen.getByRole('switch', { name: 'spring-boot for Claude Code · global' }))
-    const btn = screen.getByRole('button', BAR_APPLY('Claude Code · global'))
+    const btn = screen.getByRole('button', BAR_APPLY(1))
     expect(btn.disabled).toBe(true)
     expect(btn.title).toBe('A job is running')
   })

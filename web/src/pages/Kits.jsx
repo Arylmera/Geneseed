@@ -8,7 +8,7 @@ import Markdown from '../components/Markdown.jsx'
 import PageHeader from '../components/PageHeader.jsx'
 import DataTable from '../components/DataTable.jsx'
 import { Bar } from '../components/StackBar.jsx'
-import KitApply, { KitState, kitHint } from '../components/KitApply.jsx'
+import KitApply, { KitState, kitHint, waitReason } from '../components/KitApply.jsx'
 import { Switch } from './Installs/controls.jsx'
 import { kitsLocked, kitsOf, useKitStaging } from '../hooks/useKitStaging.js'
 import { installTag } from '../lib/hosts.js'
@@ -79,7 +79,7 @@ function KitDetail({ kit, installs, stage, listed }) {
                   <KitState row={row} />
                   <Switch
                     on={stage.setOf(row).has(kit.name)}
-                    disabled={locked || stage.running(row)}
+                    disabled={locked || stage.running(row) || stage.queued(row)}
                     label={`${kit.name} for ${who}`}
                     onToggle={() => stage.toggle(row, kit.name)}
                   />
@@ -284,7 +284,7 @@ function KitMatrix({ kits, installs, stage }) {
           <span className="kit-cell">
             <Switch
               on={c.now}
-              disabled={kitsLocked(row) || stage.running(row)}
+              disabled={kitsLocked(row) || stage.running(row) || stage.queued(row)}
               label={`${k.name} for ${who(row)}`}
               onToggle={() => stage.toggle(row, k.name)}
             />
@@ -324,54 +324,69 @@ function KitMatrix({ kits, installs, stage }) {
   )
 }
 
-// The page's one primary action. The server runs one job at a time, so Apply rebuilds ONE
-// install — the one rebuilding, else the first staged that has not just failed (a failed one
-// must not hide the rest) — and the bar moves on to the next once that refetch lands. Discard
-// drops that install's staging.
+// The page's one primary action: ONE click and ONE confirm rebuild every staged install. The
+// server runs one job at a time, so the App-level store queues them and sends each once the
+// one before it ended and its refetch landed, whatever page is shown (hooks/useStaging.jsx);
+// the bar shows how far the queue is. A failed rebuild stops the queue, and the installs after
+// it stay staged. An install whose kits changed elsewhere since the confirm is skipped, and the
+// bar names it until the next queue. Discard drops every staged install, never one the queue
+// holds.
 function StagedBar({ installs, stage }) {
   const dirtyOf = (r) => {
     const { on, off } = stage.change(r)
     return on.length + off.length
   }
-  const staged = installs.filter((r) => dirtyOf(r) > 0)
-  const row =
-    installs.find((r) => stage.running(r)) ||
-    staged.find((r) => !stage.failed(r)) ||
-    staged[0] ||
-    null
+  const staged = installs.filter((r) => dirtyOf(r) > 0 || stage.running(r))
   const n = staged.reduce((s, r) => s + dirtyOf(r), 0)
-  const running = !!row && stage.running(row)
-  const more = staged.filter((r) => r !== row).length
+  const ready = stage.applicable(installs)
+  const q = stage.queue
+  // The queue's head is the rebuild it is on: running, or about to go once the refetch lands.
+  const label = q
+    ? `Rebuilding ${q.total - q.items.length + 1} of ${q.total}`
+    : `Apply and rebuild${ready.length ? ` ${plural(ready.length, 'install')}` : ''}`
   return (
-    <div className={`kit-bar${row ? ' staged' : ''}`} role="region" aria-label="Staged changes">
+    <div
+      className={`kit-bar${staged.length ? ' staged' : ''}`}
+      role="region"
+      aria-label="Staged changes"
+    >
       <b>
         {n ? `${plural(n, 'change')} on ${plural(staged.length, 'install')}` : 'No staged changes'}
       </b>
-      {row ? (
+      {staged.length ? (
         <span className="kit-hint staged" role="status">
-          {who(row)}: {kitHint(row, stage)}
-          {more ? ` — ${more} more staged, applied one at a time` : ''}
+          {staged.map((r) => `${who(r)}: ${kitHint(r, stage)}`).join(' · ')}
+        </span>
+      ) : null}
+      {stage.skipped?.length ? (
+        <span className="kit-hint">
+          Skipped, kits changed since the confirm:{' '}
+          {stage.skipped
+            .map((id) => {
+              const r = installs.find((i) => i.id === id)
+              return r ? who(r) : id
+            })
+            .join(', ')}
         </span>
       ) : null}
       <span className="kit-bar-acts">
         <button
           type="button"
           className="btn ghost sm"
-          aria-label={row ? `Discard staged kits for ${who(row)}` : 'Discard staged kits'}
-          disabled={!row || running}
-          onClick={() => stage.discard(row)}
+          aria-label="Discard staged kits"
+          disabled={!staged.length || !!q}
+          onClick={() => staged.forEach((r) => stage.discard(r))}
         >
           Discard
         </button>
         <button
           type="button"
           className="btn sm"
-          aria-label={row ? `Apply and rebuild kits for ${who(row)}` : 'Apply and rebuild kits'}
-          disabled={!row || kitsLocked(row) || !dirtyOf(row) || running || stage.busy}
-          title={stage.busy && !running ? 'A job is running' : undefined}
-          onClick={() => stage.apply(row)}
+          disabled={!ready.length || stage.busy}
+          title={waitReason(stage)}
+          onClick={() => stage.applyAll(installs)}
         >
-          Apply and rebuild
+          {label}
         </button>
       </span>
     </div>
