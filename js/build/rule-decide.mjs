@@ -36,6 +36,8 @@ import { isWholeFileSeed, itemKey, landFile, ruleText } from './fold.mjs';
 
 /** Where a retired rule goes: beside its `user-rules.md`, never loaded. */
 export const RETIRED_RULES_FILE = 'user-rules-retired.md';
+/** Where an amended rule's earlier text goes (the rule Rite, step 6): beside `user-rules.md`, never loaded. */
+export const RULES_HISTORY_FILE = 'user-rules-history.md';
 
 export const RULE_DECISIONS = ['approve', 'reject'];
 export const CHOICE_DECISIONS = ['host', 'shared', 'both'];

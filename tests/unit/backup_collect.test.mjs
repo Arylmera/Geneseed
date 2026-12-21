@@ -41,6 +41,7 @@ before(async () => {
   put(path.join(tier, 'loops', 'l.md'), 'loop\n');
   put(path.join(tier, 'factories', 'f.md'), 'factory\n');
   put(path.join(tier, 'user-rules-retired.md'), '## R9 — old\n');
+  put(path.join(tier, 'user-rules-history.md'), '## R3 — before 2026-12-21\n');
   // Machine state and another tool's file: must not travel.
   put(path.join(tier, 'cache', 'x'), 'x');
   put(path.join(tier, 'backups', 'y'), 'y');
@@ -76,21 +77,21 @@ const names = (b) => b.entries.map((e) => e.name);
 test('tier allowlist, both directions', async () => {
   const { sharedPaths } = await import('../../js/lib/machine-dir.mjs');
   const { USER_LOOP_DIRS } = await import('../../js/loop/catalog.mjs');
-  const { RETIRED_RULES_FILE } = await import('../../js/build/rule-decide.mjs');
+  const { RETIRED_RULES_FILE, RULES_HISTORY_FILE } = await import('../../js/build/rule-decide.mjs');
   const allowed = new Set(mod.TIER_IN.map((e) => e.name));
   const sp = sharedPaths();
   for (const [k, p] of Object.entries(sp)) {
     if (k === 'root' || k === 'defaultInstall') assert.ok(!allowed.has(path.relative(sp.root, p)), k);
     else assert.ok(allowed.has(path.relative(sp.root, p)), k);
   }
-  for (const n of ['profiles', RETIRED_RULES_FILE, ...USER_LOOP_DIRS]) assert.ok(allowed.has(n), n);
+  for (const n of ['profiles', RETIRED_RULES_FILE, RULES_HISTORY_FILE, ...USER_LOOP_DIRS]) assert.ok(allowed.has(n), n);
   const b = collect();
   assert.deepEqual([...b.manifest.skipped].sort(),
     ['backups', 'cache', 'default-install.json', 'installs.json', 'terra-memory-sync.json']);
   for (const s of b.manifest.skipped) assert.ok(!names(b).some((n) => n === `tier/${s}` || n.startsWith(`tier/${s}/`)), s);
   for (const n of ['tier/memory/nas-ports.md', 'tier/notes/skill-notes/ship.md', 'tier/notebook/ledger.md',
     'tier/profiles/mine.json', 'tier/bricks/b.md', 'tier/loops/l.md', 'tier/factories/f.md',
-    'tier/user-rules-retired.md', 'tier/user-rules.md', 'tier/PROFILE.md']) assert.ok(names(b).includes(n), n);
+    'tier/user-rules-retired.md', 'tier/user-rules-history.md', 'tier/user-rules.md', 'tier/PROFILE.md']) assert.ok(names(b).includes(n), n);
 });
 
 // A skill or agent no manifest owns was written by the user; an owned one is Geneseed's.

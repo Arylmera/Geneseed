@@ -7,7 +7,8 @@
  * the skills they wrote themselves. A colleague changing machine at work raised it.
  *
  * WHAT TRAVELS IS READ FROM ITS OWNERS, NEVER TYPED HERE (One Writer Per Value): the tier names
- * come from `sharedPaths()`, `personalProfilesDir()`, `USER_LOOP_DIRS` and `RETIRED_RULES_FILE`.
+ * come from `sharedPaths()`, `personalProfilesDir()`, `USER_LOOP_DIRS`, `RETIRED_RULES_FILE` and
+ * `RULES_HISTORY_FILE`.
  * Anything else at the tier's top level is machine state or another tool's file, and is named
  * under `skipped`. A skill or agent no install manifest owns was written by the user; a link is
  * listed with its target, never copied, because what it points at belongs elsewhere.
@@ -31,7 +32,7 @@ import { isDeepStrictEqual } from 'node:util';
 
 import { foldHost, foldSummary, isWholeFileSeed } from '../build/fold.mjs';
 import { installProfile } from '../build/profile.mjs';
-import { RETIRED_RULES_FILE } from '../build/rule-decide.mjs';
+import { RETIRED_RULES_FILE, RULES_HISTORY_FILE } from '../build/rule-decide.mjs';
 import { knownSkillIds, ROOT, skillAliases } from '../build/source.mjs';
 import { SESSION_SEEDS } from '../build/stubs.mjs';
 import { DONE_GATE_DIR, EXCLUDES_FILE, GATE_LEDGER, GATE_LEDGER_ROTATED, GLOBAL_MANIFEST, HOSTS, isHostGlobalDir, resolvePath } from '../hosts/hosts.mjs';
@@ -65,6 +66,7 @@ export const TIER_IN = (() => {
     { name: rel(personalProfilesDir()), from: 'profiles' },
     ...USER_LOOP_DIRS.map((name) => ({ name, from: 'loop' })),
     { name: RETIRED_RULES_FILE, from: 'rule-decide' },
+    { name: RULES_HISTORY_FILE, from: 'rule-decide' },
   ];
 })();
 
@@ -751,7 +753,7 @@ export function restoreTier({ manifest, entries }, { dryRun = false } = {}) {
         continue;
       }
       if (rel === path.basename(shared.foldState)) continue;   // below, once the draft is merged
-      if (rel === RETIRED_RULES_FILE) {
+      if (rel === RETIRED_RULES_FILE || rel === RULES_HISTORY_FILE) {
         const have = new Set(sectionsOf(held.toString('utf8')).map((s) => s.trim()));
         const missing = sectionsOf(data.toString('utf8')).filter((s) => !have.has(s.trim()));
         if (!missing.length) { same.push(rel); continue; }

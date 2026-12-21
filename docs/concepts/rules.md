@@ -48,6 +48,14 @@ Your rules now come in layers, and the later layer wins: **project over host ove
 
 Only one hook injects the tier. On Claude Code, Bob, OpenClaude and Antigravity a wired project hook decides, and the global hook stands down, except under `$GENESEED_STACK_GLOBAL`, when the global hook injects and the project hook skips the tier. On OpenCode both plugins run, so the project plugin skips the tier when a global OpenCode install exists, and injects it when there is none. With the option off, a project gets no tier from its own hook, as today.
 
+### Keeping your rules short
+
+Every line of `user-rules.md` is loaded at every session and every sub-agent start, so the [rule skill](skills.md) keeps each rule short and puts it where it bites:
+
+- **Placement.** A rule that bites only in one kind of task goes into that task's skill, one for a role into that agent, one for a type of file into a path-scoped rule (`.claude/rules/<name>.md` with `paths:`, Claude Code only). A check a script can make becomes a hook or a lint. Only a rule that bites everywhere stays in `user-rules.md`, and so does a rule whose miss would cost data, a secret, money or a published act, because a skill loads only when routing picks it.
+- **Rules for a shipped skill or agent** go into its notes (`notes/skill-notes/<id>.md`, `notes/agent-notes/<id>.md` in the tier), as a `- [rule] …` line, never into the rendered file, which a rebuild overwrites. A rule for your own skill goes into that skill, after a `<!-- rule: <id> -->` line.
+- **An amendment rewrites the rule.** The rule states what holds now, its `source:` keeps the latest quote, and the earlier text moves to `user-rules-history.md` beside the file. Like `user-rules-retired.md`, that file is never loaded, and a backup carries it.
+
 ### Doctrine packs
 
 {N_PACKS} packs ship, one file each under `src/doctrines/`:

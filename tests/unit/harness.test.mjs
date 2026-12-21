@@ -1946,20 +1946,27 @@ test('the OpenCode plugin discovers AsciiDoc docs like the hook does', () => {
     ['Md', 'Adoc Title', 'Next', 'Section']);
 });
 
-// Retired rules are never loaded (user decision 2026-10-25): discovery lists every other root
-// doc as lazy, but never user-rules-retired.md — and the OpenCode plugin's twin skips it too.
-test('discovery never lists the retired rules file', () => {
+// Retired rules are never loaded (user decision 2026-10-25), nor an amended rule's earlier text
+// (user-rules-history.md, the rule Rite's step 6, 2026-12-21): discovery lists every other root
+// doc as lazy, but never these two — and the OpenCode plugin's twin skips both too. The names are
+// read from their owner, js/build/rule-decide.mjs, which the hook path does not import.
+test('discovery never lists the retired rules file or the rule history', async () => {
+  const { RETIRED_RULES_FILE, RULES_HISTORY_FILE } = await import('../../js/build/rule-decide.mjs');
   withDir((d) => {
     contextFixture(d);
-    fs.writeFileSync(path.join(d, 'user-rules-retired.md'), '# Retired rules\n', 'utf8');
+    fs.writeFileSync(path.join(d, RETIRED_RULES_FILE), '# Retired rules\n', 'utf8');
+    fs.writeFileSync(path.join(d, RULES_HISTORY_FILE), '# Rule history\n', 'utf8');
     fs.writeFileSync(path.join(d, 'EXTRA.md'), '# Extra\n', 'utf8');
     const [eager, lazy] = resolveContextSets(d);
     const names = [...eager, ...lazy].map((e) => path.basename(e.path));
     assert.ok(names.includes('EXTRA.md'), 'discovery no longer lists root docs — the check below is vacuous');
-    assert.ok(!names.includes('user-rules-retired.md'), 'the retired rules file was listed');
+    assert.ok(!names.includes(RETIRED_RULES_FILE), 'the retired rules file was listed');
+    assert.ok(!names.includes(RULES_HISTORY_FILE), 'the rule history file was listed');
   });
   const plugin = fs.readFileSync(path.join(ROOT, 'adapters', 'opencode', 'plugins', 'geneseed-context.js'), 'utf8');
-  assert.match(plugin, /e\.name !== "user-rules-retired\.md"/, 'the OpenCode plugin lists the retired file');
+  for (const name of [RETIRED_RULES_FILE, RULES_HISTORY_FILE]) {
+    assert.ok(plugin.includes(`e.name !== ${JSON.stringify(name)}`), `the OpenCode plugin lists ${name}`);
+  }
 });
 
 test('an empty manifest falls back to discovery', () => {
