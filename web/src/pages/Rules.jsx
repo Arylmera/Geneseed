@@ -156,6 +156,14 @@ function RuleRow({ rule, tag, usual, isOpen, onToggle, onEdit, onDelete, onGradu
           </span>
         )}
         <span className="rule-chip mono">{approxTokens(rule.tokens)}</span>
+        {rule.over ? (
+          <span
+            className="rule-chip over"
+            title="The body is past the per-rule budget: keep the rule and its trigger here, and move the detail into the skill that uses it."
+          >
+            {rule.chars} chars · over budget
+          </span>
+        ) : null}
       </button>
       {isOpen && (
         <div className="rule-expand">
@@ -479,6 +487,15 @@ export default function Rules({ onChanged, dataRev, onAction }) {
   const files = sets.filter((s) => s.data.exists)
   // The scope a file's rules have unless a row says otherwise.
   const usualOf = (inst) => (inst?.scope === 'project' ? 'project' : 'global')
+  // The rules outside user-rules.md (notes' `[rule]` lines, marked skill paragraphs), read only.
+  // Every install reads the same machine notes, so a row is shown once however many list it.
+  const elsewhere = [
+    ...new Map(
+      sets
+        .flatMap(({ data }) => data.elsewhere || [])
+        .map((e) => [`${e.where}\u0000${e.id}\u0000${e.body}`, e]),
+    ).values(),
+  ]
 
   const renderRule = (r) =>
     !gone && target === r.key ? (
@@ -622,6 +639,15 @@ export default function Rules({ onChanged, dataRev, onAction }) {
                   {plural(data.rules.length, 'rule')} · {approxTokens(data.stats.tokens)} every turn
                   · scope {usualOf(inst)} unless marked
                 </span>
+                {data.stats.budget ? (
+                  <span
+                    className={`mono ${data.stats.loaded_chars > data.stats.budget.fileChars ? 'rule-over' : 'dim'}`}
+                  >
+                    {' '}
+                    · loads {data.stats.loaded_chars.toLocaleString('en-US')} of{' '}
+                    {data.stats.budget.fileChars.toLocaleString('en-US')} chars
+                  </span>
+                ) : null}
               </div>
               {data.rules.length ? (
                 <div className="card rules-list">
@@ -632,6 +658,34 @@ export default function Rules({ onChanged, dataRev, onAction }) {
           ))}
         </div>
       )}
+
+      {elsewhere.length ? (
+        <section className="mb-16" aria-label="Rules elsewhere">
+          <div className="rules-file">
+            <b>Rules elsewhere</b>
+            <span className="mono dim">
+              {' '}
+              · {plural(elsewhere.length, 'rule')} in notes and skills · each loads only with its
+              skill or agent · read only
+            </span>
+          </div>
+          <div className="card rules-list">
+            {elsewhere.map((e) => (
+              <div className="rule-row" key={`${e.where}\u0000${e.id}\u0000${e.body}`}>
+                <div className="rule-head" style={{ cursor: 'default' }}>
+                  <span className="rule-no">{e.id || e.kind}</span>
+                  <span className="rule-title">{e.body}</span>
+                  <span className="rule-chip mono">{e.where}</span>
+                  <span className="rule-chip mono">{approxTokens(e.tokens)}</span>
+                  {e.over ? (
+                    <span className="rule-chip over">{e.chars} chars · over budget</span>
+                  ) : null}
+                </div>
+              </div>
+            ))}
+          </div>
+        </section>
+      ) : null}
     </>
   )
 }

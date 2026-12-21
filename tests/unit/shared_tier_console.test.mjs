@@ -191,9 +191,11 @@ test('apiRules prices each rule on its own block, and the file total holds the h
     // '## R1 — Shared rule\n(scope: global)\nBe terse.' is 44 code points;
     // '## R2 — Emoji\n' is 14, and the 30 emoji make it 44 too.
     assert.deepEqual(rules.map((r) => r.tokens), [11, 11]);
-    // 105 code points: the two blocks, their blank separator, the 14 of '# User rules\n\n', the
-    // final newline. Eight lines, the blank ones counted.
-    assert.deepEqual(stats, { rules: 2, lines: 8, tokens: 26 });
+    // 106 code points: the two blocks, their blank separator, the 14 of '# User rules\n\n', the
+    // final newline. Eight lines, the blank ones counted. A session loads 105: the final newline
+    // trimmed (`loaded_chars`, held against `RULE_BUDGET`'s file total).
+    assert.deepEqual(stats, { rules: 2, lines: 8, tokens: 26, loaded_chars: 105,
+      budget: { ruleChars: 400, fileChars: 8000, sweepDays: 30, alike: 0.4, alikeRules: 100, alikeWords: 5 } });
   });
 });
 

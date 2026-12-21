@@ -509,3 +509,44 @@ test('GET /api/factories/active carries the board fields, and survives an unpars
     });
   } finally { sb.cleanup(); }
 });
+// ---- G7 (2026-12-21): the Rules page shows each rule's cost against its budget, and the rules that
+// live outside user-rules.md. Expected figures are written out; the budget is `RULE_BUDGET`'s.
+
+// A rule's body alone counts against its 400 (code points), and the file reports what a session
+// loads of it (seed preamble and each rule's `source:` dropped) beside the budget table.
+test('apiRules marks a rule over its budget and reports the loaded size', () => {
+  withRules((box) => {
+    const meta = '(scope: global | source: user 2026-12-01 "x")';
+    fs.writeFileSync(box.file, `# User rules\n\n## R1 — At\n${meta}\n${'a'.repeat(400)}\n\n## R2 — Over\n${meta}\n${'b'.repeat(401)}\n`);
+    const res = apiRules(box.state);
+    assert.deepEqual(res.rules.map((r) => [r.id, r.chars, r.over]), [[1, 400, false], [2, 401, true]]);
+    // 14 (header) + R1 (heading 11 + `(scope: global)` 16 + 400 + 1) + 1 (blank) + R2 (13 + 16 + 401,
+    // the trailing line break trimmed) = 873.
+    assert.equal(res.stats.loaded_chars, 873);
+    assert.deepEqual(res.stats.budget, { ruleChars: 400, fileChars: 8000, sweepDays: 30, alike: 0.4, alikeRules: 100, alikeWords: 5 });
+  });
+});
+
+// A `- [rule]` line in a skill's or agent's notes, and a `<!-- rule: <id> -->` paragraph in a skill,
+// are listed read-only with their cost; a hook bullet or an indented or code-spanned marker is not.
+test('rulesElsewhere lists note rules and marked skill rules, nothing else', async () => {
+  const { rulesElsewhere } = await import('../../js/web/user-files.mjs');
+  const sb = makeSandbox();
+  try {
+    const notes = path.join(sb.path, 'notes');
+    const target = path.join(sb.path, 'cfg');
+    const put = (p, text) => { fs.mkdirSync(path.dirname(p), { recursive: true }); fs.writeFileSync(p, text); };
+    put(path.join(notes, 'skill-notes', 'land.md'),
+      '- [skill] a hook bullet (land, 2026-12-01)\n- [rule] Never merge a red PR. (source: user 2026-12-01 "x")\n');
+    put(path.join(notes, 'agent-notes', 'reviewer.md'), `- [rule] ${'r'.repeat(401)}\n`);
+    put(path.join(target, 'skills', 'mine', 'SKILL.md'),
+      '# mine\n\n<!-- rule: R16 -->\nDiscord lines start with an emoji.\nOne bold subject.\n\nOther prose.\n'
+      + '  <!-- rule: R9 -->\nindented, not a marker\n\nSay `<!-- rule: R1 -->` in prose.\n');
+    put(path.join(target, 'skills', 'flat.md'), '<!-- rule: X -->\n\n');
+    assert.deepEqual(rulesElsewhere(target, notes).map(({ kind, where, id, chars, over }) => ({ kind, where, id, chars, over })), [
+      { kind: 'note', where: 'skill-notes/land.md', id: '', chars: 51, over: false },   // 21 + 1 + 29
+      { kind: 'note', where: 'agent-notes/reviewer.md', id: '', chars: 401, over: true },
+      { kind: 'skill', where: 'skills/mine/SKILL.md', id: 'R16', chars: 52, over: false },   // 34 + 1 + 17
+    ]);
+  } finally { sb.cleanup(); }
+});

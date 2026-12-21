@@ -2068,6 +2068,9 @@ dialog.confirm[open]::backdrop { transition: opacity var(--dur-4) var(--ease-fad
 .rule-chip.trial { color: var(--warn-text); border-color: color-mix(in srgb, var(--warn) 45%, transparent); }
 /* Text on a solid warn: --warn-text is the warn that holds 4.5:1 against --bg, both ways round. */
 .rule-chip.trial.overdue { color: var(--bg); background: var(--warn-text); border-color: var(--warn-text); }
+/* A rule, or a rules file, past its budget (`RULE_BUDGET`): the trial chip's warn, never filled. */
+.rule-chip.over { color: var(--warn-text); border-color: color-mix(in srgb, var(--warn) 45%, transparent); }
+.rule-over { color: var(--warn-text); }
 .rule-expand {
   padding: 2px 18px 18px 64px; /* off-scale: 2px and 18px sit 2px from a step; 64px = 18 + 34 (.rule-no) + 12 gap, text under the title */
   background: color-mix(in srgb, var(--accent) 4%, transparent);
