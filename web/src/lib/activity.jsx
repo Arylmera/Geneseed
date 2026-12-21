@@ -1,8 +1,9 @@
-import React, { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import React, { useLayoutEffect, useRef } from 'react'
 import { animate, utils } from 'animejs'
 import { Icon } from '../components/Icon.jsx'
 import { DUR, EASE_OUT, motionOK, settle } from './motion.js'
 import { newestJobs } from './jobBuckets.js'
+import { useNow } from './clock.js'
 
 // Shared render vocabulary for the Activity list (cards) and the session-detail page.
 
@@ -53,14 +54,10 @@ function fmtElapsed(sec) {
   return `${Math.floor(m / 60)}h ${m % 60}m`
 }
 
-// Live turn-elapsed: ticks each second from the turn's start (epoch seconds).
+// Live turn-elapsed: ticks each second from the turn's start (epoch seconds), on the page's
+// one shared clock (lib/clock.js), which stops while the tab is hidden.
 export function Elapsed({ startedAt }) {
-  const [now, setNow] = useState(() => Date.now() / 1000)
-  useEffect(() => {
-    const t = setInterval(() => setNow(Date.now() / 1000), 1000)
-    return () => clearInterval(t)
-  }, [])
-  return fmtElapsed(now - startedAt)
+  return fmtElapsed(useNow() - startedAt)
 }
 
 export function TodoStrip({ done, total }) {
