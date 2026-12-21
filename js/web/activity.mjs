@@ -58,6 +58,7 @@ import {
   ARCHIVE_KEEP, ARCHIVE_MAX_AGE_SECONDS, foldPending, isLive, safeStem, sweepActivity,
 } from '../hosts/activity.mjs';
 import { installState, installTargets } from '../hosts/installs.mjs';
+import { statLine } from './stat-key.mjs';
 import { runningLoops } from '../loop/registry.mjs';
 import { NotFound, stemOf } from './catalog.mjs';
 import { fleetSort, viewCfg } from './state.mjs';
@@ -167,7 +168,7 @@ const itemsOf = (files) => (Array.isArray(files?.items) ? files.items : []);
  */
 function allFiles(d, stem, session, entry) {
   // The hook writer's calls since the last fold wait in the snapshot (`foldPending`).
-  const det = foldPending(entry, readEntry(path.join(d, `${stem}.detail.json`)));
+  const det = foldPending(entry, readEntryMemo(path.join(d, `${stem}.detail.json`)));
   return isTruthy(det?.files) ? itemsOf(det.files) : itemsOf(session.files);
 }
 
@@ -249,6 +250,34 @@ function readEntry(p) {
 }
 
 /**
+ * The parsed files of the last `activitySummary` pass, `path -> { key, entry }`, `key` being the
+ * file's `statLine`. The Activity page polls every 2 s and each poll read and parsed every
+ * snapshot, archive and live detail file again: ~120 files, ~40-55 ms of a ~45 ms poll
+ * (2026-12-21, one machine), while an archived file never changes and a live one changes only
+ * when its session acts. A hit costs one `stat`. Only the summary reads through it; the detail
+ * route and the sweep read the file. The entries are SHARED between polls, which holds because
+ * nothing downstream writes into one: `normalizeEntry` copies the top level, every card field
+ * set later is on that copy, and `foldPending` builds new objects. `memoSeen` is the current
+ * pass's paths: the pass drops every other one, so the map never outgrows the directories.
+ */
+const parsedMemo = new Map();
+let memoSeen = null;
+
+/** How many files `parsedMemo` holds: for a test of the pruning. */
+export const activityMemoSize = () => parsedMemo.size;
+
+/** `readEntry` through `parsedMemo`: re-read only when the file's stat line changed. */
+function readEntryMemo(p) {
+  memoSeen?.add(p);
+  const key = statLine(p);
+  const hit = parsedMemo.get(p);
+  if (hit !== undefined && hit.key === key) return hit.entry;
+  const entry = readEntry(p);
+  parsedMemo.set(p, { key, entry });
+  return entry;
+}
+
+/**
  * `[name, entry]` for every snapshot that parses in `d`, sorted by name. Never throws: a
  * missing dir is `[]`, and a garbage file is skipped and left where it is.
  */
@@ -264,7 +293,7 @@ function snapshots(d) {
   // `.detail.json` check below is case-SENSITIVE on both platforms. Two different rules,
   // deliberately.
   return names.filter((n) => normcase(n).endsWith('.json') && !n.endsWith('.detail.json')).sort()
-    .map((name) => [name, readEntry(path.join(d, name))]).filter(([, e]) => e !== null);
+    .map((name) => [name, readEntryMemo(path.join(d, name))]).filter(([, e]) => e !== null);
 }
 
 // STABLE sort matters when `updated_at` ties: a `b - a` comparator over ES2019's
@@ -352,6 +381,17 @@ function mergeCopies(live, ended, rank) {
  */
 export function activitySummary({ targets = installTargets() } = {}) {
   const now = nowSeconds();
+  memoSeen = new Set();
+  try {
+    return summaryPass(targets, now);
+  } finally {
+    for (const p of parsedMemo.keys()) if (!memoSeen.has(p)) parsedMemo.delete(p);
+    memoSeen = null;
+  }
+}
+
+/** `activitySummary`'s body, inside one pass of `parsedMemo`. */
+function summaryPass(targets, now) {
   const installs = [];
   const live = [];
   const ended = [];

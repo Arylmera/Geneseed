@@ -7,7 +7,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { NotFound } from '../../js/web/catalog.mjs';
 import {
-  activitySummary, apiActivityDetail, apiActivityToggle, sweepInstalls,
+  activityMemoSize, activitySummary, apiActivityDetail, apiActivityToggle, sweepInstalls,
 } from '../../js/web/activity.mjs';
 import { installState } from '../../js/hosts/installs.mjs';
 import { GLOBAL_MANIFEST } from '../../js/hosts/hosts.mjs';
@@ -715,5 +715,37 @@ test('the activity route merges installs; detail and toggle act on the install n
     assert.deepEqual(mine(after.activity).map((e) => e.install), [ocKey]);
     assert.deepEqual(mine(after.installs).map((i) => [i.host, i.enabled]).sort(),
       [['claude', false], ['opencode', true]]);
+  });
+});
+
+// The summary keeps each parsed file between polls, keyed on its stat line, so an unchanged
+// archive is not read again every 2 s. What a caller sees must not change: a snapshot or a
+// detail file rewritten between two polls is read again on the second, and the memo holds only
+// what the last poll read, so a removed file leaves it.
+test('a snapshot or detail file rewritten between two polls is read again', () => {
+  withActivity((box) => {
+    box.write('s.json', liveSnap('s', { title: 'one', root: R, repo: R }));
+    box.write('s.detail.json', { files: filesOf([item('a.js')]) });
+    const first = box.read().activity[0];
+    assert.equal(first.title, 'one');
+    assert.deepEqual(first.files_all.map((f) => f.path), ['a.js']);
+    box.write('s.json', liveSnap('s', { title: 'second', root: R, repo: R }));
+    box.write('s.detail.json', { files: filesOf([item('a.js'), item('b.js')]) });
+    const again = box.read().activity[0];
+    assert.equal(again.title, 'second');
+    assert.deepEqual(again.files_all.map((f) => f.path), ['a.js', 'b.js']);
+  });
+});
+
+test('the parse memo holds only the files the last poll read', () => {
+  withActivity((box) => {
+    box.write('s1.json', liveSnap('s1'));
+    const gone = box.write('s2.json', liveSnap('s2'));
+    box.read();
+    // Two snapshots and the two detail paths their live sessions look up (absent here).
+    assert.equal(activityMemoSize(), 4);
+    fs.rmSync(gone);
+    assert.deepEqual(box.read().activity.map((s) => s.session_id), ['s1']);
+    assert.equal(activityMemoSize(), 2);
   });
 });
