@@ -440,14 +440,9 @@ comment carries its schema and setup notes.
 **Reviewing code** — with any review command, built-in or not — first apply the nearest
 `REVIEW.md` above each changed file. It overrides the review defaults, never a {{LAW}}.
 <!-- LEAN:else -->
-The repo's own
-(`context.json` or `.harness/context.json` at its root), else `{{AT_HARNESS}}context.json`,
-is how the project hands you its own knowledge (load it as the readiness sigil says); the hook injects its `eager` entries
-(**Session start**). `"eager"` entries are read now and are
-**project law for this repo, as binding as this file**; `"lazy"` entries only when
-the task needs them ({{DOCTRINE:context-economy}}). Schema and setup notes are in the file's
-own comment. Reviewing code (any review command): first apply the nearest `REVIEW.md`
-above each changed file — it overrides review defaults, never a {{LAW}}.
+The repo's `context.json` (or `.harness/context.json`), else `{{AT_HARNESS}}context.json`: its `"eager"` entries
+are **project law for this repo, as binding as this file**; `"lazy"` ones only when the task needs them ({{DOCTRINE:context-economy}}).
+Any review command first applies the nearest `REVIEW.md` above each changed file; it never overrides a {{LAW}}.
 <!-- LEAN:end -->
 
 ---
