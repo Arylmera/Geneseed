@@ -352,6 +352,23 @@ export function apiFleet(state, { now = Date.now() } = {}) {
   return { installs, source_fp: sourceFp, doctor: state.doctor, version: releaseLabel() };
 }
 
+/**
+ * `apiFleet`'s expensive half cut into one step per active install: each step fills that
+ * install's `fleetDrift` memo, the same call with the same key `apiFleet` makes, so the next
+ * `/api/fleet` serves it. One whole fleet render held the event loop ~1.7 s at daemon start;
+ * a step is one install's re-render (220-650 ms measured, 2026-12-21), so the start-up warm-up
+ * (`warmRoutes` in `server.mjs`) can serve a request between two installs.
+ */
+export function fleetWarmSteps(state) {
+  let sourceFp = null;
+  return installTargets()
+    .filter(([host, scope, root]) => installState(root, host, scope) === 'active')
+    .map(([host, scope, root]) => () => {
+      sourceFp ??= sourceFingerprint(makeCfg());
+      fleetDrift(state, viewCfg(host, scope, root), sourceFp, Date.now());
+    });
+}
+
 // How long a fleet drift figure may stand on its stat signature alone: the backstop for a read
 // the signature does not name.
 const FLEET_DRIFT_MS = 300_000;

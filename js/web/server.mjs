@@ -31,6 +31,8 @@ import { deployed } from './catalog.mjs';
 import { defaultView, warmDoctor, webState } from './state.mjs';
 import { clearDaemon, codeStamp, openUrl, webSecret, readDaemon, restartDaemon, startDaemon, statusDaemon, stopDaemon, writeDaemon } from './daemon.mjs';
 import { makeHandler } from './handler.mjs';
+import { STATE_ROUTES } from './routes.mjs';
+import { fleetWarmSteps } from './api.mjs';
 import { JobManager } from './jobs.mjs';
 import { spawnSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
@@ -43,6 +45,71 @@ const ROOT = pathResolve(import.meta.dirname, '..', '..');
 
 // Re-exported so the console's state lives in one place and its importers are unchanged.
 export { webState };
+
+// ---- the start-up warm-up --------------------------------------------------
+
+/**
+ * How long the server must have had no request before the warm-up runs its next step. A page
+ * load is a burst (the shell, its chunks, then the page's reads, each a few ms apart), so a
+ * step waits for the burst to end rather than holding it.
+ */
+const WARM_QUIET_MS = 300;
+
+/**
+ * How long a server that has heard NO request waits before the first step. A browser that
+ * `serve()` opened, or a console tab reloading onto a restarted daemon, asks for the page shell
+ * within this; started at once, a step held that shell for 0.4-1 s (measured 2026-12-21). With
+ * no browser at all, the warm-up starts after it.
+ */
+const WARM_FIRST_MS = 3_000;
+
+/**
+ * The warm-up's gate: true once the first page burst is over (`WARM_QUIET_MS` since the last
+ * request), or, when no request has come, once `WARM_FIRST_MS` have passed since `listenedAt`.
+ * `holder.lastRequestAt` is stamped by the handler on every request. `now` is for a test.
+ */
+export function warmQuiet(holder, listenedAt, now = Date.now) {
+  return () => {
+    const last = holder.lastRequestAt;
+    return last === undefined ? now() - listenedAt >= WARM_FIRST_MS : now() - last >= WARM_QUIET_MS;
+  };
+}
+
+/**
+ * The steps of the daemon's start-up warm-up: the reads whose FIRST call is slow and whose next
+ * calls are not, each through the same `STATE_ROUTES` entry or memo a request uses, so a request
+ * reads what the step filled. Measured on a real machine (2026-12-21, real home, a daemon's
+ * `warm` state): `/api/fleet` ~1.7 s cold against ~42 ms after (each install's drift re-render,
+ * kept in `renderMemo` and `_fleetDrift`), `/api/agent-models` ~155 ms against ~3 ms
+ * (`state.inventory`). `/api/setup` (~310-430 ms, then ~200) and `/api/profiles` (~260-320 ms,
+ * then ~130) lose only their cold premium: `installProfile` reads the carriers on every call.
+ *
+ * The fleet goes one install per step (`fleetWarmSteps`, 220-650 ms each), then the route
+ * itself, which is cheap by then. No step runs before the first page load is over (`warmQuiet`).
+ */
+export function warmSteps(state) {
+  const route = (p) => () => STATE_ROUTES[p](state, p, state);
+  return [route('/api/agent-models'), route('/api/setup'), route('/api/profiles'),
+    ...fleetWarmSteps(state), route('/api/fleet')];
+}
+
+/**
+ * Run `steps` in order, one per macrotask, each only once `quiet()` says no request is in
+ * flight: a request that arrives meanwhile is served between two steps, never behind the list.
+ * On the event loop, not on a thread as the doctor is: the steps fill this process's memos.
+ *
+ * START ONLY, not after a `refresh()`: the fleet steps would then hold the loop after every job,
+ * for a page the user may not be on. A step that throws is skipped, never reported here: the
+ * warm-up is only a guess at what the user will open, and the same route asked for real raises
+ * the same fault through the handler's own `logFault`.
+ */
+export async function warmRoutes(steps, quiet = () => true, pauseMs = 100) {
+  for (const step of steps) {
+    await new Promise((next) => setImmediate(next));
+    while (!quiet()) await new Promise((next) => setTimeout(next, pauseMs));
+    try { await step(); } catch { /* the real request reports it */ }
+  }
+}
 
 // ---- serve -----------------------------------------------------------------
 
@@ -190,6 +257,8 @@ export async function serve({ theme = null, port = 4747, openBrowser = true,
       // After the record and the ready line, so `web start`'s wait loop already has its URL.
       state.warm = true;
       warmDoctor(state);
+      // The doctor runs on its thread; the slow first reads run here, between requests.
+      void warmRoutes(warmSteps(state), warmQuiet(holder, Date.now()));
       // Node kills on SIGINT by default, which would skip this message and the record
       // cleanup in `srv.on('close', ...)` below — a foreground `--daemon-internal` server
       // stopped with Ctrl-C would otherwise leave a record pointing at a dead port.

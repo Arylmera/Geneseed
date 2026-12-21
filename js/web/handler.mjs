@@ -491,6 +491,9 @@ export function makeHandler(state, jm, token, dist, holder = null) {
   return function handler(req, res) {
     const ae = req.headers['accept-encoding'] || '';
     const path = (req.url || '').split('?', 1)[0];
+    // When the last request came in: the start-up warm-up (`warmRoutes`) runs a step only once
+    // the browser has gone quiet, so a page load is not held behind a fleet render.
+    if (holder) holder.lastRequestAt = Date.now();
     try {
       // GUARD FIRST, BODY SECOND: a refused request is DISCARDED (`resume`, nothing buffered).
       const refused = requestGuard(req, token, holder?.secret, nonces);
