@@ -225,16 +225,21 @@ export function restoreProcessHome() {
  * matrix mean something different on each machine. Cleared by PREFIX, not by name, so a knob
  * added later is neutralised by default rather than quietly joining the inherited set.
  *
- * `NO_COLOR` and `TERM` are cleared for a THIRD reason, and it is pre-emptive. Nothing reads
- * them today — the colour test is `isatty() and NO_COLOR is None and TERM != "dumb"`, every
- * cell captures stdout through a pipe, and the conjunction short-circuits on the first term.
- * They are cleared so that the day the ANSI branch is made reachable the matrix does not
- * silently become machine-dependent on the developer's own shell.
+ * `DISPLAY_VARS` are cleared for a THIRD reason: each one changes what the CLI prints, and a
+ * developer's shell or terminal sets them. `colorEnabled` (`js/ui/color.mjs`) reads `NO_COLOR`,
+ * `FORCE_COLOR` and `TERM`, and `FORCE_COLOR` colours and boxes `status` even through the pipe
+ * every cell captures. `js/ui/tui.mjs` reads `WT_SESSION` to pick the emoji or the symbol tier
+ * on Windows, so a run from Windows Terminal and one from any other console would print
+ * different glyphs. Cleared, every cell sees a plain pipe on a legacy console, whatever shell
+ * started the run. `tests/unit/sandbox.test.mjs` sets each one and requires it gone.
  *
  * `PYTHONUTF8` is kept even though no child of this replayer is a Python process: the recorded
  * corpus was produced under it, and a replay whose environment differs from the recording's is
  * asking a different question.
  */
+/** The variables that change what the CLI prints; `cellEnv` clears them. */
+export const DISPLAY_VARS = ['NO_COLOR', 'FORCE_COLOR', 'TERM', 'WT_SESSION'];
+
 export function cellEnv(home) {
   const env = {};
   for (const [k, v] of Object.entries(process.env)) {
@@ -252,7 +257,7 @@ export function cellEnv(home) {
   // `CLAUDE_PROJECT_DIR`: the hooks' stand-down judges against it, and a suite run from inside
   // Claude Code inherits the developer's own project root. `AI_AGENT`: the context hook reads
   // Claude Code's version from it, so the same run would inject a different set of docs.
-  for (const v of [...RELOCATION_VARS, 'NO_COLOR', 'TERM', 'CLAUDE_PROJECT_DIR', 'AI_AGENT']) drop(v);
+  for (const v of [...RELOCATION_VARS, ...DISPLAY_VARS, 'CLAUDE_PROJECT_DIR', 'AI_AGENT']) drop(v);
   for (const k of Object.keys(env)) {
     if (k.toUpperCase().startsWith('GENESEED_') && k.toUpperCase() !== 'GENESEED_HOME') {
       delete env[k];

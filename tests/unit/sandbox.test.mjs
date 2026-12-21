@@ -329,3 +329,23 @@ test('no test module makes a raw temp sandbox', () => {
     + 'reintroduces the 8.3/symlink split that took out 49 comparisons and one cell on the '
     + 'first Windows CI run');
 });
+
+// The display variables, written out rather than read from `DISPLAY_VARS`: a name dropped from
+// that list must turn this red, and a test that iterated the list would shrink with it. Each one
+// changes what a cell prints (colour, the status box, the glyph tier), so a developer shell that
+// exports it must not reach a cell.
+test('cellEnv clears every variable that changes what the CLI prints', () => {
+  const names = ['NO_COLOR', 'FORCE_COLOR', 'TERM', 'WT_SESSION'];
+  const saved = Object.fromEntries(names.map((n) => [n, process.env[n]]));
+  try {
+    for (const n of names) process.env[n] = 'set-by-the-developer-shell';
+    const env = cellEnv(path.join(os.tmpdir(), 'unused-home'));
+    const left = names.filter((n) => Object.keys(env).some((k) => k.toUpperCase() === n));
+    assert.deepEqual(left, [], 'cellEnv passed a display variable through to the cell');
+  } finally {
+    for (const n of names) {
+      if (saved[n] === undefined) delete process.env[n];
+      else process.env[n] = saved[n];
+    }
+  }
+});
