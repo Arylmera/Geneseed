@@ -194,6 +194,7 @@ into files users have committed, so change the test that states it in the same c
 | `fs.mjs` | All disk and stdout/stderr writes. The single owner of the `\n` → `os.linesep` translation. Also the null-on-failure JSON file readers, `readJsonMaybe` and `readJsonObject` |
 | `json.mjs` | The int/float-preserving parser (`JsonNumber`) plus every dumps/repr renderer, and `dget` (`dict.get`) |
 | `paths.mjs` | Case folding, ordering, containment, spelling, PATH lookup — the platform-shaped rules |
+| `stat-key.mjs` | `statLine` and `lineOf`, the one stat key every file-keyed memo uses (the web memos, `installProfile`'s): size, mtime, ctime and a bigint inode, so a memo is tied to the files a read depends on, never to the clock alone. Imports `node:fs` only, so `profiles-api.mjs` stays spawn-free |
 | `text.mjs` | String primitives: `codePointLength`, `WHITESPACE`, `parseIntStrict`, `percentDecode` |
 | `udiff.mjs` | `geneseed diff`'s own difflib clone — the alignment IS the printed hunks — plus `splitLines` |
 | `zip.mjs` | The pure zip writer and reader behind `backup`/`restore`: store or deflate, UTF-8 names, no zip64, no encryption. The reader trusts only the central directory and refuses an entry name unsafe to join onto a directory |
@@ -329,7 +330,7 @@ the deployed harness as JSON.
 | `model-catalog.mjs` | The models one install can run, per host: Claude aliases, OpenCode custom providers then the models.dev cache then loopback Ollama/LM Studio probes, OpenClaude's profile, same-endpoint OpenCode providers and routes. Files and loopback only; never a key value (a test pins it) |
 | `usage-api.mjs` | `GET /api/usage`: the 30-day skill and agent call counts across every installed harness, the never-fired list, a fleet-wide `names` list (per-name 30-day counts, installs, daily series, last day seen), and skips lines older than 90 days in each `notebook/usage.jsonl` |
 | `profiles-api.mjs` | The Profiles tab: `GET /api/profiles` (both sources, the installs that follow each, an apply preview) and the `profile-apply` / `profile-save` jobs, which run the CLI's own verb. Its profile loads and host-tool lookup are memoised on the stat of what they read |
-| `stat-key.mjs` | `statLine`, the one stat key every web memo uses (`/api/fleet`'s drift counts, the profile loads, the host tools): a memo is tied to the files a read depends on, never to the clock alone. Imports `node:fs` only, so `profiles-api.mjs` stays spawn-free |
+| `stat-key.mjs` | Re-exports `statLine` and `lineOf` from `js/lib/stat-key.mjs` for the web memos (`/api/fleet`'s drift counts, the profile loads, the host tools, the activity files) |
 | `memory-api.mjs` | The Memory page: `GET /api/memory` (counts, topic file sizes, the gate log, the cleanup's plan, the archive), `POST /api/memory/decide` and `/api/memory/restore`, and the `memory-clean` job's argv, the hook binary's `learn --consolidate --merge` on the install's own learn model. No memory logic of its own: it calls `js/hosts/memory-consolidate.mjs` |
 | `backup-api.mjs` | Settings › Backup & restore: `POST /api/backups/list` (the backups in a folder on this machine) and the `backup` / `backup-restore` jobs, which run the CLI's own verb. Nothing is uploaded |
 | `user-files.mjs` | The fingerprint-guarded editors for `user-rules.md` (incl. memory promotion) and `PROFILE.md`, read and write |

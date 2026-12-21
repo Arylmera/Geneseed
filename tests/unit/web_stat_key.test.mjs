@@ -1,5 +1,5 @@
 /**
- * `statLine` / `lineOf` (js/web/stat-key.mjs), the key of every web memo. A key must change when
+ * `statLine` / `lineOf` (js/lib/stat-key.mjs), the key of every file-keyed memo. A key must change when
  * the file a memo read could have changed: its size, its mtime, its ctime, or the file itself
  * (a new inode, which is what a write-then-rename makes). The stats below are written out, not
  * taken: a real filesystem cannot give a same-size, same-times rewrite with a new inode on
@@ -11,7 +11,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
 
-import { lineOf, statLine } from '../../js/web/stat-key.mjs';
+import { lineOf, statLine } from '../../js/lib/stat-key.mjs';
 import { makeSandbox } from '../helpers/sandbox.mjs';
 
 const BASE = { size: 120n, mtimeNs: 1797844877482002800n, ctimeNs: 1797844877482002800n, ino: 17732923535768214n };

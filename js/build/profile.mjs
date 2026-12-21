@@ -13,6 +13,7 @@ import path from 'node:path';
 
 import { CONFIG, DEFAULT_CONTEXT_WINDOW, DEFAULT_LEARN, DEFAULT_TIERS, GATE_SWITCHES, PACK_ORDER, loadKits, makeCfg } from './source.mjs';
 import { sourceGeneration } from './render.mjs';
+import { lineOf } from '../lib/stat-key.mjs';
 import { migrateCouncilKit, migrateSuperpowersKit } from '../maintain/kit-migration.mjs';
 import { DEFAULT_PRESET } from '../core/score.mjs';
 import { CLAUDE_STYLE, DISABLED_STASH, GLOBAL_MANIFEST, HOSTS, agyChunkFiles, carriersFor } from '../hosts/hosts.mjs';
@@ -164,13 +165,15 @@ const PROFILE_MEMO = new Map();   // `host\0scope\0root` -> { at, stamp, profile
 function profileStamp(host, scope, root) {
   const lines = [];
   let newest = 0;
+  // One stat per path, bigint as `statLine` takes it, so the line is `lineOf`'s: the folder test and
+  // the racy-window mtime need the stat itself, which `statLine` does not hand back.
   const stamp = (p) => {
     let s = null;
-    try { s = statSync(p, { throwIfNoEntry: false }) ?? null; } catch { /* unreadable: as absent */ }
+    try { s = statSync(p, { bigint: true, throwIfNoEntry: false }) ?? null; } catch { /* unreadable: as absent */ }
     // A folder counts by presence only: its mtime moves whenever the host writes beside us.
     if (s?.isDirectory()) return lines.push(`${p}|dir`);
-    if (s) newest = Math.max(newest, s.mtimeMs);
-    lines.push(s ? `${p}|${s.size}|${s.mtimeMs}|${s.ctimeMs}` : `${p}|-`);
+    if (s) newest = Math.max(newest, Number(s.mtimeMs));
+    lines.push(lineOf(p, s));
   };
   const marker = HOSTS.find((h) => h.host === host)?.projectMarker;
   for (const dir of marker ? [root, path.join(root, marker)] : [root]) {
