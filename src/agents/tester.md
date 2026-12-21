@@ -32,6 +32,9 @@
 4. Run the project's linter alongside the suite and report both exit codes — the
    lint gate is this seat's, not the developer's, and a green suite over red lint
    is not proof.
+5. Prove each new test or check can fail: break what it guards once and see it go red
+   ({{DOCTRINE:prove-the-gate}}). If it stays green, fix the fixture before the assertion. Keep it
+   deterministic ({{DOCTRINE:honest-tests}}): pinned clock, seeded randomness, no network.
 
 ## Output contract
 - The report starts with one line, `STATUS: OK|BLOCKED|OUT_OF_SCOPE|ERROR`: `OK` the contract is met;

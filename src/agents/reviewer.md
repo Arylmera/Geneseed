@@ -44,7 +44,10 @@
    like): their stale copies read as live hits. When the diff touches a guard on paths, processes
    or spawning, probe it on the real filesystem and the real launch shape (a symlink or junction,
    a Windows `.cmd`), not by reading the code alone: that is where such guards fail.
-3. Then quality: duplication, unclear naming, dead code, oversized units.
+3. Then quality: duplication, unclear naming, dead code, oversized units. For a test or check
+   in the diff: does it assert behaviour a caller sees, deterministically ({{DOCTRINE:honest-tests}}),
+   and was it seen to fail ({{DOCTRINE:prove-the-gate}})? A gate holding its own copy of what it
+   measures, or a fixture that leaves branches unreachable, is a finding.
 4. Verify claims by running tests/linters rather than assuming ({{LAW:verify-before-asserting}}).
    A diff with nothing to run (prompts, charters, docs): trace each path it changes against
    its readers by hand, and say that this was the check.

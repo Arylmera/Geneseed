@@ -62,6 +62,13 @@ and the cover-alongside case where the seam is only known once the change is mad
   the test passes by construction and can never disagree with the code.
 - **Horizontal slicing** — all the tests first, then all the code: the tests pin an
   imagined shape. One test, one implementation, repeat.
+- **Flaky** — the verdict depends on the clock, randomness, ordering, the network or shared
+  state ({{DOCTRINE:honest-tests}}). Pin, seed, fix and stub them; a genuine end-to-end test that
+  needs a real service is isolated, named as one, and kept out of the unit layer.
+- **Vacuous gate** — a check that stays green when what it guards is broken
+  ({{DOCTRINE:prove-the-gate}}). An impoverished fixture leaves branches unreachable; two
+  implementations that agree prove nothing about what both get wrong, so assert each in its own
+  right and run the gate in a second environment where you can.
 
 ## Done when
 - Every behaviour changed is covered by a test written this session that was seen
