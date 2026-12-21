@@ -158,6 +158,22 @@ describe('Ledger fleet details row', () => {
     expect(table.queryByRole('img', { name: /^Skill list, BOB/ })).toBeNull()
   })
 
+  // The ceiling was measured on what Geneseed ships, so only that share is drawn against it:
+  // 26400 - 6000 = 20400 of 24000 is 85 %, not the 110 % the whole list would read.
+  it('draws only the Geneseed share against the ceiling and names the other skills', async () => {
+    api.fleet.mockResolvedValue({
+      ...FLEET,
+      installs: [{ ...CLAUDE, cost: { ...CLAUDE.cost, skills: 26400, otherSkills: 6000 } }],
+    })
+    render(<Ledger overview={null} onAction={vi.fn()} />)
+    const table = within(await screen.findByRole('table', { name: 'Installs' }))
+    fireEvent.click(table.getByRole('button', { name: 'Details for Claude Code · global' }))
+    expect(table.getByText('Geneseed skills · ≈5.1k / ≈6.0k ceiling · 85%')).toBeTruthy()
+    expect(table.getByText('Other skills · ≈1.5k, not installed by Geneseed')).toBeTruthy()
+    const bar = table.getByRole('img', { name: /^Geneseed skills, Claude Code · global: / })
+    expect(bar.querySelector('.tone-bad')).toBeNull()
+  })
+
   it('reads a skill list past its ceiling as over, on a full bar', async () => {
     api.fleet.mockResolvedValue({
       ...FLEET,

@@ -683,6 +683,8 @@ test('the skill listing stays under its ceiling on a full Claude emit', () => {
     const root = mode === 'claude' ? b.bases.out : dir;
     const cost = alwaysOnCost({ host: 'claude', root, dir, footprint: 'full' });
     assert.ok(cost, `--emit ${mode}: the carrier was not found, so nothing was measured`);
+    // The emit's own manifest claims every skill it wrote, so the ceiling judges all of them.
+    assert.equal(cost.otherSkills, 0, `--emit ${mode}: a shipped skill is not in the manifest`);
     assert.ok(cost.skills <= SKILL_LISTING_CEILING,
       `--emit ${mode}: the skill listing is ${cost.skills} chars, over the ${SKILL_LISTING_CEILING} `
       + 'ceiling — every session carries it, and the host trims descriptions past its own budget. '

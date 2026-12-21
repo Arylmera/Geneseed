@@ -209,7 +209,9 @@ there is no row.
 
 A row's details draw the skill list against its own ceiling (`SKILL_LISTING_CEILING`,
 `js/inspect/cost.mjs`) under the cost breakdown, as the row draws the root file against its
-ceiling: a bar, then `part / ceiling · share`, red past 100%. Only a Claude Code install has that
+ceiling: a bar, then `part / ceiling · share`, red past 100%. The bar counts only the skills
+Geneseed installed; the others get a line of their own, `Other skills`, and stay in the total.
+`geneseed cost` splits them the same way. Only a Claude Code install has that
 ceiling, so no other host's details show the bar.
 
 A global **Spotlight** search lives in the topbar — press <kbd>/</kbd> to focus it (or
