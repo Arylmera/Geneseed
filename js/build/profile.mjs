@@ -130,9 +130,12 @@ export function installProfile(host, scope, root, notify = null) {
   if (notify) return readProfile(host, scope, root, notify);
   const key = `${host}\0${scope}\0${root}`;
   const now = Date.now();
+  // The backstop: an entry past `PROFILE_MEMO_MS` is dropped before the lookup, so it is never
+  // served, and a root nobody asks for any more does not keep its copy for the daemon's life.
+  for (const [k, e] of PROFILE_MEMO) if (now - e.at >= PROFILE_MEMO_MS) PROFILE_MEMO.delete(k);
   const { stamp, newest } = profileStamp(host, scope, root);
   const hit = PROFILE_MEMO.get(key);
-  if (hit && now - hit.at < PROFILE_MEMO_MS && hit.stamp === stamp) return structuredClone(hit.profile);
+  if (hit && hit.stamp === stamp) return structuredClone(hit.profile);
   const profile = readProfile(host, scope, root, null);
   // A file written in the last `SETTLE_MS` is not trusted to change its stamp on the next write.
   if (now - newest > SETTLE_MS) PROFILE_MEMO.set(key, { at: now, stamp, profile: structuredClone(profile) });

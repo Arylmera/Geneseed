@@ -19,7 +19,7 @@
 // a memo that never stores would keep them green whatever its key said. Rows 7 to 11 watch a
 // read the stamp does not name (the superpowers plugin check of a pre-kit install), which only a
 // fresh read sees. Each rule has its perturbation: a constant key reddens rows 1 to 4; no racy
-// guard, 7 and 10; no 60 s check, 8; folders by mtime, 9; the src/ mtime left out, 10; the
+// guard, 7 and 10; no 60 s sweep, 8; folders by mtime, 9; the src/ mtime left out, 10; the
 // console reading the memo, 11. If a rule below is wrong, change the row AND the sentence above it.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
