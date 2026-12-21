@@ -4,7 +4,8 @@
 
 **Trigger:** the user asks for a presentation, slides or a deck without naming a file format.
 An explicit `.pptx` request belongs to the host's pptx skill. To change an existing deck, edit
-its HTML file in place rather than regenerating it.
+its HTML file in place rather than regenerating it. Put on a slide only what the source says: a
+figure, a claim or a diagram box with no source in the material is invented content.
 
 ## Procedure
 1. **Interview, one question at a time**, each with a recommended default the user can accept
@@ -27,7 +28,7 @@ its HTML file in place rather than regenerating it.
    - `@media print` plus `@page` size so each slide prints as one page (`@page` size is Baseline
      2024; animations never reach the PDF).
    - Speaker notes in `<aside class="notes">`, hidden, toggled with N.
-   - A system font stack; a web font only with a system fallback, so the deck degrades offline.
+   - A system font stack, no web font: the deck works offline.
    - Diagrams as inline SVG; raster images base64 only when small (base64 adds ~33%).
    - Colours as `:root` variables with a `prefers-color-scheme: dark` set and checked contrast;
      one real heading per slide in a sane order; `prefers-reduced-motion` honoured; animations

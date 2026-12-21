@@ -10,6 +10,14 @@ metadata:
 
 Create diagrams as self-contained HTML files with inline SVG and an editorial design system.
 
+**Geneseed rules (they win over the rest of this file).** Every output is offline: one file, inline
+styles and SVG, no CDN, no web font, no external asset, so use the system-font route of
+[style-guide.md § Font source](references/style-guide.md#font-source). A request for an output format
+this skill does not write (`.drawio`, `.png`, `.pptx`) goes to a tool for that format; importing a
+`.drawio` or other source file stays here. Draw only what the source says:
+a box, an arrow or a figure with no source in the material is invented content. Change an existing
+diagram in place; do not regenerate it from scratch.
+
 Fifty-four visual types. Semantic patterns describe behavior; type references describe layout.
 
 ---
