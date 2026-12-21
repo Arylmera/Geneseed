@@ -25,6 +25,8 @@ public record MailProperties(boolean enabled, String sender, Duration connectTim
 ```
 Register with `@ConfigurationPropertiesScan` or `@EnableConfigurationProperties`. Constraint annotations on record components work with `@Validated` on the properties class.
 
+A record keeps the collection reference it is given: copy it in the compact constructor (`List.copyOf`). `copyOf` rejects `null`, so in a `@Valid` request record copy only a non-null value and let validation report the missing one.
+
 ## Sealed results and exhaustive switch
 ```java
 public sealed interface PaymentResult permits Paid, Declined, Pending {}
@@ -45,7 +47,7 @@ No `default` branch on a sealed switch: adding a subtype then fails the build at
 Prefer a sealed result over an exception for expected outcomes (declined, not found); keep exceptions for the unexpected.
 
 ## Virtual threads
-One property moves request handling and `@Async` work to virtual threads, so blocking JDBC and `RestClient` calls scale without reactive code. Pitfalls: a `synchronized` block that holds a monitor across blocking I/O pins the carrier thread on older JDKs (use `ReentrantLock`; Java 24+ lessens this), and thread-locals (MDC, security context) do not follow work onto another thread. Bound pools that guard scarce resources (the DB connection pool still limits real concurrency). Keep WebFlux for streaming, SSE or backpressure.
+One property moves request handling and `@Async` work to virtual threads, so blocking JDBC and `RestClient` calls scale without reactive code. Pitfalls: a `synchronized` block that holds a monitor across blocking I/O pins the carrier thread on older JDKs (use `ReentrantLock`; Java 24+ lessens this), and thread-locals (MDC, security context) do not follow work onto another thread. Never pool virtual threads: bound the scarce resource itself (the DB connection pool still limits real concurrency). Keep WebFlux for streaming, SSE or backpressure.
 
 ## Null safety and Optional
 Spring Framework 7 and Boot 4 annotate their APIs with JSpecify (`@NullMarked`, `@Nullable`); use the same in your own packages so the compiler or IDE can check callers.

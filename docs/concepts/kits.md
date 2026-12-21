@@ -24,7 +24,7 @@ The first kit is `spring-boot`, for Spring Boot 4 (Spring Framework 7, Java 21+)
 | `docker-expert` | agent | Dockerfile, layered or native image for a Spring Boot service |
 | `devops-engineer` | agent | Build and delivery pipeline, on whatever CI the project already uses |
 
-The kit is adapted from [piomin/claude-ai-spring-boot](https://github.com/piomin/claude-ai-spring-boot) by Piotr Mińkowski (Apache-2.0), rewritten and condensed for Boot 4. Each of its skill folders ships `LICENSE-piomin-spring-boot.txt`, and each agent carries a credit line.
+The kit is adapted from [piomin/claude-ai-spring-boot](https://github.com/piomin/claude-ai-spring-boot) by Piotr Mińkowski (Apache-2.0), rewritten and condensed for Boot 4. Each of its skill folders ships `LICENSE-piomin-spring-boot.txt` (`spring-data-jpa` also ships the same text under its second, frozen key), and each agent carries a credit line.
 
 The second kit is `react`, for React 18 or 19 apps built with Vite or webpack, in TypeScript or JavaScript, tested with Jest and React Testing Library. It adds five members:
 

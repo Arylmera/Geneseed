@@ -1,6 +1,6 @@
 # {{SKILL}}: spring-boot — logging
 
-{{CREDIT:piomin-spring-boot:skills/logging-patterns/SKILL.md}}
+{{CREDIT:piomin-spring-boot:skills/logging-patterns}}
 
 SLF4J through Spring Boot's logging, with structured (JSON) output where logs are machine-read. Structured output is a good default for deployed environments and CI because fields parse directly (`jq`, log platforms, an AI assistant reading logs); keep readable text for local development.
 

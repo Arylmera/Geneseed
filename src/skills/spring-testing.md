@@ -2,7 +2,7 @@
 
 > {{DESC_SPRING_TESTING}}
 
-{{CREDIT:piomin-spring-boot:skills/testing-patterns/SKILL.md}}
+{{CREDIT:piomin-spring-boot:skills/testing-patterns}}
 
 {{CREDIT:piomin-spring-boot:skills/spring-boot/references/testing.md}}
 
@@ -21,6 +21,12 @@ Target stack: Spring Boot 4, JUnit 5, Mockito, AssertJ.
 | Whole app, no server | `@SpringBootTest` + `@AutoConfigureMockMvc` (`@SpringBootTest` alone no longer gives MockMvc) |
 
 Boot 4 split the test support into modules: slice annotations live in `org.springframework.boot.<module>.test.autoconfigure` (e.g. `org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest`); `@AutoConfigureTestDatabase` is in `org.springframework.boot.jdbc.test.autoconfigure`. Let the IDE import them. Use the matching test starter (`spring-boot-starter-data-jpa-test`, and so on) so each slice is on the classpath. `@AutoConfigureRestTestClient` is in the `spring-boot-resttestclient` module, which `spring-boot-starter-webmvc-test` brings in; without that starter, add the module in test scope.
+
+## Constructor injection in tests
+By default Spring does not autowire the constructor of a JUnit test class. Field `@Autowired` is fine in a test: the no-field-injection rule is about application code. To inject through the constructor, use one of these:
+- `@Autowired` on the constructor;
+- `@TestConstructor(autowireMode = TestConstructor.AutowireMode.ALL)` on the class;
+- `spring.test.constructor.autowire.mode=all` in `junit-platform.properties`.
 
 ## Mocking beans
 

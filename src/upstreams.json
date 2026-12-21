@@ -58,10 +58,18 @@
   },
   "piomin-spring-boot": {
     "repo": "piomin/claude-ai-spring-boot",
-    "commit": "1e8c9f601331ca0e1e3d8104510cc36bac8dbd35",
+    "commit": "259af588762e843d2a026a8047485010ee321ab9",
     "author": "Piotr Mińkowski",
     "license": "Apache-2.0",
     "licenseFile": "licenses/piomin-spring-boot.txt"
+  },
+  "piomin-spring-boot-frozen": {
+    "repo": "piomin/claude-ai-spring-boot",
+    "commit": "1e8c9f601331ca0e1e3d8104510cc36bac8dbd35",
+    "author": "Piotr Mińkowski",
+    "license": "Apache-2.0",
+    "licenseFile": "licenses/piomin-spring-boot.txt",
+    "frozen": true
   },
   "everything-claude-code": {
     "repo": "affaan-m/everything-claude-code",
