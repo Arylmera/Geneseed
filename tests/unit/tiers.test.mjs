@@ -6,8 +6,11 @@
 //      spring-reviewer, spring-security: strong, user decision Q9). The line is stripped from every
 //      output, and stripping it leaves the text a build rendered before the marker existed.
 //   2. The model of a Claude Code agent follows one precedence, highest first: the user's pin
-//      (`agents.<name>.model`) > the `tiers` map > the tier's default alias > inherit (no line).
+//      (`agents.<name>.model`) > the `tiers` map > the tier's default alias > inherit.
 //      `strong` has no default and no map key: it is the parent's model, unless pinned.
+//      With the routing on, Claude Code gets that inherit as a WRITTEN `model: inherit`: an agent
+//      with no `model` takes `CLAUDE_CODE_SUBAGENT_MODEL` before the session's model, so a user
+//      with that variable ran the strong seats on a cheaper model. No other host gets the line.
 //   3. Defaults: standard -> `sonnet`, light -> `haiku`. A map key names another model; an empty
 //      value means inherit.
 //   4. D11 (revised): the alias is always written. On Bedrock or Vertex without ANTHROPIC_DEFAULT_<ALIAS>_MODEL
@@ -172,15 +175,21 @@ test('pin > map > default > inherit, row by row', () => {
   assert.equal(modelOf(dir, 'reviewer'), 'sonnet', 'a pin may give a strong seat a model');
   assert.equal(modelOf(dir, 'developer'), 'claude-x', 'the map outranks the default');
   assert.equal(modelOf(dir, 'skeptic'), 'haiku', 'a light seat, no pin, no map key: the default');
-  assert.equal(modelOf(dir, 'security'), null, 'a strong seat with no pin inherits');
+  assert.equal(modelOf(dir, 'security'), 'inherit', 'a strong seat with no pin inherits, in writing');
 });
 
-test('defaults with an empty map: standard sonnet, light haiku, strong none', () => {
+test('a tier the user empties is written as inherit too, so CLAUDE_CODE_SUBAGENT_MODEL cannot take it', () => {
+  const { dir } = emit({}, { tiers: tiers({ light: '' }) });
+  assert.equal(modelOf(dir, 'explorer'), 'inherit');
+  assert.equal(modelOf(dir, 'developer'), 'sonnet', 'the tier the map does not name keeps its default');
+});
+
+test('defaults with an empty map: standard sonnet, light haiku, strong inherit', () => {
   const { dir } = emit({}, { tiers: tiers() });
   assert.deepEqual(['developer', 'tester', 'docs', 'memory-curator'].map((a) => modelOf(dir, a)),
     ['sonnet', 'sonnet', 'sonnet', 'sonnet']);
   assert.deepEqual(['explorer', 'researcher', 'skeptic'].map((a) => modelOf(dir, a)), ['haiku', 'haiku', 'haiku']);
-  assert.deepEqual(STRONG.map((a) => modelOf(dir, a)), [null, null, null, null]);
+  assert.deepEqual(STRONG.map((a) => modelOf(dir, a)), ['inherit', 'inherit', 'inherit', 'inherit']);
 });
 
 test('with the option off an agent is its pre-marker text: the strip removes the marker line and nothing else', () => {
@@ -258,6 +267,7 @@ test('OpenClaude writes the mapped tier model through the Claude dialect, and so
   const { dir } = emit({}, { tiers: { map: { light: 'corp-fast' }, env: {}, host: 'openclaude' } });
   assert.equal(modelOf(dir, 'explorer'), 'corp-fast');
   assert.equal(modelOf(dir, 'tester'), null, 'no default: the unmapped standard tier inherits');
+  assert.equal(modelOf(dir, 'security'), null, 'the written inherit is Claude Code only');
 });
 
 test('the host default table is one table: Claude Code and Antigravity have defaults, OpenCode and OpenClaude none', () => {
@@ -326,7 +336,7 @@ test('a claude project emit with --tiers auto routes the agents and marks the ca
   const agents = path.join(d, '.claude', 'agents');
   assert.equal(modelOf(agents, 'explorer'), 'haiku');
   assert.equal(modelOf(agents, 'developer'), 'sonnet');
-  assert.equal(modelOf(agents, 'reviewer'), null);
+  assert.equal(modelOf(agents, 'reviewer'), 'inherit');
   assert.match(read(d, 'CLAUDE.md'), /^Model tiers: auto$/m);
   assert.equal(tiersOfDir(d, 'claude'), 'auto');
   assert.doesNotMatch(read(agents, 'explorer.md'), /tier:/);
