@@ -21,14 +21,15 @@ The skill follows the [Agent Skills](https://agentskills.io/) format (`SKILL.md`
 
 ## What was trimmed
 
-Upstream's `skills/diagram-design/` is about 6.1 MB. This copy keeps about 0.9 MB:
+Upstream's `skills/diagram-design/` is about 6.1 MB. This copy keeps about 1.1 MB:
 
 - **Kept:** `SKILL.md`; every `references/*.md` except the seven below (so the three type
   references added upstream after the first pin, `type-git-graph.md`, `type-packet-structure.md` and
-  `type-procedure-chart.md`, are kept); the five
-  `assets/template*.html` files (§10 tells the agent to copy them); two examples,
+  `type-procedure-chart.md`, are kept) and the three
+  shipped presets in `references/presets/`; the six `assets/template*.html` files (§10 tells the agent to
+  copy them); two examples,
   `assets/example-venn.html` and `assets/example-architecture.html`.
-- **Dropped:** `scripts/` (eleven Python helpers — Geneseed carries no Python at runtime); the other
+- **Dropped:** `scripts/` (twelve Python helpers — Geneseed carries no Python at runtime); the other
   ~240 `assets/example-*.html` files, `assets/index.html` (the example gallery) and
   `assets/icons.html` (a gallery of the icons `references/primitive-icons.md` already holds);
   `references/export.md` and `references/export-registry.md` (the Python/Playwright export
@@ -114,6 +115,23 @@ Each one removes a dependency on a dropped file. Re-apply them on update.
   `references/type-procedure-chart.md`: each verifier or generator command is named as upstream's
   and not shipped, to be checked by hand; the procedure chart's link to the dropped
   `export-registry.md` becomes a code span.
+
+- `SKILL.md`: upstream's "Two script locations" paragraph is left out, since this copy ships no script.
+- `SKILL.md` §11 step 1: upstream's extractor notes for Mermaid `sankey-beta`, `classDiagram` and
+  `gitGraph` are kept as routing rules for a read by hand. `references/type-git-graph.md` § From
+  Mermaid says the same, without the link to the dropped `import-mermaid.md`.
+- `assets/template-explore.html`: the Google Fonts `<link>` is removed; the font stacks fall through to
+  system faces.
+- `references/presets/*.md`: each is a full style guide, so each takes the `references/style-guide.md`
+  modifications above. `blueprint.md` no longer names `lint-skin.py`'s allowed families. Their Font
+  source section keeps upstream's Google Fonts `<link>` as text, as `style-guide.md` does; the Geneseed
+  rules in `SKILL.md` require the system-font route.
+- `references/profiles.md`: the contrast step of "Make your own preset" is a check by hand, and
+  `lint-skin.py` is no longer named there.
+- `references/semantic-patterns.md` §10: the `verify_problem_investigation.py` contract is replaced by
+  a check by hand, and the export formats it names are cut to SVG.
+- `references/type-dependency.md`: the line for the unshipped `example-problem-investigation.html` is
+  left out.
 
 Every Markdown link left in the folder resolves inside it. No Python invocation remains (the
 repository's no-Python gates scan `src/`).

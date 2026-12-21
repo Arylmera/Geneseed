@@ -371,6 +371,23 @@ test('every known functional marker is silenced, including inside a fence or a c
   });
 });
 
+// The header of a diagram-design profile is data the agent reads and strips (references/profiles.md),
+// so the shipped presets carry it live. Only that exact shape passes: the marker line, then nothing
+// but the six `key: value` lines the format has. Prose under the same first word is still a stray note.
+test('a diagram-design profile header is a functional marker, prose under its name is not', () => {
+  const header = '<!-- diagram-design-profile\nname: Graphite\nslug: graphite\nsource-url: none\n'
+    + 'created: 2026-11-21\nupdated: 2026-11-21\nnotes: Dark paper.\n-->\n# Style Guide\n';
+  withFault('src/zz-note.md', header, () => {
+    assert.deepEqual(F.authoring.authorNoteProblems(), []);
+  });
+  for (const stray of ['<!-- diagram-design-profile needs a new preset -->\n',
+    '<!-- diagram-design-profile\nname: Graphite\nremember to fix this\n-->\n']) {
+    withFault('src/zz-note.md', stray, () => {
+      assert.ok(some(F.authoring.authorNoteProblems(), 'src/zz-note.md', 'diagram-design-profile'), stray);
+    });
+  }
+});
+
 // The `harness:` allow-list is aligned with js/web/docs.mjs's HARNESS_OPEN_RE: one or more of
 // its four ids (opencode, claude, openclaude, bob), comma-separated, nothing else.
 test('harness: accepts the four real ids, comma-separated, and nothing else', () => {
