@@ -364,9 +364,12 @@ export function withoutRuleSources(text) {
  * reworded duplicate scores 0.5 or more (tests/unit/rule_budget.test.mjs holds both cases).
  * `alikeRules`: past this many rules across the layers the pair check is skipped and said so, since
  * it compares every pair at SessionStart and a project's `user-rules.md` is not the user's to keep
- * short (1 000 rules took 7.6 s before each rule was tokenised once).
+ * short (1 000 rules took 7.6 s before each rule was tokenised once). `alikeWords`: a rule with fewer
+ * content words is never scored, since two short opposites share all of theirs ("Tabs: use tabs
+ * always" against "Tabs: never tabs" scored 1.0). 5, not 6: a reworded duplicate of a one-line rule
+ * ("Run the suite before a push", in the test) has 5.
  */
-export const RULE_BUDGET = Object.freeze({ ruleChars: 400, fileChars: 8000, sweepDays: 30, alike: 0.4, alikeRules: 100 });
+export const RULE_BUDGET = Object.freeze({ ruleChars: 400, fileChars: 8000, sweepDays: 30, alike: 0.4, alikeRules: 100, alikeWords: 5 });
 // Where the last rule-curator sweep is dated, under the machine tier: `{ "swept": "YYYY-MM-DD" }`.
 export const RULE_SWEEP_FILE = 'notes/rule-sweep.json';
 const RULE_BLOCK_RE = /^## R(\d+)[ \t]*[—–-]+[ \t]*(.*?)[ \t]*$/;
@@ -407,6 +410,7 @@ const ruleWords = (s) => new Set((s.toLowerCase().match(/\p{L}[\p{L}\p{N}-]{3,}/
 
 const wordsOf = (r) => ruleWords(`${r.title} ${r.body}`);
 function jaccard(x, y) {
+  if (x.size < RULE_BUDGET.alikeWords || y.size < RULE_BUDGET.alikeWords) return 0;
   let shared = 0;
   for (const w of x) if (y.has(w)) shared += 1;
   const union = x.size + y.size - shared;

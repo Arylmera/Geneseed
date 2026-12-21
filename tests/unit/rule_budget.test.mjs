@@ -32,9 +32,10 @@ const rule = (id, title, body, meta = '(scope: global | source: user 2026-12-01 
 const body = (n) => 'x'.repeat(n);
 
 // The figures the user approved, written out: a change to one is a change to this sentence too.
-// `alikeRules` (100) bounds the pair check, which is quadratic in the rule count.
+// `alikeRules` (100) bounds the pair check, which is quadratic in the rule count; `alikeWords` (5)
+// keeps short rules out of it.
 test('the budgets are the approved figures', () => {
-  assert.deepEqual({ ...RULE_BUDGET }, { ruleChars: 400, fileChars: 8000, sweepDays: 30, alike: 0.4, alikeRules: 100 });
+  assert.deepEqual({ ...RULE_BUDGET }, { ruleChars: 400, fileChars: 8000, sweepDays: 30, alike: 0.4, alikeRules: 100, alikeWords: 5 });
   assert.equal(RULE_SWEEP_FILE, 'notes/rule-sweep.json');
 });
 
@@ -97,6 +98,18 @@ test('two reworded rules look alike, two different rules do not', () => {
     { label: 'host', text: rule(1, again.title, again.body) + rule(2, branch.title, branch.body) },
   ]);
   assert.deepEqual(found.alike.map((p) => [p.a.label, p.b.label]), [['shared', 'host']]);
+});
+
+// Two short rules that say opposite things share every content word, so Jaccard alone scored each
+// pair 1.0 (measured 2026-12-21). Under 5 content words a rule is not scored, so neither pair is alike.
+test('short opposite rules do not look alike', () => {
+  const pairs = [
+    [{ title: 'Tabs', body: 'Use tabs always' }, { title: 'Tabs', body: 'Never tabs' }],
+    [{ title: 'Semicolons', body: 'Use semicolons' }, { title: 'Semicolons', body: 'No semicolons' }],
+  ];
+  for (const [a, b] of pairs) assert.equal(ruleLikeness(a, b), 0, `${a.body} / ${b.body}`);
+  const text = pairs.flat().map((r, i) => rule(i + 1, r.title, r.body)).join('');
+  assert.deepEqual(rulesFindings([{ label: '', text }]).alike, []);
 });
 
 // The pair check is quadratic and runs at SessionStart over a project's rules too, which the user
