@@ -62,6 +62,8 @@ const ALLOWED_COMMENT_RES = [
   /^bash:\s*allow$/,                         // js/hosts/native.mjs BASH_MARKER
   /^tier:\s*(strong|light)$/,                // js/build/source.mjs TIER_MARKER_RE
   /^effort:\s*(low|medium)$/,                // js/build/source.mjs EFFORT_MARKER_RE
+  // The profile header of diagram-design's shipped presets: the agent reads it (references/profiles.md).
+  /^diagram-design-profile(?:\r?\n(?:name|slug|source-url|created|updated|notes): [^\r\n]*)+$/,
   /^banned: ok$/,                            // checks-counts.mjs kitProblems: a kit line that names a banned string
 ];
 
