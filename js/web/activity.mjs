@@ -58,7 +58,7 @@ import {
   ARCHIVE_KEEP, ARCHIVE_MAX_AGE_SECONDS, foldPending, isLive, safeStem, sweepActivity,
 } from '../hosts/activity.mjs';
 import { installState, installTargets } from '../hosts/installs.mjs';
-import { lineOf } from './stat-key.mjs';
+import { SETTLE_MS, lineOf } from '../lib/stat-key.mjs';
 import { runningLoops } from '../loop/registry.mjs';
 import { NotFound, stemOf } from './catalog.mjs';
 import { fleetSort, viewCfg } from './state.mjs';
@@ -269,16 +269,11 @@ let memoSeen = null;
 let memoStat = statSync;
 let memoNowMs = 0;
 
-/**
- * The racy window, as `sourceGeneration` (`js/build/render.mjs`) takes it and as git distrusts a
- * racy index entry: a same-length rewrite IN PLACE inside one timestamp tick keeps size, times and
- * inode, so the stat line does not move. A tick is 2 s on FAT, and the Windows CI runner showed
- * neither mtime nor ctime moving between two writes milliseconds apart. A parse whose file was
- * modified in the last 3 s is therefore not stored, and the next poll reads the file again. The
- * cost is a live session's file parsed on every poll while its session writes it: the cost
- * before the memo, for that file only.
- */
-const SETTLE_MS = 3_000;
+// The racy window is `SETTLE_MS` (`js/lib/stat-key.mjs`): a same-length rewrite IN PLACE inside
+// one timestamp tick keeps size, times and inode (the Windows CI runner showed neither mtime nor
+// ctime moving between two writes milliseconds apart), so a parse of a file modified inside it is
+// not stored and the next poll reads the file again. The cost is a live session's file parsed on
+// every poll while its session writes it: the cost before the memo, for that file only.
 
 /** How many files `parsedMemo` holds: for a test of the pruning. */
 export const activityMemoSize = () => parsedMemo.size;

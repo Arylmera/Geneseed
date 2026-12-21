@@ -13,7 +13,7 @@ import path from 'node:path';
 
 import { CONFIG, DEFAULT_CONTEXT_WINDOW, DEFAULT_LEARN, DEFAULT_TIERS, GATE_SWITCHES, PACK_ORDER, loadKits, makeCfg } from './source.mjs';
 import { sourceGeneration } from './render.mjs';
-import { lineOf } from '../lib/stat-key.mjs';
+import { SETTLE_MS, lineOf } from '../lib/stat-key.mjs';
 import { migrateCouncilKit, migrateSuperpowersKit } from '../maintain/kit-migration.mjs';
 import { DEFAULT_PRESET } from '../core/score.mjs';
 import { CLAUDE_STYLE, DISABLED_STASH, GLOBAL_MANIFEST, HOSTS, agyChunkFiles, carriersFor } from '../hosts/hosts.mjs';
@@ -146,9 +146,6 @@ export function installProfile(host, scope, root, notify = null) {
 // How long a memoised profile may stand on its stamp alone: the backstop for a read the stamp does
 // not name (the superpowers plugin detection a pre-6.0 install runs, `migrateSuperpowersKit`).
 const PROFILE_MEMO_MS = 60_000;
-// The racy window, as `sourceGeneration` (`render.mjs`) takes it: a second edit of the same size
-// inside one timestamp tick leaves a stat line as it was, and a tick is 2 s on FAT.
-const SETTLE_MS = 3_000;
 const PROFILE_MEMO = new Map();   // `host\0scope\0root` -> { at, stamp, profile }
 
 /**
