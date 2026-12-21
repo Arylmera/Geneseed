@@ -2761,14 +2761,18 @@ test('the session-start measure counts the payload in the budget unit, and write
 });
 
 // The figure must be what the hook prints, also where the budget cuts: the rules are truncated,
-// so the memory map and the notebook are left out. Each \n is 2 in the budget's unit (\r\n).
+// the memory map stays under its floor, and the notebook is left out. Each \n is 2 in the budget's
+// unit (\r\n). The rules are cut at a line break, so less than one 80-character rule line is left
+// over, and how much depends on the temp path in the cut line and on the heads above. A one-line
+// notebook fit in that slack on Linux once the `[rules-sweep]` head was added. Each notebook line
+// is longer than any slack, so not one line fits on any platform.
 test('the session-start measure is the hook output of an install with no project around it', () => {
   withDir((d) => withDir((empty) => {
     fs.mkdirSync(path.join(d, 'memory'));
     fs.mkdirSync(path.join(d, 'notebook'));
     fs.writeFileSync(path.join(d, 'user-rules.md'), `${'x'.repeat(80)}\n`.repeat(200));
     fs.writeFileSync(path.join(d, 'memory', 'MEMORY.md'), 'a fact\n');
-    fs.writeFileSync(path.join(d, 'notebook', 'NOTEBOOK.md'), 'a note\n');
+    fs.writeFileSync(path.join(d, 'notebook', 'NOTEBOOK.md'), `${'n'.repeat(200)}\n`.repeat(3));
     const prev = process.env.GENESEED_ROOT;
     process.env.GENESEED_ROOT = empty;
     try {
