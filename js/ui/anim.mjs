@@ -254,6 +254,37 @@ const sleep = (ms) => {
   Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
 };
 
+const showCursor = () => {
+  try { printOut('\x1b[?25h'); } catch { /* a closed terminal has no cursor to restore */ }
+};
+let sigintArmed = false;
+
+/**
+ * Hide the cursor for the animation, and make sure it comes back.
+ *
+ * `playLine`'s `finally` is the restore for every normal and failed path. The SIGINT listener
+ * covers Ctrl+C, and it is NEVER removed, for a reason that is not obvious: the loop sleeps
+ * with `Atomics.wait`, which blocks the event loop, and Node dispatches a signal listener only
+ * from the event loop. So a Ctrl+C pressed mid-animation is queued, and runs only after
+ * `playLine` returns. Removing the listener in `finally` would drop that queued signal, and the
+ * install would carry on as if Ctrl+C had never been pressed. Kept, it restores the cursor and
+ * exits 130, the status the default handler's exit reports. It is armed once per process:
+ * `playLine` has one caller, but a second call must not stack a second listener.
+ *
+ * Only the animated branch calls this, so a static card (a pipe, a dumb terminal, NO_COLOR)
+ * writes no escape at all.
+ */
+function hideCursorUntilExit() {
+  if (!sigintArmed) {
+    sigintArmed = true;
+    process.once('SIGINT', () => {
+      showCursor();
+      process.exit(130);
+    });
+  }
+  printOut('\x1b[?25l');
+}
+
 /**
  * `theme_anim.play_line` — scroll the themed sprite, then settle on the static card.
  *
@@ -278,6 +309,7 @@ export function playLine(theme, ok = true) {
   const canvasH = h + (ground ? 1 : 0);
   const spriteW = Math.max(0, ...poses.flatMap((p) => p.map((r) => codePointLength(r))));
   try {
+    hideCursorUntilExit();
     printOut('\n'.repeat(canvasH));
     const steps = Math.min(width + spriteW, 64);      // cap to ~1.6s of motion
     for (let i = 0; i <= steps; i += 1) {
@@ -306,5 +338,7 @@ export function playLine(theme, ok = true) {
       for (const r of art.card) printOut(`${cut(r, 0, width)}\n`);
       printOut('\n');
     } catch { /* nothing left to try */ }
+  } finally {
+    showCursor();
   }
 }
