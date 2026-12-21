@@ -721,11 +721,14 @@ test('the activity route merges installs; detail and toggle act on the install n
 // The summary keeps each parsed file between polls, keyed on its stat line, so an unchanged
 // archive is not read again every 2 s. What a caller sees must not change: a snapshot or a
 // detail file rewritten between two polls is read again on the second, and the memo holds only
-// what the last poll read, so a removed file leaves it.
+// what the last poll read, so a removed file leaves it. Both files are aged a minute first, out of
+// the racy window, so the first parse is STORED and only the changed stat line can make the
+// second poll read them again: without the ageing this row passes with a memo that ignores its key.
 test('a snapshot or detail file rewritten between two polls is read again', () => {
   withActivity((box) => {
-    box.write('s.json', liveSnap('s', { title: 'one', root: R, repo: R }));
-    box.write('s.detail.json', { files: filesOf([item('a.js')]) });
+    const old = new Date(Date.now() - 60_000);
+    fs.utimesSync(box.write('s.json', liveSnap('s', { title: 'one', root: R, repo: R })), old, old);
+    fs.utimesSync(box.write('s.detail.json', { files: filesOf([item('a.js')]) }), old, old);
     const first = box.read().activity[0];
     assert.equal(first.title, 'one');
     assert.deepEqual(first.files_all.map((f) => f.path), ['a.js']);
