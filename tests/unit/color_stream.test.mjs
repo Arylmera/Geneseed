@@ -32,6 +32,7 @@ import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 import { cellEnv, makeSandbox } from '../helpers/sandbox.mjs';
+import { colorEnabled } from '../../js/ui/color.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const STATUS_URL = pathToFileURL(path.join(ROOT, 'js', 'inspect', 'status.mjs')).href;
@@ -100,3 +101,35 @@ test('the animation ends with the cursor shown', () => {
   assert.ok(hide >= 0, 'the animation never hid the cursor');
   assert.ok(out.lastIndexOf('\x1b[?25h') > hide, 'the cursor is still hidden when the animation ends');
 });
+
+// THE HELPER'S OWN ORDER, as pure rows: `colorEnabled` takes the stream, the environment and
+// the platform as arguments, so the arms no child row can vary are stated here. Each answer
+// follows the order in `js/ui/color.mjs`'s docblock: NO_COLOR (non-empty) off, then
+// FORCE_COLOR (not '', '0' or 'false') on, then no terminal off, then TERM=dumb off except on
+// win32, then on.
+const TTY = { isTTY: true };
+const PIPE = {};
+// [stream, env, platform, colour on]
+const PURE_ROWS = [
+  [TTY, {}, 'linux', true],
+  [TTY, { TERM: 'dumb' }, 'linux', false],
+  [TTY, { TERM: 'dumb' }, 'darwin', false],
+  [TTY, { TERM: 'dumb' }, 'win32', true],
+  [TTY, { TERM: 'dumb', FORCE_COLOR: '1' }, 'linux', true],
+  [TTY, { NO_COLOR: '' }, 'linux', true],
+  [TTY, { NO_COLOR: '1' }, 'win32', false],
+  [TTY, { NO_COLOR: '1', FORCE_COLOR: '1' }, 'linux', false],
+  [PIPE, {}, 'win32', false],
+  [PIPE, { FORCE_COLOR: '1' }, 'linux', true],
+  [PIPE, { FORCE_COLOR: '0' }, 'linux', false],
+  [PIPE, { FORCE_COLOR: 'false' }, 'linux', false],
+  [PIPE, { FORCE_COLOR: 'FALSE' }, 'linux', false],
+  [PIPE, { FORCE_COLOR: '' }, 'linux', false],
+];
+
+for (const [stream, env, platform, on] of PURE_ROWS) {
+  const set = Object.entries(env).map(([k, v]) => `${k}=${JSON.stringify(v)}`).join(' ') || 'no variable';
+  test(`colorEnabled: ${stream.isTTY ? 'terminal' : 'pipe'}, ${platform}, ${set} is ${on ? 'on' : 'off'}`, () => {
+    assert.equal(colorEnabled(stream, env, platform), on);
+  });
+}

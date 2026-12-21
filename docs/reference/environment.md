@@ -50,9 +50,10 @@ How the `geneseed` command behaves and prints.
 | `GENESEED_NODE` | `./geneseed`, `geneseed.cmd`, `install` scripts | Node interpreter to run (default `node` on PATH). |
 | `GENESEED_TUI_ASCII` | CLI output | Pure-ASCII output: no box-drawing or emoji. |
 | `GENESEED_TUI_PLAIN` | CLI output | Drop emoji and animation. |
-| `WT_SESSION` | CLI output | Set by Windows Terminal. On Windows without it, the CLI takes the console for the legacy one and prints symbols, not emoji. |
+| `WT_SESSION`, `TERM_PROGRAM`, `ConEmuANSI`, `COLORTERM`, `TERM` | CLI output | Windows only: the terminal is modern, and the CLI prints emoji, when `WT_SESSION`, `TERM_PROGRAM` or `COLORTERM` is set, `ConEmuANSI` is `ON`, or `TERM` contains `xterm` or `mintty`. With none of them, the CLI takes the console for plain conhost and prints symbols. Other platforms always get emoji. |
 | `GENESEED_NO_ANIM` | install animation | Disable the themed install animation. |
 | `NO_COLOR` | `geneseed status`, install animation | Any non-empty value disables colour and the animation. It wins over `FORCE_COLOR`. |
-| `FORCE_COLOR` | `geneseed status` | Any value but `0` or `false` colours the status panel, even through a pipe. It never turns on the animation off a terminal. |
+| `FORCE_COLOR` | `geneseed status` | Any value but `0` or `false` colours the status panel and draws its box, even through a pipe. It never turns on the animation off a terminal. |
+| `TERM` | `geneseed status`, install animation | `dumb` turns colour off, except on Windows, where `TERM` does not configure the console. On a terminal other than Windows, an unset or `dumb` `TERM` also turns the animation off. |
 | `GENESEED_LOG` | `geneseed upgrade` | Install/upgrade log path (default `~/.geneseed-install.log`). |
 | `GENESEED_NET_TIMEOUT` | `geneseed upgrade` | Seconds before the network fetch gives up (default 120, minimum 30). |
