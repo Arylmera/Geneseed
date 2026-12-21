@@ -625,7 +625,9 @@ export function cmdStatus(args) {
     printOut(`${JSON.stringify(d, null, 2)}\n`);
     return 0;
   }
-  // The box only on a terminal; NO_COLOR on a terminal still gets it, so this is not `color`.
-  for (const line of statusLines(d, colorEnabled(), Boolean(process.stdout.isTTY))) printOut(`${line}\n`);
+  // The box on a terminal, where NO_COLOR still gets it, and wherever colour is on: the
+  // unboxed face has no colour to give, so FORCE_COLOR through a pipe would otherwise do nothing.
+  const color = colorEnabled();
+  for (const line of statusLines(d, color, Boolean(process.stdout.isTTY) || color)) printOut(`${line}\n`);
   return 0;
 }
