@@ -31,9 +31,9 @@ the design is skipped.
    outcome wanted), *scope* (in and out), *done* (how success is judged) and which build
    choices (platform, language, key libraries) the user wants to own. Existing work
    decides by default ({{DOCTRINE:respect-conventions}}); a choice you take goes in the
-   ledger as **your call**, never as agreed. Stop when each is unambiguous. Facts are
-   yours to find (read the code, dispatch a subagent), and so are process calls (where
-   the spec goes, writing it up): make them and say so. A pending lookup holds back only
+   ledger as **your call**, never as agreed. Stop when each is unambiguous and every fact
+   they rest on is looked up. Facts are yours to find (read the code, dispatch a subagent),
+   and so are process calls (where the spec goes, writing it up): make them and say so. A pending lookup holds back only
    the questions that depend on it. A decision someone else owns gets a drafted
    `questionnaire-<slug>.md` for them — ask the user only who and what they need back.
    Most important first (async gets one pass), one idea per question with an empty
