@@ -559,10 +559,38 @@ test('rulesElsewhere lists note rules and marked skill rules, nothing else', asy
       '# mine\n\n<!-- rule: R16 -->\nDiscord lines start with an emoji.\nOne bold subject.\n\nOther prose.\n'
       + '  <!-- rule: R9 -->\nindented, not a marker\n\nSay `<!-- rule: R1 -->` in prose.\n');
     put(path.join(target, 'skills', 'flat.md'), '<!-- rule: X -->\n\n');
-    assert.deepEqual(rulesElsewhere(target, notes).map(({ kind, where, id, chars, over }) => ({ kind, where, id, chars, over })), [
+    assert.deepEqual(rulesElsewhere(target, notes, []).map(({ kind, where, id, chars, over }) => ({ kind, where, id, chars, over })), [
       { kind: 'note', where: 'skill-notes/land.md', id: '', chars: 51, over: false },   // 21 + 1 + 29
       { kind: 'note', where: 'agent-notes/reviewer.md', id: '', chars: 401, over: true },
       { kind: 'skill', where: 'skills/mine/SKILL.md', id: 'R16', chars: 52, over: false },   // 34 + 1 + 17
+    ]);
+  } finally { sb.cleanup(); }
+});
+
+// Q4 (2026-12-21): a project's notes (`<repo>/notebook`, `{{PATH_PROJECT_NOTES}}`) hold rules too.
+// They list after the machine notes, under `<repo>/notebook/…`. A project install reads its own
+// repo's notes; a global install every project root the machine knows, each folder once.
+test('rulesElsewhere lists the project notes after the machine notes', async () => {
+  const { projectNotesOf, rulesElsewhere } = await import('../../js/web/user-files.mjs');
+  const sb = makeSandbox();
+  try {
+    const put = (p, text) => { fs.mkdirSync(path.dirname(p), { recursive: true }); fs.writeFileSync(p, text); };
+    const notes = path.join(sb.path, 'notes');
+    const shop = path.join(sb.path, 'shop');
+    const blog = path.join(sb.path, 'blog');
+    put(path.join(notes, 'skill-notes', 'land.md'), '- [rule] Machine rule.\n');
+    put(path.join(shop, 'notebook', 'agent-notes', 'reviewer.md'), '- [rule] Shop rule.\n');
+    put(path.join(blog, 'notebook', 'skill-notes', 'land.md'), '- [rule] Blog rule.\n');
+    const targets = [['claude', 'project', shop], ['opencode', 'project', shop], ['claude', 'project', blog],
+      ['claude', 'global', path.join(sb.path, '.claude')]];
+    const labels = (target) => projectNotesOf(target, targets).map((p) => p.label);
+    assert.deepEqual(labels(path.join(shop, '.claude')), ['shop/notebook']);
+    assert.deepEqual(labels(path.join(sb.path, '.claude')), ['shop/notebook', 'blog/notebook']);
+    const rows = rulesElsewhere(path.join(sb.path, '.claude'), notes, projectNotesOf(path.join(sb.path, '.claude'), targets));
+    assert.deepEqual(rows.map(({ where, body }) => [where, body]), [
+      ['skill-notes/land.md', 'Machine rule.'],
+      ['shop/notebook/agent-notes/reviewer.md', 'Shop rule.'],
+      ['blog/notebook/skill-notes/land.md', 'Blog rule.'],
     ]);
   } finally { sb.cleanup(); }
 });

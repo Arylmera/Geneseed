@@ -15,7 +15,9 @@ import { RETIRED_RULES_FILE, decideItem, decisionState, draftItems, CHOICE_DECIS
 import { PROFILE_STUB } from '../build/stubs.mjs';
 import { RULE_BUDGET, rawRulesText, sessionText } from '../hosts/hooks-context.mjs';
 import { claudeImportedRules } from '../inspect/checks-rules.mjs';
-import { readMaybe } from '../hosts/installs.mjs';
+import { HOSTS } from '../hosts/hosts.mjs';
+import { installTargets, readMaybe } from '../hosts/installs.mjs';
+import { projectNotesDir } from '../hosts/spec-feedback.mjs';
 import { splitLines } from '../hosts/hooks-prims.mjs';
 import { frontmatter, isRuleEdge, parseRules, readFoldState } from '../hosts/memory-files.mjs';
 import { writeText, isFile, isDir } from '../lib/fs.mjs';
@@ -145,21 +147,27 @@ const listNames = (dir) => { try { return readdirSync(dir).sort(); } catch { ret
 /**
  * The rules that live outside `user-rules.md`, read only: the `[rule]` lines of the machine notes
  * (`<tier>/notes/skill-notes/*.md`, `agent-notes/*.md`, read wherever an install renders
- * `{{PATH_NOTES}}`), and the marked rules of this install's skills (`skills/<name>.md` or
- * `skills/<name>/SKILL.md`). Each costs its characters only when its skill or agent loads, never
- * every session. `notesDir` is a parameter so a test hands it a sandbox.
+ * `{{PATH_NOTES}}`), then those of each project's notes (`<repo>/notebook/…`, `{{PATH_PROJECT_NOTES}}`,
+ * user decision Q4, 2026-12-21), then the marked rules of this install's skills (`skills/<name>.md`
+ * or `skills/<name>/SKILL.md`). Each costs its characters only when its skill or agent loads, never
+ * every session. `notesDir` and `projects` (`projectNotesOf`) are parameters so a test hands them a
+ * sandbox.
  */
-export function rulesElsewhere(target, notesDir = sharedPaths().notes) {
+export function rulesElsewhere(target, notesDir = sharedPaths().notes, projects = projectNotesOf(target)) {
   const out = [];
   const add = (kind, where, id, body) => {
     const chars = codePointLength(body);
     out.push({ kind, where, id, body, chars, tokens: tokensOf(body), over: chars > RULE_BUDGET.ruleChars });
   };
-  for (const sub of ['skill-notes', 'agent-notes']) {
-    for (const name of listNames(path.join(notesDir, sub)).filter((n) => n.endsWith('.md'))) {
-      for (const body of noteRules(readMaybe(path.join(notesDir, sub, name)) ?? '')) add('note', `${sub}/${name}`, '', body);
+  const notes = (dir, at) => {
+    for (const sub of ['skill-notes', 'agent-notes']) {
+      for (const name of listNames(path.join(dir, sub)).filter((n) => n.endsWith('.md'))) {
+        for (const body of noteRules(readMaybe(path.join(dir, sub, name)) ?? '')) add('note', `${at}${sub}/${name}`, '', body);
+      }
     }
-  }
+  };
+  notes(notesDir, '');
+  for (const { dir, label } of projects) notes(dir, `${label}/`);
   const skills = path.join(target, 'skills');
   for (const name of listNames(skills)) {
     const rel = name.endsWith('.md') ? name : path.join(name, 'SKILL.md');
@@ -216,6 +224,25 @@ function loadedStats(p, imported = null) {
 }
 
 /** `rulesElsewhere`, never a failed page: a notes folder that will not read is no rows. */
+/**
+ * The project notes folders a session of the install at `target` may read, each once, labelled
+ * `<repo>/notebook`: a project install's own repo; for a global install, every project root the
+ * machine knows (`installTargets`), since such a session reads the notes of whichever repo it is in.
+ * Resolved as the hook resolves them (`projectNotesDir`: a worktree maps to its main checkout).
+ */
+export function projectNotesOf(target, targets = installTargets()) {
+  const key = (p) => normcase(path.resolve(p));
+  const own = targets.find(([host, scope, root]) => scope === 'project'
+    && key(path.join(root, HOSTS.find((h) => h.host === host)?.projectMarker ?? '')) === key(target));
+  const roots = own ? [own[2]] : targets.filter(([, scope]) => scope === 'project').map(([, , root]) => root);
+  const out = new Map();
+  for (const root of roots) {
+    const dir = projectNotesDir(root);
+    if (dir && !out.has(key(dir))) out.set(key(dir), { dir, label: `${path.basename(path.dirname(dir))}/${path.basename(dir)}` });
+  }
+  return [...out.values()];
+}
+
 function elsewhereOf(state) {
   try { return rulesElsewhere(state.target); } catch { return []; }
 }

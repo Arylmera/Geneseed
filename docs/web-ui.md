@@ -308,7 +308,8 @@ A hidden part is not off. It keeps working, and a link, a bookmark or a search r
   budget carries a `<n> chars · over budget` chip (the budgets are `geneseed doctor`'s, see
   [Keeping your rules short](concepts/rules.md#keeping-your-rules-short)). A **Rules elsewhere**
   section lists, read only and once each, the rules kept outside `user-rules.md`: the `- [rule]`
-  lines of the skill and agent notes in the tier's `notes/`, and each `<!-- rule: <id> -->`
+  lines of the skill and agent notes in the tier's `notes/` and in each project's `notebook/` (a
+  project install's own repo; for a global install, every project the machine knows), and each `<!-- rule: <id> -->`
   paragraph in the install's skills, with where it lives and its cost, paid only when that skill
   or agent loads.
   A **Pending** section lists what waits undecided in `user-rules.draft.md`, and a pending rule for a host file
