@@ -156,8 +156,11 @@ Active packs: {{DOCTRINES_LIST}}{{EXCLUDED_RULES_LINE}}{{GATE_LINES}}
 
 *{{EPI_AGENTS}}*
 
+<!-- LEAN:begin -->
 {{INTRO_AGENTS}} Specs live in [`{{DIR_AGENTS}}/`]({{DIR_AGENTS}}/).
 
+<!-- LEAN:else -->
+<!-- LEAN:end -->
 <!-- CATALOG:begin agents -->
 | {{AGENT}} | Use it when… |
 | --- | --- |
@@ -176,8 +179,7 @@ Active packs: {{DOCTRINES_LIST}}{{EXCLUDED_RULES_LINE}}{{GATE_LINES}}
 | [steward]({{DIR_AGENTS}}/steward.md) | a review or debate needs the long-term architecture, debt, and maintainability defended |
 | [user-advocate]({{DIR_AGENTS}}/user-advocate.md) | a review or debate needs the voice of whoever consumes the outcome |
 <!-- CATALOG:else -->
-Your host's tool inventory lists every {{AGENT}} it can dispatch. Read a spec before dispatching one whose output
-contract you do not already know.
+Read an {{AGENT}}'s spec in [`{{DIR_AGENTS}}/`]({{DIR_AGENTS}}/) before dispatching one whose output contract you do not know.
 <!-- CATALOG:end -->
 
 **Rule of delegation:** read-only investigation can be dispatched freely; any
@@ -207,8 +209,11 @@ multi-part goal goes through the [parallel-agents {{SKILL}}]({{DIR_SKILLS}}/para
 
 *{{EPI_SKILLS}}*
 
+<!-- LEAN:begin -->
 {{INTRO_SKILLS}} Specs live in [`{{DIR_SKILLS}}/`]({{DIR_SKILLS}}/).
 
+<!-- LEAN:else -->
+<!-- LEAN:end -->
 <!-- CATALOG:begin skills -->
 | {{SKILL}} | Trigger |
 | --- | --- |
@@ -259,8 +264,7 @@ its domain comes up:
 - [explain-changes]({{DIR_SKILLS}}/explain-changes/SKILL.md) — offline HTML walkthrough
   of a diff: intent, risks, side-by-side git diff.
 <!-- CATALOG:else -->
-Your host lists every {{SKILL}} it can invoke, with its trigger; that list is the catalogue,
-as is its {{AGENT}} list (§3) where it gives one.
+Your host lists every {{SKILL}} with its trigger: that list is the catalogue. Specs: [`{{DIR_SKILLS}}/`]({{DIR_SKILLS}}/).
 <!-- CATALOG:end -->
 {{EXCLUDED_SKILLS_LINE}}{{KITS_LINE}}{{SHARED_TIER_LINE}}{{CONTEXT_WINDOW_LINE}}{{TIERS_LINE}}{{LEARN_LINE}}
 <!-- LEAN:begin -->
