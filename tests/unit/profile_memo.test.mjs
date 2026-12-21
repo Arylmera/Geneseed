@@ -8,10 +8,16 @@
 //      reads back `[]` while the checkout ships no `fx`, and `['fx']` once it does
 //   5. a call with `notify` after a stored call still gets its notices (the replays need them)
 //   6. a caller that mutates the profile it got does not change the next caller's
-// Each install is pinned a minute into the past first, so the memo STORES the first read: a file
-// written in the last 3 s is never stored (the racy window), and a memo that never stores would
-// keep every row above green whatever its key said. The mutation proof is a constant key: rows
-// 1 to 4 must go red. If a rule below is wrong, change the row AND the sentence above it.
+//   7. an install written in the last 3 s (the racy window) is read again, never stored
+//   8. a stored profile is read again once 60 s have passed (the backstop for unnamed reads)
+//   9. a file written beside the markers moves only its folder's mtime, and keeps the stored
+//      profile: a folder counts by presence, or every host write would evict the entry
+// Rows 1 to 6 pin each install a minute into the past first, so the memo STORES the first read:
+// a memo that never stores would keep them green whatever its key said. Rows 7 to 9 watch a
+// read the stamp does not name (the superpowers plugin check of a pre-kit install), which only a
+// fresh read sees. Each rule has its perturbation: a constant key reddens rows 1 to 4; no racy
+// guard, 7; no 60 s check, 8; folders by mtime, 9. If a rule below is wrong, change the row AND
+// the sentence above it.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -20,6 +26,7 @@ import { pathToFileURL } from 'node:url';
 
 import { main as driverMain } from '../../js/build/driver.mjs';
 import { installProfile } from '../../js/build/profile.mjs';
+import { WORKFLOW_PROVIDER_HEADING } from '../../js/build/source.mjs';
 import { copyCheckout } from '../helpers/cli_golden.mjs';
 import { makeSandbox, restoreProcessHome, sandboxProcessHome } from '../helpers/sandbox.mjs';
 
@@ -142,4 +149,59 @@ test('4: a kit manifest added under src/kits shows on the next macrotask', async
     JSON.stringify({ description: 'Fixture kit', skills: [], agents: [], rules: 'kits/fx/rules.md' }));
   await nextTick();
   assert.deepEqual(fxProfile.installProfile('claude', 'project', d).kits, ['fx']);
+});
+
+// ---- rows 7 to 9: what the stamp does NOT name ---------------------------------------------
+// An install built before the superpowers kit (release 5.4.0, a carrier with no Workflow provider
+// block) turns the kit on unless the plugin is seen, and the plugin is read from settings files
+// the stamp does not name. So planting the plugin is a change only a FRESH read sees: kits go
+// from `['superpowers']` to `[]`. Each row below uses it to tell a memo hit from a fresh read.
+
+/** Makes the install at `d` (carrier `carrier`, version marker in `layer`) one built before the kit. */
+function preKit(carrier, layer) {
+  fs.writeFileSync(carrier, fs.readFileSync(carrier, 'utf8').replace(WORKFLOW_PROVIDER_HEADING, '### Something else'));
+  const v = path.join(layer, '.geneseed-version');
+  fs.writeFileSync(v, fs.readFileSync(v, 'utf8').replace(/\[release [^\]]+\]/, '[release 5.4.0]'));
+}
+
+/** Enables the superpowers plugin in the Claude settings file at `dir`. */
+function plantPlugin(dir) {
+  const p = path.join(dir, 'settings.json');
+  const was = fs.existsSync(p) ? JSON.parse(fs.readFileSync(p, 'utf8')) : {};
+  fs.writeFileSync(p, JSON.stringify({ ...was, enabledPlugins: { 'superpowers@m': true } }));
+}
+
+/** A copy of the Claude project template made pre-kit; pinned into the past unless `pin` is false. */
+function preKitProject(pin = true) {
+  const d = sandbox('gsmemo-prekit-');
+  fs.cpSync(templates.claude, d, { recursive: true });
+  preKit(path.join(d, 'CLAUDE.md'), path.join(d, '.claude'));
+  if (pin) pinPast(d);
+  return d;
+}
+
+test('7: an install written in the last 3 s is read again, never stored', () => {
+  const d = preKitProject(false);
+  assert.deepEqual(installProfile('claude', 'project', d).kits, ['superpowers']);
+  plantPlugin(path.join(d, '.claude'));
+  assert.deepEqual(installProfile('claude', 'project', d).kits, [], 'a read inside the racy window was stored');
+});
+
+test('8: a stored profile is read again once 60 s have passed', (t) => {
+  const d = preKitProject();
+  assert.deepEqual(installProfile('claude', 'project', d).kits, ['superpowers']);
+  plantPlugin(path.join(d, '.claude'));
+  t.mock.timers.enable({ apis: ['Date'], now: Date.now() + 61_000 });
+  assert.deepEqual(installProfile('claude', 'project', d).kits, [], 'the 60 s backstop did not expire the entry');
+});
+
+test('9: a file written beside the markers, not one the read-back opens, keeps the stored profile', () => {
+  const d = preKitProject();
+  assert.deepEqual(installProfile('claude', 'project', d).kits, ['superpowers']);
+  plantPlugin(path.join(d, '.claude'));
+  // Both folders' mtimes move, as a host writing its own files moves them all day.
+  fs.writeFileSync(path.join(d, 'host-notes.txt'), 'x');
+  fs.writeFileSync(path.join(d, '.claude', 'host-notes.txt'), 'x');
+  // Still the stored kits: the plugin read is the one the stamp does not name, so this is a hit.
+  assert.deepEqual(installProfile('claude', 'project', d).kits, ['superpowers'], 'a folder mtime evicted the entry');
 });
