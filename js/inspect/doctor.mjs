@@ -51,6 +51,7 @@ import { renderedSharedRoot } from '../lib/machine-dir.mjs';
 import { resolveCommand } from '../lib/proc.mjs';
 import { authoringProblems, factoryProblems, loopProblems } from './checks-authoring.mjs';
 import { gateProbe, guardProbe } from './checks-probe.mjs';
+import { userRulesNotes } from './checks-rules.mjs';
 import {
   checkBuild, checkRendered, colorThemeProblems, fileSetOf, renderedPathNotes, renderedProblems, themeParityProblems, tierEnvNotes,
 } from './checks-build.mjs';
@@ -411,6 +412,8 @@ export function doctorCollect({
   const learning = learnInstalls();
   problems = problems.concat(ran('learn', 'Memory learning',
     [`${NOTE}learn: ${learnState(process.env, learning, readLearnLast())}`, ...learnCommandNotes(learning)]));
+  // The user's own rules against their budgets: notes, never problems (js/inspect/checks-rules.mjs).
+  problems = problems.concat(ran('user_rules', 'User rules budget', userRulesNotes()));
   problems = problems.concat(ran('map', 'Module map', moduleMapProblems()));
   problems = problems.concat(ran('host_matrix', 'Host tables', hostMatrixProblems()));
   problems = problems.concat(ran('host_claims', 'Host claims',

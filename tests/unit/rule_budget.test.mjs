@@ -1,0 +1,205 @@
+/**
+ * The user rules' budgets (`RULE_BUDGET`, js/hosts/hooks-context.mjs): the per-rule and per-file
+ * figures `geneseed doctor` warns on, and the session's one `[rules-sweep]` line (user decisions G1, G3,
+ * G10, 2026-12-21). Dates are passed in, never read from the clock, and the home is a sandbox: the
+ * sweep record is read from the machine tier.
+ */
+import { test, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+
+import {
+  RULE_BUDGET, RULE_SWEEP_FILE, cmdContext, lastRuleSweep, ruleBlocks, ruleLikeness, rulesFindings, rulesNudge,
+} from '../../js/hosts/hooks-context.mjs';
+import { parseRules } from '../../js/hosts/memory-files.mjs';
+import { sharedPaths } from '../../js/lib/machine-dir.mjs';
+import { makeSandbox, restoreProcessHome, sandboxProcessHome } from '../helpers/sandbox.mjs';
+
+before(() => { sandboxProcessHome(); });
+
+/** What `fn` wrote to stdout, with its return value (the hook prints its payload). */
+function capturedOut(fn) {
+  const write = process.stdout.write.bind(process.stdout);
+  let out = '';
+  process.stdout.write = (c) => { out += c; return true; };
+  try { return [fn(), out]; } finally { process.stdout.write = write; }
+}
+after(() => { restoreProcessHome(); });
+
+const rule = (id, title, body, meta = '(scope: global | source: user 2026-12-01 "said so")') =>
+  `## R${id} — ${title}\n${meta ? `${meta}\n` : ''}${body}\n`;
+const body = (n) => 'x'.repeat(n);
+
+// The figures the user approved, written out: a change to one is a change to this sentence too.
+test('the budgets are the approved figures', () => {
+  assert.deepEqual({ ...RULE_BUDGET }, { ruleChars: 400, fileChars: 8000, sweepDays: 30, alike: 0.4 });
+  assert.equal(RULE_SWEEP_FILE, 'notes/rule-sweep.json');
+});
+
+// `ruleBlocks` is the plugin-safe copy of `parseRules`' body: the two must agree on every shape the
+// metadata line takes — present, absent, trial only, and a parenthesised body line that is no metadata.
+test('ruleBlocks reads the same bodies as parseRules', () => {
+  const text = [
+    '# User rules', '', 'Prose the owner wrote.', '',
+    rule(1, 'With metadata', 'Body one.\n\nSecond paragraph.'),
+    rule(2, 'No metadata', 'Body two.', ''),
+    rule(3, 'Trial only', 'Body three.', '(trial until: 2026-12-01)'),
+    rule(4, 'Parenthesis body', '(this is the body, not metadata)', ''),
+    '## Notes', 'Not a rule.',
+  ].join('\n');
+  const ours = ruleBlocks(text).map(({ id, title, body: b }) => ({ id, title, body: b }));
+  const theirs = parseRules(text)[0].map(({ id, title, body: b }) => ({ id, title, body: b }));
+  assert.equal(ours.length, 4, 'the fixture lost a rule — the comparison is vacuous');
+  assert.deepEqual(ours, theirs);
+  assert.deepEqual(ruleBlocks(text).map((r) => r.trial), ['', '', '2026-12-01', '']);
+});
+
+// A rule's budget counts its body only, in code points: 400 is in, 401 is over, and an emoji is one.
+test('a rule is over its budget past 400 body characters', () => {
+  const at = rulesFindings([{ label: 'shared', text: rule(1, 'At', body(400)) + rule(2, 'Over', body(401)) }]);
+  assert.deepEqual(at.over.map((r) => r.id), [2]);
+  const emoji = rulesFindings([{ label: '', text: rule(1, 'Emoji', '\u{1F600}'.repeat(400)) }]);
+  assert.deepEqual(emoji.over, [], 'an emoji counted as two characters');
+});
+
+// A layer's budget counts the text as loaded: 8 000 is in, 8 001 is over, layer by layer.
+test('a layer is over its total past 8 000 characters', () => {
+  const pad = (n) => 'y'.repeat(n);
+  const found = rulesFindings([{ label: 'shared', text: pad(8000) }, { label: 'host', text: pad(8001) }]);
+  assert.deepEqual(found.files, [{ label: 'host', chars: 8001 }]);
+});
+
+// A trial lapses the day after its date, not on it; with no `today`, no date is checked.
+test('a trial lapses after its date', () => {
+  const text = rule(1, 'Probation', 'Body.', '(scope: global | trial until: 2026-12-20)');
+  assert.equal(rulesFindings([{ label: '', text }], { today: '2026-12-20' }).lapsed.length, 0);
+  assert.equal(rulesFindings([{ label: '', text }], { today: '2026-12-21' }).lapsed.length, 1);
+  assert.equal(rulesFindings([{ label: '', text }]).lapsed.length, 0);
+});
+
+// Two rules saying the same thing in other words score at least 0.4; two rules on different topics
+// that share a few words score under it. The user's 15 real rules peaked at 0.22 (2026-12-21).
+test('two reworded rules look alike, two different rules do not', () => {
+  const push = { title: 'Never push without green tests',
+    body: 'Never push a branch while the test suite is red: run the whole suite first, push once every test passes.' };
+  const again = { title: 'Run the suite before a push',
+    body: 'Before you push a branch, run the whole test suite; while it is red, do not push.' };
+  const branch = { title: 'Delete a branch once its pull request merges',
+    body: 'When a pull request merges, delete its head branch and remove its worktree.' };
+  assert.ok(ruleLikeness(push, again) >= RULE_BUDGET.alike, `reworded pair scored ${ruleLikeness(push, again)}`);
+  assert.ok(ruleLikeness(push, branch) < RULE_BUDGET.alike, `different pair scored ${ruleLikeness(push, branch)}`);
+  assert.equal(ruleLikeness(push, push), 1);
+  // Across layers too: a host rule that repeats a shared one is the case the line is for.
+  const found = rulesFindings([
+    { label: 'shared', text: rule(1, push.title, push.body) },
+    { label: 'host', text: rule(1, again.title, again.body) + rule(2, branch.title, branch.body) },
+  ]);
+  assert.deepEqual(found.alike.map((p) => [p.a.label, p.b.label]), [['shared', 'host']]);
+});
+
+// A sweep is due past 30 days; with none recorded nothing is due, so a fresh install is not nagged.
+test('a sweep is stale past 30 days, and never when none is recorded', () => {
+  const at = (swept) => rulesFindings([], { today: '2026-12-21', swept }).stale;
+  assert.equal(at('2026-11-21'), false);
+  assert.equal(at('2026-11-20'), true);
+  assert.equal(at(null), false);
+});
+
+test('the nudge names its reasons and the rule-curator, at most four', () => {
+  assert.equal(rulesNudge(rulesFindings([])), '');
+  // A rule over its own budget alone does not fire the line: doctor and the console name those.
+  assert.equal(rulesNudge(rulesFindings([{ label: '', text: rule(1, 'Long', body(900)) }])), '');
+  // Five lapsed trials and a stale sweep: six reasons, four shown. Each rule speaks of its own topic,
+  // so no pair looks alike (rules titled "Probation 1" to "5" did, and filled the line).
+  const topics = ['', 'Ledger audits', 'Kitchen lights', 'Printer filament', 'Garden irrigation', 'Mailbox quotas'];
+  const lapsed = (id) => rule(id, topics[id], `${topics[id]} body.`, '(scope: global | trial until: 2026-01-01)');
+  const line = rulesNudge(rulesFindings([{ label: 'shared', text: [1, 2, 3, 4, 5].map(lapsed).join('') }],
+    { today: '2026-12-21', swept: '2026-01-01' }));
+  assert.equal(line, "[rules-sweep] R1 (shared)'s trial ended 2026-01-01; R2 (shared)'s trial ended 2026-01-01; "
+    + "R3 (shared)'s trial ended 2026-01-01; R4 (shared)'s trial ended 2026-01-01; 2 more: "
+    + 'offer the user to dispatch the rule-curator agent to sweep the user rules.');
+});
+
+test('the sweep date is read from the tier, and a bad record reads as none', () => {
+  const file = path.join(sharedPaths().root, RULE_SWEEP_FILE);
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  try {
+    assert.equal(lastRuleSweep(), null);
+    fs.writeFileSync(file, '{"swept": "2026-11-01"}');
+    assert.equal(lastRuleSweep(), '2026-11-01');
+    fs.writeFileSync(file, '{"swept": "last week"}');
+    assert.equal(lastRuleSweep(), null);
+  } finally { fs.rmSync(file, { force: true }); }
+});
+
+// End to end through the SessionStart hook: the line rides in the payload's head when two rules look
+// alike, and is absent when they do not.
+test('SessionStart carries the [rules-sweep] line only when a finding fires', () => {
+  const sb = makeSandbox('rules-ctx-');
+  const d = sb.path;
+  const prev = process.env.GENESEED_ROOT;
+  process.env.GENESEED_ROOT = d;
+  try {
+    const write = (text) => fs.writeFileSync(path.join(d, 'user-rules.md'), `# User rules\n\n${text}`);
+    write(rule(1, 'Never push without green tests', 'Never push a branch while the test suite is red.')
+      + rule(2, 'Delete a merged branch', 'When a pull request merges, delete its head branch.'));
+    let [rc, out] = capturedOut(() => cmdContext({ root: d }));
+    assert.equal(rc, 0);
+    assert.ok(out.includes('R1 — Never push'), `the rules did not load — the absence below is vacuous:\n${out}`);
+    assert.equal(out.includes('[rules-sweep]'), false, out);
+    write(rule(1, 'Never push without green tests', 'Never push a branch while the test suite is red.')
+      + rule(2, 'Never push with red tests', 'Never push a branch while the test suite is red; wait.'));
+    [rc, out] = capturedOut(() => cmdContext({ root: d }));
+    assert.ok(out.includes('[rules-sweep] R1 (user-rules.md) and R2 (user-rules.md) look alike: offer the user to '
+      + 'dispatch the rule-curator agent'), out);
+  } finally {
+    if (prev === undefined) delete process.env.GENESEED_ROOT; else process.env.GENESEED_ROOT = prev;
+    sb.cleanup();
+  }
+});
+
+// ---- geneseed doctor (js/inspect/checks-rules.mjs) ------------------------------------------
+
+// The files: the tier's, a global install's own, and a project install's harness file then root file,
+// each once however the targets repeat it.
+test('doctor reads every user-rules layer once', async () => {
+  const { userRuleFiles } = await import('../../js/inspect/checks-rules.mjs');
+  const tier = path.join('T', 'user-rules.md');
+  const files = userRuleFiles([['claude', 'global', 'G'], ['claude', 'project', 'P'], ['bob', 'project', 'P'],
+    ['claude', 'global', 'G']], tier);
+  assert.deepEqual(files, [tier, path.join('G', 'user-rules.md'), path.join('P', '.claude', 'user-rules.md'),
+    path.join('P', 'user-rules.md'), path.join('P', '.bob', 'user-rules.md')]);
+});
+
+// Every finding is a NOTE (printed, never counted): the user's file never fails the doctor. A clean
+// file yields none, a missing one is skipped, and the figures are the file as the context hook injects it:
+// 8 551 = the header (14) + R7 (13 + `(scope: global)` 16 + 402) + R8, whose metadata names no
+// source and stays whole (18 + 42 + 15) + R9 (15 + 16 + 8 000, the trailing line break trimmed).
+test('doctor names each finding as a note, and a clean file as nothing', async () => {
+  const { userRulesNotes } = await import('../../js/inspect/checks-rules.mjs');
+  const { isDoctorNote } = await import('../../js/inspect/scan.mjs');
+  const sb = makeSandbox('rules-doc-');
+  const d = sb.path;
+  try {
+    // Named user-rules.md, as a session's sources are dropped only from a file of that name.
+    const clean = path.join(d, 'clean', 'user-rules.md');
+    const busy = path.join(d, 'busy', 'user-rules.md');
+    for (const f of [clean, busy]) fs.mkdirSync(path.dirname(f));
+    fs.writeFileSync(clean, `# User rules\n\n${rule(1, 'Short', 'Body.')}`);
+    fs.writeFileSync(busy, `# User rules\n\n${rule(7, 'Long', body(401))}`
+      + rule(8, 'Probation', 'Ledger audits.', '(scope: global | trial until: 2026-12-01)')
+      + rule(9, 'Filler', 'z '.repeat(4000)));
+    const at = { today: '2026-12-21', swept: '2026-11-01' };
+    assert.deepEqual(userRulesNotes([clean, path.join(d, 'missing.md')], { today: '2026-12-21', swept: null }), []);
+    const notes = userRulesNotes([clean, busy], at);
+    assert.ok(notes.length && notes.every(isDoctorNote), notes.join('\n'));
+    assert.deepEqual(notes.map((n) => n.replace(busy, 'BUSY')), [
+      '[note] [rules] BUSY loads 8551 characters, over its 8000: merge, move or prune rules (the rule skill, or the rule-curator agent for a sweep)',
+      '[note] [rules] R7 in BUSY has 401 characters, over its 400: move its detail into the skill or note that uses it',
+      '[note] [rules] R9 in BUSY has 7999 characters, over its 400: move its detail into the skill or note that uses it',
+      '[note] [rules] R8 in BUSY: its trial ended 2026-12-01; graduate, demote or delete it',
+      '[note] [rules] the last rule sweep was 2026-11-01, over 30 days ago: dispatch the rule-curator agent',
+    ]);
+  } finally { sb.cleanup(); }
+});

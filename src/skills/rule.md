@@ -116,7 +116,9 @@ Then take exactly one branch.
    propose a compression: the shorter text, and where its detail goes (step 6). If the file
    is over its total (`geneseed doctor` says so), or any rule no longer changes behaviour,
    propose merges, moves (step 5) or prunes — every rule is loaded every session, and a
-   bloated set dilutes the rules that matter.
+   bloated set dilutes the rules that matter. A sweep of every rule, wherever it lives, is the
+   rule-curator {{AGENT}}'s: pass it doctor's `[rules]` notes, since it runs no command. It
+   proposes, each change comes back here for consent, and once the user has seen its table, write its `Swept:` date to `{{PATH_NOTES}}/rule-sweep.json`.
 
 The asymmetry is deliberate: Branch A costs no question, Branch B costs several.
 The price is the safeguard — make remembering cheap and legislating expensive, or
