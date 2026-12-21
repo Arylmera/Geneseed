@@ -853,6 +853,8 @@ test("memory_search: V2 adds the tool through tool.transform, with query require
     const def = added.find((x) => x.name === "memory_search")
     assert.ok(def, "V2 adds memory_search")
     assert.deepEqual(def.input.required, ["query"])
+    // A direct tool call, not JavaScript inside Code Mode's `execute` (the workflow tool's rule, opencode_v2.test.mjs)
+    assert.deepEqual(def.options, { codemode: false })
     assert.match((await def.execute({ query: "pnpm" })).content, /uses-pnpm — the repo installs with pnpm/)
     if (typeof stop === "function") stop()
   } finally { restore() }

@@ -347,6 +347,9 @@ async function setupV2(ctx) {
         try { return { content: await execute(input) } }
         catch (e) { return { content: `Workflow failed: ${e?.message || e}` } }
       },
+      // A direct tool call, not a Code Mode one: 2.3.x offers a plugin tool only as JavaScript
+      // inside `execute` unless it says otherwise (seen on 2.3.2).
+      options: { codemode: false },
     })
   })
 }

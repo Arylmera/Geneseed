@@ -9,10 +9,12 @@
  *   node tests/host_canary.mjs --plugins <dir>     # OpenCode: load another plugin dir
  *   node tests/host_canary.mjs --break             # Claude engines: emit, then corrupt one hook
  *   node tests/host_canary.mjs --no-guard          # OpenCode: install every plugin but the guard
+ *   node tests/host_canary.mjs --codemode          # OpenCode: strip `codemode: false` from the V2 tools
  *   node tests/host_canary.mjs --keep              # keep each throwaway home, to read its logs
  *   node tests/host_canary.mjs --kits spring-boot  # Claude engines: emit with these kits on (spec T3)
  *
- * `--plugins`, `--break` and `--no-guard` are the mutation proofs: each must turn its hosts red.
+ * `--plugins`, `--break`, `--no-guard` and `--codemode` are the mutation proofs: each must turn its hosts red.
+ * `--codemode` reddens V2 alone: V1 has no Code Mode, so its tools stay direct either way.
  * `--no-guard` is the proof for the deny step alone: the six other plugins still load, and the
  * key file the guard would have refused is written (seen on 1.19.5 and 2.2.7, 2026-11-12).
  *
@@ -86,6 +88,10 @@ const opt = (name, dflt) => {
 const ONLY = opt('--only', '').split(',').filter(Boolean);
 const BREAK = argv.includes('--break');
 const NO_GUARD = argv.includes('--no-guard');
+const CODEMODE = argv.includes('--codemode');
+// What `--codemode` removes: the option that makes a V2 plugin tool a direct call (geneseed-learn,
+// geneseed-workflow). Written out here, not read from the plugins, so the mutation names its target.
+const DIRECT_OPTION = /\n[ \t]*options: \{ codemode: false \},/g;
 const KITS = opt('--kits', '');
 const PLUGINS = path.resolve(opt('--plugins', path.join(ROOT, 'adapters', 'opencode', 'plugins')));
 const IDS = fs.readdirSync(PLUGINS).filter((f) => f.endsWith('.js')).map((f) => f.slice(0, -3))
@@ -154,7 +160,16 @@ function checkOpencode(major) {
     const problems = [];
     const pluginDir = path.join(home, '.config', 'opencode', 'plugins');
     fs.mkdirSync(pluginDir, { recursive: true });
-    for (const id of IDS) fs.copyFileSync(path.join(PLUGINS, `${id}.js`), path.join(pluginDir, `${id}.js`));
+    let stripped = 0;
+    for (const id of IDS) {
+      let text = fs.readFileSync(path.join(PLUGINS, `${id}.js`), 'utf8');
+      if (CODEMODE) text = text.replace(DIRECT_OPTION, () => { stripped++; return ''; });
+      fs.writeFileSync(path.join(pluginDir, `${id}.js`), text);
+    }
+    // A mutation that removed nothing proves nothing: refuse it rather than report a pass.
+    if (CODEMODE && stripped !== OWN_TOOLS.filter((t) => IDS.includes(t.plugin)).length) {
+      return { problems: [`--codemode stripped ${stripped} option(s), expected one per installed tool plugin`] };
+    }
     env.GENESEED_NOTIFY = 'off';
     env.GENESEED_DEBUG = '1'; // the workflow plugin's load banner, V1's proof of load, is debug-only
 
@@ -212,9 +227,32 @@ function checkOpencode(major) {
     const shadow = NO_GUARD ? { problems: [], verdict: 'not run (--no-guard)' } : shadowedGuard(major, { exec, env, work });
     problems.push(...shadow.problems);
     problems.push(...cleanupCall(major, { bin, home, env, work }));
-    return { problems, summary: `${IDS.length} plugin(s) loaded, the guard refused a key file and a whole read of a big file and let a plain write through, `
+    return { problems, summary: `${IDS.length} plugin(s) loaded, memory_search and workflow offered as direct tools, `
+      + 'the guard refused a key file and a whole read of a big file and let a plain write through, '
       + `a project plugin under the guard's id did not shadow it (${shadow.verdict}), the memory cleanup ran as one bare model call` };
   };
+}
+
+/**
+ * GENESEED'S OWN TOOLS ARE DIRECT CALLS. The tool list of the first request the guard-deny run sends
+ * the model must name each tool an installed plugin registers.
+ *
+ * The rule: a tool Geneseed registers is one the model calls by name, on both majors. OpenCode 2.3
+ * offers a plugin tool only as JavaScript inside Code Mode's `execute` unless its `options` say
+ * `codemode: false` (seen on 2.3.2, 2026-11-26: the list was the built-ins plus `execute`, and
+ * `memory_search` was described in the system prompt as an `execute` call). V1 has no Code Mode and
+ * lists `tool:` entries directly. So on both: `memory_search` and `workflow` are in `tools`.
+ * With `--codemode` both are absent on V2 (2.3.x), and V1 does not change.
+ */
+const OWN_TOOLS = [{ name: 'memory_search', plugin: 'geneseed-learn' }, { name: 'workflow', plugin: 'geneseed-workflow' }];
+
+function toolsOffered(requests) {
+  const first = requests.find((b) => Array.isArray(b.tools) && b.tools.length > 0);
+  if (!first) return { names: null, problems: ['own tools: no request to the model offered any tool'] };
+  const names = first.tools.map((t) => t?.function?.name ?? t?.name).filter(Boolean);
+  const problems = OWN_TOOLS.filter((t) => IDS.includes(t.plugin) && !names.includes(t.name))
+    .map((t) => `own tools: ${t.name} (${t.plugin}) is not a direct tool; the model was offered [${names.join(', ')}]`);
+  return { names, problems };
 }
 
 /**
@@ -289,7 +327,7 @@ function guardDeny(major, { exec, project, env, work, tag = 'fake-model' }) {
   // Every request repeats the history before it, so one result arrives several times: once each.
   const toolResults = [...new Set(requests.flatMap((b) => (b.messages ?? []).filter((m) => m.role === 'tool'))
     .map((m) => (typeof m.content === 'string' ? m.content : JSON.stringify(m.content))))];
-  const problems = [];
+  const problems = [...toolsOffered(requests).problems];
   if (fs.existsSync(refused)) problems.push(`guard deny: ${refused} was WRITTEN — the host ran a write the guard must refuse`);
   const got = fs.existsSync(allowed) ? fs.readFileSync(allowed, 'utf8') : null;
   if (got !== 'ok') problems.push(`guard deny: allowed.txt is ${got === null ? 'missing' : JSON.stringify(got)}, expected "ok"`);
