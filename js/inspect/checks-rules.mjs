@@ -55,6 +55,8 @@ export function userRulesNotes(files = userRuleFiles(), { today = localDay(), sw
     ...f.lapsed.map((r) => `${NOTE}[rules] R${r.id} in ${r.label}: its trial ended ${r.trial}; graduate, demote or delete it`),
     ...f.alike.map((p) => `${NOTE}[rules] R${p.a.id} in ${p.a.label} and R${p.b.id} in ${p.b.label} look alike `
       + `(${p.score.toFixed(2)}): merge them or say how they differ`),
+    ...(f.alikeSkipped ? [`${NOTE}[rules] ${f.alikeSkipped} rules across the layers, over ${RULE_BUDGET.alikeRules}: `
+      + 'the look-alike check is skipped; a rule-curator sweep reads them all'] : []),
     ...(f.stale ? [`${NOTE}[rules] the last rule sweep was ${f.swept}, over ${sweepDays} days ago: dispatch the rule-curator agent`] : []),
   ];
 }

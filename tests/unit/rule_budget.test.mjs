@@ -32,8 +32,9 @@ const rule = (id, title, body, meta = '(scope: global | source: user 2026-12-01 
 const body = (n) => 'x'.repeat(n);
 
 // The figures the user approved, written out: a change to one is a change to this sentence too.
+// `alikeRules` (100) bounds the pair check, which is quadratic in the rule count.
 test('the budgets are the approved figures', () => {
-  assert.deepEqual({ ...RULE_BUDGET }, { ruleChars: 400, fileChars: 8000, sweepDays: 30, alike: 0.4 });
+  assert.deepEqual({ ...RULE_BUDGET }, { ruleChars: 400, fileChars: 8000, sweepDays: 30, alike: 0.4, alikeRules: 100 });
   assert.equal(RULE_SWEEP_FILE, 'notes/rule-sweep.json');
 });
 
@@ -96,6 +97,26 @@ test('two reworded rules look alike, two different rules do not', () => {
     { label: 'host', text: rule(1, again.title, again.body) + rule(2, branch.title, branch.body) },
   ]);
   assert.deepEqual(found.alike.map((p) => [p.a.label, p.b.label]), [['shared', 'host']]);
+});
+
+// The pair check is quadratic and runs at SessionStart over a project's rules too, which the user
+// does not keep short. At 100 rules it still runs and finds a pair; at 101 it is skipped and says
+// so, and 1 000 rules return well inside one second (7.6 s before the skip, 2026-12-21).
+test('the look-alike check runs up to 100 rules and is skipped past them', () => {
+  const topics = (n) => Array.from({ length: n }, (_, i) => rule(i + 1, `Topic ${i}`,
+    `Alpha${i} bravo${i} charlie${i} delta${i} echo${i} foxtrot${i} golf${i}.`, '')).join('');
+  const dup = (n) => rule(n, 'Topic 0', 'Alpha0 bravo0 charlie0 delta0 echo0 foxtrot0 golf0.', '');
+  const at = rulesFindings([{ label: '', text: topics(99) + dup(100) }]);
+  assert.equal(at.alikeSkipped, 0);
+  assert.deepEqual(at.alike.map((p) => [p.a.id, p.b.id]), [[1, 100]]);
+  const past = rulesFindings([{ label: '', text: topics(100) + dup(101) }]);
+  assert.equal(past.alikeSkipped, 101);
+  assert.deepEqual(past.alike, []);
+  const started = performance.now();
+  const big = rulesFindings([{ label: '', text: topics(1000) }]);
+  const ms = performance.now() - started;
+  assert.equal(big.alikeSkipped, 1000);
+  assert.ok(ms < 1000, `1 000 rules took ${ms.toFixed(0)} ms`);
 });
 
 // A sweep is due past 30 days; with none recorded nothing is due, so a fresh install is not nagged.
@@ -200,6 +221,19 @@ test('doctor names each finding as a note, and a clean file as nothing', async (
       '[note] [rules] R9 in BUSY has 7999 characters, over its 400: move its detail into the skill or note that uses it',
       '[note] [rules] R8 in BUSY: its trial ended 2026-12-01; graduate, demote or delete it',
       '[note] [rules] the last rule sweep was 2026-11-01, over 30 days ago: dispatch the rule-curator agent',
+    ]);
+  } finally { sb.cleanup(); }
+});
+
+// Past 100 rules the doctor says the look-alike check did not run, instead of reporting no pair.
+test('doctor says when it skipped the look-alike check', async () => {
+  const { userRulesNotes } = await import('../../js/inspect/checks-rules.mjs');
+  const sb = makeSandbox('rules-skip-');
+  try {
+    const f = path.join(sb.path, 'user-rules.md');
+    fs.writeFileSync(f, Array.from({ length: 101 }, (_, i) => rule(i + 1, `T${i}`, 'B.', '')).join(''));
+    assert.deepEqual(userRulesNotes([f], { today: '', swept: null }).map((n) => n.replace(f, 'F')), [
+      '[note] [rules] 101 rules across the layers, over 100: the look-alike check is skipped; a rule-curator sweep reads them all',
     ]);
   } finally { sb.cleanup(); }
 });

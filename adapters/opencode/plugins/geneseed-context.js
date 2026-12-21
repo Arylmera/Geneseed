@@ -366,8 +366,11 @@ function withoutRuleSources(text) {
  * this is due. `alike`: two rules whose content words overlap this much (Jaccard) look alike. 0.4
  * because the user's 15 real rules peak at 0.22 (two worktree rules that cite each other), and a
  * reworded duplicate scores 0.5 or more (tests/unit/rule_budget.test.mjs holds both cases).
+ * `alikeRules`: past this many rules across the layers the pair check is skipped and said so, since
+ * it compares every pair at SessionStart and a project's `user-rules.md` is not the user's to keep
+ * short (1 000 rules took 7.6 s before each rule was tokenised once).
  */
-const RULE_BUDGET = Object.freeze({ ruleChars: 400, fileChars: 8000, sweepDays: 30, alike: 0.4 });
+const RULE_BUDGET = Object.freeze({ ruleChars: 400, fileChars: 8000, sweepDays: 30, alike: 0.4, alikeRules: 100 });
 // Where the last rule-curator sweep is dated, under the machine tier: `{ "swept": "YYYY-MM-DD" }`.
 const RULE_SWEEP_FILE = 'notes/rule-sweep.json';
 const RULE_BLOCK_RE = /^## R(\d+)[ \t]*[—–-]+[ \t]*(.*?)[ \t]*$/;
@@ -406,10 +409,8 @@ const RULE_STOP_WORDS = new Set(('that this with from when then than into only t
 const ruleWords = (s) => new Set((s.toLowerCase().match(/\p{L}[\p{L}\p{N}-]{3,}/gu) || [])
   .filter((w) => !RULE_STOP_WORDS.has(w)));
 
-/** How alike two rules read: the Jaccard overlap of their title and body content words, 0 to 1. */
-function ruleLikeness(a, b) {
-  const x = ruleWords(`${a.title} ${a.body}`);
-  const y = ruleWords(`${b.title} ${b.body}`);
+const wordsOf = (r) => ruleWords(`${r.title} ${r.body}`);
+function jaccard(x, y) {
   let shared = 0;
   for (const w of x) if (y.has(w)) shared += 1;
   const union = x.size + y.size - shared;
@@ -420,7 +421,7 @@ function ruleLikeness(a, b) {
  * What the budgets find in the rules layers `[{ label, text }]` (each text as the context hook injects it).
  * `today` and `swept` are `YYYY-MM-DD` dates, passed in so a test pins them; an empty `today`
  * checks no date, and no `swept` (no sweep recorded) is never stale, so a fresh install is not
- * told to sweep two rules.
+ * told to sweep two rules. `alikeSkipped` is the rule count when it is past `alikeRules`, else 0.
  */
 function rulesFindings(layers, { today = '', swept = null } = {}) {
   const files = [];
@@ -438,14 +439,16 @@ function rulesFindings(layers, { today = '', swept = null } = {}) {
     }
   }
   const alike = [];
-  for (let i = 0; i < all.length; i += 1) {
-    for (let j = i + 1; j < all.length; j += 1) {
-      const score = ruleLikeness(all[i], all[j]);
+  const alikeSkipped = all.length > RULE_BUDGET.alikeRules ? all.length : 0;
+  const words = alikeSkipped ? [] : all.map(wordsOf);
+  for (let i = 0; i < words.length; i += 1) {
+    for (let j = i + 1; j < words.length; j += 1) {
+      const score = jaccard(words[i], words[j]);
       if (score >= RULE_BUDGET.alike) alike.push({ a: all[i], b: all[j], score });
     }
   }
   const age = today && swept ? (Date.parse(today) - Date.parse(swept)) / 86400000 : 0;
-  return { files, over, lapsed, alike, stale: age > RULE_BUDGET.sweepDays, swept };
+  return { files, over, lapsed, alike, alikeSkipped, stale: age > RULE_BUDGET.sweepDays, swept };
 }
 
 /**
