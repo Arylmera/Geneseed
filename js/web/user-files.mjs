@@ -13,13 +13,15 @@ import path from 'node:path';
 
 import { RETIRED_RULES_FILE, decideItem, decisionState, draftItems, CHOICE_DECISIONS, RULE_DECISIONS } from '../build/rule-decide.mjs';
 import { PROFILE_STUB } from '../build/stubs.mjs';
-import { RULE_BUDGET, sessionText } from '../hosts/hooks-context.mjs';
+import { RULE_BUDGET, rawRulesText, sessionText } from '../hosts/hooks-context.mjs';
+import { claudeImportedRules } from '../inspect/checks-rules.mjs';
 import { readMaybe } from '../hosts/installs.mjs';
 import { splitLines } from '../hosts/hooks-prims.mjs';
 import { frontmatter, isRuleEdge, parseRules, readFoldState } from '../hosts/memory-files.mjs';
 import { writeText, isFile, isDir } from '../lib/fs.mjs';
 import { formatRepr, isTruthy } from '../lib/json.mjs';
 import { sharedPaths } from '../lib/machine-dir.mjs';
+import { normcase } from '../lib/paths.mjs';
 import { WHITESPACE, codePointLength, stripWhitespace } from '../lib/text.mjs';
 import { isFactName } from '../maintain/memory.mjs';
 import { apiMemoryDelete, bget, strOr } from './actions.mjs';
@@ -167,14 +169,14 @@ export function rulesElsewhere(target, notesDir = sharedPaths().notes) {
   return out;
 }
 
-export function apiRules(state) {
+export function apiRules(state, { imported = null } = {}) {
   const tier = tierOf(state);
   const p = rulesPath(state, tier);
   const shared = tier !== null;
   const drafts = ruleDrafts(tier);
   if (!isFile(p)) {
     return { exists: false, path: p, rules: [], warnings: [], fingerprint: '', shared, drafts,
-      draft_fingerprint: draftFingerprint(tier), stats: { rules: 0, lines: 0, tokens: 0, ...loadedStats(p) },
+      draft_fingerprint: draftFingerprint(tier), stats: { rules: 0, lines: 0, tokens: 0, ...loadedStats(p, imported) },
       elsewhere: elsewhereOf(state) };
   }
   const text = readMaybe(p) ?? '';
@@ -196,14 +198,21 @@ export function apiRules(state) {
   return { exists: true, path: p, rules: out, warnings, fingerprint: fingerprint(text), shared, drafts,
     draft_fingerprint: draftFingerprint(tier),
     // The whole file, so it holds its header too: more than the rules' own tokens added up.
-    stats: { rules: rules.length, lines: lines.length, tokens: tokensOf(text), ...loadedStats(p) },
+    stats: { rules: rules.length, lines: lines.length, tokens: tokensOf(text), ...loadedStats(p, imported) },
     elsewhere: elsewhereOf(state) };
 }
 
-/** What a session loads of the file (`sessionText`) against the file budget, as the doctor measures it. */
-function loadedStats(p) {
-  const loaded = sessionText(p);
-  return { loaded_chars: loaded === null ? 0 : codePointLength(loaded), budget: { ...RULE_BUDGET } };
+/**
+ * What a session loads of the file against the file budget, as the doctor measures it: the raw file
+ * when a Claude Code install on this machine imports it (`claudeImportedRules`, user decision Q3,
+ * 2026-12-21; `loaded_whole` says so), else what the context hook injects (`sessionText`).
+ * `imported` is that set, a parameter so a test hands it one; null reads the installs.
+ */
+function loadedStats(p, imported = null) {
+  let whole = false;
+  try { whole = (imported ?? claudeImportedRules()).has(normcase(path.resolve(p))); } catch { /* injected, then */ }
+  const loaded = whole ? rawRulesText(p) : sessionText(p);
+  return { loaded_chars: loaded === null ? 0 : codePointLength(loaded), loaded_whole: whole, budget: { ...RULE_BUDGET } };
 }
 
 /** `rulesElsewhere`, never a failed page: a notes folder that will not read is no rows. */

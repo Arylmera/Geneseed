@@ -193,8 +193,10 @@ test('apiRules prices each rule on its own block, and the file total holds the h
     assert.deepEqual(rules.map((r) => r.tokens), [11, 11]);
     // 106 code points: the two blocks, their blank separator, the 14 of '# User rules\n\n', the
     // final newline. Eight lines, the blank ones counted. A session loads 105: the final newline
-    // trimmed (`loaded_chars`, held against `RULE_BUDGET`'s file total).
-    assert.deepEqual(stats, { rules: 2, lines: 8, tokens: 26, loaded_chars: 105,
+    // trimmed (`loaded_chars`, held against `RULE_BUDGET`'s file total). The fixture's global Claude
+    // Code install imports the tier file, so that is the raw file (`loaded_whole`), which here holds no
+    // `source:` to make it longer.
+    assert.deepEqual(stats, { rules: 2, lines: 8, tokens: 26, loaded_chars: 105, loaded_whole: true,
       budget: { ruleChars: 400, fileChars: 8000, sweepDays: 30, alike: 0.4, alikeRules: 100, alikeWords: 5 } });
   });
 });

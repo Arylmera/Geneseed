@@ -646,6 +646,8 @@ export default function Rules({ onChanged, dataRev, onAction }) {
                     {' '}
                     · loads {data.stats.loaded_chars.toLocaleString('en-US')} of{' '}
                     {data.stats.budget.fileChars.toLocaleString('en-US')} chars
+                    {/* Claude Code imports this file whole, so the figure is the raw file. */}
+                    {data.stats.loaded_whole ? ' (whole file: Claude Code imports it)' : ''}
                   </span>
                 ) : null}
               </div>

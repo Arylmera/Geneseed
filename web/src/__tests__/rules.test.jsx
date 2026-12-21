@@ -241,6 +241,23 @@ describe('Rules', () => {
     expect(head.querySelector('.rule-over')).toBeTruthy()
   })
 
+  // Q3 (2026-12-21): where a Claude Code install imports the file, the API says the figure is the raw
+  // file (`loaded_whole`), and the head says why it is larger than the injected text.
+  it('says when the loaded size is the whole file Claude Code imports', async () => {
+    const BUDGET = { ruleChars: 400, fileChars: 8000 }
+    api.rules.mockImplementation(() =>
+      Promise.resolve({
+        ...PAYLOAD,
+        stats: { ...STATS, loaded_chars: 700, loaded_whole: true, budget: BUDGET },
+      }),
+    )
+    render(<Rules />)
+    await screen.findByText('No emoji in commits')
+    expect(document.querySelector('.rules-file').textContent).toBe(
+      '2 rules · ≈1,300 tokens every turn · scope global unless marked · loads 700 of 8,000 chars (whole file: Claude Code imports it)',
+    )
+  })
+
   // The rules outside user-rules.md are listed read only, once each, with their cost and where
   // they live; with none, the section is absent.
   it('lists the rules elsewhere once each, read only', async () => {

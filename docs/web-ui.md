@@ -303,7 +303,8 @@ A hidden part is not off. It keeps working, and a link, a bookmark or a search r
   as `4 rules · ≈1,055 tokens every turn · scope global unless marked`, which counts the file's
   header too. A row shows a scope only when it differs from that. There is no ceiling on the
   count; the head then adds what a session loads of the file against its character budget
-  (`· loads 9,120 of 8,000 chars`, marked when over), and a rule whose body is past its own
+  (`· loads 9,120 of 8,000 chars`, marked when over; the raw file, with `(whole file: Claude Code
+  imports it)`, where a Claude Code install imports it), and a rule whose body is past its own
   budget carries a `<n> chars · over budget` chip (the budgets are `geneseed doctor`'s, see
   [Keeping your rules short](concepts/rules.md#keeping-your-rules-short)). A **Rules elsewhere**
   section lists, read only and once each, the rules kept outside `user-rules.md`: the `- [rule]`

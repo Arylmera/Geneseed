@@ -14,6 +14,7 @@ import { recordLoop } from '../../js/loop/registry.mjs';
 import { recordFactory } from '../../js/factory/registry.mjs';
 import { initFactory, renderFactoryFile } from '../../js/factory/state.mjs';
 import { PRESETS } from '../../js/core/score.mjs';
+import { normcase } from '../../js/lib/paths.mjs';
 import { makeSandbox } from '../helpers/sandbox.mjs';
 import { webFixtureTeardown } from '../helpers/web_fixture.mjs';
 import {
@@ -524,6 +525,21 @@ test('apiRules marks a rule over its budget and reports the loaded size', () => 
     // the trailing line break trimmed) = 873.
     assert.equal(res.stats.loaded_chars, 873);
     assert.deepEqual(res.stats.budget, { ruleChars: 400, fileChars: 8000, sweepDays: 30, alike: 0.4, alikeRules: 100, alikeWords: 5 });
+  });
+});
+
+// Where a Claude Code install imports the file (user decision Q3, 2026-12-21), the loaded size is the
+// raw file, sources in, and `loaded_whole` says so; the same file not imported reports the injected
+// size. Raw: header 14 + the heading and its line break 11 + the metadata line and its break 46 +
+// the body 1 = 72. Injected, the metadata line drops its source to `(scope: global)` (15 + 1): 42.
+test('apiRules reports the raw size of a file Claude Code imports', () => {
+  withRules((box) => {
+    fs.writeFileSync(box.file, '# User rules\n\n## R1 — At\n(scope: global | source: user 2026-12-01 "x")\na\n');
+    const key = normcase(path.resolve(box.file));
+    const whole = apiRules(box.state, { imported: new Set([key]) }).stats;
+    assert.deepEqual([whole.loaded_chars, whole.loaded_whole], [72, true]);
+    const injected = apiRules(box.state, { imported: new Set() }).stats;
+    assert.deepEqual([injected.loaded_chars, injected.loaded_whole], [42, false]);
   });
 });
 
