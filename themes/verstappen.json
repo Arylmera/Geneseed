@@ -25,6 +25,7 @@
   "DESC_EXPLORER": "Sends a scout on a throwaway run; brings back the read.",
   "DESC_RESEARCHER": "Cross-checks every number against two sources.",
   "DESC_MEMORY_CURATOR": "Cleans up the setup notes; asks before binning any.",
+  "DESC_RULE_CURATOR": "Reviews the team orders for clutter; changes none without a radio call.",
   "DESC_ADVOCATE": "Argues for the move and the time to be gained.",
   "DESC_SKEPTIC": "Calls it out: failure modes, risks, unchecked assumptions.",
   "DESC_PRAGMATIST": "Weighs whether the gain is worth the cost.",

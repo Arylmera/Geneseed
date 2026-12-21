@@ -179,6 +179,15 @@ export const GLYPHS = {
       <path d="M26 40h12" opacity=".6" />
     </>
   ),
+  // Sweeps the standing rules: a list of lines, one struck through, a mark pulsing beside it.
+  'rule-curator': (
+    <>
+      <rect className="ag-f" x="16" y="12" width="28" height="40" rx="2" />
+      <path d="M21 22h18M21 30h18M21 46h12" opacity=".6" />
+      <path className="ag-rise" d="M19 38h22" />
+      <circle className="ag-pulse ag-f" cx="48" cy="38" r="4" />
+    </>
+  ),
   // Holds every claim to two witnesses: a turning globe with a second eye in orbit.
   researcher: (
     <>

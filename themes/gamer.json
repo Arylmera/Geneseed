@@ -25,6 +25,7 @@
   "DESC_EXPLORER": "Scouts the map in a throwaway run; returns only the intel.",
   "DESC_RESEARCHER": "Reads the wiki and patch notes; checks two sources each.",
   "DESC_MEMORY_CURATOR": "Sorts the inventory; asks before dropping any loot.",
+  "DESC_RULE_CURATOR": "Audits the house rules for duplicates; proposes the patch notes.",
   "DESC_ADVOCATE": "Makes the case for the play and the cost of passing it up.",
   "DESC_SKEPTIC": "Runs the counter and attacks the play for its risks.",
   "DESC_PRAGMATIST": "Weighs whether the payoff is worth the build cost.",

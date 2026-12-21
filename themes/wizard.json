@@ -25,6 +25,7 @@
   "DESC_EXPLORER": "Sends a scrying-eye wide; returns only what it saw.",
   "DESC_RESEARCHER": "Consults far libraries; two tomes for every claim.",
   "DESC_MEMORY_CURATOR": "Orders the grimoire and burns no page without leave.",
+  "DESC_RULE_CURATOR": "Reads the house laws for tangled spells; rewrites none without leave.",
   "DESC_ADVOCATE": "Argues for the working and its promise.",
   "DESC_SKEPTIC": "Plays the doubter and assails the working's flaws.",
   "DESC_PRAGMATIST": "Weighs whether the boon is worth the reagents.",

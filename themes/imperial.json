@@ -25,6 +25,7 @@
   "DESC_EXPLORER": "Ranges wide in a throwaway context; returns distilled truth.",
   "DESC_RESEARCHER": "Ranges the wider realm; holds each claim to two witnesses.",
   "DESC_MEMORY_CURATOR": "Keeps the Reliquary in order; destroys none unbidden.",
+  "DESC_RULE_CURATOR": "Audits the user's edicts for dross; proposes, decrees nothing.",
   "DESC_ADVOCATE": "Champions the prize to be won and the cost of staying the hand.",
   "DESC_SKEPTIC": "Assails the proposal for its weaknesses and perils.",
   "DESC_PRAGMATIST": "Weighs whether the spoils are worth the war.",

@@ -29,7 +29,7 @@ const sandboxes = [];
 after(() => { for (const sb of sandboxes) sb.cleanup(); restoreProcessHome(); });
 
 const LOW = ['explorer'];
-const MEDIUM = ['docs', 'memory-curator', 'skeptic', 'steward', 'user-advocate'];
+const MEDIUM = ['docs', 'memory-curator', 'rule-curator', 'skeptic', 'steward', 'user-advocate'];
 // The seven seats of the opt-in council kit: their sources sit in src/agents beside the core seats,
 // but a default build does not emit them; only the kit does.
 const KIT_MEDIUM = ['advocate', 'empiricist', 'framer', 'historian', 'operator', 'pragmatist', 'visionary'];

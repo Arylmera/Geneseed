@@ -25,6 +25,7 @@
   "DESC_EXPLORER": "Searches widely in a throwaway context; returns findings.",
   "DESC_RESEARCHER": "Searches the web; checks each claim against two sources.",
   "DESC_MEMORY_CURATOR": "Merges, files and archives facts in the memory store.",
+  "DESC_RULE_CURATOR": "Reviews user rules for duplicates, bloat and misplacement; proposes only.",
   "DESC_ADVOCATE": "Presses the upside and the cost of not acting.",
   "DESC_SKEPTIC": "Attacks failure modes, risks and hidden assumptions.",
   "DESC_PRAGMATIST": "Weighs the cost and effort against the payoff.",

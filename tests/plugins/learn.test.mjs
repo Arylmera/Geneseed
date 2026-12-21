@@ -194,6 +194,32 @@ test("spec-feedback: the plugin writes the same notes as the hook for the same r
     "a second run on the same report adds nothing")
 })
 
+// The rule-curator sweep stamp, the plugin's hand twin of js/hosts/spec-feedback.mjs `stampRuleSweep`:
+// the same refusals, and the same file and bytes as the hook for the same report, day and rules
+// files: the date, and the byte size of each file that exists, under the key the context hook's
+// `ruleFileKey` reads it by (a missing file is no key).
+test("rule sweep: the plugin stamps the same file as the hook, and only for a finished curator", async () => {
+  const { stampRuleSweep: hookStamp } = await import("../../js/hosts/spec-feedback.mjs")
+  const { ruleFileKey } = await import("../../js/hosts/hooks-context.mjs")
+  const report = "| C1 | R4 | over budget |\n\nSwept: 2026-12-21"
+  const box = makeSandbox("gs-sweep-").path
+  const a = path.join(box, "a", "notes")
+  const b = path.join(box, "b", "notes")
+  const rules = path.join(box, "user-rules.md")
+  await fs.writeFile(rules, "# User rules\n\n## R1 — One\nBody.\n")
+  const files = [rules, path.join(box, "missing", "user-rules.md"), null]
+  const day = new Date(2026, 11, 22, 12)
+  assert.equal(await GeneseedLearn.stampRuleSweep("reviewer", report, a, day, files), false)
+  assert.equal(await GeneseedLearn.stampRuleSweep("rule-curator", "no date line", a, day, files), false)
+  assert.equal(await GeneseedLearn.stampRuleSweep("rule-curator", report, a, day, files), true)
+  assert.equal(hookStamp("rule-curator", report, b, "2026-12-22", files), true)
+  assert.equal(await fs.readFile(path.join(a, "rule-sweep.json"), "utf8"),
+    await fs.readFile(path.join(b, "rule-sweep.json"), "utf8"))
+  // "# User rules\n\n## R1 — One\nBody.\n": 34 bytes, the em dash three of them.
+  assert.deepEqual(JSON.parse(await fs.readFile(path.join(a, "rule-sweep.json"), "utf8")),
+    { swept: "2026-12-22", sizes: { [ruleFileKey(rules)]: 34 } })
+})
+
 test("spec-feedback: finalAssistantText reads the last assistant message, V1 and V2 shapes", () => {
   const { finalAssistantText } = GeneseedLearn
   assert.equal(finalAssistantText([
@@ -248,6 +274,26 @@ test("spec-feedback: V1 captures a named child session's report into the machine
     const hooks = await mod.server({ client, directory: process.cwd() })
     await hooks.event({ event: { type: "session.idle", properties: { sessionID: "c1" } } })
     assert.match(await waitFor(note), /^- \[agent\] say which runner the brief expects — seen: a refusal \(tester, \d{4}-\d{2}-\d{2}\)\n$/)
+  } finally { restore() }
+})
+
+// A rule-curator child going idle stamps the sweep with the size of each rules layer it can see:
+// the machine tier's (13 bytes) and the project root's (26: the em dash is 3 bytes).
+test("rule sweep: V1 stamps a rule-curator child with the rules files' sizes", async () => {
+  const { d, mod, restore, tier } = await sandboxPlugin()
+  try {
+    const repo = path.join(d, "repo")
+    await fs.mkdir(repo)
+    await fs.writeFile(path.join(d, "xdg", "geneseed", "user-rules.md"), "# User rules\n")
+    await fs.writeFile(path.join(repo, "user-rules.md"), "# User rules\n\n## R1 — x\n")
+    const client = { session: {
+      get: async () => ({ data: { parentID: "p", agent: "rule-curator" } }),
+      messages: async () => [{ info: { role: "assistant" }, parts: [{ type: "text", text: "| C1 |\n\nSwept: 2026-12-21" }] }],
+    } }
+    const hooks = await mod.server({ client, directory: repo })
+    await hooks.event({ event: { type: "session.idle", properties: { sessionID: "c1" } } })
+    const { sizes } = JSON.parse(await waitFor(path.join(tier, "rule-sweep.json")))
+    assert.deepEqual(Object.values(sizes).sort((a, b) => a - b), [13, 26], JSON.stringify(sizes))
   } finally { restore() }
 })
 

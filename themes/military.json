@@ -25,6 +25,7 @@
   "DESC_EXPLORER": "Recon: sweeps wide in a throwaway context; reports intel.",
   "DESC_RESEARCHER": "Field intel: two independent reports per claim.",
   "DESC_MEMORY_CURATOR": "Audits the records room; destroys only on orders.",
+  "DESC_RULE_CURATOR": "Inspects standing orders for overlap; amends only on command.",
   "DESC_ADVOCATE": "Makes the case to advance on the objective.",
   "DESC_SKEPTIC": "Runs the red team against the plan.",
   "DESC_PRAGMATIST": "Weighs the logistics against the objective's worth.",

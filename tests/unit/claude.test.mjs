@@ -158,11 +158,11 @@ test('the global emit writes the Claude layout, and its hooks name the shim not 
     // keeps the denylist.
     const ALLOWED = new Set(['Read', 'Grep', 'Glob', 'Bash', 'PowerShell']);
     const READONLY = new Set(['advocate', 'architect', 'empiricist', 'explorer', 'framer', 'historian',
-      'operator', 'performance', 'pragmatist', 'react-reviewer', 'researcher', 'reviewer', 'security',
+      'operator', 'performance', 'pragmatist', 'react-reviewer', 'researcher', 'reviewer', 'rule-curator', 'security',
       'skeptic', 'spring-reviewer', 'spring-security', 'steward', 'user-advocate', 'visionary']);
     const SKILL_LINE = 'With no Skill tool, follow a skill such as `test-gates` by reading its `SKILL.md` with Read';
     const shipped = fs.readdirSync(path.join(cfg, 'agents')).map((f) => f.replace(/\.md$/, ''));
-    assert.equal(shipped.filter((s) => READONLY.has(s)).length, 9, shipped.join(' '));
+    assert.equal(shipped.filter((s) => READONLY.has(s)).length, 10, shipped.join(' '));
     for (const seat of shipped) {
       const text = read(cfg, 'agents', `${seat}.md`);
       const head = text.split(/^---\s*$/m)[1].replace(/^description: .*$/m, '');
@@ -2761,14 +2761,18 @@ test('the session-start measure counts the payload in the budget unit, and write
 });
 
 // The figure must be what the hook prints, also where the budget cuts: the rules are truncated,
-// so the memory map and the notebook are left out. Each \n is 2 in the budget's unit (\r\n).
+// the memory map stays under its floor, and the notebook is left out. Each \n is 2 in the budget's
+// unit (\r\n). The rules are cut at a line break, so less than one 80-character rule line is left
+// over, and how much depends on the temp path in the cut line and on the heads above. A one-line
+// notebook fit in that slack on Linux once the `[rules-sweep]` head was added. Each notebook line
+// is longer than any slack, so not one line fits on any platform.
 test('the session-start measure is the hook output of an install with no project around it', () => {
   withDir((d) => withDir((empty) => {
     fs.mkdirSync(path.join(d, 'memory'));
     fs.mkdirSync(path.join(d, 'notebook'));
     fs.writeFileSync(path.join(d, 'user-rules.md'), `${'x'.repeat(80)}\n`.repeat(200));
     fs.writeFileSync(path.join(d, 'memory', 'MEMORY.md'), 'a fact\n');
-    fs.writeFileSync(path.join(d, 'notebook', 'NOTEBOOK.md'), 'a note\n');
+    fs.writeFileSync(path.join(d, 'notebook', 'NOTEBOOK.md'), `${'n'.repeat(200)}\n`.repeat(3));
     const prev = process.env.GENESEED_ROOT;
     process.env.GENESEED_ROOT = empty;
     try {

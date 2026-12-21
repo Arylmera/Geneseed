@@ -25,6 +25,7 @@
   "DESC_EXPLORER": "Sends the track scout on a throwaway recon lap.",
   "DESC_RESEARCHER": "Checks every paddock rumour against two sources.",
   "DESC_MEMORY_CURATOR": "Tidies the archive between races; asks before binning.",
+  "DESC_RULE_CURATOR": "Reviews the rulebook between races; proposes, never rules.",
   "DESC_ADVOCATE": "Makes the case for the overtake and the place to gain.",
   "DESC_SKEPTIC": "Plays the doubter and attacks the move for its risks.",
   "DESC_PRAGMATIST": "Weighs whether the payoff is worth the stop.",

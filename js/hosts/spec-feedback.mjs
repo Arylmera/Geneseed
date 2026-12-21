@@ -25,6 +25,7 @@ import {
 import path from 'node:path';
 import { SECRET_RE, splitLines } from './hooks-prims.mjs';
 import { gitCommonDirOf, gitRootOf, mainWorktreeOf } from '../core/gitref.mjs';
+import { normcase } from '../lib/paths.mjs';
 
 // ---- spec-feedback twin: BEGIN — adapters/opencode/plugins/geneseed-learn.js carries everything down
 // to the END marker verbatim, with `export ` dropped (`node tests/twins.mjs --write` after a change).
@@ -448,6 +449,31 @@ export function liveSkill(skillsDir, name) {
   try {
     return readFileSync(path.join(skillsDir, name, 'SKILL.md'), 'utf8').includes(`skill-notes/${name}.md`);
   } catch { return false; }
+}
+
+// The rule-curator's report ends with this line once its sweep is whole (src/agents/rule-curator.md).
+const SWEPT_RE = /^Swept:[ \t]*\d{4}-\d{2}-\d{2}[ \t]*$/m;
+
+/**
+ * The rule-curator sweep stamp, written by the hook when that agent ends, not by the parent model,
+ * which forgot it (user decision Q1, 2026-12-21). `{ "swept": <today>, "sizes": { <file>: <bytes> } }`
+ * into `<machine notes>/rule-sweep.json`, the record `lastRuleSweepRecord` (./hooks-context.mjs, `RULE_SWEEP_FILE`)
+ * reads; a test writes through this and reads through that, so the two names cannot drift. Only a
+ * report carrying its `Swept:` line counts: a curator that stopped half way swept nothing. Dated by
+ * the hook's clock, never the report's. `sizes` holds the byte size of each of `files` (the rules
+ * layers the session reads) that exists, keyed by `normcase(path.resolve(file))`: a later session
+ * keeps the sweep's silence only while no file grew past it (`rulesFindings`). Returns whether it wrote.
+ */
+export function stampRuleSweep(agent, report, machineNotes, day = today(), files = []) {
+  if (agent !== 'rule-curator' || !machineNotes || !SWEPT_RE.test(report || '')) return false;
+  mkdirSync(machineNotes, { recursive: true });
+  const sizes = {};
+  for (const file of files) {
+    if (!file) continue;
+    try { sizes[normcase(path.resolve(file))] = statSync(file).size; } catch { /* absent: not covered */ }
+  }
+  writeFileSync(path.join(machineNotes, 'rule-sweep.json'), `${JSON.stringify({ swept: day, sizes })}\n`);
+  return true;
 }
 
 /**

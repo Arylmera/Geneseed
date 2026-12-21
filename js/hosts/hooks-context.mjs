@@ -183,6 +183,39 @@ function withoutImported(session, host, carrierFile, carrierText) {
     || !imported.has(normcase(path.resolve(s.abs))));
 }
 
+/**
+ * A user-rules file as Claude Code's `@` import loads it: whole, the seed preamble and each rule's
+ * `source:` kept, CRLF folded; null when it will not read (user decision Q3, 2026-12-21).
+ */
+export function rawRulesText(abs) {
+  try { return readFileSync(abs, 'utf8').replace(/\r\n/g, '\n').replace(/\n+$/, ''); } catch { return null; }
+}
+
+/**
+ * The files a Claude Code install's carrier imports (`claudeImports`), for a reader that is not the
+ * hook: `geneseed doctor` and the console. `hookRoot` is the install's folder, as the hook gets it.
+ */
+export function claudeCarrierImports(hookRoot) {
+  const [file, text] = installCarrierFile(hookRoot, 'claude');
+  return claudeImports(file, text);
+}
+
+/**
+ * `layers` with `loaded` set on each one the host loads whole (user decision Q3, 2026-12-21): on
+ * Claude Code (`host` null or `claude`, as `withoutImported` reads it), a layer the carrier
+ * imports is the raw file there, seed preamble and sources in, and its file total counts that.
+ * Every other host gets the injected text (this hook, the OpenCode plugin, or a rules copy built
+ * from `sessionText`), and its layers stay as they are. The rules themselves are still read from
+ * `text`: a rule's budget counts its body, which the import does not change.
+ */
+export function loadedLayers(layers, host, carrierFile, carrierText) {
+  if (host !== null && host !== 'claude') return layers;
+  const imported = claudeImports(carrierFile, carrierText);
+  if (!imported.size) return layers;
+  return layers.map((l) => (imported.has(normcase(path.resolve(l.abs)))
+    ? { ...l, loaded: rawRulesText(l.abs) ?? l.text } : l));
+}
+
 // The whole payload's budget, in characters. Claude Code does not hand a hook's stdout to the
 // model past 10 000 characters: it saves the output to a file and the model sees the path and a
 // preview of the first 2 000 characters, so everything after the cut is lost without a word. The
@@ -352,10 +385,156 @@ const RULE_META_RE = /^\(scope: ([^|\n]*?) \| source: .*?( \| trial until: [^|)\
 export function withoutRuleSources(text) {
   return text.replace(RULE_META_RE, (_, scope, trial) => `(scope: ${scope}${trial ?? ''})`);
 }
+
+/**
+ * The user rules' budgets, the one home of each figure (user decisions G1, G3, G10, 2026-12-21):
+ * `geneseed doctor`, the session's `[rules-sweep]` line and the console's Rules page read them here, and
+ * the rule Rite names them in words. `ruleChars`: a rule's body, heading and metadata line off, in
+ * code points; past it, the detail belongs in the skill that uses it. `fileChars`: one layer as a
+ * session loads it: as injected (seed preamble and sources dropped), or the raw file where Claude
+ * Code imports it (`loadedLayers`). `sweepDays`: a rule-curator sweep older than
+ * this is due. `alike`: two rules whose content words overlap this much (Jaccard) look alike. 0.4
+ * because the user's 15 real rules peak at 0.22 (two worktree rules that cite each other), and a
+ * reworded duplicate scores 0.5 or more (tests/unit/rule_budget.test.mjs holds both cases).
+ * `alikeRules`: past this many rules across the layers the pair check is skipped and said so, since
+ * it compares every pair at SessionStart and a project's `user-rules.md` is not the user's to keep
+ * short (1 000 rules took 7.6 s before each rule was tokenised once). `alikeWords`: a rule with fewer
+ * content words is never scored, since two short opposites share all of theirs ("Tabs: use tabs
+ * always" against "Tabs: never tabs" scored 1.0). 5, not 6: a reworded duplicate of a one-line rule
+ * ("Run the suite before a push", in the test) has 5.
+ */
+export const RULE_BUDGET = Object.freeze({ ruleChars: 400, fileChars: 8000, sweepDays: 30, alike: 0.4, alikeRules: 100, alikeWords: 5 });
+// Where the last rule-curator sweep is dated, under the machine tier: `{ "swept": "YYYY-MM-DD" }`.
+export const RULE_SWEEP_FILE = 'notes/rule-sweep.json';
+// A rules file's key in that record's `sizes`: resolved, and on Windows `\`-separated and lower-cased,
+// as `normcase` (js/lib/paths.mjs) spells it, which the stamp's writer uses.
+export const ruleFileKey = (p) => {
+  const s = path.resolve(p);
+  return process.platform === 'win32' ? s.replaceAll('/', '\\').toLowerCase() : s;
+};
+const RULE_BLOCK_RE = /^## R(\d+)[ \t]*[—–-]+[ \t]*(.*?)[ \t]*$/;
+// `parseRules`' metadata line (js/hosts/memory-files.mjs): parentheses holding a known key.
+const RULE_KEYS_RE = /^\((?:[^|]*\|)*?[ \t]*(?:scope|source|trial until)[ \t]*:.*\)[ \t]*$/i;
+const RULE_TRIAL_RE = /\btrial until:[ \t]*(\d{4}-\d{2}-\d{2})/i;
+
+/**
+ * Each `## R<n> — Title` block of a rules text: `{ id, title, body, chars, trial }`. The body is
+ * what follows the heading and its metadata line, trimmed, as `parseRules` reads it; this copy
+ * exists because the OpenCode plugin cannot import that file.
+ */
+export function ruleBlocks(text) {
+  const out = [];
+  let cur = null;
+  for (const line of String(text).replace(/\r\n/g, '\n').split('\n')) {
+    const head = RULE_BLOCK_RE.exec(line);
+    if (head || line.startsWith('## ')) {
+      cur = head ? { id: Number(head[1]), title: head[2], meta: '', lines: [] } : null;
+      if (cur) out.push(cur);
+    } else if (cur && !cur.meta && !cur.lines.some((l) => l.trim()) && RULE_KEYS_RE.test(line.trim())) {
+      cur.meta = line.trim();
+    } else if (cur) cur.lines.push(line);
+  }
+  return out.map(({ id, title, meta, lines }) => {
+    const body = lines.join('\n').trim();
+    return { id, title, body, chars: [...body].length, trial: RULE_TRIAL_RE.exec(meta)?.[1] ?? '' };
+  });
+}
+
+// Words of four letters or more that say what a rule is about: the glue every rule shares is out.
+const RULE_STOP_WORDS = new Set(('that this with from when then than into only their them they what which '
+  + 'before after never each every rule rules user your must does have been will there where also same '
+  + 'other about over under while once more most some such both just like make made gives keep keeps '
+  + 'says said always unless until here').split(' '));
+const ruleWords = (s) => new Set((s.toLowerCase().match(/\p{L}[\p{L}\p{N}-]{3,}/gu) || [])
+  .filter((w) => !RULE_STOP_WORDS.has(w)));
+
+const wordsOf = (r) => ruleWords(`${r.title} ${r.body}`);
+function jaccard(x, y) {
+  if (x.size < RULE_BUDGET.alikeWords || y.size < RULE_BUDGET.alikeWords) return 0;
+  let shared = 0;
+  for (const w of x) if (y.has(w)) shared += 1;
+  const union = x.size + y.size - shared;
+  return union ? shared / union : 0;
+}
+
+/**
+ * What the budgets find in the rules layers `[{ label, text, loaded }]`: `text` as the context hook injects
+ * it, which the rules are read from; `loaded`, when given, is what the host loads of the file (the raw
+ * file, on Claude Code, for a layer its CLAUDE.md imports), which the file total counts.
+ * `today` and `swept` are `YYYY-MM-DD` dates, passed in so a test pins them; an empty `today`
+ * checks no date, and no `swept` (no sweep recorded) is never stale, so a fresh install is not
+ * told to sweep two rules. `alikeSkipped` is the rule count when it is past `alikeRules`, else 0.
+ * `sizes` is the sweep record's byte size of each file it covered (`ruleFileKey` to bytes), and a
+ * layer may carry its `key` and current `bytes`: the sweep is `recent` only while no layer grew past
+ * its recorded size and none is new since (user review, 2026-12-21), so a rule added after the sweep
+ * asks again, while the compressions it proposed, applied after it, do not. A record with no `sizes`
+ * (written by hand where no hook stamps it) is judged by its date alone.
+ */
+export function rulesFindings(layers, { today = '', swept = null, sizes = null } = {}) {
+  const files = [];
+  const over = [];
+  const lapsed = [];
+  const all = [];
+  for (const { label, text, loaded } of layers) {
+    const chars = [...String(loaded ?? text)].length;
+    if (chars > RULE_BUDGET.fileChars) files.push({ label, chars });
+    for (const r of ruleBlocks(text)) {
+      const rule = { ...r, label };
+      all.push(rule);
+      if (r.chars > RULE_BUDGET.ruleChars) over.push(rule);
+      if (today && r.trial && r.trial < today) lapsed.push(rule);
+    }
+  }
+  const alike = [];
+  const alikeSkipped = all.length > RULE_BUDGET.alikeRules ? all.length : 0;
+  const words = alikeSkipped ? [] : all.map(wordsOf);
+  for (let i = 0; i < words.length; i += 1) {
+    for (let j = i + 1; j < words.length; j += 1) {
+      const score = jaccard(words[i], words[j]);
+      if (score >= RULE_BUDGET.alike) alike.push({ a: all[i], b: all[j], score });
+    }
+  }
+  const age = today && swept ? (Date.parse(today) - Date.parse(swept)) / 86400000 : 0;
+  const covered = !sizes || layers.every((l) => l.key === undefined
+    || (Number.isFinite(sizes[l.key]) && Number(l.bytes) <= sizes[l.key]));
+  const recent = Boolean(today && swept) && age <= RULE_BUDGET.sweepDays && covered;
+  return { files, over, lapsed, alike, alikeSkipped, stale: age > RULE_BUDGET.sweepDays, recent, swept };
+}
+
+/**
+ * The session's one `[rules-sweep]` line, or '': a layer over its total, a lapsed trial, two rules that
+ * look alike, or a stale sweep. A rule over its own budget does not fire it: `geneseed doctor` and
+ * the console name those, and most sets hold a few. A sweep within `sweepDays` (`recent`) silences
+ * the total and the look-alike pairs too: the user has seen them and kept the set, so asking every
+ * session is a nag (as D23 stopped the memory line for a topic's size, user decision Q2,
+ * 2026-12-21); a lapsed trial is a date, new since that sweep, and still fires. At most four
+ * reasons, then a count.
+ */
+export function rulesNudge(found) {
+  const tag = (r) => `R${r.id}${r.label ? ` (${r.label})` : ''}`;
+  const seen = found.recent === true;
+  const why = [
+    ...(seen ? [] : found.files.map((f) => `${f.label || 'user-rules.md'} loads ${f.chars} characters, over ${RULE_BUDGET.fileChars}`)),
+    ...found.lapsed.map((r) => `${tag(r)}'s trial ended ${r.trial}`),
+    ...(seen ? [] : found.alike.map((p) => `${tag(p.a)} and ${tag(p.b)} look alike`)),
+    ...(found.stale ? [`the last rule sweep was ${found.swept}`] : []),
+  ];
+  if (!why.length) return '';
+  const shown = why.slice(0, 4).join('; ') + (why.length > 4 ? `; ${why.length - 4} more` : '');
+  return `[rules-sweep] ${shown}: offer the user to dispatch the rule-curator agent to sweep the user rules.`;
+}
 // ---- rules preamble twin: END
 
+/**
+ * How alike two rules read: the Jaccard overlap of their title and body content words, 0 to 1.
+ * Outside the twin: the plugin scores pairs through `rulesFindings` only.
+ */
+export function ruleLikeness(a, b) {
+  return jaccard(wordsOf(a), wordsOf(b));
+}
+
 /** A session file's text, CRLF-folded and trimmed; null when missing, unreadable or still its seed. */
-function sessionText(abs) {
+export function sessionText(abs) {
   if (!isFile(abs)) return null;
   let text;
   try { text = readFileSync(abs, 'utf8').replace(/\r\n/g, '\n'); } catch { return null; }
@@ -418,6 +597,41 @@ export function pendingDrafts() {
 function draftLine() {
   const n = pendingDrafts();
   return n ? `[drafts] ${n} drafted item${n === 1 ? '' : 's'} in user-rules.draft.md wait${n === 1 ? 's' : ''} for the user's decision (the rule skill or the web console).` : null;
+}
+
+/** Today, LOCAL: a trial date is the user's calendar day, not UTC's. */
+export function localDay(d = new Date()) {
+  const p2 = (n) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}`;
+}
+
+/**
+ * The last rule-curator sweep (`RULE_SWEEP_FILE`): `{ swept, sizes }`, the date or null (none recorded,
+ * unreadable, or not a date) and the byte size of each file it covered, or null for a record without.
+ */
+export function lastRuleSweepRecord() {
+  try {
+    const { swept, sizes } = JSON.parse(readFileSync(path.join(sharedPaths().root, RULE_SWEEP_FILE), 'utf8'));
+    const day = typeof swept === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(swept) ? swept : null;
+    return { swept: day, sizes: day && sizes && typeof sizes === 'object' && !Array.isArray(sizes) ? sizes : null };
+  } catch { return { swept: null, sizes: null }; }
+}
+
+/** The date of the last rule-curator sweep, or null (`lastRuleSweepRecord`). */
+export function lastRuleSweep() {
+  return lastRuleSweepRecord().swept;
+}
+
+/**
+ * The session's `[rules-sweep]` line over the user-rules layers `userRuleLayers` reads, or null. Read
+ * from the files, not from the payload: on Claude Code an imported layer leaves the payload, and
+ * its rules still count. The OpenCode context plugin's `rulesLine` is its twin.
+ */
+function rulesLine(layers, today = localDay(), { swept, sizes } = lastRuleSweepRecord()) {
+  const bytes = (abs) => { try { return statSync(abs).size; } catch { return 0; } };
+  const named = layers.map((s) => ({ label: s.label ? `${s.rel}, ${s.label}` : s.rel, text: s.text, loaded: s.loaded,
+    key: ruleFileKey(s.abs), bytes: bytes(s.abs) }));
+  return rulesNudge(rulesFindings(named, { today, swept, sizes })) || null;
 }
 
 /**
@@ -1106,7 +1320,10 @@ export function sessionStartSize(hookRoot, host) {
   const [session] = withoutRulesCopy(withoutImported(sessionFiles(hookRoot, emittedHost(host), carrier),
     emittedHost(host), file, carrier), emittedHost(host), hookRoot);
   const budget = budgetFor(emittedHost(host));
-  const { spent, cut } = renderPayload({ heads: [], session, eager: [], lazy: [], source: '', root: hookRoot, budget });
+  // The `[rules-sweep]` line rides in the same payload, so it counts; the other head lines need a session's repo.
+  let rules = null;
+  try { rules = rulesLine(loadedLayers(userRuleLayers(null, hookRoot, emittedHost(host)), emittedHost(host), file, carrier)); } catch { /* no line */ }
+  const { spent, cut } = renderPayload({ heads: rules ? [rules] : [], session, eager: [], lazy: [], source: '', root: hookRoot, budget });
   return { chars: spent, budget, cut };
 }
 
@@ -1291,9 +1508,12 @@ export function cmdContext(args) {
   // built `--no-ownership-gate` carries `Ownership gate: off` and gets no line.
   const owned = gitRoot && !gateOff('Ownership gate') ? ownershipLine(gitRoot) : null;
   const drafts = hookRoot && (readsTier(hookRoot, host) || projectReadsTier(carrier)) ? draftLine() : null;
+  // Best-effort, like every head line: a rules file that will not parse costs the line, not the payload.
+  let rules = null;
+  try { rules = rulesLine(loadedLayers(userRuleLayers(root, hookRoot, host), host, carrierFile, carrier)); } catch { /* no line */ }
   // An install read and no session file left: the sentinel stands where the session block would.
   const none = hookRoot && !session.length ? SESSION_NONE : null;
-  const heads = [done, owned, gitRoot && runtimeFloorLine(gitRoot), drafts, copyNote, none].filter(Boolean);
+  const heads = [done, owned, gitRoot && runtimeFloorLine(gitRoot), drafts, rules, copyNote, none].filter(Boolean);
   if (!session.length && !eager.length && !lazy.length) {
     err(`[context] nothing to load for ${root} `
       + '(no docs discovered, no manifest entries).\n');
