@@ -295,7 +295,9 @@ async function draftLine() {
 
 // The session's [rules-sweep] line, the twin of js/hosts/hooks-context.mjs `rulesLine`: the same layers
 // (the tier's and this install's user-rules.md, then the project root's), the same findings and
-// text, the sweep date read from the tier. Best-effort: a throw costs the line, never the block.
+// text, the sweep record read from the tier (its date, and the size of each file it covered, which
+// `rulesFindings` holds each layer's current size against). Best-effort: a throw costs the line,
+// never the block.
 async function rulesLine(root, session) {
   try {
     const layers = session.filter((s) => s.rel === "user-rules.md")
@@ -303,17 +305,23 @@ async function rulesLine(root, session) {
     const own = root ? path.resolve(root, "user-rules.md") : null
     if (own && !layers.some((l) => l.abs === own)) {
       const text = await sessionText(own)
-      if (text !== null) layers.push({ label: "user-rules.md", text })
+      if (text !== null) layers.push({ label: "user-rules.md", text, abs: own })
+    }
+    for (const l of layers) {
+      l.key = ruleFileKey(l.abs)
+      l.bytes = await fs.stat(l.abs).then((st) => st.size, () => 0)
     }
     let swept = null
+    let sizes = null
     try {
-      const v = JSON.parse(await fs.readFile(path.join(machineDir(), RULE_SWEEP_FILE), "utf8")).swept
-      if (typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v)) swept = v
+      const rec = JSON.parse(await fs.readFile(path.join(machineDir(), RULE_SWEEP_FILE), "utf8"))
+      if (typeof rec.swept === "string" && /^\d{4}-\d{2}-\d{2}$/.test(rec.swept)) swept = rec.swept
+      if (swept && rec.sizes && typeof rec.sizes === "object" && !Array.isArray(rec.sizes)) sizes = rec.sizes
     } catch { /* none recorded */ }
     const d = new Date()
     const p2 = (n) => String(n).padStart(2, "0")
     const today = `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}`
-    return rulesNudge(rulesFindings(layers, { today, swept })) || null
+    return rulesNudge(rulesFindings(layers, { today, swept, sizes })) || null
   } catch { return null }
 }
 
@@ -377,6 +385,12 @@ function withoutRuleSources(text) {
 const RULE_BUDGET = Object.freeze({ ruleChars: 400, fileChars: 8000, sweepDays: 30, alike: 0.4, alikeRules: 100, alikeWords: 5 });
 // Where the last rule-curator sweep is dated, under the machine tier: `{ "swept": "YYYY-MM-DD" }`.
 const RULE_SWEEP_FILE = 'notes/rule-sweep.json';
+// A rules file's key in that record's `sizes`: resolved, and on Windows `\`-separated and lower-cased,
+// as `normcase` (js/lib/paths.mjs) spells it, which the stamp's writer uses.
+const ruleFileKey = (p) => {
+  const s = path.resolve(p);
+  return process.platform === 'win32' ? s.replaceAll('/', '\\').toLowerCase() : s;
+};
 const RULE_BLOCK_RE = /^## R(\d+)[ \t]*[—–-]+[ \t]*(.*?)[ \t]*$/;
 // `parseRules`' metadata line (js/hosts/memory-files.mjs): parentheses holding a known key.
 const RULE_KEYS_RE = /^\((?:[^|]*\|)*?[ \t]*(?:scope|source|trial until)[ \t]*:.*\)[ \t]*$/i;
@@ -429,8 +443,13 @@ function jaccard(x, y) {
  * `today` and `swept` are `YYYY-MM-DD` dates, passed in so a test pins them; an empty `today`
  * checks no date, and no `swept` (no sweep recorded) is never stale, so a fresh install is not
  * told to sweep two rules. `alikeSkipped` is the rule count when it is past `alikeRules`, else 0.
+ * `sizes` is the sweep record's byte size of each file it covered (`ruleFileKey` to bytes), and a
+ * layer may carry its `key` and current `bytes`: the sweep is `recent` only while no layer grew past
+ * its recorded size and none is new since (user review, 2026-12-21), so a rule added after the sweep
+ * asks again, while the compressions it proposed, applied after it, do not. A record with no `sizes`
+ * (written by hand where no hook stamps it) is judged by its date alone.
  */
-function rulesFindings(layers, { today = '', swept = null } = {}) {
+function rulesFindings(layers, { today = '', swept = null, sizes = null } = {}) {
   const files = [];
   const over = [];
   const lapsed = [];
@@ -455,7 +474,9 @@ function rulesFindings(layers, { today = '', swept = null } = {}) {
     }
   }
   const age = today && swept ? (Date.parse(today) - Date.parse(swept)) / 86400000 : 0;
-  const recent = Boolean(today && swept) && age <= RULE_BUDGET.sweepDays;
+  const covered = !sizes || layers.every((l) => l.key === undefined
+    || (Number.isFinite(sizes[l.key]) && Number(l.bytes) <= sizes[l.key]));
+  const recent = Boolean(today && swept) && age <= RULE_BUDGET.sweepDays && covered;
   return { files, over, lapsed, alike, alikeSkipped, stale: age > RULE_BUDGET.sweepDays, recent, swept };
 }
 

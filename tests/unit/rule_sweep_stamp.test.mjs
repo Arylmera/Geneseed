@@ -28,10 +28,10 @@ test('stampRuleSweep dates only a finished rule-curator sweep', () => {
     assert.equal(stampRuleSweep('rule-curator', REPORT, null, '2026-12-22'), false);
     assert.equal(fs.existsSync(file), false, 'a refused stamp wrote the file');
     assert.equal(stampRuleSweep('rule-curator', REPORT, notes, '2026-12-22'), true);
-    assert.deepEqual(JSON.parse(fs.readFileSync(file, 'utf8')), { swept: '2026-12-22' });
+    assert.deepEqual(JSON.parse(fs.readFileSync(file, 'utf8')), { swept: '2026-12-22', sizes: {} });
     // Idempotent: a second end on the same day lands the same file.
     assert.equal(stampRuleSweep('rule-curator', REPORT, notes, '2026-12-22'), true);
-    assert.equal(fs.readFileSync(file, 'utf8'), '{"swept":"2026-12-22"}\n');
+    assert.equal(fs.readFileSync(file, 'utf8'), '{"swept":"2026-12-22","sizes":{}}\n');
   } finally { sb.cleanup(); }
 });
 
@@ -67,10 +67,21 @@ test('the learn hook stamps a finished rule-curator sweep, and nothing else', ()
     assert.equal(other.out, '');
     assert.equal(other.swept, 'null', 'another agent dated a sweep');
     const before = today();
-    const curator = stop(sb, 'rule-curator', REPORT);
+    // The tier's rules file (13 bytes) and the project's (26: the em dash is 3 bytes) exist: the
+    // stamp records each one's size.
+    const projectRules = path.join(sb.path, 'user-rules.md');
+    let tier = null;
+    const curator = stop(sb, 'rule-curator', REPORT, (env) => {
+      tier = path.join(env.XDG_CONFIG_HOME, 'geneseed');
+      fs.mkdirSync(tier, { recursive: true });
+      fs.writeFileSync(path.join(tier, 'user-rules.md'), '# User rules\n');
+      fs.writeFileSync(projectRules, '# User rules\n\n## R1 — x\n');
+    });
     assert.equal(curator.rc, 0, curator.err);
     assert.equal(curator.out, '', 'zero stdout bytes');
     assert.ok([before, today()].includes(curator.swept), `read back ${curator.swept}`);
+    const { sizes } = JSON.parse(fs.readFileSync(path.join(tier, 'notes', 'rule-sweep.json'), 'utf8'));
+    assert.deepEqual(Object.values(sizes).sort((a, b) => a - b), [13, 26], JSON.stringify(sizes));
   } finally { sb.cleanup(); }
 });
 

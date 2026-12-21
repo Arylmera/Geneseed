@@ -10,7 +10,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 import {
-  RULE_BUDGET, RULE_SWEEP_FILE, cmdContext, lastRuleSweep, ruleBlocks, ruleLikeness, rulesFindings, rulesNudge,
+  RULE_BUDGET, RULE_SWEEP_FILE, cmdContext, lastRuleSweep, localDay, ruleBlocks, ruleLikeness, rulesFindings, rulesNudge,
 } from '../../js/hosts/hooks-context.mjs';
 import { parseRules } from '../../js/hosts/memory-files.mjs';
 import { sharedPaths } from '../../js/lib/machine-dir.mjs';
@@ -178,6 +178,54 @@ test('a recent sweep silences the total and the look-alike pairs, never a lapsed
     + 'offer the user to dispatch the rule-curator agent to sweep the user rules.');
   // With no `today` nothing is dated, so nothing is recent either.
   assert.equal(rulesFindings([{ label: '', text }], { swept: '2026-12-21' }).recent, false);
+});
+
+// The silence covers the files as the sweep saw them (user review, 2026-12-21): a recent sweep keeps
+// the total and the pairs quiet while each layer is no larger than its recorded size, so the
+// compressions applied after the sweep stay quiet, and a rule added after it, or a layer the sweep
+// never saw, speaks again. A record without sizes (written by hand) is judged by its date alone.
+test('a recent sweep stays silent only while no rules file grew past it', () => {
+  const push = rule(1, 'Never push without green tests',
+    'Never push a branch while the test suite is red: run the whole suite first, push once every test passes.');
+  const again = rule(2, 'Run the suite before a push',
+    'Before you push a branch, run the whole test suite; while it is red, do not push.');
+  const text = `${push}${again}${'z'.repeat(8000)}\n`;
+  const at = (bytes, sizes, key = 'k') => rulesNudge(rulesFindings([{ label: 'shared', text, key, bytes }],
+    { today: '2026-12-21', swept: '2026-12-20', sizes }));
+  assert.equal(at(9000, { k: 9000 }), '', 'unchanged since the sweep: silent');
+  assert.equal(at(8500, { k: 9000 }), '', 'shrunk by the applied proposals: silent');
+  const grown = at(9001, { k: 9000 });
+  assert.ok(grown.includes('over 8000') && grown.includes('look alike'), `grown by one byte: ${grown}`);
+  const unseen = at(100, { other: 9000 });
+  assert.ok(unseen.includes('look alike'), `a layer the sweep never saw: ${unseen}`);
+  assert.equal(at(99999, null), '', 'no sizes recorded: the date alone');
+});
+
+// End to end through the hook's own writer and reader: the stamp records the root layer's size,
+// SessionStart stays silent; a rule appended after the sweep brings the line back.
+test('SessionStart speaks again once a rule is added after the sweep', async () => {
+  const { stampRuleSweep } = await import('../../js/hosts/spec-feedback.mjs');
+  const sb = makeSandbox('rules-grow-');
+  const d = sb.path;
+  const prev = process.env.GENESEED_ROOT;
+  process.env.GENESEED_ROOT = d;
+  const record = path.join(sharedPaths().root, RULE_SWEEP_FILE);
+  try {
+    const file = path.join(d, 'user-rules.md');
+    fs.writeFileSync(file, `# User rules\n\n${rule(1, 'Never push without green tests', 'Never push a branch while the test suite is red.')}`
+      + rule(2, 'Never push with red tests', 'Never push a branch while the test suite is red; wait.'));
+    assert.ok(stampRuleSweep('rule-curator', 'Swept: 2026-12-21', sharedPaths().notes, localDay(), [file]));
+    let [, out] = capturedOut(() => cmdContext({ root: d }));
+    assert.ok(out.includes('R1 — Never push'), `the rules did not load — the absence below is vacuous:\n${out}`);
+    assert.equal(out.includes('[rules-sweep]'), false, out);
+    fs.appendFileSync(file, rule(3, 'Never push on red tests', 'Never push a branch while the test suite is red; stop.'));
+    [, out] = capturedOut(() => cmdContext({ root: d }));
+    assert.ok(out.includes('[rules-sweep]') && out.includes('look alike'), out);
+  } finally {
+    fs.rmSync(record, { force: true });
+    if (prev === undefined) delete process.env.GENESEED_ROOT; else process.env.GENESEED_ROOT = prev;
+    sb.cleanup();
+  }
 });
 
 test('the sweep date is read from the tier, and a bad record reads as none', () => {

@@ -406,6 +406,12 @@ export function withoutRuleSources(text) {
 export const RULE_BUDGET = Object.freeze({ ruleChars: 400, fileChars: 8000, sweepDays: 30, alike: 0.4, alikeRules: 100, alikeWords: 5 });
 // Where the last rule-curator sweep is dated, under the machine tier: `{ "swept": "YYYY-MM-DD" }`.
 export const RULE_SWEEP_FILE = 'notes/rule-sweep.json';
+// A rules file's key in that record's `sizes`: resolved, and on Windows `\`-separated and lower-cased,
+// as `normcase` (js/lib/paths.mjs) spells it, which the stamp's writer uses.
+export const ruleFileKey = (p) => {
+  const s = path.resolve(p);
+  return process.platform === 'win32' ? s.replaceAll('/', '\\').toLowerCase() : s;
+};
 const RULE_BLOCK_RE = /^## R(\d+)[ \t]*[—–-]+[ \t]*(.*?)[ \t]*$/;
 // `parseRules`' metadata line (js/hosts/memory-files.mjs): parentheses holding a known key.
 const RULE_KEYS_RE = /^\((?:[^|]*\|)*?[ \t]*(?:scope|source|trial until)[ \t]*:.*\)[ \t]*$/i;
@@ -458,8 +464,13 @@ function jaccard(x, y) {
  * `today` and `swept` are `YYYY-MM-DD` dates, passed in so a test pins them; an empty `today`
  * checks no date, and no `swept` (no sweep recorded) is never stale, so a fresh install is not
  * told to sweep two rules. `alikeSkipped` is the rule count when it is past `alikeRules`, else 0.
+ * `sizes` is the sweep record's byte size of each file it covered (`ruleFileKey` to bytes), and a
+ * layer may carry its `key` and current `bytes`: the sweep is `recent` only while no layer grew past
+ * its recorded size and none is new since (user review, 2026-12-21), so a rule added after the sweep
+ * asks again, while the compressions it proposed, applied after it, do not. A record with no `sizes`
+ * (written by hand where no hook stamps it) is judged by its date alone.
  */
-export function rulesFindings(layers, { today = '', swept = null } = {}) {
+export function rulesFindings(layers, { today = '', swept = null, sizes = null } = {}) {
   const files = [];
   const over = [];
   const lapsed = [];
@@ -484,7 +495,9 @@ export function rulesFindings(layers, { today = '', swept = null } = {}) {
     }
   }
   const age = today && swept ? (Date.parse(today) - Date.parse(swept)) / 86400000 : 0;
-  const recent = Boolean(today && swept) && age <= RULE_BUDGET.sweepDays;
+  const covered = !sizes || layers.every((l) => l.key === undefined
+    || (Number.isFinite(sizes[l.key]) && Number(l.bytes) <= sizes[l.key]));
+  const recent = Boolean(today && swept) && age <= RULE_BUDGET.sweepDays && covered;
   return { files, over, lapsed, alike, alikeSkipped, stale: age > RULE_BUDGET.sweepDays, recent, swept };
 }
 
@@ -592,12 +605,21 @@ export function localDay(d = new Date()) {
   return `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}`;
 }
 
-/** The date of the last rule-curator sweep (`RULE_SWEEP_FILE`), or null: none recorded, or unreadable. */
-export function lastRuleSweep() {
+/**
+ * The last rule-curator sweep (`RULE_SWEEP_FILE`): `{ swept, sizes }`, the date or null (none recorded,
+ * unreadable, or not a date) and the byte size of each file it covered, or null for a record without.
+ */
+export function lastRuleSweepRecord() {
   try {
-    const { swept } = JSON.parse(readFileSync(path.join(sharedPaths().root, RULE_SWEEP_FILE), 'utf8'));
-    return typeof swept === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(swept) ? swept : null;
-  } catch { return null; }
+    const { swept, sizes } = JSON.parse(readFileSync(path.join(sharedPaths().root, RULE_SWEEP_FILE), 'utf8'));
+    const day = typeof swept === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(swept) ? swept : null;
+    return { swept: day, sizes: day && sizes && typeof sizes === 'object' && !Array.isArray(sizes) ? sizes : null };
+  } catch { return { swept: null, sizes: null }; }
+}
+
+/** The date of the last rule-curator sweep, or null (`lastRuleSweepRecord`). */
+export function lastRuleSweep() {
+  return lastRuleSweepRecord().swept;
 }
 
 /**
@@ -605,9 +627,11 @@ export function lastRuleSweep() {
  * from the files, not from the payload: on Claude Code an imported layer leaves the payload, and
  * its rules still count. The OpenCode context plugin's `rulesLine` is its twin.
  */
-function rulesLine(layers, today = localDay(), swept = lastRuleSweep()) {
-  const named = layers.map((s) => ({ label: s.label ? `${s.rel}, ${s.label}` : s.rel, text: s.text, loaded: s.loaded }));
-  return rulesNudge(rulesFindings(named, { today, swept })) || null;
+function rulesLine(layers, today = localDay(), { swept, sizes } = lastRuleSweepRecord()) {
+  const bytes = (abs) => { try { return statSync(abs).size; } catch { return 0; } };
+  const named = layers.map((s) => ({ label: s.label ? `${s.rel}, ${s.label}` : s.rel, text: s.text, loaded: s.loaded,
+    key: ruleFileKey(s.abs), bytes: bytes(s.abs) }));
+  return rulesNudge(rulesFindings(named, { today, swept, sizes })) || null;
 }
 
 /**

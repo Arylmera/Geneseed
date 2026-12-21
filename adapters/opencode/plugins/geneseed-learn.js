@@ -771,16 +771,32 @@ async function captureSpecFeedback(agent, report, roots, day = new Date().toISOS
   }
 }
 
+// The rules layers a session of this install reads, for the stamp's sizes: the tier's, this
+// install's (the context plugin's `harnessDir`: $GENESEED_HARNESS, else <plugin dir>/.. or
+// <plugin dir>/../..; a size for a file that is no layer costs nothing), and the project root's.
+const ruleLayerFiles = (root) => [path.join(machineDir(), "user-rules.md"),
+  process.env.GENESEED_HARNESS ? path.join(process.env.GENESEED_HARNESS, "user-rules.md") : null,
+  path.resolve(PLUGIN_DIR, "..", "user-rules.md"), path.resolve(PLUGIN_DIR, "..", "..", "user-rules.md"),
+  root ? path.join(root, "user-rules.md") : null]
+
 // The rule-curator sweep stamp: a hand twin of js/hosts/spec-feedback.mjs `stampRuleSweep`, which
 // says why (async here, and called when a child session named `rule-curator` goes idle, on V1 and V2).
-// Writes `{ "swept": <local today> }` into `<machine notes>/rule-sweep.json` only for a report that
-// carries its `Swept: YYYY-MM-DD` line. Never throws; returns whether it wrote.
-async function stampRuleSweep(agent, report, machineNotes, now = new Date()) {
+// Writes `{ "swept": <local today>, "sizes": { <file>: <bytes> } }` into `<machine notes>/rule-sweep.json`
+// only for a report that carries its `Swept: YYYY-MM-DD` line; `sizes` keys each of `files` that
+// exists as the hook's `normcase(path.resolve())` does. Never throws; returns whether it wrote.
+async function stampRuleSweep(agent, report, machineNotes, now = new Date(), files = []) {
   try {
     if (agent !== "rule-curator" || !machineNotes || !/^Swept:[ \t]*\d{4}-\d{2}-\d{2}[ \t]*$/m.test(report || "")) return false
     const day = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`
+    const sizes = {}
+    for (const file of files) {
+      if (!file) continue
+      const r = path.resolve(file)
+      const key = process.platform === "win32" ? r.replaceAll("/", "\\").toLowerCase() : r
+      try { sizes[key] = (await fs.stat(file)).size } catch { /* absent: not covered */ }
+    }
     await fs.mkdir(machineNotes, { recursive: true })
-    await fs.writeFile(path.join(machineNotes, "rule-sweep.json"), `${JSON.stringify({ swept: day })}\n`)
+    await fs.writeFile(path.join(machineNotes, "rule-sweep.json"), `${JSON.stringify({ swept: day, sizes })}\n`)
     return true
   } catch { return false }
 }
@@ -1577,7 +1593,7 @@ export const GeneseedLearn = async (ctx) => {
         messages = await fetchMessages()
         await captureSpecFeedback(agentName, finalAssistantText(messages), await notesRootsOf(PLUGIN_DIR, root), undefined, SKILLS_DIR)
         await recordAgentRun(sid, agentName, messages, undefined, [ctx?.directory, ctx?.worktree])
-        await stampRuleSweep(agentName, finalAssistantText(messages), path.join(machineDir(), "notes"))
+        await stampRuleSweep(agentName, finalAssistantText(messages), path.join(machineDir(), "notes"), undefined, ruleLayerFiles(root))
       }
 
       const memDir = await resolveMemoryDir()
@@ -1778,7 +1794,7 @@ async function setupV2(ctx) {
         messages = await ctx.session.context({ sessionID: sid })
         await captureSpecFeedback(agentName, finalAssistantText(messages), await notesRootsOf(PLUGIN_DIR, root), undefined, SKILLS_DIR)
         await recordAgentRun(sid, agentName, messages, undefined, [ctx?.location?.directory, ctx?.location?.project?.directory])
-        await stampRuleSweep(agentName, finalAssistantText(messages), path.join(machineDir(), "notes"))
+        await stampRuleSweep(agentName, finalAssistantText(messages), path.join(machineDir(), "notes"), undefined, ruleLayerFiles(root))
       }
 
       const memDir = await resolveMemoryDir()
