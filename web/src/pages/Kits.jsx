@@ -325,9 +325,9 @@ function KitMatrix({ kits, installs, stage }) {
 }
 
 // The page's one primary action: ONE click and ONE confirm rebuild every staged install. The
-// server runs one job at a time, so the hook queues them and sends each once the one before
-// it ended and its refetch landed (hooks/useKitStaging.js); the bar shows how far the queue
-// is. A failed rebuild stops the queue, and the installs after it stay staged. Discard drops
+// server runs one job at a time, so the App-level store queues them and sends each once the
+// one before it ended and its refetch landed, whatever page is shown (hooks/useStaging.jsx);
+// the bar shows how far the queue is. A failed rebuild stops the queue, and the installs after it stay staged. Discard drops
 // every staged install, never one the queue holds.
 function StagedBar({ installs, stage }) {
   const dirtyOf = (r) => {

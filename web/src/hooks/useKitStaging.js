@@ -1,6 +1,6 @@
-import { useEffect, useRef } from 'react'
+import { useEffect } from 'react'
 import { useConfirm } from './useConfirm.jsx'
-import { UNSEEN, sortedKey, useStaging } from './useStaging.jsx'
+import { kitsLocked, kitsOf, sortedKey, useStaging } from './useStaging.jsx'
 import { installTag } from '../lib/hosts.js'
 
 // The kits payload's rows, on the Kits page and a kit's own page: toggling a kit only
@@ -15,19 +15,16 @@ import { installTag } from '../lib/hosts.js'
 // finish bumps dataRev.
 //
 // applyAll() is the Kits page's one click for every staged install: ONE confirm, then a queue
-// (held in the store, so it survives a page change) that this hook drives. The server runs one
-// job at a time and answers a second with 409, so the next rebuild goes only once the one
-// before it ended done AND a refetch landed (a new `data` payload). A failed or refused rebuild
-// stops the queue; the installs after it keep their staging. The driver runs wherever this hook
-// is mounted (the Kits page, a kit's page): away from both, the queue waits after the running
-// job and goes on when one is opened again.
-export const kitsOf = (row) => row.kits || []
-export const kitsLocked = (row) => !row.editable || row.state === 'unreadable'
+// that the App-level store holds and drives (hooks/useStaging.jsx), so it keeps going whatever
+// page is shown. The server runs one job at a time and answers a second with 409, so the next
+// rebuild goes only once the one before it ended done AND the store's refetch of the kits
+// landed. A failed or refused rebuild stops the queue; the installs after it keep their staging.
+export { kitsLocked, kitsOf }
 
 // `data` only feeds the prune below: each row carries its own kits.
 export function useKitStaging(data, onAction) {
   const confirm = useConfirm()
-  const store = useStaging()
+  const store = useStaging(onAction)
   // The staged entry, only while it was staged against the kits the row has now.
   const live = (row) => {
     const e = store.get('kits', row.id)
@@ -88,43 +85,16 @@ export function useKitStaging(data, onAction) {
           list.map((r) => `${installTag(r)} with kits: ${kitList(r)}`).join('; ') +
           `. ${MSG_TAIL} A failed rebuild stops the rest, which stay staged.`
     if (!(await confirm(msg, { confirmLabel: 'Rebuild' }))) return
-    store.enqueue(list.map((r) => ({ key: r.id, host: r.host, path: r.path, kits: [...setOf(r)] })))
+    store.enqueue(
+      list.map((r) => ({
+        key: r.id,
+        host: r.host,
+        path: r.path,
+        kits: [...setOf(r)],
+        base: sortedKey(kitsOf(r)),
+      })),
+    )
   }
-
-  // The queue's driver. `sentFor` holds the queue state a head was sent for, so a re-render
-  // before the store's 'sent' lands (or a doubled effect) cannot send it twice.
-  const sentFor = useRef(null)
-  const { busy, queueSent, queueSeen, queueSkip, queueStop, startApply, fail } = store
-  useEffect(() => {
-    if (!queue || queue.phase === 'sent' || busy) return
-    if (queue.phase === 'settled') {
-      // First look since the head before ended: remember the payload in hand (null while a
-      // fresh mount loads), then wait for another one — the refetch that rebuild triggered.
-      if (queue.seen === UNSEEN) {
-        queueSeen(data)
-        return
-      }
-      if (!data || data === queue.seen) return
-    }
-    if (!data?.installs || sentFor.current === queue) return
-    const head = queue.items[0]
-    const row = data.installs.find((r) => r.id === head.key)
-    const e = row && store.get('kits', head.key)
-    // Discarded, or the install moved under it: nothing confirmed is left to send.
-    if (!e || e.base !== sortedKey(kitsOf(row)) || kitsLocked(row)) {
-      queueSkip()
-      return
-    }
-    sentFor.current = queue
-    queueSent()
-    Promise.resolve(
-      onAction('install', { host: head.host, path: head.path, kits: head.kits }),
-    ).then((job) => {
-      if (job) return startApply('kits', head.key)
-      fail('kits', head.key)
-      queueStop()
-    })
-  })
 
   const queueing = !!queue
   // Any job in flight, or a queue between two jobs: Apply waits (the server runs one at a

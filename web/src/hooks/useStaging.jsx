@@ -1,4 +1,5 @@
-import React, { createContext, useCallback, useContext, useEffect, useState } from 'react'
+import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react'
+import { api } from '../api/index.js'
 
 // What the switches have STAGED but not applied — kit sets per install, doctrine rules per
 // install, excluded skills per install (the Library chips) — held ONCE for the whole console.
@@ -21,22 +22,27 @@ import React, { createContext, useCallback, useContext, useEffect, useState } fr
 // flash back before the refetch lands), anything else marks it failed and keeps the value.
 //
 // `queue` is the Kits page's "apply every staged install" run, held here so it survives a page
-// change: { items, total, phase, seen }. `items` are the rebuilds still to send, head first, each
-// with the payload the user confirmed (key, host, path, kits). `phase` is 'start' (send the head),
-// 'sent' (the head's job is out; its `finish` settles it) or 'settled' (the head before it ended
-// done; wait for a refetch first). The settle below shifts a done head off and stops the whole
-// queue on any other end, so a failure leaves the installs after it staged, untouched. The store
-// only records; the kit hook drives it (useKitStaging), since only a page holds the job runner
-// and the kits payload a refetch lands in. `seen` is the payload that hook saw at the settle:
-// the next head goes once a different one arrives.
+// change: { items, total, phase }. `items` are the rebuilds still to send, head first, each with
+// the payload the user confirmed (key, host, path, kits) and the `base` (the install's kits) it
+// was confirmed against. `phase` is 'start' (send the head), 'sent' (the head's job is out; its
+// `finish` settles it) or 'settled' (the head before it ended done). The settle below shifts a
+// done head off and stops the whole queue on any other end, so a failure leaves the installs
+// after it staged, untouched.
+//
+// The store DRIVES the queue too, with the job runner App hands the provider (`onAction`), so it
+// keeps going whatever page is shown. After a settle it refetches the kits itself (no page may
+// be mounted to do it), and sends the head only if that install still has the kits the head was
+// confirmed against: one that moved (the CLI, another tab) is skipped, never rebuilt from a stale
+// set. A refused job, or a refetch that fails, stops the queue.
 const StagingContext = createContext(null)
 
-// A queue's `seen` before the kit hook has looked: distinct from null, the payload while loading.
-export const UNSEEN = Symbol('unseen')
+// The kits payload's row helpers, here because the queue's driver needs them too.
+export const kitsOf = (row) => row.kits || []
+export const kitsLocked = (row) => !row.editable || row.state === 'unreadable'
 export const sortedKey = (v) => [...v].sort().join(',')
 const dirtyIn = (m) => [...m.values()].some((e) => !e.applied && sortedKey(e.value) !== e.base)
 
-function useStore(activeId, finish) {
+function useStore(activeId, finish, onAction) {
   const [maps, setMaps] = useState(() => ({ kits: new Map(), rules: new Map(), skills: new Map() }))
   const [applying, setApplying] = useState(null) // { kind, key } | null
   const [queue, setQueue] = useState(null) // see the header; null when no queue runs
@@ -60,7 +66,7 @@ function useStore(activeId, finish) {
         const rest = queue.items.slice(1)
         setQueue(
           finish.status === 'done' && rest.length
-            ? { ...queue, items: rest, phase: 'settled', seen: UNSEEN }
+            ? { ...queue, items: rest, phase: 'settled' }
             : null,
         )
       }
@@ -135,15 +141,46 @@ function useStore(activeId, finish) {
   // The queue's writers. Each is a no-op once the queue is gone (stopped, or a new one replaced
   // it), so a late answer from a job runner cannot revive it.
   const enqueue = (items) =>
-    setQueue(items.length ? { items, total: items.length, phase: 'start', seen: UNSEEN } : null)
-  const queueSent = () => setQueue((q) => (q ? { ...q, phase: 'sent' } : q))
-  const queueSeen = (data) => setQueue((q) => (q ? { ...q, seen: data } : q))
-  // The head can no longer go (its staging is gone): the next one goes in its place.
-  const queueSkip = () =>
-    setQueue((q) =>
-      q && q.items.length > 1 ? { ...q, items: q.items.slice(1), phase: 'start' } : null,
-    )
+    setQueue(items.length ? { items, total: items.length, phase: 'start' } : null)
   const queueStop = () => setQueue(null)
+
+  // The driver. `sentFor` holds the queue state a head was taken for, so a re-render while the
+  // refetch or the runner is out (or a doubled effect) cannot send it twice; each step below
+  // acts only while the queue is still that state, so a stop or a new queue wins.
+  const sentFor = useRef(null)
+  useEffect(() => {
+    if (!queue || queue.phase === 'sent' || activeId || !onAction) return
+    if (sentFor.current === queue) return
+    const taken = queue
+    sentFor.current = taken
+    const head = taken.items[0]
+    const still = (fn) => setQueue((q) => (q === taken ? fn(q) : q))
+    // 'start' goes at once: the user just confirmed this set against the kits on screen.
+    const fresh = taken.phase === 'settled' ? api.kits() : Promise.resolve(null)
+    fresh
+      .then((data) => {
+        if (data) {
+          const row = (data.installs || []).find((r) => r.id === head.key)
+          if (!row || kitsLocked(row) || sortedKey(kitsOf(row)) !== head.base) {
+            // Gone, locked, or moved under it: the next one goes in its place, on this payload.
+            still((q) =>
+              q.items.length > 1 ? { ...q, items: q.items.slice(1), phase: 'start' } : null,
+            )
+            return
+          }
+        }
+        const sent = { ...taken, phase: 'sent' }
+        still(() => sent)
+        return Promise.resolve(
+          onAction('install', { host: head.host, path: head.path, kits: head.kits }),
+        ).then((job) => {
+          if (job) return startApply('kits', head.key)
+          fail('kits', head.key)
+          setQueue((q) => (q === sent ? null : q))
+        })
+      })
+      .catch(() => still(() => null))
+  })
   return {
     get,
     put,
@@ -155,21 +192,20 @@ function useStore(activeId, finish) {
     busy: !!activeId,
     queue,
     enqueue,
-    queueSent,
-    queueSeen,
-    queueSkip,
     queueStop,
   }
 }
 
-export function StagingProvider({ activeId, finish, children }) {
-  const store = useStore(activeId, finish)
+// `onAction` is App's job runner: the queue sends its rebuilds through it from here.
+export function StagingProvider({ activeId, finish, onAction, children }) {
+  const store = useStore(activeId, finish, onAction)
   return <StagingContext.Provider value={store}>{children}</StagingContext.Provider>
 }
 
 // A page mounted without the provider (its own tests) keeps a store of its own, so the hooks
-// behave the same; called unconditionally to keep the hook count fixed.
-export function useStaging() {
-  const local = useStore(null, null)
+// behave the same; called unconditionally to keep the hook count fixed. `onAction` runs that
+// local store's queue; under the provider, App's runner does.
+export function useStaging(onAction) {
+  const local = useStore(null, null, onAction)
   return useContext(StagingContext) || local
 }
