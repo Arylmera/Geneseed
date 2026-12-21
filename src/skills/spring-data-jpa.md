@@ -2,7 +2,7 @@
 
 > {{DESC_SPRING_DATA_JPA}}
 
-{{CREDIT:piomin-spring-boot:skills/jpa-patterns/SKILL.md}}
+{{CREDIT:piomin-spring-boot:skills/jpa-patterns}}
 
 {{CREDIT:piomin-spring-boot:skills/spring-boot/references/data.md}}
 

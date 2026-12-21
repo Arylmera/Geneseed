@@ -1,6 +1,6 @@
 # {{SKILL}}: spring-data-jpa — outbox, saga, CQRS
 
-{{CREDIT:piomin-spring-boot:skills/design-patterns/SKILL.md}}
+{{CREDIT:piomin-spring-boot-frozen:skills/design-patterns/SKILL.md}}
 
 Use when a write must also publish an event, a business process spans services, or reads and writes need separate models. If a plain `@Transactional` method does the job, do not add these.
 

@@ -2,7 +2,7 @@
 
 {{CREDIT:piomin-spring-boot:skills/spring-boot/references/cloud.md}}
 
-Configuration, outbound clients, resilience, observability and packaging for a service that runs on Kubernetes or similar. Spring Cloud components (Config, Eureka, Gateway, LoadBalancer) ship in a release train tied to a Boot line: pick the train from the Spring Cloud supported-versions table, never mix trains. On Kubernetes, native service discovery and ConfigMaps often replace Eureka and Config Server; reach for those only when the platform lacks them.
+Configuration, outbound clients, resilience, observability and packaging for a service that runs on Kubernetes or similar. Spring Cloud components (Config, Eureka, Gateway, LoadBalancer) ship in a release train tied to a Boot line: pick the train from the Spring Cloud supported-versions table, never mix trains. Boot 4.2 takes 2026.0.x, Boot 4.0 and 4.1 take 2025.1.x. On Kubernetes, native service discovery and ConfigMaps often replace Eureka and Config Server; reach for those only when the platform lacks them.
 
 ## Config and secrets
 ```yaml

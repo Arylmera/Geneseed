@@ -44,7 +44,7 @@ Removed or renamed in Boot 4 (do not write them): `@MockBean` and `@SpyBean`, `C
 | `@DynamicPropertySource` for container URLs | `@ServiceConnection` on the container |
 | MockMvc status assertions via Hamcrest | `MockMvcTester` (AssertJ) or `RestTestClient` with `@AutoConfigureRestTestClient` |
 | OpenFeign for declarative clients | `@HttpExchange` interfaces, registered with `@ImportHttpServices` |
-| Zipkin-only tracing setup | `spring-boot-starter-opentelemetry`, `management.opentelemetry.tracing.export.otlp.*` |
+| Zipkin-only tracing setup | `spring-boot-starter-opentelemetry`, `management.opentelemetry.tracing.export.otlp.*`. Boot 4.2 removes the OpenTelemetry-to-Zipkin auto-configuration: send OTLP, or use Brave when the backend needs the Zipkin format |
 | Starters assumed to pull everything | Boot 4 starters are modular; add the matching starter or test starter (`spring-boot-starter-<technology>-test`) for each technology, and read the migration guide when a class vanishes |
 | `spring-boot-starter-web`, `-aop`, `-oauth2-*`; `flyway-core` or `liquibase-core` alone | `spring-boot-starter-webmvc`, `-aspectj`, `-security-oauth2-*`; `spring-boot-starter-flyway`, `-liquibase`. The old web and OAuth2 names are deprecated |
 

@@ -439,9 +439,9 @@ test('GET /api/kits carries rules, budget, banned list and resolved credits per 
     ['@MockBean', '@SpyBean', 'javax.persistence', 'ClientHttpRequestFactories', 'Spring Security 6']);
   assert.deepEqual(k.credits, [{
     key: 'piomin-spring-boot', repo: 'piomin/claude-ai-spring-boot', author: 'Piotr Mińkowski',
-    license: 'Apache-2.0', commit: '1e8c9f601331ca0e1e3d8104510cc36bac8dbd35',
+    license: 'Apache-2.0', commit: '259af588762e843d2a026a8047485010ee321ab9',
     compareUrl: 'https://github.com/piomin/claude-ai-spring-boot/compare/'
-      + '1e8c9f601331ca0e1e3d8104510cc36bac8dbd35...HEAD' }]);
+      + '259af588762e843d2a026a8047485010ee321ab9...HEAD' }]);
   const r = apiKits(neutral()).kits.find((x) => x.name === 'react');
   assert.equal(r.rulesWordBudget, 300);
   assert.deepEqual(r.banned,
