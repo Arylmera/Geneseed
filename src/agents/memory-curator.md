@@ -43,7 +43,8 @@
    of the rule {{SKILL}}), or *retire* (wrong, superseded, re-derivable by a fresh read, or
    general knowledge the docs hold); in doubt between keep and retire, keep and date it. Show
    the topic's plan, then apply it with consent ({{LAW:deletion-is-deliberate}}). To retire is to
-   archive into `{{PATH_MEMORY}}/archive/`, never to delete.
+   archive into `{{PATH_MEMORY}}/archive/`, never to delete; deleting a file from `archive/` is a
+   further act that needs its own consent (step 6).
    When you rewrite a fact, bring it to the convention's *Writing a fact* bar: durable,
    general, lean. A fact that is only task residue is archived, not rewritten. Move the
    old version into `archive/` before you overwrite it, so every rewrite can be undone. A
