@@ -33,11 +33,8 @@ verification that lies intermittently, and it corrodes trust in the whole suite
 the no-network rule — but isolate them, name them as such, and keep them out of the
 deterministic unit layer.
 <!-- LEAN:else -->
-Assert on observable behaviour — inputs, outputs, effects a caller can see — not on private
-internals a correct refactoring will change. Make tests deterministic: pin the clock, seed
-randomness, fix ordering, stub the network and shared state. Genuine end-to-end tests are
-exempt from the no-network rule — isolate them, name them as such, and keep them out of the
-deterministic unit layer ({{LAW:verify-before-asserting}}).
+Assert on behaviour a caller can see, not on internals. Keep tests deterministic: pinned clock,
+seeded randomness, no network or shared state; an end-to-end test is isolated and named as one ({{LAW:verify-before-asserting}}).
 <!-- LEAN:end -->
 
 ### {{DOCTRINE:cover-and-verify}} Cover and Verify
@@ -82,11 +79,8 @@ in two directions, the gate must be able to fail in both, or it is satisfied by 
 Where {{DOCTRINE:cover-and-verify}} has you write the test, this governs whether the test is
 worth trusting ({{DOCTRINE:honest-tests}}).
 <!-- LEAN:else -->
-Prove the gate: perturb what it guards and require red. If it does not redden, suspect the
-fixture: an impoverished one leaves branches unreachable, assertions vacuous. Two
-implementations agreeing is silent about what both get wrong; run the gate in a second
-environment. A gate must never hold its own copy of what it measures: read the reference
-when checking. A two-direction rule needs a gate that can fail both ways.
+Perturb what a gate guards and require red; if it stays green, suspect the fixture first. A gate
+reads its reference when checking, never its own copy; a two-direction rule needs a gate that fails both ways.
 <!-- LEAN:end -->
 
 ### {{DOCTRINE:external-gate}} External Gate

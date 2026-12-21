@@ -46,6 +46,9 @@ verifiers (`scripts/verify-*.py`) in prose; those are not shipped either.
 
 Each one removes a dependency on a dropped file. Re-apply them on update.
 
+- `SKILL.md`, after the opening line: a "Geneseed rules" paragraph (offline output with system
+  fonts, a requested output format this skill does not write goes to its own tool, draw only what the source says, change in
+  place). It was the Visuals kit's always-on text before it moved into the skills it governs.
 - `SKILL.md` §6: the icon bullet no longer links the `assets/icons.html` gallery; rule 6 no longer
   tells the agent to run the geometry verifier.
 - `SKILL.md` §9: the geometry-verifier and motion-verifier runs are cut; the `self_check.py` item

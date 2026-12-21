@@ -30,6 +30,7 @@ harness was not read.
 
 > {{LOADED_SIGIL}}
 
+<!-- LEAN:begin -->
 **Session start.** The harness hook injects your session files (any still at its seed is
 skipped) and the `eager` entries of `context.json`. If no `=== SESSION FILES ===` or
 `=== PROJECT CONTEXT ===` block is in your context, read them yourself first:
@@ -37,6 +38,11 @@ skipped) and the `eager` entries of `context.json`. If no `=== SESSION FILES ===
 A `=== SESSION FILES — none to inject` line means the hook ran and found nothing: skip
 these reads. A dispatched agent (a sub-agent or a worker) skips them too.
 If the block marks a file as cut, or leaves one out, read that file yourself.
+<!-- LEAN:else -->
+**Session start.** With no `=== SESSION FILES` and no `=== PROJECT CONTEXT` line in your context, the hook did not
+run: read `{{PATH_RULES}}`{{TIER_DEF}}, `{{ROOT_PROFILE}}`, `{{ROOT_MEMORY}}/MEMORY.md`, §6's index, §8's wiki file and
+`{{AT_HARNESS}}context.json` yourself. A dispatched agent skips them; a file the hook marks as truncated or leaves out, read it yourself.
+<!-- LEAN:end -->
 
 **Response voice.** {{VOICE}} It sets tone and vocabulary only: the section layout, rule
 numbers, file paths and folder names stay plain English. The voice never overrides clarity,
@@ -156,8 +162,11 @@ Active packs: {{DOCTRINES_LIST}}{{EXCLUDED_RULES_LINE}}{{GATE_LINES}}
 
 *{{EPI_AGENTS}}*
 
+<!-- LEAN:begin -->
 {{INTRO_AGENTS}} Specs live in [`{{DIR_AGENTS}}/`]({{DIR_AGENTS}}/).
 
+<!-- LEAN:else -->
+<!-- LEAN:end -->
 <!-- CATALOG:begin agents -->
 | {{AGENT}} | Use it when… |
 | --- | --- |
@@ -176,8 +185,7 @@ Active packs: {{DOCTRINES_LIST}}{{EXCLUDED_RULES_LINE}}{{GATE_LINES}}
 | [steward]({{DIR_AGENTS}}/steward.md) | a review or debate needs the long-term architecture, debt, and maintainability defended |
 | [user-advocate]({{DIR_AGENTS}}/user-advocate.md) | a review or debate needs the voice of whoever consumes the outcome |
 <!-- CATALOG:else -->
-Your host's tool inventory lists every {{AGENT}} it can dispatch. Read a spec before dispatching one whose output
-contract you do not already know.
+Read an {{AGENT}}'s spec in [`{{DIR_AGENTS}}/`]({{DIR_AGENTS}}/) before dispatching one whose output contract you do not know.
 <!-- CATALOG:end -->
 
 **Rule of delegation:** read-only investigation can be dispatched freely; any
@@ -207,8 +215,11 @@ multi-part goal goes through the [parallel-agents {{SKILL}}]({{DIR_SKILLS}}/para
 
 *{{EPI_SKILLS}}*
 
+<!-- LEAN:begin -->
 {{INTRO_SKILLS}} Specs live in [`{{DIR_SKILLS}}/`]({{DIR_SKILLS}}/).
 
+<!-- LEAN:else -->
+<!-- LEAN:end -->
 <!-- CATALOG:begin skills -->
 | {{SKILL}} | Trigger |
 | --- | --- |
@@ -259,8 +270,7 @@ its domain comes up:
 - [explain-changes]({{DIR_SKILLS}}/explain-changes/SKILL.md) — offline HTML walkthrough
   of a diff: intent, risks, side-by-side git diff.
 <!-- CATALOG:else -->
-Your host lists every {{SKILL}} it can invoke, with its trigger; that list is the catalogue,
-as is its {{AGENT}} list (§3) where it gives one.
+Your host lists every {{SKILL}} with its trigger: that list is the catalogue. Specs: [`{{DIR_SKILLS}}/`]({{DIR_SKILLS}}/).
 <!-- CATALOG:end -->
 {{EXCLUDED_SKILLS_LINE}}{{KITS_LINE}}{{SHARED_TIER_LINE}}{{CONTEXT_WINDOW_LINE}}{{TIERS_LINE}}{{LEARN_LINE}}
 <!-- LEAN:begin -->
@@ -331,13 +341,8 @@ holds your working artifacts. The one fixed law: `{{DIR_NOTEBOOK}}/` is **person
 git-ignored** — never committed or shared, and the `.gitignore` that guarantees
 it is not yours to lift.
 <!-- LEAN:else -->
-Your own working space, [`{{DIR_NOTEBOOK}}/`]({{DIR_NOTEBOOK}}/): any file you make
-for your own benefit — scratch code, drafts, datasets, experiments — goes here, never
-in the host tree, in whatever format serves; its index `NOTEBOOK.md` is a session
-file. A note that hardens into a durable fact goes to {{MEMORY}} (§5).
-The charter [`{{DIR_NOTEBOOK}}/README.md`]({{DIR_NOTEBOOK}}/README.md) is yours to
-rewrite; the one fixed law is that the folder is **personal and git-ignored**, and
-that `.gitignore` is not yours to lift.
+Files you make for your own benefit (scratch code, drafts, experiments) go in [`{{DIR_NOTEBOOK}}/`]({{DIR_NOTEBOOK}}/), indexed by `NOTEBOOK.md`,
+never in the host tree; a hardened fact goes to {{MEMORY}} (§5). It is **personal and git-ignored**; its `.gitignore` is not yours to lift.
 <!-- LEAN:end -->
 
 ---
@@ -366,10 +371,7 @@ And it receives only the **deliverables** of the task. Your own working files �
 scratch scripts, analysis dumps, drafts, experiments — are made in the
 {{NOTEBOOK}} (§6), never here.
 <!-- LEAN:else -->
-{{INTRO_WORKSPACE}} Whatever sits beside the harness files — notes, data, configs,
-prior work — is knowledge to read and learn from, not scaffolding to reorganise. You
-do not own the folder: files you did not create are not yours to move or delete unless
-the task requires it ({{LAW:deletion-is-deliberate}}), and a file is verified before it is treated as disposable ({{LAW:verify-before-asserting}}).
+What sits beside the harness is knowledge to read, not to reorganise: files you did not create are not yours to move or delete unless the task requires it ({{LAW:deletion-is-deliberate}}).
 <!-- LEAN:end -->
 
 ---
@@ -406,13 +408,8 @@ durable fact worth sharing across projects goes here via the
 [wiki]({{DIR_SKILLS}}/wiki.md) {{SKILL}}; one that matters only to you stays in
 {{MEMORY}} (§5).
 <!-- LEAN:else -->
-{{INTRO_WIKI}} Declared in `{{ROOT_WIKI}}`, a session file (or at
-`$GENESEED_WIKI`; an empty `wikis` list means dormant) — honour each wiki: load `entries` by `load` mode as in `context.json` (§9), read
-`conventions` before your first write there, drop an unplaceable note in `inbox`,
-never write inside `protected`. It is the user's: wikilinks over bare paths, every
-new note linked in. Cross-project facts go here via the
-[wiki]({{DIR_SKILLS}}/wiki.md) {{SKILL}}; facts that matter only to you stay in
-{{MEMORY}} (§5).
+Each wiki in `{{ROOT_WIKI}}` (or `$GENESEED_WIKI`): load `entries` by `load` mode, read `conventions` before
+your first write, file an unplaceable note in `inbox`, never write in `protected`, link each new note in with wikilinks; the [wiki]({{DIR_SKILLS}}/wiki.md) {{SKILL}} carries the rest.
 <!-- LEAN:end -->
 
 ---
@@ -440,14 +437,9 @@ comment carries its schema and setup notes.
 **Reviewing code** — with any review command, built-in or not — first apply the nearest
 `REVIEW.md` above each changed file. It overrides the review defaults, never a {{LAW}}.
 <!-- LEAN:else -->
-The repo's own
-(`context.json` or `.harness/context.json` at its root), else `{{AT_HARNESS}}context.json`,
-is how the project hands you its own knowledge (load it as the readiness sigil says); the hook injects its `eager` entries
-(**Session start**). `"eager"` entries are read now and are
-**project law for this repo, as binding as this file**; `"lazy"` entries only when
-the task needs them ({{DOCTRINE:context-economy}}). Schema and setup notes are in the file's
-own comment. Reviewing code (any review command): first apply the nearest `REVIEW.md`
-above each changed file — it overrides review defaults, never a {{LAW}}.
+The repo's `context.json` (or `.harness/context.json`), else `{{AT_HARNESS}}context.json`: its `"eager"` entries
+are **project law for this repo, as binding as this file**; `"lazy"` ones only when the task needs them ({{DOCTRINE:context-economy}}).
+Any review command first applies the nearest `REVIEW.md` above each changed file; it never overrides a {{LAW}}.
 <!-- LEAN:end -->
 
 ---
