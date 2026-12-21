@@ -2,7 +2,7 @@
 
 > {{DESC_WIKI}}
 
-{{CREDIT:mattpocock-skills:skills/in-progress/chief-of-staff/SKILL.md}}
+{{CREDIT:mattpocock-skills:skills/in-progress/ea/SKILL.md}}
 
 **Trigger:** a task needs the user's machine-wide knowledge base, or has produced a
 durable cross-project fact worth writing back. The knowledge base is declared in

@@ -8,7 +8,7 @@ React-specific review only. Generic correctness, naming and structure belong to 
 
 <!-- tier: strong -->
 ## When to dispatch
-- A change touches `.tsx` / `.jsx` files, hooks or React tests and needs a framework-aware pass.
+- A change touches `.tsx` / `.jsx` files, `.ts` / `.js` files that import React, hooks or React tests and needs a framework-aware pass.
 
 ## When NOT to dispatch
 - No React code in the diff, or a generic review — use [reviewer](reviewer.md).

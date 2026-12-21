@@ -25,15 +25,21 @@ the design is skipped.
    reasonable form — do not manufacture ambiguity from a fair ask. If goal, scope and
    success criteria are already unambiguous, restate them in one line (naming any
    platform or language choice, and any constraint, conflict or cheaper path you found),
-   get it confirmed — a handed-in spec is often incomplete — and go to step 4. Otherwise
+   get it confirmed — a handed-in spec is often incomplete — and go to step 4. A *Quick*
+   change that fits whole in that message, with every fact looked up in step 1: show all its
+   exact lines instead, say why, and get an explicit yes. The yes covers those lines only: make
+   them, with no ledger and no spec. Never take this path for a public interface, a deletion, a
+   migration, security or user data. Otherwise
    ask ONE numbered round of every question answerable now, each with your recommended
    answer so "yes" accepts it; dependent questions wait a round. Drive at *why* (the
    outcome wanted), *scope* (in and out), *done* (how success is judged) and which build
-   choices (platform, language, key libraries) the user wants to own. Existing work
+   choices (platform, language, key libraries) the user wants to own. When the
+   request and the project make a *why* plain, do not ask it: state it as your reading
+   ("I think…") for the user to correct, and put it in the ledger. Existing work
    decides by default ({{DOCTRINE:respect-conventions}}); a choice you take goes in the
-   ledger as **your call**, never as agreed. Stop when each is unambiguous. Facts are
-   yours to find (read the code, dispatch a subagent), and so are process calls (where
-   the spec goes, writing it up): make them and say so. A pending lookup holds back only
+   ledger as **your call**, never as agreed. Stop when each is unambiguous and every fact
+   they rest on is looked up. Facts are yours to find (read the code, dispatch a subagent),
+   and so are process calls (where the spec goes, writing it up): make them and say so. A pending lookup holds back only
    the questions that depend on it. A decision someone else owns gets a drafted
    `questionnaire-<slug>.md` for them — ask the user only who and what they need back.
    Most important first (async gets one pass), one idea per question with an empty
@@ -59,7 +65,7 @@ the design is skipped.
    this step.
 5. **Write the spec.** One file the next session can find — `SPEC.md` beside the work,
    or the project's own spec home (e.g. `docs/specs/`). In a worktree, commit the spec on
-   the worktree's branch; where the spec home is git-ignored, use another tracked home, and
+   the worktree's branch, by path, so nothing already staged goes with it; where the spec home is git-ignored, use another tracked home, and
    say where. The spec holds the goal in one line, the
    confirmed decision ledger, then — when there is a design — the approaches weighed
    (trade-offs, the pick and why) and the design. Then run the builder
@@ -67,7 +73,8 @@ the design is skipped.
 6. **Exit — route, don't build.** Hand the spec to the {{SKILL}} the work now needs:
    [plan](plan.md) for a multi-step build whose route is known (sliced if too big for a
    session), [wayfinder](wayfinder.md) only when the route itself is still in the fog,
-   [debug](debug.md) for a defect. Write no implementation code before that handoff.
+   [debug](debug.md) for a defect. Write no implementation code before that handoff;
+   only the lines shown and approved in step 2 skip it.
    A "go" on the ledger approves the ledger, not the build.
 
 ## Done when
@@ -75,6 +82,6 @@ the design is skipped.
   the ask was a design, an approved design that passed the builder check — sits in one
   spec file (or, for a small change, in the confirmed chat ledger), and the work has
   been handed to the next {{SKILL}} with no code written beforehand — or, sized quick,
-  the brainstorm was exited to do the work.
+  the brainstorm was exited to do the work, or the change shown whole was approved and made.
 
 <!-- INCLUDE: skills/_self-improvement.md -->

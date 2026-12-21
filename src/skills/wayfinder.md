@@ -28,7 +28,8 @@ the destination can be named but the route to it cannot; the user says
    placeholder `#n` auto-links an unrelated issue. Each ticket carries one type, as a
    `wayfinder:<type>` label (or a `Type:` line), which names how it resolves:
    - **research** (agent alone) — a fact the decision waits on, from docs, an API or
-     the web: a subagent runs the [research {{SKILL}}](research.md). Fire every research
+     the web: a subagent runs the [research {{SKILL}}](research.md). A research
+     ticket blocks the grilling ticket, if any, that discusses its findings. Fire every research
      ticket in parallel as soon as the map is charted. Then stop: charting is one session's work and
      resolves no ticket itself.
    - **prototype** (with the user) — a rough artifact to react to when "how should it
@@ -54,13 +55,14 @@ the destination can be named but the route to it cannot; the user says
    scope** line.
 5. In everything the user reads, refer to the map and tickets **by name**,
    never by bare issue number — the id rides inside the name's link.
-6. Stop when the frontier is empty: nothing left to decide means the way is
-   clear. The pull to "just build it" is the signal you have reached the map's
+6. Stop when the frontier is empty and so is **Not yet specified**: nothing left to
+   decide means the way is clear. Fog left on an empty frontier: ask the user how to
+   turn it into tickets, or whether to drop it to **Out of scope**. The pull to "just build it" is the signal you have reached the map's
    edge — hand off to the [plan {{SKILL}}](plan.md), sliced into thin end-to-end pieces that
    each stay green.
 
 ## Done when
-- Every decision ticket is closed, the map indexes them all, and someone could
-  pursue the destination without a single further decision.
+- Every decision ticket is closed, the map indexes them all, **Not yet specified** is
+  empty, and someone could pursue the destination without a single further decision.
 
 <!-- INCLUDE: skills/_self-improvement.md -->

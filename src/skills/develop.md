@@ -60,6 +60,9 @@ and the cover-alongside case where the seam is only known once the change is mad
   passed in rather than built inside; never a module you control.
 - **Tautological** — the expected value is recomputed the way the code computes it, so
   the test passes by construction and can never disagree with the code.
+- **Mock drift** — a boundary mock returns, raises or writes what the real dependency never
+  would. Take its behaviour from the dependency's docs or types, a recorded response or a
+  contract test.
 - **Horizontal slicing** — all the tests first, then all the code: the tests pin an
   imagined shape. One test, one implementation, repeat.
 - **Flaky** — the verdict depends on the clock, randomness, ordering, the network or shared
