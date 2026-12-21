@@ -82,8 +82,10 @@ export function cmdMenu() {
 /** `cmd_home` — the default for a bare `geneseed`. */
 export async function cmdHome(_args) {
   if (webFirstOk()) {
-    printOut('[geneseed] opening the web console — `geneseed menu` for the terminal UI, '
-      + 'GENESEED_NO_WEB=1 to disable.\n');
+    // `geneseed menu` is a help screen, not a panel (no panel exists, by decision): the hint
+    // says so, so nobody runs it expecting a terminal version of the console.
+    printOut('[geneseed] opening the web console. `geneseed menu` prints a help screen in the '
+      + 'terminal, not a panel; GENESEED_NO_WEB=1 skips the console.\n');
     return startDaemon(null, 4747, true);
   }
   return cmdMenu();
