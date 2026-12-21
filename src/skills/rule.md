@@ -129,9 +129,11 @@ the user picks "rule" out of impatience and the set inflates.
 **Auto-merge flow** (the user says "turn on auto-merge", or "turn it off") → read
 [rule/auto-merge.md](rule/auto-merge.md) and follow it. Its wording is fixed; never skip the consent.
 
-**Review flow** (on request, when a `trial until:` date has passed, when the user's later words
-contradict a rule, or when a rule nothing checks was broken twice) → read
-[rule/review.md](rule/review.md) and follow it. Same consent gate as adoption.
+**Review flow** (on request, or when a `trial until:` date has passed): for each rule due, ask
+whether it fired since adoption, then graduate it (drop the trial marker), demote it to a
+{{MEMORY}} fact, or delete it, with the same consent gate as adoption. A rule the user's later
+words contradict, or one nothing checks that was broken twice, goes to the rule-curator
+{{AGENT}}; each change it proposes comes back here for consent.
 
 **Consolidation flow** → read [rule/consolidate.md](rule/consolidate.md) and follow it.
 

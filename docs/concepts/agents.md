@@ -28,7 +28,7 @@ An **agent** is a specialist the main session can hand a piece of work to. Each 
 | `performance` | measures where time and memory go, names the bottleneck with numbers, proposes the fix |
 | `docs` | writes and updates user-facing documentation after code lands |
 | `memory-curator` | tidies a large memory store: merges duplicates, assigns topics, archives stale facts, proposes deletions for your approval |
-| `rule-curator` | sweeps your rules wherever they live: near-duplicates, rules over budget, rules placed where they do not bite, stale ones; proposes exact text and changes nothing |
+| `rule-curator` | sweeps your rules wherever they live: contradictions, rules broken while only read, near-duplicates, rules over budget, rules placed where they do not bite, stale ones; proposes exact text and changes nothing |
 
 ### The council
 
