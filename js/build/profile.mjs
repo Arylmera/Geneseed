@@ -193,23 +193,27 @@ function profileStamp(host, scope, root) {
     }
   }
   stamp(CONFIG);
-  lines.push(sourceStampThisTick());
-  return { stamp: lines.join('\n'), newest };
+  // The source tree's newest mtime counts too: a second same-size `src/` edit inside one tick
+  // would leave the tree's stamp as it was, the racy window `sourceGeneration` itself guards.
+  const src = sourceStampThisTick();
+  lines.push(src.stamp);
+  return { stamp: lines.join('\n'), newest: Math.max(newest, src.newest) };
 }
 
 /**
- * The source tree's stamp (`sourceGeneration`), walked once per macrotask. A route reads every
- * install's profile in one synchronous loop, and the walk (~320 stats) was most of a memo hit's
- * cost, once per install. Nothing in a synchronous loop writes `src/`, so the next macrotask
- * walks again and sees any edit made meanwhile.
+ * The source tree's stamp and newest mtime (`sourceGeneration`), walked once per macrotask. A
+ * route reads every install's profile in one synchronous loop, and the walk (~320 stats) was most
+ * of a memo hit's cost, once per install. Nothing in a synchronous loop writes `src/`, so the next
+ * macrotask walks again and sees any edit made meanwhile.
  */
-let tickSourceStamp = null;
+let tickSource = null;
 function sourceStampThisTick() {
-  if (tickSourceStamp === null) {
-    tickSourceStamp = sourceGeneration(makeCfg()).stamp;
-    setImmediate(() => { tickSourceStamp = null; });
+  if (tickSource === null) {
+    const { stamp, newest } = sourceGeneration(makeCfg());
+    tickSource = { stamp, newest };
+    setImmediate(() => { tickSource = null; });
   }
-  return tickSourceStamp;
+  return tickSource;
 }
 
 /** The read-back itself, unmemoised: `installProfile` above says what each value is read from. */

@@ -12,12 +12,14 @@
 //   8. a stored profile is read again once 60 s have passed (the backstop for unnamed reads)
 //   9. a file written beside the markers moves only its folder's mtime, and keeps the stored
 //      profile: a folder counts by presence, or every host write would evict the entry
+//  10. a `src/` file written in the last 3 s keeps the profile from being stored, as a fresh
+//      marker does
 // Rows 1 to 6 pin each install a minute into the past first, so the memo STORES the first read:
-// a memo that never stores would keep them green whatever its key said. Rows 7 to 9 watch a
+// a memo that never stores would keep them green whatever its key said. Rows 7 to 10 watch a
 // read the stamp does not name (the superpowers plugin check of a pre-kit install), which only a
 // fresh read sees. Each rule has its perturbation: a constant key reddens rows 1 to 4; no racy
-// guard, 7; no 60 s check, 8; folders by mtime, 9. If a rule below is wrong, change the row AND
-// the sentence above it.
+// guard, 7 and 10; no 60 s check, 8; folders by mtime, 9; the src/ mtime left out, 10. If a rule
+// below is wrong, change the row AND the sentence above it.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -130,14 +132,25 @@ test('6: a caller that mutates its profile does not change the next caller\'s', 
   assert.deepEqual(installProfile('claude', 'project', d).argv, argv);
 });
 
-test('4: a kit manifest added under src/kits shows on the next macrotask', async () => {
-  // The shipped tree has no `fx` kit, so this row runs in a private checkout, its modules imported
-  // from there so their ROOT (and `src/`) is it.
+/**
+ * A private checkout, its modules imported from there so their ROOT (and `src/`) is it, with the
+ * trees the source stamp walks pinned into the past: a fresh copy is inside the racy window, and
+ * the memo stores nothing then. Shared by rows 4 and 10, made once.
+ */
+let checkoutOnce = null;
+async function checkout() {
+  if (checkoutOnce) return checkoutOnce;
   const co = path.join(sandbox('gsmemo-co-'), 'checkout');
   copyCheckout(co, {});
+  for (const t of ['src', 'themes', 'adapters']) pinPast(path.join(co, t));
   const at = (rel) => pathToFileURL(path.join(co, rel)).href;
-  const fxDriver = await import(at('js/build/driver.mjs'));
-  const fxProfile = await import(at('js/build/profile.mjs'));
+  checkoutOnce = { co, driver: await import(at('js/build/driver.mjs')), profile: await import(at('js/build/profile.mjs')) };
+  return checkoutOnce;
+}
+
+test('4: a kit manifest added under src/kits shows on the next macrotask', async () => {
+  // The shipped tree has no `fx` kit, so this row runs in a private checkout.
+  const { co, driver: fxDriver, profile: fxProfile } = await checkout();
   const d = sandbox('gsmemo-src-');
   assert.equal(quiet(() => fxDriver.main(['--emit', 'claude', '--out', d, '--root', d])), 0);
   const carrier = path.join(d, 'CLAUDE.md');
@@ -151,7 +164,7 @@ test('4: a kit manifest added under src/kits shows on the next macrotask', async
   assert.deepEqual(fxProfile.installProfile('claude', 'project', d).kits, ['fx']);
 });
 
-// ---- rows 7 to 9: what the stamp does NOT name ---------------------------------------------
+// ---- rows 7 to 10: what the stamp does NOT name --------------------------------------------
 // An install built before the superpowers kit (release 5.4.0, a carrier with no Workflow provider
 // block) turns the kit on unless the plugin is seen, and the plugin is read from settings files
 // the stamp does not name. So planting the plugin is a change only a FRESH read sees: kits go
@@ -204,4 +217,19 @@ test('9: a file written beside the markers, not one the read-back opens, keeps t
   fs.writeFileSync(path.join(d, '.claude', 'host-notes.txt'), 'x');
   // Still the stored kits: the plugin read is the one the stamp does not name, so this is a hit.
   assert.deepEqual(installProfile('claude', 'project', d).kits, ['superpowers'], 'a folder mtime evicted the entry');
+});
+
+test('10: a src/ file written in the last 3 s keeps the profile from being stored', async () => {
+  const { co, driver: fxDriver, profile: fxProfile } = await checkout();
+  const d = sandbox('gsmemo-srcnew-');
+  assert.equal(quiet(() => fxDriver.main(['--emit', 'claude', '--out', d, '--root', d])), 0);
+  preKit(path.join(d, 'CLAUDE.md'), path.join(d, '.claude'));
+  pinPast(d);
+  await nextTick();
+  const now = new Date();
+  fs.utimesSync(path.join(co, 'src', 'kits', 'docker.json'), now, now);
+  await nextTick();
+  assert.deepEqual(fxProfile.installProfile('claude', 'project', d).kits, ['superpowers']);
+  plantPlugin(path.join(d, '.claude'));
+  assert.deepEqual(fxProfile.installProfile('claude', 'project', d).kits, [], 'a read with a fresh src/ file was stored');
 });
