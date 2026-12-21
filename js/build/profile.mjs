@@ -216,6 +216,16 @@ function sourceStampThisTick() {
   return tickSource;
 }
 
+/**
+ * `installProfile` read from disk, never from the memo: for a caller about to REBUILD the install
+ * from the argv. Inside the memo's 60 s backstop a read the stamp does not name (the superpowers
+ * plugin detection) can have moved, and a rebuild must take the install as it is now. The console's
+ * Build and Rebuild (`js/web/actions.mjs`) read through it; a CLI replay runs in a fresh process.
+ */
+export function freshInstallProfile(host, scope, root) {
+  return readProfile(host, scope, root, null);
+}
+
 /** The read-back itself, unmemoised: `installProfile` above says what each value is read from. */
 function readProfile(host, scope, root, notify) {
   const raw = readMaybe(path.join(root, '.geneseed-emit'));

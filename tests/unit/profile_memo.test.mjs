@@ -14,12 +14,13 @@
 //      profile: a folder counts by presence, or every host write would evict the entry
 //  10. a `src/` file written in the last 3 s keeps the profile from being stored, as a fresh
 //      marker does
+//  11. the console's Build and Rebuild take the install as it is now, never the memo's copy
 // Rows 1 to 6 pin each install a minute into the past first, so the memo STORES the first read:
-// a memo that never stores would keep them green whatever its key said. Rows 7 to 10 watch a
+// a memo that never stores would keep them green whatever its key said. Rows 7 to 11 watch a
 // read the stamp does not name (the superpowers plugin check of a pre-kit install), which only a
 // fresh read sees. Each rule has its perturbation: a constant key reddens rows 1 to 4; no racy
-// guard, 7 and 10; no 60 s check, 8; folders by mtime, 9; the src/ mtime left out, 10. If a rule
-// below is wrong, change the row AND the sentence above it.
+// guard, 7 and 10; no 60 s check, 8; folders by mtime, 9; the src/ mtime left out, 10; the
+// console reading the memo, 11. If a rule below is wrong, change the row AND the sentence above it.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -29,6 +30,9 @@ import { pathToFileURL } from 'node:url';
 import { main as driverMain } from '../../js/build/driver.mjs';
 import { installProfile } from '../../js/build/profile.mjs';
 import { WORKFLOW_PROVIDER_HEADING } from '../../js/build/source.mjs';
+import { claudeConfigDir } from '../../js/hosts/hosts.mjs';
+import { buildActionCmds, rebuildCmds } from '../../js/web/actions.mjs';
+import { webState } from '../../js/web/state.mjs';
 import { copyCheckout } from '../helpers/cli_golden.mjs';
 import { makeSandbox, restoreProcessHome, sandboxProcessHome } from '../helpers/sandbox.mjs';
 
@@ -164,7 +168,7 @@ test('4: a kit manifest added under src/kits shows on the next macrotask', async
   assert.deepEqual(fxProfile.installProfile('claude', 'project', d).kits, ['fx']);
 });
 
-// ---- rows 7 to 10: what the stamp does NOT name --------------------------------------------
+// ---- rows 7 to 11: what the stamp does NOT name -------------------------------------------
 // An install built before the superpowers kit (release 5.4.0, a carrier with no Workflow provider
 // block) turns the kit on unless the plugin is seen, and the plugin is read from settings files
 // the stamp does not name. So planting the plugin is a change only a FRESH read sees: kits go
@@ -232,4 +236,21 @@ test('10: a src/ file written in the last 3 s keeps the profile from being store
   assert.deepEqual(fxProfile.installProfile('claude', 'project', d).kits, ['superpowers']);
   plantPlugin(path.join(d, '.claude'));
   assert.deepEqual(fxProfile.installProfile('claude', 'project', d).kits, [], 'a read with a fresh src/ file was stored');
+});
+
+test('11: the console\'s Build and Rebuild read the install fresh, never from the memo', () => {
+  const cfgDir = claudeConfigDir();
+  assert.equal(quiet(() => driverMain(['--emit', 'claude-global', '--config-dir', cfgDir])), 0);
+  preKit(path.join(cfgDir, 'CLAUDE.md'), cfgDir);
+  pinPast(cfgDir);
+  assert.deepEqual(installProfile('claude', 'global', cfgDir).kits, ['superpowers'], 'the memo holds the kit');
+  plantPlugin(cfgDir);
+  const kitsOf = (argv) => (argv.includes('--kits') ? argv[argv.indexOf('--kits') + 1] : 'none');
+  const st = webState(null, cfgDir);
+  st.selectView(cfgDir);
+  const [build] = buildActionCmds(st, { theme: 'neutral', emit: 'claude-global' });
+  assert.equal(kitsOf(build), 'none', `Build took the memo's kits: ${build.join(' ')}`);
+  const { cmds } = rebuildCmds({ installs: [{ host: 'claude', path: String(cfgDir) }] });
+  assert.ok(Array.isArray(cmds), 'the sandbox Claude dir is an active install');
+  assert.equal(kitsOf(cmds[0]), 'none', `Rebuild took the memo's kits: ${cmds[0].join(' ')}`);
 });
