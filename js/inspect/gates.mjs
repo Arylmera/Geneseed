@@ -14,10 +14,12 @@
  *              tier, so `ask()` writes a block there under the same verb (`BLOCK_RULES`).
  *   ended      the turn ended with its proof unjudged: `done-gate-cap` and `done-gate-pending`.
  *              Nothing was asked and nothing was refused; it is said so a reader can see it.
+ *   noted      a note went into the agent's context and nothing was asked or refused: `activity`, the
+ *              context gate's line on an oversized shell result (`js/hosts/shell-floods.mjs`).
  *   unknown    a verb this table does not name. Its own bucket, never folded into "asked".
  *
  * The done gate's advisory (`ADVISORY_VERB`) is no event at all and is skipped, as it was.
- * `tests/unit/gates_ledger.test.mjs` scrapes every verb the writers record and fails on one this
+ * `tests/unit/gates_api.test.mjs` scrapes every verb the writers record and fails on one this
  * table does not class, so a new writer verb cannot fall into `unknown` in silence.
  *
  * THE HOST IS NOT IN THE RECORD, so the caller passes it: the install the ledger lives in
@@ -52,6 +54,7 @@ export const GATE_CLASSES = [
   ['sent-back', 'sent the agent back'],
   ['blocked', 'blocked'],
   ['ended', 'turn ended unproven'],
+  ['noted', 'noted to the agent'],
   ['unknown', 'unknown'],
 ];
 const LABEL = new Map(GATE_CLASSES);
@@ -94,6 +97,7 @@ const VERB_CLASS = new Map([
   ['done-gate', 'sent-back'], ['risk-gate', 'sent-back'],
   ['guard', 'blocked'],
   ['done-gate-cap', 'ended'], ['done-gate-pending', 'ended'],
+  ['activity', 'noted'],
 ]);
 
 /**

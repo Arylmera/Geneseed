@@ -50,10 +50,10 @@ test('gate events are counted per rule and per class per day over the last 30 da
     assert.equal(got.rules[0].per_day[17], 1, '1 Oct');
     assert.equal(got.rules[0].per_day[29], 1, 'today');
     assert.equal(got.rules[2].per_day[28], 1, '12 Oct');
-    assert.deepEqual(got.rules[0].by_class, { asked: 2, 'sent-back': 0, blocked: 0, ended: 0, unknown: 0 });
-    assert.deepEqual(got.rules[1].by_class, { asked: 0, 'sent-back': 1, blocked: 0, ended: 0, unknown: 0 });
+    assert.deepEqual(got.rules[0].by_class, { asked: 2, 'sent-back': 0, blocked: 0, ended: 0, noted: 0, unknown: 0 });
+    assert.deepEqual(got.rules[1].by_class, { asked: 0, 'sent-back': 1, blocked: 0, ended: 0, noted: 0, unknown: 0 });
     assert.deepEqual(got.classes.map((c) => [c.class, c.n]),
-      [['asked', 3], ['sent-back', 1], ['blocked', 0], ['ended', 0], ['unknown', 0]]);
+      [['asked', 3], ['sent-back', 1], ['blocked', 0], ['ended', 0], ['noted', 0], ['unknown', 0]]);
     assert.equal(got.classes[1].per_day[29], 1, 'the send-back is today');
   } finally { sb.cleanup(); }
 });
@@ -112,8 +112,8 @@ test('status splits the ledger by class, and a done-gate advisory is no event', 
     const g = gateSummary([sb.path]);
     assert.deepEqual(g.asks, { 'law-3': 1 });
     assert.deepEqual(g.asked, {});
-    assert.deepEqual(g.classes, { asked: 0, 'sent-back': 1, blocked: 0, ended: 0, unknown: 0 });
-    assert.deepEqual(g.by_class, { 'law-3': { asked: 0, 'sent-back': 1, blocked: 0, ended: 0, unknown: 0 } });
+    assert.deepEqual(g.classes, { asked: 0, 'sent-back': 1, blocked: 0, ended: 0, noted: 0, unknown: 0 });
+    assert.deepEqual(g.by_class, { 'law-3': { asked: 0, 'sent-back': 1, blocked: 0, ended: 0, noted: 0, unknown: 0 } });
     assert.equal(g.total, 1);
   } finally { sb.cleanup(); }
 });
@@ -121,7 +121,8 @@ test('status splits the ledger by class, and a done-gate advisory is no event', 
 // The class table, row by row, from the writers' own verbs: `ask()` asks the user except on Bob
 // (no ask tier: the same record is a block there) and except `deny()`'s two rules; the done gate
 // and the risk card send the agent back; the guard blocks; the cap and the pending stop end the
-// turn unjudged; a verb nobody wrote is unknown, never "asked".
+// turn unjudged; `activity` adds a note to the agent's context (nothing asked, nothing refused); a verb
+// nobody wrote is unknown, never "asked".
 test('each ledger record is classed by its verb, its rule and its host', () => {
   const cases = [
     [{ verb: 'git-gate', rule: 'law-4' }, null, 'asked'],
@@ -136,6 +137,7 @@ test('each ledger record is classed by its verb, its rule and its host', () => {
     [{ verb: 'risk-gate', rule: 'echo-the-intent' }, 'claude', 'sent-back'],
     [{ verb: 'done-gate-cap', rule: 'law-3' }, 'claude', 'ended'],
     [{ verb: 'done-gate-pending', rule: 'law-3' }, 'claude', 'ended'],
+    [{ verb: 'activity', rule: 'context-economy' }, 'claude', 'noted'],
     [{ verb: 'frobnicate', rule: 'law-4' }, 'claude', 'unknown'],
     [{ verb: 'done-gate-advisory', rule: 'law-3' }, 'claude', null],
     [null, 'claude', null],
@@ -143,26 +145,27 @@ test('each ledger record is classed by its verb, its rule and its host', () => {
   for (const [entry, host, want] of cases) {
     assert.equal(gateClass(entry, host), want, `${JSON.stringify(entry)} on ${host}`);
   }
-  assert.deepEqual(GATE_CLASSES.map(([k]) => k), ['asked', 'sent-back', 'blocked', 'ended', 'unknown']);
+  assert.deepEqual(GATE_CLASSES.map(([k]) => k), ['asked', 'sent-back', 'blocked', 'ended', 'noted', 'unknown']);
 });
 
 // THE CLASS TABLE MUST KNOW EVERY VERB A WRITER RECORDS. The writers are files this module does
 // not import (the hook path, and a plugin that cannot be imported), so the gate reads them: every
 // literal verb handed to `recordGate`, `ask`, `deny` or the guard's record, and each must class as
-// something other than `unknown`. At least the seven known today (`git-gate`, `rule-gate`, `done-gate`,
-// `done-gate-cap`, `done-gate-pending`, `risk-gate`, `guard`), so a scrape that matches nothing
+// something other than `unknown`. At least the eight known today (`git-gate`, `rule-gate`, `done-gate`,
+// `done-gate-cap`, `done-gate-pending`, `risk-gate`, `activity`, `guard`), so a scrape that matches nothing
 // cannot pass.
 test('every verb the ledger writers record has a class', () => {
   const src = (rel) => fs.readFileSync(path.join(REPO, rel), 'utf8');
   const verbs = new Set();
   const add = (text, re) => { for (const m of text.matchAll(re)) verbs.add(m[1]); };
-  for (const rel of ['js/hosts/hooks-git.mjs', 'js/hosts/hooks-rule.mjs', 'js/hosts/hooks-done.mjs', 'js/hosts/risk-card.mjs']) {
-    const text = src(rel);
+  // Every module of the folder, not a list: `shell-floods.mjs` was on no list, and its verb read `unknown`.
+  for (const f of fs.readdirSync(path.join(REPO, 'js/hosts')).filter((n) => n.endsWith('.mjs'))) {
+    const text = src(`js/hosts/${f}`);
     add(text, /recordGate\(\s*[\w.]+\s*,\s*'([\w-]+)'/g);
     add(text, /\b(?:ask|deny)\(\s*args\s*,\s*'([\w-]+)'/g);
   }
   add(src('adapters/opencode/plugins/geneseed-guard.js'), /verb:\s*"([\w-]+)"/g);
-  assert.ok(verbs.size >= 7, `the scrape found only ${[...verbs].join(', ')}`);
+  assert.ok(verbs.size >= 8, `the scrape found only ${[...verbs].join(', ')}`);
   for (const verb of verbs) {
     assert.notEqual(gateClass({ verb, rule: 'law-4' }, 'claude'), 'unknown', `verb ${verb} has no class`);
   }
@@ -228,14 +231,14 @@ test('gate events list newest first, classed per host, with the later fields whe
     assert.ok(!('textId' in all[1]) && !('target' in all[1]) && !('session' in all[1]));
     assert.equal(gateEvents({ targets, since: Date.parse('2026-10-13T00:00:00Z') }).length, 2);
     assert.deepEqual(gateLines(all), [
-      'asked you: 1  ·  sent the agent back: 1  ·  blocked: 1  ·  turn ended unproven: 0',
+      'asked you: 1  ·  sent the agent back: 1  ·  blocked: 1  ·  turn ended unproven: 0  ·  noted to the agent: 0',
       '',
       '2026-10-13 10:02  asked you            Deletion Is Deliberate   /x  [discard-work] src/a.js session s-1',
       '2026-10-13 08:00  sent the agent back  Verify Before Asserting  /x',
       '2026-10-12 09:00  blocked              Deletion Is Deliberate   /x',
     ]);
     assert.deepEqual(gateLines([]), [
-      'asked you: 0  ·  sent the agent back: 0  ·  blocked: 0  ·  turn ended unproven: 0', '',
+      'asked you: 0  ·  sent the agent back: 0  ·  blocked: 0  ·  turn ended unproven: 0  ·  noted to the agent: 0', '',
       'No gate event recorded.',
     ]);
   } finally {

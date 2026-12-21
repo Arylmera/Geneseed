@@ -1219,7 +1219,7 @@
       "name": "gates",
       "group": "daily",
       "help": "list recent gate events, newest first: asked you, sent the agent back, blocked",
-      "description": "list the gate events of every active install, newest first: the time, what happened (asked you, sent the agent back, blocked, turn ended unproven), the rule by its principle name, and the folder it happened in. Reads notebook/gates.jsonl and its rotated notebook/gates.1.jsonl; writes nothing.",
+      "description": "list the gate events of every active install, newest first: the time, what happened (asked you, sent the agent back, blocked, turn ended unproven, noted to the agent), the rule by its principle name, and the folder it happened in. Reads notebook/gates.jsonl and its rotated notebook/gates.1.jsonl; writes nothing.",
       "positionals": [],
       "options": [
         {

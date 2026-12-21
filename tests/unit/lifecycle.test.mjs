@@ -333,15 +333,15 @@ test('status carries the gates: bypass visibility and the ledger counted by rule
     assert.deepEqual(g, {
       standing_down: [], asks: { 'law-4': 1, 'process-5': 2 },
       asked: { 'law-4': 1, 'process-5': 2 },
-      classes: { asked: 3, 'sent-back': 0, blocked: 0, ended: 0, unknown: 0 }, total: 3, dead: [],
+      classes: { asked: 3, 'sent-back': 0, blocked: 0, ended: 0, noted: 0, unknown: 0 }, total: 3, dead: [],
       // Per rule and class, for the console's Laws page, and the words for each class.
       by_class: {
-        'law-4': { asked: 1, 'sent-back': 0, blocked: 0, ended: 0, unknown: 0 },
-        'process-5': { asked: 2, 'sent-back': 0, blocked: 0, ended: 0, unknown: 0 },
+        'law-4': { asked: 1, 'sent-back': 0, blocked: 0, ended: 0, noted: 0, unknown: 0 },
+        'process-5': { asked: 2, 'sent-back': 0, blocked: 0, ended: 0, noted: 0, unknown: 0 },
       },
       class_labels: {
         asked: 'asked you', 'sent-back': 'sent the agent back', blocked: 'blocked',
-        ended: 'turn ended unproven', unknown: 'unknown',
+        ended: 'turn ended unproven', noted: 'noted to the agent', unknown: 'unknown',
       },
     });
 
@@ -358,7 +358,7 @@ test('status carries the gates: bypass visibility and the ledger counted by rule
     assert.match(row, /STANDING DOWN for this cwd/);
     // By class, the asked rules named by principle (never `law-4`), and no "asks" total.
     assert.ok(row.includes('asked you 3 (Consent Before Push 2, Deletion Is Deliberate 1)  ·  '
-      + 'sent the agent back 0  ·  blocked 0  ·  turn ended unproven 0'), row);
+      + 'sent the agent back 0  ·  blocked 0  ·  turn ended unproven 0  ·  noted to the agent 0'), row);
     assert.equal(new Set(lines.map((l) => l.length)).size, 1, 'the gates row broke the frame');
     // A recorded-shape payload (no `gates`) renders no row — the 30 recordings stay valid.
     const { gates: _omit, ...legacy } = d;
