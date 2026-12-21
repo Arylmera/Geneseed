@@ -122,6 +122,8 @@ function activityEnabled(state) {
 function normalizeEntry(entry, stem) {
   const g = (k) => (Object.hasOwn(entry, k) ? entry[k] : null);
   const or = (k, dflt) => (isTruthy(g(k)) ? g(k) : dflt);
+  // The object values below (`files`, `todos`, `agents`, `blocked_on`, `context`, …) are the
+  // memoised entry's own (`parsedMemo`), shared by every later poll: read them, never write them.
   return {
     session_id: or('session_id', stem),
     agent: g('agent'),
@@ -169,6 +171,7 @@ const itemsOf = (files) => (Array.isArray(files?.items) ? files.items : []);
 function allFiles(d, stem, session, entry) {
   // The hook writer's calls since the last fold wait in the snapshot (`foldPending`).
   const det = foldPending(entry, readEntryMemo(path.join(d, `${stem}.detail.json`)));
+  // Rows of a memoised entry (`parsedMemo`), shared by every later poll: callers only read them.
   return isTruthy(det?.files) ? itemsOf(det.files) : itemsOf(session.files);
 }
 
