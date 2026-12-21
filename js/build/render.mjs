@@ -444,6 +444,9 @@ function leanVoice(text, src) {
  * A tree written in the last `SETTLE_MS` is never shared, the way git distrusts a racy index
  * entry: a second edit of the same size inside one timestamp tick would leave the stamp as it was,
  * and a tick is 2 s on FAT. A shared stamp is therefore always older than any later edit's.
+ * `newest` (the tree's newest mtime) rides on the generation for a memo keyed on `stamp` that
+ * keeps the same rule (`installProfile`'s, `js/build/profile.mjs`): an equal stamp means equal
+ * mtimes, so a shared generation's `newest` is the tree's.
  */
 const SETTLE_MS = 3_000;
 const GENERATIONS = new Map();     // cfg.src -> the latest generation: one per tree, never a history
@@ -454,7 +457,7 @@ export function sourceGeneration(cfg) {
   const { stamp, newest } = sourceStamp(cfg);
   generation = GENERATIONS.get(cfg.src);
   if (generation?.stamp !== stamp) {
-    generation = { stamp, texts: new Map() };
+    generation = { stamp, newest, texts: new Map() };
     if (Date.now() - newest > SETTLE_MS) GENERATIONS.set(cfg.src, generation);
   }
   GENERATION_OF.set(cfg, generation);

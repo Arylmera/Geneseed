@@ -81,8 +81,8 @@ export function warmQuiet(holder, listenedAt, now = Date.now) {
  * reads what the step filled. Measured on a real machine (2026-12-21, real home, a daemon's
  * `warm` state): `/api/fleet` ~1.7 s cold against ~42 ms after (each install's drift re-render,
  * kept in `renderMemo` and `_fleetDrift`), `/api/agent-models` ~155 ms against ~3 ms
- * (`state.inventory`). `/api/setup` (~310-430 ms, then ~200) and `/api/profiles` (~260-320 ms,
- * then ~130) lose only their cold premium: `installProfile` reads the carriers on every call.
+ * (`state.inventory`). `/api/setup` and `/api/profiles` fill `installProfile`'s memo
+ * (`js/build/profile.mjs`), which then serves each install's profile on a stat of its files.
  *
  * The fleet goes one install per step (`fleetWarmSteps`, 220-650 ms each), then the route
  * itself, which is cheap by then. No step runs before the first page load is over (`warmQuiet`).

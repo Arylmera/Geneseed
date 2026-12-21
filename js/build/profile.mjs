@@ -8,13 +8,15 @@
  * through `js/hosts/installs.mjs` and prints nothing. `generate.mjs` re-exports the three
  * profile functions, so their callers did not move.
  */
-import { existsSync } from 'node:fs';
+import { existsSync, readdirSync, statSync } from 'node:fs';
 import path from 'node:path';
 
-import { DEFAULT_CONTEXT_WINDOW, DEFAULT_LEARN, DEFAULT_TIERS, GATE_SWITCHES, PACK_ORDER, loadKits } from './source.mjs';
+import { CONFIG, DEFAULT_CONTEXT_WINDOW, DEFAULT_LEARN, DEFAULT_TIERS, GATE_SWITCHES, PACK_ORDER, loadKits, makeCfg } from './source.mjs';
+import { sourceGeneration } from './render.mjs';
+import { lineOf } from '../lib/stat-key.mjs';
 import { migrateCouncilKit, migrateSuperpowersKit } from '../maintain/kit-migration.mjs';
 import { DEFAULT_PRESET } from '../core/score.mjs';
-import { CLAUDE_STYLE, GLOBAL_MANIFEST, HOSTS } from '../hosts/hosts.mjs';
+import { CLAUDE_STYLE, DISABLED_STASH, GLOBAL_MANIFEST, HOSTS, agyChunkFiles, carriersFor } from '../hosts/hosts.mjs';
 import {
   EMIT_FOR, EMIT_HOST_SCOPE, contextWindowOfDir, defaultMode, defaultPosture, defaultTheme, doctrinesForBuild,
   emitHostScopeOf, excludedRulesOfDir, excludedSkillsOfDir, footprintOfDir, kitAwareOfDir, kitsOfDir, sharedTierOfDir,
@@ -125,6 +127,110 @@ export function setupBuildArgs(theme, emit, out = null, root = null, footprint =
  * OpenCode one. `rebuild-all/a-dual-host-repo-rebuilds-each-row-in-its-own-emit` is the cell.
  */
 export function installProfile(host, scope, root, notify = null) {
+  if (notify) return readProfile(host, scope, root, notify);
+  const key = `${host}\0${scope}\0${root}`;
+  const now = Date.now();
+  // The backstop: an entry past `PROFILE_MEMO_MS` is dropped before the lookup, so it is never
+  // served, and a root nobody asks for any more does not keep its copy for the daemon's life.
+  for (const [k, e] of PROFILE_MEMO) if (now - e.at >= PROFILE_MEMO_MS) PROFILE_MEMO.delete(k);
+  const { stamp, newest } = profileStamp(host, scope, root);
+  const hit = PROFILE_MEMO.get(key);
+  if (hit && hit.stamp === stamp) return structuredClone(hit.profile);
+  const profile = readProfile(host, scope, root, null);
+  // A file written in the last `SETTLE_MS` is not trusted to change its stamp on the next write.
+  if (now - newest > SETTLE_MS) PROFILE_MEMO.set(key, { at: now, stamp, profile: structuredClone(profile) });
+  else PROFILE_MEMO.delete(key);
+  return profile;
+}
+
+// How long a memoised profile may stand on its stamp alone: the backstop for a read the stamp does
+// not name (the superpowers plugin detection a pre-6.0 install runs, `migrateSuperpowersKit`).
+const PROFILE_MEMO_MS = 60_000;
+// The racy window, as `sourceGeneration` (`render.mjs`) takes it: a second edit of the same size
+// inside one timestamp tick leaves a stat line as it was, and a tick is 2 s on FAT.
+const SETTLE_MS = 3_000;
+const PROFILE_MEMO = new Map();   // `host\0scope\0root` -> { at, stamp, profile }
+
+/**
+ * The stat lines `installProfile`'s memo keys on, and the newest mtime among them.
+ *
+ * Each file the read-back opens, named from the readers rather than traced: in `root` and in the
+ * host's layer folder (`<root>/<projectMarker>`), every `.geneseed*` entry (the emit, theme,
+ * footprint and version markers, the manifest, the disabled stash) and the folder itself; the
+ * host's own carriers (`carriersFor`), with Antigravity's `rules/` chunks, found by listing; the
+ * loop skill `trustOfDir` reads; `harness.config.json`, which feeds the default theme, posture and
+ * mode. The kit manifests and the spec links come from `src/`, which is stamped as the render
+ * stamps it (`sourceGeneration`), so a source edit moves this key as it moves the render's.
+ *
+ * Taken BEFORE the read-back, as `fleetDrift` (`js/web/api.mjs`) takes its own: an edit landing
+ * during the read moves the stamp past what was stored, so it is read again next time.
+ */
+function profileStamp(host, scope, root) {
+  const lines = [];
+  let newest = 0;
+  // One stat per path, bigint as `statLine` takes it, so the line is `lineOf`'s: the folder test and
+  // the racy-window mtime need the stat itself, which `statLine` does not hand back.
+  const stamp = (p) => {
+    let s = null;
+    try { s = statSync(p, { bigint: true, throwIfNoEntry: false }) ?? null; } catch { /* unreadable: as absent */ }
+    // A folder counts by presence only: its mtime moves whenever the host writes beside us.
+    if (s?.isDirectory()) return lines.push(`${p}|dir`);
+    if (s) newest = Math.max(newest, Number(s.mtimeMs));
+    lines.push(lineOf(p, s));
+  };
+  const marker = HOSTS.find((h) => h.host === host)?.projectMarker;
+  for (const dir of marker ? [root, path.join(root, marker)] : [root]) {
+    stamp(dir);
+    let names = [];
+    try { names = readdirSync(dir); } catch { /* no dir: its own line reads absent */ }
+    for (const n of names.filter((x) => x.startsWith('.geneseed')).sort()) stamp(path.join(dir, n));
+    stamp(path.join(dir, DISABLED_STASH, host));
+    for (const rel of [['skills', 'loop', 'SKILL.md'], ['skills', 'loop.md']]) stamp(path.join(dir, ...rel));
+  }
+  for (const c of carriersFor(host)) {
+    const p = path.join(root, c);
+    stamp(p);
+    if (host === 'antigravity') {
+      stamp(path.join(path.dirname(p), 'rules'));
+      for (const chunk of agyChunkFiles(p)) stamp(chunk);
+    }
+  }
+  stamp(CONFIG);
+  // The source tree's newest mtime counts too: a second same-size `src/` edit inside one tick
+  // would leave the tree's stamp as it was, the racy window `sourceGeneration` itself guards.
+  const src = sourceStampThisTick();
+  lines.push(src.stamp);
+  return { stamp: lines.join('\n'), newest: Math.max(newest, src.newest) };
+}
+
+/**
+ * The source tree's stamp and newest mtime (`sourceGeneration`), walked once per macrotask. A
+ * route reads every install's profile in one synchronous loop, and the walk (~320 stats) was most
+ * of a memo hit's cost, once per install. Nothing in a synchronous loop writes `src/`, so the next
+ * macrotask walks again and sees any edit made meanwhile.
+ */
+let tickSource = null;
+function sourceStampThisTick() {
+  if (tickSource === null) {
+    const { stamp, newest } = sourceGeneration(makeCfg());
+    tickSource = { stamp, newest };
+    setImmediate(() => { tickSource = null; });
+  }
+  return tickSource;
+}
+
+/**
+ * `installProfile` read from disk, never from the memo: for a caller about to REBUILD the install
+ * from the argv. Inside the memo's 60 s backstop a read the stamp does not name (the superpowers
+ * plugin detection) can have moved, and a rebuild must take the install as it is now. The console's
+ * Build and Rebuild (`js/web/actions.mjs`) read through it; a CLI replay runs in a fresh process.
+ */
+export function freshInstallProfile(host, scope, root) {
+  return readProfile(host, scope, root, null);
+}
+
+/** The read-back itself, unmemoised: `installProfile` above says what each value is read from. */
+function readProfile(host, scope, root, notify) {
   const raw = readMaybe(path.join(root, '.geneseed-emit'));
   let marker = raw === null ? '' : raw.trim();
   if (marker && (EMIT_HOST_SCOPE.get(marker) ?? ['', ''])[0] !== host) marker = '';

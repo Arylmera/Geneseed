@@ -40,7 +40,8 @@ import {
 import { diffCollect, drifted, renderMemo, withStdoutSwallowed } from '../inspect/diff.mjs';
 import { SESSION_FILES } from '../hosts/hooks-context.mjs';
 import { excludeAdd, excludeRemove } from '../hosts/excludes.mjs';
-import { installProfile, setupBuildArgs } from '../build/generate.mjs';
+import { setupBuildArgs } from '../build/generate.mjs';
+import { freshInstallProfile } from '../build/profile.mjs';
 import { DEFAULT_PRESET, PRESETS } from '../core/score.mjs';
 import { activeLoops, setLoopPreset } from '../loop/registry.mjs';
 import { HOSTS, resolvePath } from '../hosts/hosts.mjs';
@@ -598,7 +599,8 @@ export function buildActionCmds(state, body) {
   if (host && deployed(state) && emit === state.emit) {
     // `setupBuildArgs` always leads with `--theme <theme>`, so the swap is the head alone.
     // `state.root`, not `target`: a project install's markers live at the repo root.
-    const [, , ...rest] = installProfile(host, scope, state.root).argv;
+    // Read from disk, never from the profile memo: a rebuild takes the install as it is now.
+    const [, , ...rest] = freshInstallProfile(host, scope, state.root).argv;
     return actionCommands('build', { buildArgv: ['--theme', theme, ...rest] });
   }
   // Only a GLOBAL emit has a home of its own. Any other carries no folder on this route, so the
@@ -889,7 +891,8 @@ export function rebuildCmds(body) {
     const hit = active.findLast(([host, , root]) => JSON.stringify([host, String(root)]) === key);
     if (hit === undefined) return { error: `not an active install: ${key}` };
     const [host, scope, root] = hit;
-    steps.push(...actionCommands('build', { buildArgv: installProfile(host, scope, root).argv }));
+    // Read from disk, never from the profile memo, as Build does.
+    steps.push(...actionCommands('build', { buildArgv: freshInstallProfile(host, scope, root).argv }));
   }
   return { cmds: steps };
 }
