@@ -170,12 +170,12 @@ test('the wiki prose reads the host file, then the tier, on a global emit only',
     assert.ok(read(home, '.claude', 'skills', 'wiki', 'SKILL.md').includes(`or at \`$GENESEED_WIKI\`${hop}. No`), 'wiki Rite');
     assert.ok(read(home, '.claude', 'skills', 'daydream', 'instructions.md').includes(`(or at \`$GENESEED_WIKI\`)${hop}. Strip`), 'daydream');
     // The carrier spells the tier `<tier>` after Session start defines it (B3); the Rites, read alone, keep it absolute.
-    assert.ok(read(home, '.claude', 'CLAUDE.md').includes('Declared in `<tier>/geneseed-wiki.jsonc`'), 'the carrier');
+    assert.ok(read(home, '.claude', 'CLAUDE.md').includes('Each wiki in `<tier>/geneseed-wiki.jsonc`'), 'the carrier');
     const repo = path.join(home, 'repo');
     fs.mkdirSync(repo);
     driver(home, 'claude', ['--root', repo]);
     assert.ok(read(repo, '.claude', 'skills', 'wiki', 'SKILL.md').includes('or at `$GENESEED_WIKI`. No'), 'a project emit keeps its bytes');
-    assert.ok(read(repo, 'CLAUDE.md').includes('Declared in `.claude/geneseed-wiki.jsonc`'), 'a project carrier keeps its prefix');
+    assert.ok(read(repo, 'CLAUDE.md').includes('Each wiki in `.claude/geneseed-wiki.jsonc`'), 'a project carrier keeps its prefix');
   });
 });
 
