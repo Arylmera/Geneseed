@@ -25,6 +25,7 @@
   "DESC_EXPLORER": "Ranges wide in a throwaway context; returns the bleak truth.",
   "DESC_RESEARCHER": "Trawls the web; checks each claim against two sources.",
   "DESC_MEMORY_CURATOR": "Sorts everything you remembered. Not that it matters.",
+  "DESC_RULE_CURATOR": "Finds the rules you repeat. It will not change them. Nothing does.",
   "DESC_ADVOCATE": "Argues, against its instincts, for the proposal.",
   "DESC_SKEPTIC": "Assails the proposal's risks, which is no effort at all.",
   "DESC_PRAGMATIST": "Weighs whether the payoff is worth it. It rarely is.",

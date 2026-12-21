@@ -25,6 +25,7 @@
   "DESC_EXPLORER": "Scouts the net in a throwaway shell; returns the intel.",
   "DESC_RESEARCHER": "Jacks into the open net; cross-checks against two nodes.",
   "DESC_MEMORY_CURATOR": "Defrags the memory banks; asks before a wipe.",
+  "DESC_RULE_CURATOR": "Scans the rule firmware for bloat; patches nothing unsigned.",
   "DESC_ADVOCATE": "Makes the case for shipping it and the cost of sitting on it.",
   "DESC_SKEPTIC": "Stress-tests the build for failure modes and buried assumptions.",
   "DESC_PRAGMATIST": "Weighs whether the payoff clears the cost.",

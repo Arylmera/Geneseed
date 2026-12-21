@@ -28,6 +28,7 @@ An **agent** is a specialist the main session can hand a piece of work to. Each 
 | `performance` | measures where time and memory go, names the bottleneck with numbers, proposes the fix |
 | `docs` | writes and updates user-facing documentation after code lands |
 | `memory-curator` | tidies a large memory store: merges duplicates, assigns topics, archives stale facts, proposes deletions for your approval |
+| `rule-curator` | sweeps your rules wherever they live: near-duplicates, rules over budget, rules placed where they do not bite, stale ones; proposes exact text and changes nothing |
 
 ### The council
 
@@ -51,7 +52,7 @@ The web console sets all of this on its **Build → Models** page, for any Claud
 
 ### Effort
 
-An agent source may also step its effort down, on a line of its own above its tier line: `<!-- effort: low|medium -->`. `explorer` is `low`; the council debaters, `docs` and `memory-curator` are `medium`. A **Claude Code** install writes it as `effort:` in the agent's frontmatter, with or without `--tiers`. Every other seat writes no line and runs at your session's effort: above all the seats that verify work (`reviewer`, `tester`, `security`, `performance`) and the one that writes code (`developer`), because checking the work is where effort pays. Only `low` and `medium` are allowed, so a marker never raises a seat above the level you chose. OpenCode and Bob write no effort line: OpenCode's nearest key, `variant`, names variants that depend on the provider, and your own `variant` override still applies there.
+An agent source may also step its effort down, on a line of its own above its tier line: `<!-- effort: low|medium -->`. `explorer` is `low`; the council debaters, `docs`, `memory-curator` and `rule-curator` are `medium`. A **Claude Code** install writes it as `effort:` in the agent's frontmatter, with or without `--tiers`. Every other seat writes no line and runs at your session's effort: above all the seats that verify work (`reviewer`, `tester`, `security`, `performance`) and the one that writes code (`developer`), because checking the work is where effort pays. Only `low` and `medium` are allowed, so a marker never raises a seat above the level you chose. OpenCode and Bob write no effort line: OpenCode's nearest key, `variant`, names variants that depend on the provider, and your own `variant` override still applies there.
 
 ### Agents learn too
 

@@ -158,11 +158,11 @@ test('the global emit writes the Claude layout, and its hooks name the shim not 
     // keeps the denylist.
     const ALLOWED = new Set(['Read', 'Grep', 'Glob', 'Bash', 'PowerShell']);
     const READONLY = new Set(['advocate', 'architect', 'empiricist', 'explorer', 'framer', 'historian',
-      'operator', 'performance', 'pragmatist', 'react-reviewer', 'researcher', 'reviewer', 'security',
+      'operator', 'performance', 'pragmatist', 'react-reviewer', 'researcher', 'reviewer', 'rule-curator', 'security',
       'skeptic', 'spring-reviewer', 'spring-security', 'steward', 'user-advocate', 'visionary']);
     const SKILL_LINE = 'With no Skill tool, follow a skill such as `test-gates` by reading its `SKILL.md` with Read';
     const shipped = fs.readdirSync(path.join(cfg, 'agents')).map((f) => f.replace(/\.md$/, ''));
-    assert.equal(shipped.filter((s) => READONLY.has(s)).length, 9, shipped.join(' '));
+    assert.equal(shipped.filter((s) => READONLY.has(s)).length, 10, shipped.join(' '));
     for (const seat of shipped) {
       const text = read(cfg, 'agents', `${seat}.md`);
       const head = text.split(/^---\s*$/m)[1].replace(/^description: .*$/m, '');

@@ -25,6 +25,7 @@
   "DESC_EXPLORER": "Sends a scout on a throwaway open-mic run.",
   "DESC_RESEARCHER": "Reads the reviews everyone skipped; checks each twice.",
   "DESC_MEMORY_CURATOR": "Cleans out the joke book; asks before burning any.",
+  "DESC_RULE_CURATOR": "Reads your rules for the bad jokes; rewrites none unasked.",
   "DESC_ADVOCATE": "Argues for the bit and the laugh to be had.",
   "DESC_SKEPTIC": "Plays the heckler and calls the bit on its risks.",
   "DESC_PRAGMATIST": "Weighs whether the payoff is worth the set.",

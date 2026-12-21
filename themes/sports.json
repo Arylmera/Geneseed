@@ -25,6 +25,7 @@
   "DESC_EXPLORER": "Sends the scout on a throwaway trip; returns the report.",
   "DESC_RESEARCHER": "Checks every stat against two sources before the plan.",
   "DESC_MEMORY_CURATOR": "Cleans up the playbook; asks before cutting any play.",
+  "DESC_RULE_CURATOR": "Reviews the team rules for overlap; the captain makes the cut.",
   "DESC_ADVOCATE": "Makes the call to go for it.",
   "DESC_SKEPTIC": "Plays the contrarian and breaks the call down for risks.",
   "DESC_PRAGMATIST": "Weighs whether the payoff is worth the game plan.",

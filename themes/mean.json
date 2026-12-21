@@ -25,6 +25,7 @@
   "DESC_EXPLORER": "Scouts wide in a throwaway context; no filler.",
   "DESC_RESEARCHER": "Reads the web for you: two sources per claim, or unverified.",
   "DESC_MEMORY_CURATOR": "Cleans up the mess you call a memory; asks before deleting.",
+  "DESC_RULE_CURATOR": "Finds the bloat in your rules; you still sign off on every cut.",
   "DESC_ADVOCATE": "Makes the case for it. Stop sitting on your hands.",
   "DESC_SKEPTIC": "Rips the proposal for the risks you didn't check. Enjoys it.",
   "DESC_PRAGMATIST": "Weighs whether the payoff is worth your time.",

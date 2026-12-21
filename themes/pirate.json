@@ -25,6 +25,7 @@
   "DESC_EXPLORER": "Sends the lookout aloft; returns only the sighting.",
   "DESC_RESEARCHER": "Reads the foreign charts; checks each bearing twice.",
   "DESC_MEMORY_CURATOR": "Sorts the ship’s log; asks before anything goes overboard.",
+  "DESC_RULE_CURATOR": "Combs the ship's articles for dead letter; strikes none without a vote.",
   "DESC_ADVOCATE": "Argues to set sail for the prize in the offing.",
   "DESC_SKEPTIC": "Plays the doubter and sounds the plan for reefs.",
   "DESC_PRAGMATIST": "Weighs whether the haul is worth the voyage.",

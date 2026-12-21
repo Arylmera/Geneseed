@@ -25,6 +25,7 @@
   "DESC_EXPLORER": "Sends the scout ahead on a throwaway run; brings the read.",
   "DESC_RESEARCHER": "Rides past the county line; checks each sign twice.",
   "DESC_MEMORY_CURATOR": "Clears the clubhouse lockers; asks before anything goes.",
+  "DESC_RULE_CURATOR": "Walks the club rules for dead weight; changes none without a vote.",
   "DESC_ADVOCATE": "Argues for the run and the ground to be gained.",
   "DESC_SKEPTIC": "Plays the doubter and calls the move on its risks.",
   "DESC_PRAGMATIST": "Weighs whether the payoff is worth the miles.",
