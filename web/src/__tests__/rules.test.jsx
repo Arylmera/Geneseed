@@ -213,6 +213,91 @@ describe('Rules', () => {
     expect(document.body.textContent).not.toMatch(/ of 15|budget/)
   })
 
+  // G7 (2026-12-21): with the budgets the API sends (`RULE_BUDGET`), a rule past its body budget
+  // carries an "over budget" chip with its characters, a rule within it none, and the file head
+  // says what a session loads of it against the file total, marked when over.
+  it('marks a rule over its budget, and the file loaded against its total', async () => {
+    const BUDGET = { ruleChars: 400, fileChars: 8000, sweepDays: 30, alike: 0.4 }
+    api.rules.mockImplementation(() =>
+      Promise.resolve({
+        ...PAYLOAD,
+        stats: { ...STATS, loaded_chars: 9120, budget: BUDGET },
+        rules: [
+          { ...PAYLOAD.rules[0], chars: 31, over: false },
+          { ...PAYLOAD.rules[1], chars: 512, over: true },
+        ],
+      }),
+    )
+    render(<Rules />)
+    await screen.findByText('No emoji in commits')
+    const chips = [...document.querySelectorAll('.rule-head')].map(
+      (h) => h.querySelector('.rule-chip.over')?.textContent ?? null,
+    )
+    expect(chips).toEqual([null, '512 chars · over budget'])
+    const head = document.querySelector('.rules-file')
+    expect(head.textContent).toBe(
+      '2 rules · ≈1,300 tokens every turn · scope global unless marked · loads 9,120 of 8,000 chars',
+    )
+    expect(head.querySelector('.rule-over')).toBeTruthy()
+  })
+
+  // Q3 (2026-12-21): where a Claude Code install imports the file, the API says the figure is the raw
+  // file (`loaded_whole`), and the head says why it is larger than the injected text.
+  it('says when the loaded size is the whole file Claude Code imports', async () => {
+    const BUDGET = { ruleChars: 400, fileChars: 8000 }
+    api.rules.mockImplementation(() =>
+      Promise.resolve({
+        ...PAYLOAD,
+        stats: { ...STATS, loaded_chars: 700, loaded_whole: true, budget: BUDGET },
+      }),
+    )
+    render(<Rules />)
+    await screen.findByText('No emoji in commits')
+    expect(document.querySelector('.rules-file').textContent).toBe(
+      '2 rules · ≈1,300 tokens every turn · scope global unless marked · loads 700 of 8,000 chars (whole file: Claude Code imports it)',
+    )
+  })
+
+  // The rules outside user-rules.md are listed read only, once each, with their cost and where
+  // they live; with none, the section is absent.
+  it('lists the rules elsewhere once each, read only', async () => {
+    const NOTE = {
+      kind: 'note',
+      where: 'skill-notes/land.md',
+      id: '',
+      body: 'Never merge a red PR.',
+      chars: 21,
+      tokens: 5,
+      over: false,
+    }
+    const SKILL = {
+      kind: 'skill',
+      where: 'skills/mine/SKILL.md',
+      id: 'R16',
+      body: 'Discord lines start with an emoji.',
+      chars: 512,
+      tokens: 128,
+      over: true,
+    }
+    api.rules.mockImplementation(() =>
+      Promise.resolve({ ...PAYLOAD, elsewhere: [NOTE, SKILL, NOTE] }),
+    )
+    render(<Rules />)
+    const region = await screen.findByRole('region', { name: 'Rules elsewhere' })
+    const rows = [...region.querySelectorAll('.rule-row')].map((r) => r.textContent)
+    expect(rows).toEqual([
+      'noteNever merge a red PR.skill-notes/land.md≈5 tokens',
+      'R16Discord lines start with an emoji.skills/mine/SKILL.md≈128 tokens512 chars · over budget',
+    ])
+    expect(within(region).queryByRole('button')).toBeNull()
+  })
+
+  it('shows no Rules elsewhere section when every rule is in user-rules.md', async () => {
+    render(<Rules />)
+    await screen.findByText('No emoji in commits')
+    expect(screen.queryByRole('region', { name: 'Rules elsewhere' })).toBeNull()
+  })
+
   // A row shows a scope only when it differs from its file's usual one, which the file's head
   // states. `user` is an alias of `global`, so it is the usual scope too.
   it('renders the rule rows with trial chips, and a scope chip only where it differs', async () => {

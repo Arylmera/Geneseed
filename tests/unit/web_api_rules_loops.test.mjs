@@ -14,6 +14,7 @@ import { recordLoop } from '../../js/loop/registry.mjs';
 import { recordFactory } from '../../js/factory/registry.mjs';
 import { initFactory, renderFactoryFile } from '../../js/factory/state.mjs';
 import { PRESETS } from '../../js/core/score.mjs';
+import { normcase } from '../../js/lib/paths.mjs';
 import { makeSandbox } from '../helpers/sandbox.mjs';
 import { webFixtureTeardown } from '../helpers/web_fixture.mjs';
 import {
@@ -507,5 +508,89 @@ test('GET /api/factories/active carries the board fields, and survives an unpars
       assert.deepEqual(row('gone'), { ...id('gone'), status: 'finished' });
       assert.equal(fs.readFileSync(path.join(roots.held, 'FACTORY.md'), 'utf8'), heldFile);
     });
+  } finally { sb.cleanup(); }
+});
+// ---- G7 (2026-12-21): the Rules page shows each rule's cost against its budget, and the rules that
+// live outside user-rules.md. Expected figures are written out; the budget is `RULE_BUDGET`'s.
+
+// A rule's body alone counts against its 400 (code points), and the file reports what a session
+// loads of it (seed preamble and each rule's `source:` dropped) beside the budget table.
+test('apiRules marks a rule over its budget and reports the loaded size', () => {
+  withRules((box) => {
+    const meta = '(scope: global | source: user 2026-12-01 "x")';
+    fs.writeFileSync(box.file, `# User rules\n\n## R1 — At\n${meta}\n${'a'.repeat(400)}\n\n## R2 — Over\n${meta}\n${'b'.repeat(401)}\n`);
+    const res = apiRules(box.state);
+    assert.deepEqual(res.rules.map((r) => [r.id, r.chars, r.over]), [[1, 400, false], [2, 401, true]]);
+    // 14 (header) + R1 (heading 11 + `(scope: global)` 16 + 400 + 1) + 1 (blank) + R2 (13 + 16 + 401,
+    // the trailing line break trimmed) = 873.
+    assert.equal(res.stats.loaded_chars, 873);
+    assert.deepEqual(res.stats.budget, { ruleChars: 400, fileChars: 8000, sweepDays: 30, alike: 0.4, alikeRules: 100, alikeWords: 5 });
+  });
+});
+
+// Where a Claude Code install imports the file (user decision Q3, 2026-12-21), the loaded size is the
+// raw file, sources in, and `loaded_whole` says so; the same file not imported reports the injected
+// size. Raw: header 14 + the heading and its line break 11 + the metadata line and its break 46 +
+// the body 1 = 72. Injected, the metadata line drops its source to `(scope: global)` (15 + 1): 42.
+test('apiRules reports the raw size of a file Claude Code imports', () => {
+  withRules((box) => {
+    fs.writeFileSync(box.file, '# User rules\n\n## R1 — At\n(scope: global | source: user 2026-12-01 "x")\na\n');
+    const key = normcase(path.resolve(box.file));
+    const whole = apiRules(box.state, { imported: new Set([key]) }).stats;
+    assert.deepEqual([whole.loaded_chars, whole.loaded_whole], [72, true]);
+    const injected = apiRules(box.state, { imported: new Set() }).stats;
+    assert.deepEqual([injected.loaded_chars, injected.loaded_whole], [42, false]);
+  });
+});
+
+// A `- [rule]` line in a skill's or agent's notes, and a `<!-- rule: <id> -->` paragraph in a skill,
+// are listed read-only with their cost; a hook bullet or an indented or code-spanned marker is not.
+test('rulesElsewhere lists note rules and marked skill rules, nothing else', async () => {
+  const { rulesElsewhere } = await import('../../js/web/user-files.mjs');
+  const sb = makeSandbox();
+  try {
+    const notes = path.join(sb.path, 'notes');
+    const target = path.join(sb.path, 'cfg');
+    const put = (p, text) => { fs.mkdirSync(path.dirname(p), { recursive: true }); fs.writeFileSync(p, text); };
+    put(path.join(notes, 'skill-notes', 'land.md'),
+      '- [skill] a hook bullet (land, 2026-12-01)\n- [rule] Never merge a red PR. (source: user 2026-12-01 "x")\n');
+    put(path.join(notes, 'agent-notes', 'reviewer.md'), `- [rule] ${'r'.repeat(401)}\n`);
+    put(path.join(target, 'skills', 'mine', 'SKILL.md'),
+      '# mine\n\n<!-- rule: R16 -->\nDiscord lines start with an emoji.\nOne bold subject.\n\nOther prose.\n'
+      + '  <!-- rule: R9 -->\nindented, not a marker\n\nSay `<!-- rule: R1 -->` in prose.\n');
+    put(path.join(target, 'skills', 'flat.md'), '<!-- rule: X -->\n\n');
+    assert.deepEqual(rulesElsewhere(target, notes, []).map(({ kind, where, id, chars, over }) => ({ kind, where, id, chars, over })), [
+      { kind: 'note', where: 'skill-notes/land.md', id: '', chars: 51, over: false },   // 21 + 1 + 29
+      { kind: 'note', where: 'agent-notes/reviewer.md', id: '', chars: 401, over: true },
+      { kind: 'skill', where: 'skills/mine/SKILL.md', id: 'R16', chars: 52, over: false },   // 34 + 1 + 17
+    ]);
+  } finally { sb.cleanup(); }
+});
+
+// Q4 (2026-12-21): a project's notes (`<repo>/notebook`, `{{PATH_PROJECT_NOTES}}`) hold rules too.
+// They list after the machine notes, under `<repo>/notebook/…`. A project install reads its own
+// repo's notes; a global install every project root the machine knows, each folder once.
+test('rulesElsewhere lists the project notes after the machine notes', async () => {
+  const { projectNotesOf, rulesElsewhere } = await import('../../js/web/user-files.mjs');
+  const sb = makeSandbox();
+  try {
+    const put = (p, text) => { fs.mkdirSync(path.dirname(p), { recursive: true }); fs.writeFileSync(p, text); };
+    const notes = path.join(sb.path, 'notes');
+    const shop = path.join(sb.path, 'shop');
+    const blog = path.join(sb.path, 'blog');
+    put(path.join(notes, 'skill-notes', 'land.md'), '- [rule] Machine rule.\n');
+    put(path.join(shop, 'notebook', 'agent-notes', 'reviewer.md'), '- [rule] Shop rule.\n');
+    put(path.join(blog, 'notebook', 'skill-notes', 'land.md'), '- [rule] Blog rule.\n');
+    const targets = [['claude', 'project', shop], ['opencode', 'project', shop], ['claude', 'project', blog],
+      ['claude', 'global', path.join(sb.path, '.claude')]];
+    const labels = (target) => projectNotesOf(target, targets).map((p) => p.label);
+    assert.deepEqual(labels(path.join(shop, '.claude')), ['shop/notebook']);
+    assert.deepEqual(labels(path.join(sb.path, '.claude')), ['shop/notebook', 'blog/notebook']);
+    const rows = rulesElsewhere(path.join(sb.path, '.claude'), notes, projectNotesOf(path.join(sb.path, '.claude'), targets));
+    assert.deepEqual(rows.map(({ where, body }) => [where, body]), [
+      ['skill-notes/land.md', 'Machine rule.'],
+      ['shop/notebook/agent-notes/reviewer.md', 'Shop rule.'],
+      ['blog/notebook/skill-notes/land.md', 'Blog rule.'],
+    ]);
   } finally { sb.cleanup(); }
 });
