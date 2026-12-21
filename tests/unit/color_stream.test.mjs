@@ -28,12 +28,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
-import { cellEnv } from '../helpers/sandbox.mjs';
+import { cellEnv, makeSandbox } from '../helpers/sandbox.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const STATUS_URL = pathToFileURL(path.join(ROOT, 'js', 'inspect', 'status.mjs')).href;
@@ -48,7 +46,8 @@ const CALLERS = {
 
 /** Run `caller` in a child with `vars` set and `tty` faked, and return its stdout as bytes. */
 function run(caller, tty, vars) {
-  const box = fs.mkdtempSync(path.join(os.tmpdir(), 'gs-color-'));
+  const sb = makeSandbox('gs-color-');
+  const box = sb.path;
   try {
     const env = cellEnv(path.join(box, 'home'));
     for (const k of Object.keys(env)) {
@@ -61,7 +60,7 @@ function run(caller, tty, vars) {
     assert.equal(r.status, 0, `${caller} exited ${r.status}: ${String(r.stderr).slice(-800)}`);
     return r.stdout;
   } finally {
-    fs.rmSync(box, { recursive: true, force: true });
+    sb.cleanup();
   }
 }
 
