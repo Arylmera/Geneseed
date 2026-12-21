@@ -86,6 +86,12 @@ export function warmQuiet(holder, listenedAt, now = Date.now) {
  *
  * The fleet goes one install per step (`fleetWarmSteps`, 220-650 ms each), then the route
  * itself, which is cheap by then. No step runs before the first page load is over (`warmQuiet`).
+ *
+ * THE DEFAULT INSTALL ONLY: the steps run on the daemon's own state, so they fill its memos.
+ * `/api/fleet` and `/api/profiles` are machine-wide and served from that state for any page;
+ * `/api/agent-models` and `/api/setup` asked for ANOTHER install (`?host=&path=`, through
+ * `installView`) read that install's own view state and still pay their cold first call. The
+ * render memo is the one thing shared: `targetView` hands every view the daemon's `renderMemo`.
  */
 export function warmSteps(state) {
   const route = (p) => () => STATE_ROUTES[p](state, p, state);
