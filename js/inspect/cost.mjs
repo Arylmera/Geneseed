@@ -15,6 +15,7 @@
  *              `disable-model-invocation` on Claude Code and OpenClaude; on OpenCode, which
  *              ignores that key, the `permission.skill` deny in `opencode.json`; on Bob no
  *              SKILL.md exists for one, so there is nothing to skip.
+ *              `otherSkills` is the part of it Geneseed did not install (`catalogueChars`).
  * - `agents`   the same for native agents. Bob counts 0: it has native `agents/<name>.md`
  *              files, but whether Bob lists them to the model is unverified, so its agents
  *              table stays in the carrier (`catalog.agents`, js/hosts/hosts.mjs) and is
@@ -29,7 +30,7 @@ import { carriersFor } from '../hosts/installs.mjs';
 import { frontmatter } from '../hosts/memory-files.mjs';
 import { listDir } from '../hosts/hooks-prims.mjs';
 import { agyChunkFiles, CLAUDE_STYLE, liveRecordedHooks } from '../hosts/hosts.mjs';
-import { claudeCfg, footprintOfDir, installState, installTargets } from '../hosts/installs.mjs';
+import { claudeCfg, claudeReadManifest, footprintOfDir, installState, installTargets } from '../hosts/installs.mjs';
 import { loadJsonObject } from '../hosts/settings-core.mjs';
 import { opencodeTarget } from '../hosts/settings-opencode.mjs';
 import { isDict } from '../lib/json.mjs';
@@ -62,6 +63,10 @@ export const CARRIER_CEILING = { full: 66_432, lean: 38_589 };
  * (`src/skill-descriptions.json`). The ceiling is that figure plus 2 %, rounded up (the
  * headroom the lean carrier ceiling was given). `tests/unit/emit_smoke.test.mjs` gates it.
  * Raise it by the measured overrun and say why here, after trying a shorter description first.
+ *
+ * IT JUDGES WHAT GENESEED SHIPS, nothing else: a user's own skills sit in the same folder and cost
+ * the same context, but no Geneseed release can shorten them, and an alarm they set off hides the
+ * one this ceiling exists for. `geneseedSkills` is the share a reader compares.
  *
  * `alwaysOnCost` returns it as `skillCeiling` for a `claude` install only, the one host it was
  * measured on and is gated for, and the console draws it under that install's cost breakdown.
@@ -151,11 +156,11 @@ export function alwaysOnCost({ host, root, dir, footprint }) {
   const carrierPath = carrierOf(host, root);
   if (!carrierPath) return null;
   const carrier = carrierText(host, carrierPath).length;
-  const { skills, agents } = catalogueChars(host, root, dir);
+  const { skills, otherSkills, agents } = catalogueChars(host, root, dir);
   let context = 0;
   for (const s of sessionLayers(dir, host)) context += s.text.length;
   return {
-    carrier, skills, agents, context,
+    carrier, skills, otherSkills, agents, context,
     ceiling: CARRIER_CEILING[footprint] ?? null,
     skillCeiling: host === 'claude' ? SKILL_LISTING_CEILING : null,
   };
@@ -181,14 +186,27 @@ function sessionLayers(dir, host) {
   try { return sessionFiles(dir, emittedHost(host)); } catch { return []; }
 }
 
-/** The skill and agent catalogues the model lists, in characters: `alwaysOnCost`'s two parts. */
+/** The listed characters the skill ceiling judges: all of them when nobody can tell whose they are. */
+const geneseedSkills = (cost) => cost.skills - (cost.otherSkills ?? 0);
+
+/**
+ * The skill and agent catalogues the model lists, in characters: `alwaysOnCost`'s parts.
+ * `otherSkills` is the share of `skills` whose SKILL.md the install manifest does not own; null
+ * when there is no `owned` list to ask, because 0 would claim the user's skills as Geneseed's.
+ */
 function catalogueChars(host, root, dir) {
   let skills = 0;
+  const { owned } = claudeReadManifest(dir);
+  const ours = Array.isArray(owned) ? new Set(owned) : null;
+  let otherSkills = ours ? 0 : null;
   const skillsDir = path.join(dir, 'skills');
   const userOnly = userOnlyTest(host, root);
   for (const name of listDir(skillsDir)) {
     const f = path.join(skillsDir, name, 'SKILL.md');
-    if (isFile(f)) skills += listedChars(f, name, (fm) => userOnly(name, fm));
+    if (!isFile(f)) continue;
+    const chars = listedChars(f, name, (fm) => userOnly(name, fm));
+    skills += chars;
+    if (ours && !ours.has(`skills/${name}/SKILL.md`)) otherSkills += chars;
   }
   let agents = 0;
   if (host !== 'bob') {
@@ -197,7 +215,7 @@ function catalogueChars(host, root, dir) {
       if (name.endsWith('.md')) agents += listedChars(path.join(agentsDir, name), name.slice(0, -3));
     }
   }
-  return { skills, agents };
+  return { skills, otherSkills, agents };
 }
 
 /**
@@ -309,10 +327,13 @@ export function cmdCost(args = {}) {
   }
   for (const r of rows) {
     const carrierOver = r.ceiling && r.carrier > r.ceiling ? ' [OVER]' : '';
-    const skillsOver = r.skillCeiling && r.skills > r.skillCeiling ? ' [OVER]' : '';
+    const own = geneseedSkills(r);
+    const split = r.otherSkills !== null;
+    const skillsOver = r.skillCeiling && own > r.skillCeiling ? ' [OVER]' : '';
     printOut(`${r.host}:${r.scope} (${r.footprint ?? 'unknown'}) — ${r.total} chars (~${r.estimatedTokens} tok)\n`
       + `  carrier ${r.carrier}${r.ceiling ? ` / ${r.ceiling}` : ''}${carrierOver}`
-      + ` · skills ${r.skills}${r.skillCeiling ? ` / ${r.skillCeiling}` : ''}${skillsOver}`
+      + ` · ${split ? 'Geneseed skills' : 'skills'} ${own}${r.skillCeiling ? ` / ${r.skillCeiling}` : ''}${skillsOver}`
+      + (split ? ` · other skills ${r.otherSkills}` : '')
       + ` · agents ${r.agents} · context ${r.context}\n`
       + `  root ${r.root}\n`);
   }

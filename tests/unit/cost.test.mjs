@@ -45,7 +45,7 @@ test('an install costs its carrier, its listed skills and agents, and its sessio
   try {
     seed(sb.path, 'AGENT.md');
     assert.deepEqual(alwaysOnCost({ host: 'opencode', root: sb.path, dir: sb.path, footprint: 'lean' }),
-      { carrier: 6, skills: 4, agents: 5, context: 0, ceiling: CARRIER_CEILING.lean, skillCeiling: null });
+      { carrier: 6, skills: 4, otherSkills: null, agents: 5, context: 0, ceiling: CARRIER_CEILING.lean, skillCeiling: null });
   } finally { sb.cleanup(); }
 });
 
@@ -55,7 +55,7 @@ test('Bob lists no agents natively, and a missing carrier is not measured', () =
     assert.equal(alwaysOnCost({ host: 'opencode', root: sb.path, dir: sb.path, footprint: 'lean' }), null);
     seed(sb.path, 'AGENTS.md');
     assert.deepEqual(alwaysOnCost({ host: 'bob', root: sb.path, dir: sb.path, footprint: 'full' }),
-      { carrier: 6, skills: 4, agents: 0, context: 0, ceiling: CARRIER_CEILING.full, skillCeiling: null });
+      { carrier: 6, skills: 4, otherSkills: null, agents: 0, context: 0, ceiling: CARRIER_CEILING.full, skillCeiling: null });
   } finally { sb.cleanup(); }
 });
 
@@ -93,6 +93,31 @@ test('only a Claude Code install carries the skill-listing ceiling', () => {
   } finally { sb.cleanup(); }
 });
 
+// THE CEILING JUDGES WHAT GENESEED SHIPS. `skills` stays the whole listing, because the host loads
+// every skill in the folder; `otherSkills` is the part the install manifest does not own. `x` is
+// 4 characters (name 1 + description 3), `mine` is 9 (4 + 5). With no manifest, or one with no
+// `owned` list, nobody can tell them apart: null, never 0, which would claim every skill as ours.
+test('skills Geneseed did not install are counted apart, and unknown without a manifest', () => {
+  const sb = makeSandbox('cost-');
+  try {
+    seed(sb.path, 'CLAUDE.md');
+    fs.mkdirSync(path.join(sb.path, 'skills', 'mine'));
+    fs.writeFileSync(path.join(sb.path, 'skills', 'mine', 'SKILL.md'), '---\nname: mine\ndescription: "Mine."\n---\n');
+    const parts = () => {
+      const c = alwaysOnCost({ host: 'claude', root: sb.path, dir: sb.path, footprint: 'lean' });
+      return [c.skills, c.otherSkills];
+    };
+    const manifest = (doc) => fs.writeFileSync(path.join(sb.path, '.geneseed-manifest.json'), JSON.stringify(doc));
+    assert.deepEqual(parts(), [13, null]);
+    manifest({ host: 'claude' });
+    assert.deepEqual(parts(), [13, null]);
+    manifest({ owned: ['skills/x/SKILL.md'] });
+    assert.deepEqual(parts(), [13, 9]);
+    manifest({ owned: ['skills/x/SKILL.md', 'skills/mine/SKILL.md'] });
+    assert.deepEqual(parts(), [13, 0]);
+  } finally { sb.cleanup(); }
+});
+
 test('an Antigravity carrier costs every chunk the host loads, not AGENTS.md alone', () => {
   const sb = makeSandbox('cost-');
   try {
@@ -122,6 +147,23 @@ test('geneseed cost prints each active install and --json returns the parsed bre
     const text = spawnSync(process.execPath, [cli, 'cost'], { cwd: sb.path, env, encoding: 'utf8', windowsHide: true });
     assert.equal(text.status, 0, text.stderr);
     assert.match(text.stdout, /claude:global \(full\) — 61 chars \(~15 tok\)\r?\n\s+carrier 52 \/ 66432 · skills 4 \/ 4051 · agents 5 · context 0/);
+
+    // A foreign skill past the ceiling on its own (4 + 5 000 characters) is not Geneseed's overrun:
+    // the two shares print apart and nothing says [OVER]. The same skill, once owned, does.
+    fs.mkdirSync(path.join(claudeDir, 'skills', 'mine'));
+    fs.writeFileSync(path.join(claudeDir, 'skills', 'mine', 'SKILL.md'),
+      `---\nname: mine\ndescription: "${'d'.repeat(5000)}"\n---\n`);
+    const split = (owned) => {
+      fs.writeFileSync(path.join(claudeDir, '.geneseed-manifest.json'), JSON.stringify({ host: 'claude', scope: 'global', owned }));
+      return spawnSync(process.execPath, [cli, 'cost'], { cwd: sb.path, env, encoding: 'utf8', windowsHide: true }).stdout;
+    };
+    const foreign = split(['skills/x/SKILL.md']);
+    assert.match(foreign, / · Geneseed skills 4 \/ 4051 · other skills 5004 · agents 5 /);
+    assert.doesNotMatch(foreign, /\[OVER\]/);
+    assert.match(foreign, /— 5065 chars /, 'the total still counts every skill the host loads');
+    assert.match(split(['skills/x/SKILL.md', 'skills/mine/SKILL.md']),
+      / · Geneseed skills 5008 \/ 4051 \[OVER\] · other skills 0 · agents 5 /);
+    fs.rmSync(path.join(claudeDir, 'skills', 'mine'), { recursive: true });
 
     const json = spawnSync(process.execPath, [cli, 'cost', '--json'], { cwd: sb.path, env, encoding: 'utf8', windowsHide: true });
     assert.equal(json.status, 0, json.stderr);
