@@ -1,0 +1,103 @@
+/**
+ * The colour switch, measured on the BYTE STREAM of its two real callers.
+ *
+ * `colorEnabled()` (`js/ui/color.mjs`) has two callers: `geneseed status` and the setup
+ * wizard's animation (`playLine`, `js/ui/anim.mjs`). A test of the helper alone would stay green
+ * while a caller bypassed it, so every row here runs the caller itself, in a child, and counts
+ * ESC bytes on its stdout. No pty: the child fakes `process.stdout.isTTY` before the import,
+ * the one input a pipe cannot vary, and its stdout stays a pipe this test can read.
+ *
+ * THE ENVIRONMENT IS SET, NEVER INHERITED. `cellEnv` drops `NO_COLOR`, `TERM` and every
+ * `GENESEED_*` knob, and `FORCE_COLOR` is dropped here, because a developer's own shell (or the
+ * agent running the suite) may export any of them. Each row then states the variables it means.
+ * HOME is a throwaway directory, so `status` reads no real install.
+ *
+ * BOTH DIRECTIONS. A switch stuck off passes every "no ESC" row and a switch stuck on passes
+ * every "ESC" row, so each caller has rows of both kinds. The rows, and why each answer is right:
+ *
+ *   - a terminal, no variable set           → ESC: colour is the default on a terminal.
+ *   - a terminal, NO_COLOR=1                → no ESC: the user's refusal.
+ *   - a terminal, NO_COLOR=1, FORCE_COLOR=1 → no ESC: NO_COLOR wins over a tool's force.
+ *   - a pipe, FORCE_COLOR=1                 → ESC for `status`, which the variable exists for;
+ *                                             no ESC for the animation, whose cursor-up
+ *                                             escapes would be garbage in a log.
+ *   - a pipe, no variable set               → no ESC for both.
+ *
+ * `TERM` is `xterm-256color` on every row, so the `TERM=dumb` arm cannot answer any of them.
+ */
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+
+import { cellEnv } from '../helpers/sandbox.mjs';
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
+const STATUS_URL = pathToFileURL(path.join(ROOT, 'js', 'inspect', 'status.mjs')).href;
+const ANIM_URL = pathToFileURL(path.join(ROOT, 'js', 'ui', 'anim.mjs')).href;
+
+const CALLERS = {
+  status: `const { cmdStatus } = await import(${JSON.stringify(STATUS_URL)});`
+    + 'process.exitCode = cmdStatus({});',
+  anim: `const { playLine } = await import(${JSON.stringify(ANIM_URL)});`
+    + "playLine('neutral', true);",
+};
+
+/** Run `caller` in a child with `vars` set and `tty` faked, and return its stdout as bytes. */
+function run(caller, tty, vars) {
+  const box = fs.mkdtempSync(path.join(os.tmpdir(), 'gs-color-'));
+  try {
+    const env = cellEnv(path.join(box, 'home'));
+    for (const k of Object.keys(env)) {
+      if (k.toUpperCase() === 'FORCE_COLOR') delete env[k];
+    }
+    Object.assign(env, { TERM: 'xterm-256color', COLUMNS: '80' }, vars);
+    const fake = tty ? 'process.stdout.isTTY = true;' : '';
+    const r = spawnSync(process.execPath, ['--input-type=module', '-e', fake + CALLERS[caller]],
+      { cwd: box, env, windowsHide: true });
+    assert.equal(r.status, 0, `${caller} exited ${r.status}: ${String(r.stderr).slice(-800)}`);
+    return r.stdout;
+  } finally {
+    fs.rmSync(box, { recursive: true, force: true });
+  }
+}
+
+const escCount = (buf) => buf.filter((b) => b === 0x1b).length;
+
+// [caller, tty, vars, ESC expected]
+const ROWS = [
+  ['status', true, {}, true],
+  ['status', true, { NO_COLOR: '1' }, false],
+  ['status', true, { NO_COLOR: '1', FORCE_COLOR: '1' }, false],
+  ['status', false, { FORCE_COLOR: '1' }, true],
+  ['status', false, {}, false],
+  ['anim', true, {}, true],
+  ['anim', true, { NO_COLOR: '1' }, false],
+  ['anim', true, { NO_COLOR: '1', FORCE_COLOR: '1' }, false],
+  ['anim', false, { FORCE_COLOR: '1' }, false],
+  ['anim', false, {}, false],
+];
+
+for (const [caller, tty, vars, esc] of ROWS) {
+  const where = tty ? 'a terminal' : 'a pipe';
+  const set = Object.entries(vars).map(([k, v]) => `${k}=${v}`).join(' ') || 'no variable';
+  test(`${caller} on ${where} with ${set} writes ${esc ? 'ESC bytes' : 'no ESC byte'}`, () => {
+    const out = run(caller, tty, vars);
+    assert.ok(out.length > 0, `${caller} printed nothing, so the ESC count proves nothing`);
+    const n = escCount(out);
+    if (esc) assert.ok(n > 0, `${caller} wrote no ESC byte where colour is on`);
+    else assert.equal(n, 0, `${caller} wrote ${n} ESC bytes where colour is off`);
+  });
+}
+
+// The animation hides the cursor, so the last cursor escape it writes must SHOW it again: an
+// animation that ended with the cursor hidden leaves the user's terminal without one.
+test('the animation ends with the cursor shown', () => {
+  const out = run('anim', true, {}).toString('latin1');
+  const hide = out.lastIndexOf('\x1b[?25l');
+  assert.ok(hide >= 0, 'the animation never hid the cursor');
+  assert.ok(out.lastIndexOf('\x1b[?25h') > hide, 'the cursor is still hidden when the animation ends');
+});
