@@ -307,9 +307,10 @@ test('POST merges key by key, keeps every other key, and the next build reads it
   // The reply is the fresh read.
   assert.equal(rowOf(res, 'explorer').model, 'claude-haiku-4-5');
   // THE PAGE AND THE BUILD AGREE: after the rebuild each agent's `model:` line is what the API said.
+  // The API's null (the session model) is a written `inherit` in a Claude Code file (`tiers.test.mjs`, rule 2).
   assert.equal(build('--emit', 'claude', '--out', d, '--theme', 'neutral', '--tiers', 'auto'), 0);
   for (const name of ['explorer', 'developer', 'reviewer', 'skeptic', 'security']) {
-    assert.equal(modelOf(cfg, name), rowOf(apiAgentModels(st), name).model, `${name}: the API and the emitted file say the same`);
+    assert.equal(modelOf(cfg, name), rowOf(apiAgentModels(st), name).model ?? 'inherit', `${name}: the API and the emitted file say the same`);
   }
   assert.equal(modelOf(cfg, 'reviewer'), 'opus');
   assert.ok(file);

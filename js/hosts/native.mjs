@@ -733,7 +733,7 @@ function envOn(env, name) {
  * so the table in `tests/unit/tiers.test.mjs` states every row. `map` is the user's `tiers` map
  * (`loadTierMap`), `env` the environment.
  *
- * - `strong` never gets a line: it IS the parent's model.
+ * - `strong` never gets a model: it IS the parent's (`writtenInherit` says how Claude Code is told).
  * - A tier the map does not name gets the host's default (`TIER_DEFAULTS`: Claude's two aliases,
  *   none elsewhere); a tier the map names with an empty value is the user choosing inherit.
  * - D11 (revised 2026-11-17): the alias is ALWAYS written. On Bedrock or Vertex without
@@ -1029,6 +1029,12 @@ export function writeNativeLayer(items, agentsDir, skillsDir, overrides = null, 
   else if (host === 'claude' && !agyDialect) warnClaudeIgnored(ov);
   // D11: the build never withholds the alias; the doctor warns about a cloud provider (`tierEnvNotes`).
   const tiersHere = tiers && !bobDialect ? tiers : null;
+  // Claude Code gives an agent with no `model` the user's `CLAUDE_CODE_SUBAGENT_MODEL` before the
+  // session's model (docs `sub-agents`, "Choose a model"), so with the routing on "inherit" is
+  // written out: a strong seat ran on that cheaper default otherwise. Off, no line: the user has
+  // not asked Geneseed to choose models, and the variable is theirs. Not on OpenClaude, where it
+  // is unverified. `agentModel` keeps answering null, which the console reads as the session model.
+  const writtenInherit = tiersHere && (tiersHere.host ?? 'claude') === 'claude' ? 'inherit' : null;
   let nAgents = 0;
   let nSkills = 0;
   const written = [];
@@ -1114,7 +1120,7 @@ export function writeNativeLayer(items, agentsDir, skillsDir, overrides = null, 
     if (folder === 'agents') {
       if (bobDialect) fm = bobAgentFrontmatter(stem, text);
       else if (agyDialect) fm = agyAgentFrontmatter(stem, text, agentModel(tier, agentOverride(ov, stem).model, tiersHere).model);
-      else if (host === 'claude') fm = claudeAgentFrontmatter(stem, text, agentModel(tier, agentOverride(ov, stem).model, tiersHere).model, effort, shippedSkills);
+      else if (host === 'claude') fm = claudeAgentFrontmatter(stem, text, agentModel(tier, agentOverride(ov, stem).model, tiersHere).model ?? writtenInherit, effort, shippedSkills);
       else fm = opencodeAgentFrontmatter(stem, text, ov, theme, tier, tiersHere);
       dest = path.join(agentsDir, `${stem}.md`);
       body = stripAgentSkillLinks(body);
