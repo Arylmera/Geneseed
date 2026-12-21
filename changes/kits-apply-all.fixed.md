@@ -1,0 +1,6 @@
+- **One "Apply and rebuild" click on the Kits page now rebuilds every staged install.** Before,
+  the bar rebuilt one install per click, so a kit turned off on three installs took three clicks.
+  Now one confirm lists each staged install and its kits, and the console rebuilds them one after
+  another: each starts once the one before it has ended and the page has refreshed. The bar shows
+  "Rebuilding 2 of 3" while the queue runs. A failed rebuild stops the queue; that install says it
+  failed, and the installs after it stay staged.

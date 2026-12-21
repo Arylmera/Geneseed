@@ -19,14 +19,27 @@ import React, { createContext, useCallback, useContext, useEffect, useState } fr
 // elsewhere (the CLI, another tab) is not seen; its 409 still comes back as a toast.
 // The next `finish` event settles it: done marks it applied (KEPT, so the old set does not
 // flash back before the refetch lands), anything else marks it failed and keeps the value.
+//
+// `queue` is the Kits page's "apply every staged install" run, held here so it survives a page
+// change: { items, total, phase, seen }. `items` are the rebuilds still to send, head first, each
+// with the payload the user confirmed (key, host, path, kits). `phase` is 'start' (send the head),
+// 'sent' (the head's job is out; its `finish` settles it) or 'settled' (the head before it ended
+// done; wait for a refetch first). The settle below shifts a done head off and stops the whole
+// queue on any other end, so a failure leaves the installs after it staged, untouched. The store
+// only records; the kit hook drives it (useKitStaging), since only a page holds the job runner
+// and the kits payload a refetch lands in. `seen` is the payload that hook saw at the settle:
+// the next head goes once a different one arrives.
 const StagingContext = createContext(null)
 
+// A queue's `seen` before the kit hook has looked: distinct from null, the payload while loading.
+export const UNSEEN = Symbol('unseen')
 export const sortedKey = (v) => [...v].sort().join(',')
 const dirtyIn = (m) => [...m.values()].some((e) => !e.applied && sortedKey(e.value) !== e.base)
 
 function useStore(activeId, finish) {
   const [maps, setMaps] = useState(() => ({ kits: new Map(), rules: new Map(), skills: new Map() }))
   const [applying, setApplying] = useState(null) // { kind, key } | null
+  const [queue, setQueue] = useState(null) // see the header; null when no queue runs
   // Settled during render on the EVENT's identity (React's "adjust state on prop change").
   const [seen, setSeen] = useState(finish)
   if (seen !== finish) {
@@ -42,6 +55,15 @@ function useStore(activeId, finish) {
         }
       })
       setApplying(null)
+      const head = queue?.phase === 'sent' ? queue.items[0] : null
+      if (head && applying.kind === 'kits' && applying.key === head.key) {
+        const rest = queue.items.slice(1)
+        setQueue(
+          finish.status === 'done' && rest.length
+            ? { ...queue, items: rest, phase: 'settled', seen: UNSEEN }
+            : null,
+        )
+      }
     }
   }
 
@@ -110,7 +132,34 @@ function useStore(activeId, finish) {
       }
     })
   const running = (kind, key) => !!activeId && applying?.kind === kind && applying?.key === key
-  return { get, put, drop, prune, startApply, fail, running, busy: !!activeId }
+  // The queue's writers. Each is a no-op once the queue is gone (stopped, or a new one replaced
+  // it), so a late answer from a job runner cannot revive it.
+  const enqueue = (items) =>
+    setQueue(items.length ? { items, total: items.length, phase: 'start', seen: UNSEEN } : null)
+  const queueSent = () => setQueue((q) => (q ? { ...q, phase: 'sent' } : q))
+  const queueSeen = (data) => setQueue((q) => (q ? { ...q, seen: data } : q))
+  // The head can no longer go (its staging is gone): the next one goes in its place.
+  const queueSkip = () =>
+    setQueue((q) =>
+      q && q.items.length > 1 ? { ...q, items: q.items.slice(1), phase: 'start' } : null,
+    )
+  const queueStop = () => setQueue(null)
+  return {
+    get,
+    put,
+    drop,
+    prune,
+    startApply,
+    fail,
+    running,
+    busy: !!activeId,
+    queue,
+    enqueue,
+    queueSent,
+    queueSeen,
+    queueSkip,
+    queueStop,
+  }
 }
 
 export function StagingProvider({ activeId, finish, children }) {
