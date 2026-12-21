@@ -7,9 +7,10 @@
  * its own module's business. The last test runs `warmSteps` over an empty fixture machine.
  */
 import assert from 'node:assert/strict';
+import http from 'node:http';
 import test from 'node:test';
 
-import { warmQuiet, warmRoutes, warmSteps } from '../../js/web/server.mjs';
+import { warmQuiet, warmRoutes, warmSteps, warmWhileOpen } from '../../js/web/server.mjs';
 import { webState } from '../../js/web/state.mjs';
 import { restoreProcessHome, sandboxProcessHome } from '../helpers/sandbox.mjs';
 
@@ -79,4 +80,36 @@ test('the gate waits for the first page load, then for each burst to end', () =>
     const holder = last === undefined ? {} : { lastRequestAt: last };
     assert.equal(warmQuiet(holder, 1000, () => at)(), want, `last ${last}, now ${at}`);
   }
+});
+
+// The stop: once the signal is aborted no step starts, and a wait for quiet ends at once rather
+// than polling on. `warmWhileOpen` aborts it when the server closes.
+test('no step starts after the signal is aborted', async () => {
+  const stop = new AbortController();
+  const calls = [];
+  await warmRoutes([() => { calls.push('one'); stop.abort(); }, () => { calls.push('two'); }], () => true, 1, stop.signal);
+  assert.deepEqual(calls, ['one']);
+});
+
+test('an abort during the wait for quiet ends the warm-up at once', async () => {
+  const stop = new AbortController();
+  const calls = [];
+  let checks = 0;
+  // Never quiet; the abort comes just after the first check, inside a 10 s pause it must cut.
+  const quiet = () => { checks += 1; if (checks === 1) setImmediate(() => stop.abort()); return false; };
+  const t0 = Date.now();
+  await warmRoutes([() => { calls.push('step'); }], quiet, 10_000, stop.signal);
+  assert.deepEqual(calls, []);
+  assert.ok(Date.now() - t0 < 5_000, 'the pause was cut, not waited out');
+});
+
+test('closing the server mid warm-up stops it', async () => {
+  const srv = http.createServer();
+  await new Promise((r) => srv.listen(0, '127.0.0.1', r));
+  const calls = [];
+  await warmWhileOpen(srv, [
+    () => { calls.push('one'); srv.close(); },
+    () => { calls.push('two'); },
+  ], () => true);
+  assert.deepEqual(calls, ['one']);
 });

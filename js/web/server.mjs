@@ -98,17 +98,40 @@ export function warmSteps(state) {
  * flight: a request that arrives meanwhile is served between two steps, never behind the list.
  * On the event loop, not on a thread as the doctor is: the steps fill this process's memos.
  *
+ * `signal` ends it: no step starts once it is aborted, and a wait for quiet ends at once, its
+ * timer cleared, so a stopped warm-up holds no timer. That timer is NOT unref'd: unref'd, an
+ * awaited warm-up with nothing else on the loop let the process drain with it still pending
+ * (seen in this suite), and the abort already removes it. `serve()` aborts it when the server
+ * closes (`warmWhileOpen`).
+ *
  * START ONLY, not after a `refresh()`: the fleet steps would then hold the loop after every job,
  * for a page the user may not be on. A step that throws is skipped, never reported here: the
  * warm-up is only a guess at what the user will open, and the same route asked for real raises
  * the same fault through the handler's own `logFault`.
  */
-export async function warmRoutes(steps, quiet = () => true, pauseMs = 100) {
+export async function warmRoutes(steps, quiet = () => true, pauseMs = 100, signal = null) {
+  const pause = (ms) => new Promise((next) => {
+    const t = setTimeout(done, ms);
+    signal?.addEventListener('abort', done, { once: true });
+    function done() { clearTimeout(t); signal?.removeEventListener('abort', done); next(); }
+  });
   for (const step of steps) {
     await new Promise((next) => setImmediate(next));
-    while (!quiet()) await new Promise((next) => setTimeout(next, pauseMs));
+    while (!signal?.aborted && !quiet()) await pause(pauseMs);
+    if (signal?.aborted) return;
     try { await step(); } catch { /* the real request reports it */ }
   }
+}
+
+/**
+ * The warm-up `serve()` starts: `steps` run while `srv` is open, and stop when it closes. Left
+ * running, the loop polled every 100 ms past the close and ran its later steps after it, in a
+ * process that was stopping (or, in a test, under a HOME already restored).
+ */
+export function warmWhileOpen(srv, steps, quiet) {
+  const stop = new AbortController();
+  srv.once('close', () => stop.abort());
+  return warmRoutes(steps, quiet, 100, stop.signal);
 }
 
 // ---- serve -----------------------------------------------------------------
@@ -258,7 +281,7 @@ export async function serve({ theme = null, port = 4747, openBrowser = true,
       state.warm = true;
       warmDoctor(state);
       // The doctor runs on its thread; the slow first reads run here, between requests.
-      void warmRoutes(warmSteps(state), warmQuiet(holder, Date.now()));
+      void warmWhileOpen(srv, warmSteps(state), warmQuiet(holder, Date.now()));
       // Node kills on SIGINT by default, which would skip this message and the record
       // cleanup in `srv.on('close', ...)` below — a foreground `--daemon-internal` server
       // stopped with Ctrl-C would otherwise leave a record pointing at a dead port.
