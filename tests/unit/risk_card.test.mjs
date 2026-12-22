@@ -405,6 +405,10 @@ test('learn on Stop, no card: Direct mode only, under the install\'s trust prese
   run(() => {}, /blocking under the balanced preset/);
   run(loop('Aggressive'), null);
   run(loop('Prudent'), /blocking under the prudent preset: 40 lines deleted/);
+  // No loop skill (the factories kit is off): the carrier's `Trust preset:` line names it.
+  const direct = (p) => (install) => fs.writeFileSync(path.join(install, 'CLAUDE.md'), `## Mode\n\n**Direct** — the mode.\n\nTrust preset: ${p}\n`);
+  run(direct('prudent'), /blocking under the prudent preset: 40 lines deleted/);
+  run(direct('aggressive'), null);
 });
 
 test('learn on Stop, no card: a file another agent changed first is asked about, a file the session committed is not', () => {
@@ -540,6 +544,9 @@ test('installMode and installPreset read what modeOfDir and trustOfDir read', as
     { 'skills/loop/SKILL.md': '# loop\n', 'skills/loop.md': trust('Balanced') },
     { '.claude/skills/loop/SKILL.md': trust('Aggressive') },
     { '.opencode/skills/loop.md': trust('Prudent') },
+    { 'CLAUDE.md': '**Direct**\nTrust preset: prudent\n' },
+    { 'AGENT.md': '**Direct**\nTrust preset: aggressive\n' },
+    { 'CLAUDE.md': '**Direct**\nTrust preset: prudent\n', 'skills/loop.md': trust('Aggressive') },
     { '.openclaude/skills/loop/SKILL.md': trust('Prudent'), '.claude/skills/loop.md': trust('Aggressive') },
   ];
   const HOSTS_JUDGED = [null, 'claude', 'openclaude', 'opencode'];

@@ -291,11 +291,13 @@ export const postureOfDir = (d, host = null) => leadOfDir(d, discoverNames('post
 export const modeOfDir = (d, host = null) => leadOfDir(d, discoverNames('modes', 'direct'), host);
 
 /**
- * The loop skill's default trust preset, read back off a deployed install — `null` when no
- * loop skill is deployed there.
+ * The default trust preset, read back off a deployed install — `null` when neither home below is
+ * deployed there.
  *
- * CARRIED BY THE SKILL, NOT BY A CARRIER: `--trust` is the one build axis with zero always-on
- * footprint, so it is not in AGENT.md to be found. The skill renders a literal
+ * TWO HOMES, THE LOOP SKILL FIRST. The loop skill is a member of the `factories` kit, off by
+ * default, so most installs lack it; a build off the default preset also writes `Trust preset: <name>`
+ * in its carrier, and that is read when no skill answers. No line and no skill is null, which
+ * every caller reads as the default. The skill renders a literal
  * `Default trust preset: **<Label>**` line, and this scans the places an emit lands it: the
  * native layer (`skills/loop/SKILL.md`, in the root itself for a global install and under the
  * host's `projectMarker` for a project one) and the plain bundle (`skills/loop.md`).
@@ -305,6 +307,7 @@ export const modeOfDir = (d, host = null) => leadOfDir(d, discoverNames('modes',
  * `HOSTS`. Without it every host's dir is tried, in `HOSTS` order — the caller that has no host.
  */
 const TRUST_RE = /^Default trust preset: \*\*(Prudent|Balanced|Aggressive)\*\*/m;
+const TRUST_LINE_RE = /^Trust preset:[ \t]*(prudent|balanced|aggressive)[ \t]*\r?$/m;
 export function trustOfDir(d, host = null) {
   const rows = host === null ? HOSTS : HOSTS.filter((h) => h.host === host);
   for (const base of ['', ...rows.map((h) => h.projectMarker)]) {
@@ -313,7 +316,7 @@ export function trustOfDir(d, host = null) {
       if (m) return m[1].toLowerCase();
     }
   }
-  return null;
+  return firstCarrier(d, (p) => TRUST_LINE_RE.exec(readMaybe(p) ?? '')?.[1], null, host);
 }
 
 /** The `Active packs:` marker line the template emits, in one of the five carriers. */

@@ -214,12 +214,12 @@ function withCommands(fn) {
 }
 
 // Which files carry a pointer, per host family, in a default build: the core skills with side
-// files (document-project, factory, parallel-agents, rule). Their aliases (repo-map,
+// files (document-project, parallel-agents, rule; factory is in the factories kit). Their aliases (repo-map,
 // consolidate-memory, pipeline, workflow) carried the same pointers until 6.9.0 retired them, so
-// every host family now has the same four carriers. The superpowers kit adds brainstorm and debug,
+// every host family now has the same three carriers. The superpowers kit adds brainstorm and debug,
 // and OpenCode's opt-in `/debug` command (a second block below, kit on). Each pointer must
 // resolve to a file the emit wrote.
-const CORE_CARRIERS = ['skills/document-project/SKILL.md', 'skills/factory/SKILL.md',
+const CORE_CARRIERS = ['skills/document-project/SKILL.md',
   'skills/parallel-agents/SKILL.md', 'skills/rule/SKILL.md'];
 const CLAUDE_CARRIERS = [...CORE_CARRIERS].sort();
 const BOB_CARRIERS = [...CORE_CARRIERS].sort();

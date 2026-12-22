@@ -249,6 +249,8 @@ test("OpenCode, no card: the mode and preset are read as modeOfDir and trustOfDi
     { "AGENT.md": lead("Direct"), "skills/loop/SKILL.md": "# loop\n", "skills/loop.md": trust("Prudent") },
     { "AGENT.md": lead("Direct"), ".opencode/skills/loop.md": trust("Prudent") },
     { "AGENT.md": lead("Direct"), ".claude/skills/loop.md": trust("Prudent") },
+    { "AGENT.md": `${lead("Direct")}Trust preset: prudent\n` },
+    { "AGENT.md": `${lead("Direct")}Trust preset: prudent\n`, "skills/loop.md": trust("Aggressive") },
   ]
   const seen = new Set()
   try {

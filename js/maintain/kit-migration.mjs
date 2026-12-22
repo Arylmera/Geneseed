@@ -19,7 +19,8 @@
  * and `migrate` share, so `status` shows what a rebuild would do.
  */
 import path from 'node:path';
-import { readText } from '../lib/fs.mjs';
+import { isFile, readText } from '../lib/fs.mjs';
+import { listDir } from '../hosts/hooks-prims.mjs';
 import { versionIsNewer } from '../build/version.mjs';
 import { HOSTS, VERSION_MARKER, isGlobalInstall } from '../hosts/hosts.mjs';
 import { claudeCfg, claudeReadManifest, kitAwareOfDir, kitsOfDir } from '../hosts/installs.mjs';
@@ -80,9 +81,14 @@ export function migrateSuperpowersKit({ host, scope, root, kits, notify = null, 
 export const MOVED_INTO_KITS = [
   { kit: 'council', action: 'on', keeps: 'the council' },
   { kit: 'react', action: 'notice', moved: ['react-view-transitions'] },
+  { kit: 'factories', action: 'on', keeps: 'its loops and factories' },
   { kit: 'visuals', action: 'on', keeps: 'deck and diagram-design' },
   { kit: 'wiki', action: 'on', keeps: 'daydream' },
 ];
+
+/** The skill and agent specs of a plain bundle, spelled as a manifest's `owned` spells them. */
+const bundleSpecs = (root) => ['skills', 'agents'].flatMap((d) => listDir(path.join(root, d))
+  .filter((n) => n.endsWith('.md') && isFile(path.join(root, d, n))).map((n) => `${d}/${n}`));
 
 /**
  * `kits`, plus each kit of `MOVED_INTO_KITS` with `action: 'on'` whose member this install still owns.
@@ -96,13 +102,16 @@ export const MOVED_INTO_KITS = [
  * kit settles it either way: with the kit on it names it, with the kit off it prunes the members, so
  * the next read owns none. Any member counts (the skill, a seat, the OpenCode workflow), so an
  * install that excluded the council skill alone still keeps its seats.
+ *
+ * A PLAIN BUNDLE (no `host`) writes no manifest, so the spec files it holds stand for `owned`: a
+ * build with the kit off prunes them there as well.
  * @param {{ host: string, scope: string, root: string, kits: string[], notify?: ((line: string) => void) | null, knownKits?: string[],
  *   table?: typeof MOVED_INTO_KITS }} a
  */
 export function migrateCouncilKit({ host, scope, root, kits, notify = null, knownKits = [], table = MOVED_INTO_KITS }) {
   const rows = table.filter((r) => !kits.includes(r.kit) && knownKits.includes(r.kit));
   if (!rows.length) return kits;
-  const owned = claudeReadManifest(claudeCfg(root, scope, host || 'claude')).owned;
+  const owned = host ? claudeReadManifest(claudeCfg(root, scope, host)).owned : bundleSpecs(root);
   if (!Array.isArray(owned)) return kits;
   const all = loadKits();
   let out = kits;

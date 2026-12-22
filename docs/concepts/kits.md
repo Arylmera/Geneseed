@@ -95,6 +95,17 @@ The ninth kit is `wiki`, extras for the knowledge base declared in `geneseed-wik
 
 It needs an Obsidian vault, so most installs never run it. Its rules hold the vault's conventions, protected folders and inbox, and write a found connection as a proposal. `daydream` is vendored from [glebis/claude-skills](https://github.com/glebis/claude-skills) by Gleb Kalinin (MIT). An install built before the kit keeps it on the same terms as the visuals kit: while the install still owns `daydream`, a rebuild turns the kit on and prints one notice line.
 
+The tenth kit is `factories`, for long work run through a checked graph. It adds four skills:
+
+| Member | Kind | What it is for |
+|---|---|---|
+| `loop` | skill | Works a requirement in small validated iterations, each committed: see [Loops](loops.md) |
+| `factory` | skill | Carries one work item to an open, green pull request: see [Factories](factories.md) |
+| `brick-forge` | skill | Writes or changes a loop brick |
+| `factory-forge` | skill | Composes bricks and loops into a checked factory |
+
+All four shipped in every install before the kit. The `geneseed loop` and `geneseed factory` commands and the console's Loops and Factories pages stay in every install; without the kit, no agent knows how to drive them. The seats a factory's review panel uses (`skeptic`, `steward`, `user-advocate` and the reviewers) stay core, because the council kit seats three of them too. It is first-party. An install built before the kit keeps it on the same terms as the council kit: while the install still owns one of the four skills, a rebuild turns the kit on and prints one notice line. To turn it off there, rebuild with `--reset` and a `--kits` list that leaves it out.
+
 ### A kit that a plugin can replace
 
 A kit manifest may carry `replacedBy`. It is the only home of the member to plugin-skill mapping and of how each host spells a plugin skill:
@@ -119,6 +130,7 @@ geneseed build --emit claude-global --kits react,spring-boot
 geneseed build --emit claude-global --kits ci-pipelines,docker
 geneseed build --emit claude-global --kits terminal-tools
 geneseed build --emit claude-global --kits council
+geneseed build --emit claude-global --kits factories
 geneseed build --emit claude-global --kits visuals,wiki
 geneseed build --emit claude-global --kits none
 ```

@@ -23,7 +23,7 @@ Both footprints install the same agents, skills, hooks and plugins. More in [Foo
 
 ## Loop trust: how far a loop goes before it asks
 
-The `loop` skill scores every change it validates and stops to ask once the score passes a threshold. `--trust` sets the preset the skill starts a loop with, and the one a factory hands to its loops; the user can still name another one per loop.
+The `loop` skill, in the [factories kit](../concepts/kits.md), scores every change it validates and stops to ask once the score passes a threshold. `--trust` sets the preset the skill starts a loop with, and the one a factory hands to its loops; the user can still name another one per loop.
 
 `--trust` also sets the per-edit friction of the Direct mode. Before an edit, the agent scores it on the same scale and checks the score against this preset's two ceilings: up to the first it goes ahead silently, up to the second it goes ahead and lists the change under "to review", above it it waits for a plan you approve. The preset is also the one the risk card names, which the gate re-scores at the end of the turn.
 
@@ -31,7 +31,7 @@ The `loop` skill scores every change it validates and stops to ask once the scor
 - **balanced** *(default)*: logic changes and new files pass with a note; API changes and deletions stop.
 - **aggressive**: only an architecture-level change stops the loop.
 
-In the always-on instructions it costs one line: the Direct mode's sentence that names the preset and its two ceilings.
+In the always-on instructions it costs one line: the Direct mode's sentence that names the preset and its two ceilings. Off the default, the build adds a `Trust preset:` line, so a rebuild keeps the preset with the kit off too.
 
 ```
 geneseed build --emit opencode-global --trust prudent

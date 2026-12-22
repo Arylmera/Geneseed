@@ -51,4 +51,4 @@ Every flag is in `geneseed loop --help`. The full cycle, including discards and 
 | `geneseed loop init` says `LOOP.md already exists` | A loop is already running in this worktree. Resume it with `geneseed loop next`, or start the new one in another worktree. |
 | `init` prints `problems` | The graph fails `loop check`, for example a cycle not declared as a loop, or a brick that is missing or unavailable. Fix the graph, or pick a shipped template. |
 | A loop is missing from **Loops › Active** | Only loops started with `geneseed loop init` from a version with the registry appear there. Look in the worktree's `LOOP.md` instead. |
-| The agent does not know about loops | The install predates the `loop` skill. Run `geneseed rebuild-all`, then start a new session. |
+| The agent does not know about loops | The install does not have the [factories kit](../concepts/kits.md) on, which holds the `loop` skill. Turn it on, then start a new session. |

@@ -11,14 +11,22 @@
 //   4. A CORE SEAT IS NOT A MEMBER: `skeptic`, `steward` and `user-advocate` ship in every install,
 //      so owning one says nothing about the kit.
 //   5. THE READERS THAT BYPASS installProfile (`migratedKitsOfDir`) give the same answer.
+//   9. THE GENERATOR ADOPTS THE KIT ITSELF. `geneseed upgrade` reads an install's settings with the OLD
+//      code, before the pull, and hands them to the new generator, which is the first code that knows
+//      the kit. So a build whose `--kits` is absent, or names other kits only, keeps the members and
+//      says so in one line. `--reset` and an explicit `--kits none` are the caller's own choice: off.
+//      The next `--kits` build is obeyed, because the install then names the kit.
+//  10. A PLAIN BUNDLE HAS NO MANIFEST: the spec files it holds stand for what it owns.
 // Fixture homes only: every root is a sandbox path, and the process home is the sandbox's.
 
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
 
-import { restoreProcessHome, sandboxProcessHome, withSandbox } from '../helpers/sandbox.mjs';
+import { ROOT } from '../../js/build/source.mjs';
+import { homeOverrides, restoreProcessHome, sandboxProcessHome, withSandbox } from '../helpers/sandbox.mjs';
 
 sandboxProcessHome();
 test.after(() => { restoreProcessHome(); });
@@ -177,6 +185,7 @@ test('rule 7: moved narrows the members that count', async () => {
 const MOVES = [
   ['council', 'on', ['council'], /^council kit: on — this install still holds (skills|agents)\/\S+ from before the kit existed, so it keeps the council$/],
   ['react', 'notice', [], /^react kit: off — this install holds skills\/react-view-transitions\/\S+ from before it moved into the kit; a rebuild removes it — pass --kits react to keep it$/],
+  ['factories', 'on', ['factories'], /^factories kit: on — this install still holds skills\/(loop|factory|brick-forge|factory-forge)\/\S+ from before the kit existed, so it keeps its loops and factories$/],
   ['visuals', 'on', ['visuals'], /^visuals kit: on — this install still holds skills\/(deck|diagram-design)\/\S+ from before the kit existed, so it keeps deck and diagram-design$/],
   ['wiki', 'on', ['wiki'], /^wiki kit: on — this install still holds skills\/daydream\/\S+ from before the kit existed, so it keeps daydream$/],
 ];
@@ -200,3 +209,64 @@ for (const [kit, action, kits, line] of MOVES) {
     });
   });
 }
+
+/** The generator as `upgrade` runs it: a new process, in the sandbox home. */
+function drive(home, args) {
+  const env = { ...process.env, ...homeOverrides(home) };
+  for (const v of ['OPENCODE_CONFIG_DIR', 'CLAUDE_CONFIG_DIR']) delete env[v];
+  const r = spawnSync(process.execPath, [path.join(ROOT, 'bin', 'build-driver.mjs'), '--theme', 'neutral', ...args],
+    { cwd: home, env, encoding: 'utf8', windowsHide: true });
+  return { code: r.status, err: r.stderr ?? '' };
+}
+const KEPT = /factories kit: on — this install still holds \S+ from before the kit existed, so it keeps its loops and factories/g;
+const silence = (carrier, line) => fs.writeFileSync(carrier, fs.readFileSync(carrier, 'utf8').replace(/^Active kits:.*$/m, () => line));
+
+test('rule 9: the settings an older upgrade replays keep a moved kit, and only the caller turns it off', async () => {
+  await withSandbox('gs-moved-', (d) => {
+    const cfg = path.join(d, 'oc');
+    const emit = ['--emit', 'opencode-global', '--config-dir', cfg, '--legacy-bundle', path.join(d, 'Harness')];
+    const loop = path.join(cfg, 'skills', 'loop', 'SKILL.md');
+    // [the pre-kit install's own line, the replayed flags, kept?, notice lines]
+    for (const [line, flags, kept] of [
+      ['', [], true],
+      ['Active kits: docker', ['--kits', 'docker'], true],
+      ['', ['--kits', 'none'], false],
+      ['', ['--reset'], false],
+    ]) {
+      fs.rmSync(cfg, { recursive: true, force: true });
+      assert.equal(drive(d, [...emit, '--kits', line ? 'docker,factories' : 'factories']).code, 0);
+      silence(path.join(cfg, 'AGENT.md'), line);
+      const r = drive(d, [...emit, ...flags]);
+      assert.equal(r.code, 0, `${flags}: ${r.err}`);
+      assert.equal(fs.existsSync(loop), kept, `${flags}: ${r.err}`);
+      assert.equal((r.err.match(KEPT) ?? []).length, kept ? 1 : 0, r.err);
+    }
+    // Kept once, the install names the kit, so the user's next `--kits` is obeyed.
+    fs.rmSync(cfg, { recursive: true, force: true });
+    assert.equal(drive(d, [...emit, '--kits', 'factories']).code, 0);
+    silence(path.join(cfg, 'AGENT.md'), '');
+    assert.equal(drive(d, [...emit, '--kits', 'docker']).code, 0);
+    assert.ok(fs.existsSync(loop));
+    const off = drive(d, [...emit, '--kits', 'docker']);
+    assert.match(off.err, /WARN: this install has kit factories; this build turns it off/);
+    assert.ok(!fs.existsSync(loop));
+  });
+});
+
+test('rule 10: a plain bundle keeps a moved kit too, read off its spec files', async () => {
+  await withSandbox('gs-moved-', (d) => {
+    const out = path.join(d, 'Harness');
+    const loop = path.join(out, 'skills', 'loop.md');
+    assert.equal(drive(d, ['--emit', 'files', '--out', out, '--kits', 'factories']).code, 0);
+    assert.ok(fs.existsSync(loop));
+    silence(path.join(out, 'AGENT.md'), '');
+    const r = drive(d, ['--emit', 'files', '--out', out]);
+    assert.equal(r.code, 0, r.err);
+    assert.ok(fs.existsSync(loop), r.err);
+    assert.equal((r.err.match(KEPT) ?? []).length, 1, r.err);
+    // A first build finds no bundle, so nothing turns on.
+    const fresh = path.join(d, 'fresh');
+    assert.equal(drive(d, ['--emit', 'files', '--out', fresh]).code, 0);
+    assert.ok(!fs.existsSync(path.join(fresh, 'skills', 'loop.md')));
+  });
+});

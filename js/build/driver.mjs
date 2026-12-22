@@ -67,7 +67,7 @@ import {
 // for a reader. See js/hosts/registry.mjs.
 import { registryRecord, registryRoots } from '../hosts/registry.mjs';
 import { installedDefaults, kitsOfDir } from '../hosts/installs.mjs';
-import { migrateCouncilKit } from '../maintain/kit-migration.mjs';
+import { MOVED_INTO_KITS, migrateCouncilKit } from '../maintain/kit-migration.mjs';
 
 // P2. `--sync-themes` crossed into its own module rather than into this file: it is 90 lines
 // of textual surgery over committed files with a corpus of its own, and it is the half of the
@@ -884,6 +884,39 @@ export function main(argv) {
   });
 }
 
+/** The install a build's kits are compared with: the config dir for a `-global` emit, `out` otherwise. */
+function kitTarget(args, out) {
+  const global = args.emit.endsWith('-global');
+  const host = global ? args.emit.slice(0, -'-global'.length) : (args.emit === 'files' ? null : args.emit);
+  const root = global ? (args.cfgDir ?? HOSTS.find((h) => h.host === host).configDir()) : out;
+  return { host, scope: global ? 'global' : 'project', root };
+}
+
+/**
+ * Turn on the kits this install's own core skills moved into, whatever `--kits` says about others.
+ *
+ * WHY HERE. `geneseed upgrade` reads an install's settings BEFORE the pull, with code that has never
+ * heard of the kit, and replays them into this generator. Without `--kits` the preserve guard then
+ * refused the rebuild; with `--kits docker` the members were pruned, and the next rebuild found none
+ * to keep. Only the pulled side can know better. An install that still owns the members and does not
+ * name the kit was built before it, so its owner never turned it off: keeping is safe, and one line
+ * says so. After this build the install names the kit, so the next `--kits` is obeyed.
+ *
+ * `--reset` and an explicit `--kits none` are whole choices and are left alone. Best-effort.
+ */
+function adoptMovedKits(args, out) {
+  if (args.reset || (args.given.has('kits') && !args.kits.length)) return;
+  try {
+    const { host, scope, root } = kitTarget(args, out);
+    const known = [...new Set([...kitsOfDir(root, host), ...args.kits])];
+    const all = migrateCouncilKit({ host: host ?? '', scope, root, kits: known, knownKits: [...loadKits().keys()],
+      table: MOVED_INTO_KITS.filter((r) => r.action === 'on'),
+      notify: (n) => process.stderr.write(`[geneseed] ${n}\n`) });
+    const moved = all.filter((k) => !known.includes(k));
+    if (moved.length) args.kits = [...args.kits, ...moved].sort();
+  } catch { /* cannot read the install: the guard and the warning below still speak */ }
+}
+
 /**
  * Spec B3: a build does what its flags say, so one without `--kits` turns off a kit the target
  * install has on. Said BEFORE the emit rewrites the marker. The target is the emit's own: the
@@ -892,12 +925,10 @@ export function main(argv) {
  */
 function warnDroppedKits(args, out) {
   try {
-    const global = args.emit.endsWith('-global');
-    const host = global ? args.emit.slice(0, -'-global'.length) : (args.emit === 'files' ? null : args.emit);
-    const target = global ? (args.cfgDir ?? HOSTS.find((h) => h.host === host).configDir()) : out;
+    const { host, scope, root: target } = kitTarget(args, out);
     // An install built before the council kit has it on in effect (`migrateCouncilKit`), so a build
     // without `--kits council` would drop the council: warn as for a kit its line names.
-    const had = migrateCouncilKit({ host: host ?? '', scope: global ? 'global' : 'project', root: target,
+    const had = migrateCouncilKit({ host: host ?? '', scope, root: target,
       kits: kitsOfDir(target, host), knownKits: [...loadKits().keys()] });
     for (const k of had.filter((x) => !args.kits.includes(x))) {
       process.stderr.write(`[geneseed] WARN: this install has kit ${k}; this build turns it off — `
@@ -982,6 +1013,7 @@ function run(argv) {
       }
     } catch { /* default */ }
   }
+  adoptMovedKits(args, out);
   // The preserve guard, before anything is written: a build over an existing install that would
   // change a setting it was not given refuses, naming each change and the command that keeps
   // them. `--reset` is the caller's consent. See `preserveRefusal` (js/build/profile.mjs).

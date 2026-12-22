@@ -1818,7 +1818,7 @@ async function noteRisk(root, sid) {
 }
 // The install's mode and trust preset, as js/hosts/installs.mjs's `modeOfDir` and `trustOfDir`
 // read them for OpenCode (hand twins: the harness dir's AGENT.md, and the loop skill's
-// `Default trust preset` line). An unreadable mode is the default, direct.
+// `Default trust preset` line, or with no loop skill the carrier's `Trust preset:` line). An unreadable mode is the default, direct.
 // tests/plugins/context_risk.test.mjs holds it against the originals, row by row.
 async function riskModeAndPreset() {
   const dir = await harnessDir().catch(() => null)
@@ -1832,7 +1832,7 @@ async function riskModeAndPreset() {
       if (m) return { mode, preset: m[1].toLowerCase() }
     }
   }
-  return { mode, preset: null }
+  return { mode, preset: /^Trust preset:[ \t]*(prudent|balanced|aggressive)[ \t]*\r?$/m.exec(text)?.[1] ?? null }
 }
 // With no card (review 2026-12, C1): the hand twin of js/hosts/risk-card.mjs's `diffGate`. The
 // files this session wrote are scored against HEAD; the same reasons on the same base are said once.

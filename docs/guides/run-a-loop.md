@@ -14,7 +14,7 @@ This page is the how-to. For how the engine works (rings, scoring, trailers), se
 
 | You need | Why |
 | --- | --- |
-| An install that carries the `loop` skill | The skill is what talks to `geneseed loop`. After upgrading Geneseed, run `geneseed rebuild-all` so every install gets the current skill. |
+| An install with the [factories kit](../concepts/kits.md) on | It holds the `loop` skill, which is what talks to `geneseed loop`. After upgrading Geneseed, run `geneseed rebuild-all` so every install gets the current skill. |
 | A git repository with a remote named `origin` | Every iteration ends with `git push -u origin HEAD:loop/<slug>`. With no remote, the agent reports and stops. |
 | A test command the agent can run | The `test` brick runs the project's suite, and most templates retry `apply` until it passes. |
 | The `gh` CLI (GitHub) or `glab` (GitLab), signed in | Before every push the agent checks that no open PR from the loop branch has auto-merge armed, which would merge the push unreviewed. An armed PR, a missing CLI or another forge stops the loop before the push; the commit stays local. |

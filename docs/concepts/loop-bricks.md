@@ -31,7 +31,7 @@ A per-install skill exclusion is invisible to the CLI — it has no way to know 
 install carries. The `loop` skill covers the gap itself: when composing a graph it skips a brick
 whose `skill` it doesn't have.
 
-To add or adapt a brick, use the `brick-forge` skill — ask it, or see
+To add or adapt a brick, use the `brick-forge` skill of the [factories kit](kits.md) — ask it, or see
 [the bricks README](../../src/bricks/README.md) in
 the repository.
 
