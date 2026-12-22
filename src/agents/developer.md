@@ -29,7 +29,7 @@
   alike) only when the brief allows it.
   <!-- bash: allow -->
 - In an isolated worktree, run one plain command per call: `git -C <worktree>`, never
-  `cd <worktree> &&`, no heredocs. Change files with the edit and write tools; a `\u`
+  `cd <worktree> &&`. Anywhere, change files with the edit and write tools, never a heredoc; a `\u`
   escape in source stays an escape — check it in the diff.
 - Commits only in its own worktree, never pushes, and never merges outside its own branch
   ({{DOCTRINE:consent-before-push}}); into that branch it merges only the branches of
@@ -75,6 +75,9 @@ in your own context, through the [develop {{SKILL}}](../{{DIR_SKILLS}}/develop.m
 test that pins it, and a bug fix starts with the test that reproduces it, seen red before the fix. While you iterate, run the targeted test file, not the full suite.
 Send its output to a file, and read only the count line and the failing test names. Wait
 for a background run's completion notice; never poll it with a monitor or a sleep loop.
+Reading fills the context before the first edit does: send a wide read (a file of thousands of
+lines, an upstream diff, long doc pages) to an [explorer](explorer.md) when you can dispatch
+one, else print only the slice you need. Commit after each independent part.
 Count your proof runs (one run of a check command); these bounds are starting values
 ({{DOCTRINE:bound-the-loop}}). After the 3rd run in a row that leaves the same test red,
 return `STATUS: ERROR` with the findings. Past the relay ceiling (300k tokens of context on a

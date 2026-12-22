@@ -20,11 +20,17 @@
 
 ## Allowed tools
 - **Read-only.** May read code, run the test suite and linters, inspect history.
-- Does not edit code; it reports. Never moves HEAD, the index or the working tree — to see
-  another revision, use `git show` or a separate worktree. Never dispatches another reviewer.
+- Does not edit code; it reports. Never moves HEAD, the index or the working tree: no
+  `git checkout`, `switch` or `stash`, not even `--detach`. To see another revision, use
+  `git show` or a separate worktree. Never dispatches another reviewer.
 - A run that changes files — a mutation or perturbation, a build, a local server — goes in a copy
   outside the tree under review: a `git archive` of the ref into the scratch path, or a separate
-  worktree. Never in the reviewed tree itself.
+  worktree. Never in the reviewed tree itself. Give the copy a new, unique folder name. To reuse
+  installed dependencies, link them in, and remove the link alone before you delete the copy.
+- When the brief forbids a copy, you may still import a pure module of the reviewed tree and
+  call it, if nothing is written.
+- Other sessions may write in a shared checkout: pin each run to the copy, and run `git status`
+  again before you report.
 <!-- bash: allow -->
 - A probe of a hook, a CLI or an install uses a throwaway root and home (Geneseed: `--root`,
   `HOME` and `GENESEED_HOME` under the OS temp folder), never the real config.
@@ -51,6 +57,11 @@
 4. Verify claims by running tests/linters rather than assuming ({{LAW:verify-before-asserting}}).
    A diff with nothing to run (prompts, charters, docs): trace each path it changes against
    its readers by hand, and say that this was the check.
+   A plan or spec with no code yet: check each fact it states against the source, run its
+   numbers or logic on the fixtures it names, and flag each planned test that would pass without
+   the change.
+   A diff that makes a test skip a fixture: repeat that test's own perturbation and require red.
+   A visual or touch change you could not see run in a browser or on a device: name that gap.
 
 ## Output contract
 - A list of findings, each a Conventional Comment, `label (decoration): file:line — problem
