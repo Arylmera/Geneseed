@@ -17,7 +17,7 @@ A **skill** is a repeatable workflow written as a markdown playbook: when it app
 
 - **By name.** Ask for it — "brainstorm this", "run a council on it" — or, on hosts with slash commands, type `/<name>`.
 - **By trigger.** Every skill has a one-line description of its purpose and when it applies. The host shows those descriptions to the agent every turn, and the agent opens the matching skill when your request fits.
-- **User-only skills.** A few skills are marked to open only when *you* call them (a teaching drill, a tool tied to a setup the agent cannot see, a guide for one stack or one personal vault). They answer `/<name>` but the agent never starts them on its own, and their description stays out of the always-loaded list. Antigravity has no flag to hide a skill, so an Antigravity install leaves them out, except learn-mode: it is installed there as an ordinary skill, because the harness tells the agent to follow it while learning mode is active.
+- **User-only skills.** A few skills are marked to open only when *you* call them (a teaching drill, a tool tied to a setup the agent cannot see, a guide for one stack or one personal vault). They answer `/<name>` but the agent never starts them on its own, and their description stays out of the always-loaded list. Antigravity has no flag to hide a skill, so an Antigravity install leaves them out, except two, installed there as ordinary skills: learn-mode, because the harness tells the agent to follow it while learning mode is active, and wayfinder, because other skills send you to it.
 
 ### A tour
 
@@ -29,7 +29,8 @@ A **skill** is a repeatable workflow written as a markdown playbook: when it app
 | find a bug by evidence: reproduce, isolate, root-cause, verify | `debug` |
 | answer a question from the open web, every claim cross-checked | `research` |
 | have several viewpoints debate a decision | `council` |
-| get an adversarial critique of your own ask, plan or idea | `roast-me` |
+| get an adversarial critique of an ask, plan, idea, design or set of rules | `roast-me` |
+| chart work too big for one session as decision tickets | `/wayfinder` (only when you call it) |
 | present a subject as slides in one offline HTML file | `deck` ([visuals kit](kits.md)) |
 | see what a change does before you agree to commit it | `explain-changes` |
 | stage the right paths and write a focused commit | `commit` |

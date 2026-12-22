@@ -269,7 +269,8 @@ test('a skill is byte-identical across the Claude and OpenCode global emits', ()
 
 test('a user-only skill renders disable-model-invocation; an ordinary one does not', () => {
   // The marker is `<!-- invocation: user -->` in the source spec. `teach` carries it — a
-  // drill a human runs on themselves, never self-triggered — and `develop` does not.
+  // drill a human runs on themselves, never self-triggered — and `develop` does not. `wayfinder`
+  // carries it too: brainstorming answers first when a big effort is still unclear, so the map is asked for.
   // Asserted on the emitted SKILL.md, the artifact the host reads.
   withDir((d) => {
     const cfg = path.join(d, 'dotclaude');
@@ -280,6 +281,7 @@ test('a user-only skill renders disable-model-invocation; an ordinary one does n
     // not the body. Split on either line ending: the writer uses the platform's.
     const fm = teach.split(/^---\r?\n/m)[1];
     assert.match(fm, /^disable-model-invocation: true\r?$/m);
+    assert.match(read(cfg, 'skills', 'wayfinder', 'SKILL.md').split(/^---\r?\n/m)[1], /^disable-model-invocation: true\r?$/m);
     assert.doesNotMatch(develop, /disable-model-invocation/);
   });
 });
@@ -365,6 +367,26 @@ test('a Bob uninstall removes its user-only commands, manifest-owned like everyt
 
     assert.ok(!fs.existsSync(path.join(cfg, 'commands', 'teach.md')));
     assert.ok(!fs.existsSync(path.join(cfg, GLOBAL_MANIFEST)));
+  });
+});
+
+// `wayfinder` was an ordinary skill with its upstream's licence beside it, then became user-only. On
+// Bob its SKILL.md goes, so the owned licence must go too: a folder with no SKILL.md is a broken skill.
+test('a skill that turns user-only leaves no licence folder behind on Bob', () => {
+  withDir((d) => {
+    const cfg = path.join(d, 'dotbob');
+    globalEmit('bob', path.join(d, 'b-bob'), cfg);
+    const rel = 'skills/wayfinder/LICENSE-mattpocock-skills.txt';
+    const manifest = path.join(cfg, '.geneseed-manifest.json');
+    const m = JSON.parse(fs.readFileSync(manifest, 'utf8'));
+    fs.mkdirSync(path.join(cfg, 'skills', 'wayfinder'), { recursive: true });
+    fs.copyFileSync(path.join(ROOT, 'src', 'licenses', 'mattpocock-skills.txt'), path.join(cfg, rel));
+    m.owned.push(rel);
+    if (m.hashes) m.hashes[rel] = m.hashes[rel] ?? null;
+    fs.writeFileSync(manifest, JSON.stringify(m));
+    globalEmit('bob', path.join(d, 'b-bob'), cfg);
+    assert.ok(!fs.existsSync(path.join(cfg, 'skills', 'wayfinder')), 'the licence folder stayed');
+    assert.ok(!JSON.parse(fs.readFileSync(manifest, 'utf8')).owned.includes(rel));
   });
 });
 

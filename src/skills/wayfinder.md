@@ -2,11 +2,13 @@
 
 > {{DESC_WAYFINDER}}
 
+<!-- invocation: user -->
+
 {{CREDIT:mattpocock-skills:skills/engineering/wayfinder/SKILL.md}}
 
-**Trigger:** a piece of work too large for one session and still in the fog —
-the destination can be named but the route to it cannot; the user says
-"wayfinder" or asks to chart a big effort before building anything.
+**Trigger:** the user invokes `/wayfinder`, for a piece of work too large for one session and
+still in the fog: the destination can be named but the route to it cannot. The agent never
+starts it on its own; it may suggest the command.
 
 ## Procedure
 1. Name the **destination** — what reaching the end looks like (a spec ready to

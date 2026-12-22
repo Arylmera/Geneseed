@@ -190,6 +190,7 @@
   "roast-me": [
     { "query": "Roast my plan: I want to rewrite our whole backend in Rust over one weekend", "should_trigger": true },
     { "query": "Démolis mon idée : remplacer tous nos tests par des captures d'écran", "should_trigger": true },
+    { "query": "Can you critique our agent rules and roast it, with the good and the bad?", "should_trigger": true },
     { "query": "Review my pull request before I merge it", "should_trigger": false }
   ],
   "land": [
@@ -234,10 +235,5 @@
     { "query": "Does this onboarding flow feel right? I need to try it, not read about it", "should_trigger": true },
     { "query": "Build me something runnable to decide between a wizard and a single long form", "should_trigger": true },
     { "query": "Redesign the landing page, it looks like every template out there", "should_trigger": false }
-  ],
-  "wayfinder": [
-    { "query": "This migration is too big for one session and I do not know where to start, map it out", "should_trigger": true },
-    { "query": "We need to move from REST to GraphQL, the route is unclear, break it into decisions", "should_trigger": true },
-    { "query": "Add pagination to the list endpoint", "should_trigger": false }
   ]
 }

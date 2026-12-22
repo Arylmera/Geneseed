@@ -77,7 +77,7 @@ edits the user agrees to, and the ticket.
 5. **The picked candidate** goes through the [brainstorm {{SKILL}}](brainstorm.md)
    interview, with steps 3, 6 and 7 inline: design it twice, pin new terms, and offer an
    ADR when the user rejects it for a reason a future audit needs. Then make it a ticket:
-   a [plan {{SKILL}}](plan.md) file by default, the [wayfinder {{SKILL}}](wayfinder.md) when
+   a [plan {{SKILL}}](plan.md) file by default, or suggest `/wayfinder` ([wayfinder](wayfinder.md)) when
    the route is still in fog; a GitHub issue only on the user's yes ({{LAW:deletion-is-deliberate}}).
 
 ## Done when

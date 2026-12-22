@@ -771,6 +771,7 @@ const ROUTED_PHRASES = [
   ['fix a bug', 'debug'],
   ['roast my code', 'geneseed-code-review'],
   ['roast me', 'roast-me'],
+  ['roast it', 'roast-me'],
   ['worktree', 'worktree'],
   ['crew', 'parallel-agents'],
   ['agent pipeline', 'parallel-agents'],

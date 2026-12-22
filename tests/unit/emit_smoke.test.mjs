@@ -349,7 +349,7 @@ const N_SKILLS = 32;   // pipeline and workflow folded into parallel-agents (now
 // `ship`, the old name of `land` and the last alias, reached its marker's release, 6.10.0, and is in
 // RETIRED_ALIASES now, so no live alias is left.
 const N_ALIASES = 0;
-const N_USER_ONLY = 3;
+const N_USER_ONLY = 4;
 
 // `Path.read_text` collapses CRLF before the reference ever counts a character, and `writeText`
 // translates `\n` to `os.linesep`, so on Windows the file really is CRLF on disk (gated as M1).
@@ -779,12 +779,15 @@ test('the Antigravity native layer: skills and agents, no hidden skill, no alias
     for (const s of ['teach', 'adhd']) {
       assert.ok(!existsSync(path.join(layer, 'skills', s, 'SKILL.md')), `${mode}: user-only skill ${s} was emitted`);
     }
-    // learn-mode is user-only too, but the one exception (decision Q4): the carrier tells the model to
-    // follow it while `.geneseed/learn.md` is active, so it is emitted as an ordinary skill. Hence the
-    // count: every skill, minus the user-only ones, plus learn-mode back.
-    assert.ok(existsSync(path.join(layer, 'skills', 'learn-mode', 'SKILL.md')), `${mode}: learn-mode was not emitted`);
+    // learn-mode and wayfinder are user-only too, but the two exceptions: the carrier tells the model to
+    // follow learn-mode while `.geneseed/learn.md` is active (decision Q4), and three skills send the user
+    // to wayfinder. Both are emitted as ordinary skills. Hence the count: every skill, minus the user-only
+    // ones, plus those two back.
+    for (const s of ['learn-mode', 'wayfinder']) {
+      assert.ok(existsSync(path.join(layer, 'skills', s, 'SKILL.md')), `${mode}: ${s} was not emitted`);
+    }
     const skills = dirs(path.join(layer, 'skills')).filter((d) => existsSync(path.join(layer, 'skills', d, 'SKILL.md')));
-    assert.equal(skills.length, N_SKILLS - N_USER_ONLY + 1, `${mode}: ${skills.length} skill folders`);
+    assert.equal(skills.length, N_SKILLS - N_USER_ONLY + 2, `${mode}: ${skills.length} skill folders`);
     // Vendored third-party folders ride along verbatim, their own frontmatter included.
     for (const d of skills.filter((x) => !VENDORED_SKILL_DIRS.has(x))) {
       const t = readTextPy(path.join(layer, 'skills', d, 'SKILL.md'));
