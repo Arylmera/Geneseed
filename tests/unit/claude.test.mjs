@@ -341,7 +341,8 @@ test('a Bob emit writes neither a command nor a SKILL.md for an alias retired at
   // the emit writes nothing under either name. The target keeps its own real skill.
   withDir((d) => {
     const cfg = path.join(d, 'dotbob-alias');
-    globalEmit('bob', path.join(d, 'bundle-alias'), cfg);
+    // The bruno kit is on: without it no build ships the target.
+    captured(() => emitGlobalInto('bob', { theme: 'neutral', out: path.join(d, 'bundle-alias'), cfgDir: cfg, footprint: 'full', kits: ['bruno'] }));
     for (const alias of ['bruno-test-writer', 'bruno-collection-generator']) {
       assert.ok(!fs.existsSync(path.join(cfg, 'skills', alias)), `Bob got a SKILL.md for ${alias}`);
       assert.ok(!fs.existsSync(path.join(cfg, 'commands', `${alias}.md`)), `Bob got a command for ${alias}`);

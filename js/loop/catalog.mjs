@@ -19,7 +19,7 @@ import { readdirSync } from 'node:fs';
 import path from 'node:path';
 import { readText, isFile, isDir } from '../lib/fs.mjs';
 import { frontmatter } from '../hosts/memory-files.mjs';
-import { RENAMED_SKILLS, SRC, stripAuthorNotes } from '../build/source.mjs';
+import { loadKits, RENAMED_SKILLS, SRC, stripAuthorNotes } from '../build/source.mjs';
 import { checkGraph } from './graph.mjs';
 import { machineDir } from '../lib/machine-dir.mjs';
 
@@ -74,10 +74,16 @@ export function parseBrick(text, origin) {
   // issue body, runner output — and a planted line would stay settled for the whole loop.
   const decides = get('decides');
   if (decides && decides !== 'true') problems.push(`${name}: decides must be true, not ${JSON.stringify(decides)}`);
+  // `needsSkill: true` says the brick cannot work without its `skill`. A skill of a kit that is off
+  // still counts as available (below), so `loop check --graph` names the kit for these bricks only.
+  const needsSkill = get('needsSkill');
+  if (needsSkill && needsSkill !== 'true') problems.push(`${name}: needsSkill must be true, not ${JSON.stringify(needsSkill)}`);
+  if (needsSkill && !skill) problems.push(`${name}: needsSkill needs a skill`);
   return {
     brick: {
       name, description, effect, agent, skill, outcomes, ...(gate ? { gate } : {}),
-      ...(gateOn.length ? { gateOn } : {}), ...(decides === 'true' ? { decides: true } : {}), body: body.trim(), origin,
+      ...(gateOn.length ? { gateOn } : {}), ...(decides === 'true' ? { decides: true } : {}),
+      ...(needsSkill === 'true' ? { needsSkill: true } : {}), body: body.trim(), origin,
     },
     problems,
   };
@@ -94,8 +100,8 @@ const listFiles = (dir, ext) => (isDir(dir)
  * skill of a kit that is off (`debug`, for `ci-fix`) is therefore still "shipped" here. What keeps
  * that honest is the brick, not this check: `ci-fix` carries its CI-specific steps in its own body
  * and tells the model to load the plugin's `systematic-debugging` when there is no `debug` skill,
- * so it works with the superpowers kit on, off, or on a host with no plugin. A brick that needed a
- * kit skill's body would have to say so the same way.
+ * so it works with the superpowers kit on, off, or on a host with no plugin. A brick that cannot do
+ * without a kit skill's body (`bruno-test`) says `needsSkill: true`, and `kitsNeeded` names its kit.
  */
 function availability(brick, srcRoot) {
   if (brick.agent && !isFile(path.join(srcRoot, 'agents', `${brick.agent}.md`))) {
@@ -106,6 +112,18 @@ function availability(brick, srcRoot) {
     return { available: false, reason: `skill ${brick.skill} is not shipped` };
   }
   return { available: true };
+}
+
+/**
+ * The kit of each node of `graph` that cannot work without its skill, as `{ kit, skill, node }`.
+ * Whether that kit is on is not known here (no install is read): the loop skill compares the list
+ * with the skills it has, before `init`.
+ */
+export function kitsNeeded(graph, bricks, srcRoot = SRC) {
+  const kitOf = new Map([...loadKits(srcRoot)].flatMap(([kit, m]) => (m.skills ?? []).map((s) => [s, kit])));
+  return (graph.nodes ?? []).map((node) => ({ node, skill: bricks.get(node)?.needsSkill ? bricks.get(node).skill : null }))
+    .filter(({ skill }) => kitOf.has(skill))
+    .map(({ node, skill }) => ({ kit: kitOf.get(skill), skill, node }));
 }
 
 export function loadCatalog({

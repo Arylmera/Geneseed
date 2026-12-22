@@ -81,7 +81,9 @@ export function migrateSuperpowersKit({ host, scope, root, kits, notify = null, 
 export const MOVED_INTO_KITS = [
   { kit: 'council', action: 'on', keeps: 'the council' },
   { kit: 'react', action: 'notice', moved: ['react-view-transitions'] },
+  { kit: 'bruno', action: 'on', keeps: 'bruno' },
   { kit: 'factories', action: 'on', keeps: 'its loops and factories' },
+  { kit: 'forge-mcp', action: 'on', keeps: 'forge-mcp' },
   { kit: 'visuals', action: 'on', keeps: 'deck and diagram-design' },
   { kit: 'wiki', action: 'on', keeps: 'daydream' },
 ];

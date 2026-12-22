@@ -30,6 +30,9 @@ outcomes: pass, fail
 # the loop's decision log, which nothing prunes. Only for a brick whose body asks it to write
 # such lines; never for one whose note quotes tool output, fixtures or issue text.
 # decides: true
+# Optional: `needsSkill: true` says the brick cannot work without its `skill`. When that skill is
+# in a kit, `geneseed loop check --graph` names the kit, and the loop skill asks for it first.
+# needsSkill: true
 ---
 Say, in direct instructions, what the agent or skill should do with the card it receives — 4 to
 10 lines, no more. End with exactly how to choose between the declared outcomes, so the model's

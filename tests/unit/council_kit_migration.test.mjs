@@ -185,7 +185,9 @@ test('rule 7: moved narrows the members that count', async () => {
 const MOVES = [
   ['council', 'on', ['council'], /^council kit: on — this install still holds (skills|agents)\/\S+ from before the kit existed, so it keeps the council$/],
   ['react', 'notice', [], /^react kit: off — this install holds skills\/react-view-transitions\/\S+ from before it moved into the kit; a rebuild removes it — pass --kits react to keep it$/],
+  ['bruno', 'on', ['bruno'], /^bruno kit: on — this install still holds skills\/bruno\/\S+ from before the kit existed, so it keeps bruno$/],
   ['factories', 'on', ['factories'], /^factories kit: on — this install still holds skills\/(loop|factory|brick-forge|factory-forge)\/\S+ from before the kit existed, so it keeps its loops and factories$/],
+  ['forge-mcp', 'on', ['forge-mcp'], /^forge-mcp kit: on — this install still holds skills\/forge-mcp\/\S+ from before the kit existed, so it keeps forge-mcp$/],
   ['visuals', 'on', ['visuals'], /^visuals kit: on — this install still holds skills\/(deck|diagram-design)\/\S+ from before the kit existed, so it keeps deck and diagram-design$/],
   ['wiki', 'on', ['wiki'], /^wiki kit: on — this install still holds skills\/daydream\/\S+ from before the kit existed, so it keeps daydream$/],
 ];

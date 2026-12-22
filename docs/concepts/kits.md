@@ -106,6 +106,15 @@ The tenth kit is `factories`, for long work run through a checked graph. It adds
 
 All four shipped in every install before the kit. The `geneseed loop` and `geneseed factory` commands and the console's Loops and Factories pages stay in every install; without the kit, no agent knows how to drive them. The seats a factory's review panel uses (`skeptic`, `steward`, `user-advocate` and the reviewers) stay core, because the council kit seats three of them too. It is first-party. An install built before the kit keeps it on the same terms as the council kit: while the install still owns one of the four skills, a rebuild turns the kit on and prints one notice line. To turn it off there, rebuild with `--reset` and a `--kits` list that leaves it out.
 
+Two more kits hold one skill each, so a machine that writes API requests need not carry the MCP one, nor the reverse:
+
+| Kit | Member | What it is for |
+|---|---|---|
+| `bruno` | `bruno` | Create, convert and test Bruno API collections |
+| `forge-mcp` | `forge-mcp` | Build, extend or harden a Model Context Protocol server |
+
+Both shipped in every install before the kits, and an install that still owns one keeps it, as for the `factories` kit. The shipped `api-endpoint` loop writes a Bruno request in each iteration, so it needs `bruno` beside `factories`. Before a loop starts, the `loop` skill checks that, tells you when the kit is off and asks whether to turn it on.
+
 ### A kit that a plugin can replace
 
 A kit manifest may carry `replacedBy`. It is the only home of the member to plugin-skill mapping and of how each host spells a plugin skill:
@@ -131,6 +140,7 @@ geneseed build --emit claude-global --kits ci-pipelines,docker
 geneseed build --emit claude-global --kits terminal-tools
 geneseed build --emit claude-global --kits council
 geneseed build --emit claude-global --kits factories
+geneseed build --emit claude-global --kits bruno,forge-mcp
 geneseed build --emit claude-global --kits visuals,wiki
 geneseed build --emit claude-global --kits none
 ```

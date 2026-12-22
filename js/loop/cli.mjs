@@ -18,7 +18,7 @@
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { readText, writeText, isFile, printOut } from '../lib/fs.mjs';
-import { loadCatalog, catalogProblems, parseBrick } from './catalog.mjs';
+import { loadCatalog, catalogProblems, kitsNeeded, parseBrick } from './catalog.mjs';
 import { checkGraph } from './graph.mjs';
 import { parseNumstat, DEFAULT_PRESET } from '../core/score.mjs';
 import { gitRootOf, gitDirOf, currentBranch } from '../core/gitref.mjs';
@@ -116,8 +116,10 @@ const ACTIONS = {
     }
     if (args.graph) {
       const catalog = loadCatalog({ projectRoot: root });
-      const problems = checkGraph(resolveGraph(args.graph, catalog), catalog.bricks);
-      return { ok: !problems.length, problems };
+      const graph = resolveGraph(args.graph, catalog);
+      const problems = checkGraph(graph, catalog.bricks);
+      const kits = kitsNeeded(graph, catalog.bricks);
+      return { ok: !problems.length, problems, ...(kits.length ? { kits } : {}) };
     }
     // The bare check doubles as the catalogue LISTING the loop skill composes a free graph
     // from — frontmatter only: a brick's body reaches the model through `next`, for the node

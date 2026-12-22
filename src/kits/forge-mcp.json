@@ -1,0 +1,12 @@
+{
+  "description": "Model Context Protocol servers: build, extend or harden a server that exposes an API as agent tools. Turn it on where you write MCP servers.",
+  "skills": ["forge-mcp"],
+  "agents": [],
+  "rules": "kits/forge-mcp/rules.md",
+  "rulesWordBudget": 300,
+  "catalogue": {
+    "skills": [
+      "| [forge-mcp]({{DIR_SKILLS}}/forge-mcp.md) | building, extending, or hardening a Model Context Protocol (MCP) server |"
+    ]
+  }
+}
