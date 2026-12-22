@@ -8,6 +8,49 @@ label. For the capability ↔ spec map, see [SHIPPED.md](SHIPPED.md).
 
 ## [Unreleased]
 
+## [7.0.0] — 2026-12-22
+
+### Changed
+
+- **`bruno` and `forge-mcp` are two opt-in kits.** Each skill moved into a kit of its own name, off
+  by default. An install that already has one keeps it: its next rebuild turns that kit on and says
+  so in one line. A new install names `--kits bruno,forge-mcp`, or only the one it needs. The
+  `api-endpoint` loop writes Bruno requests: with the `bruno` kit off, the `loop` skill now says so
+  and asks whether to turn it on, before the loop starts. A brick of your own gets the same check
+  with `needsSkill: true`.
+- **Loops and factories are an opt-in kit.** `loop`, `factory`, `brick-forge` and `factory-forge`
+  moved into the new `factories` kit, off by default. An install that already has them keeps them:
+  its next rebuild turns the kit on and says so in one line. A new install names
+  `--kits factories` to get them. The `geneseed loop` and `geneseed factory` commands stay.
+- **The reviewer, researcher and developer agents carry the lessons their own field notes repeated.**
+  The reviewer knows how to check a plan that has no code yet, where a perturbation may run, and
+  that `git checkout` is off limits in the tree under review. The researcher marks a claim read
+  only in a search snippet as unverified until it opens the page. The developer sends wide reads
+  to an explorer before they fill its context, and commits after each independent part.
+- **`roast-me` takes a design or a set of rules, `wayfinder` waits for its command.** "Critique it
+  and roast it" about rules or an architecture now reaches `roast-me`; code still goes to code
+  review. `wayfinder` no longer starts on its own: type `/wayfinder`. Antigravity cannot hide a
+  skill from the agent, so there `wayfinder` stays an ordinary skill.
+
+### Removed
+
+- **BREAKING: the `ponytail` skill, its OpenCode plugin and the `/ponytail` command are gone.** Their text
+  followed another plugin closely and never credited it. Use the original instead:
+  [DietrichGebert/ponytail](https://github.com/DietrichGebert/ponytail) (MIT). A rebuild removes
+  the skill, plugin and command files Geneseed wrote; the small `.geneseed-ponytail` state file
+  beside the OpenCode config stays, and you can delete it. The `GENESEED_PONYTAIL` variable has no
+  effect any more. `--exclude-skills ponytail` is accepted and ignored, with a notice.
+
+### Fixed
+
+- **`geneseed cost` measures the skills Claude Code really lists.** It now applies the description cap
+  (`skillListingMaxDescChars`, 1 536 by default) and `skillOverrides`, so a skill you turned off
+  counts 0. On one machine the skills Geneseed did not install went from 11 496 characters to
+  about 2 350. A description written over several lines now counts whole. The console's cost figures change the same way.
+- **An install without the loop skill keeps its trust preset.** `--trust` was read back only from
+  that skill, so leaving it out made a rebuild and the end-of-turn risk gate fall back to
+  `balanced`. A build with another preset now also writes a `Trust preset:` line, and both read it.
+
 ## [6.11.0] — 2026-12-22
 
 ### Added
