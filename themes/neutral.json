@@ -60,7 +60,6 @@
   "DESC_COUNCIL": "Debate a decision from several viewpoints, then rule.",
   "DESC_DEBUG": "Find and fix a bug by evidence: reproduce, isolate, verify.",
   "DESC_REFACTOR": "Improve structure without changing behaviour, tests green.",
-  "DESC_PONYTAIL": "Force the laziest solution that works. lite/full/ultra.",
   "DESC_PARALLEL_AGENTS": "Fan independent subtasks out to concurrent subagents.",
   "DESC_LOOP": "Work a requirement in small, scored loop iterations.",
   "DESC_FACTORY": "Carry one work item through a factory to a PR with green CI.",

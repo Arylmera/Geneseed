@@ -38,7 +38,7 @@ const MEMBERS = ['brainstorm', 'debug', 'geneseed-code-review', 'plan', 'review-
 const OPENCODE_OFF = ['adhd', 'codebase-design', 'commit',
   'dependencies', 'develop', 'document-project', 'explain-changes',
   'fresh-eyes', 'frontend-design', 'geneseed', 'git-history', 'handoff', 'ingest', 'land', 'learn-mode',
-  'ownership', 'parallel-agents', 'ponytail', 'profile', 'prose', 'prototype',
+  'ownership', 'parallel-agents', 'profile', 'prose', 'prototype',
   'refactor', 'release', 'research', 'roast-me', 'rule', 'security-audit', 'skill-forge', 'teach',
   'token-report', 'wayfinder', 'wiki', 'worktree'];
 // Claude Code wrote a user-only alias folder per merged skill's old name until 6.9.0 retired them.

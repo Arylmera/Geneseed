@@ -33,7 +33,7 @@
  *                   none of ours AND there is positive evidence each was reached — a check that
  *                   finds nothing to look at also finds nothing wrong: V2 logs `loading plugin` per
  *                   file; V1 names none, so its evidence is the workflow plugin's banner, printed
- *                   from `.server`. ponytail: one banner stands for seven on V1.
+ *                   from `.server`. ponytail: one banner stands for all six on V1.
  *                   THEN THE GUARD'S DENY, against a scripted model (below): loading proves the
  *                   guard was reached, not that the host lets it refuse. On V2 the refusal is a
  *                   RENAMED tool call, which works only while the host runs `execute.before`

@@ -237,7 +237,7 @@ uninstall removes them the same way.
 
 Bob rides the Claude engine, so — like Claude — it has no OpenCode-only extras:
 colour themes, JS plugins, the saved-workflow runner, the primary-agent orchestrator,
-LSP enablement, or OpenCode's full `/`-command layer (`COMMAND_SET`, `/ponytail`) — only
+LSP enablement, or OpenCode's full `/`-command layer (`COMMAND_SET`) — only
 the narrow alias/user-only-skill commands above. Those capabilities have no analogue on a
 Claude-shaped host; the harness discipline is carried by the preamble and skills instead.
 See the [host matrix](../../README.md#-supported-harnesses).

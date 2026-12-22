@@ -60,7 +60,6 @@
   "DESC_COUNCIL": "<one-line description: convene distinct viewpoints to debate, then synthesise a verdict>",
   "DESC_DEBUG": "<one-line description: find and fix a bug by evidence — a command that fails on it, isolate, root-cause, verify — a red CI run reproduced under CI's own conditions>",
   "DESC_REFACTOR": "<one-line description: improve structure without changing behaviour, tests green throughout>",
-  "DESC_PONYTAIL": "<one-line description: force the laziest working solution — minimal, shortest path, stdlib/native before custom code; lite/full/ultra intensity>",
   "DESC_PARALLEL_AGENTS": "<one-line description: fan independent subtasks to concurrent subagents, then converge>",
   "DESC_LOOP": "<one-line description: work a requirement in small scored iterations on a loop/* branch, stepping the geneseed loop state machine>",
   "DESC_FACTORY": "<one-line description: carry one work item (request, document or issue) through a factory of bricks and loops to an open PR with green CI, stepping the geneseed factory state machine; never merges without the user's yes, asked once at the end>",

@@ -60,7 +60,6 @@
   "DESC_COUNCIL": "Assemble a panel of opposing takes to debate a call.",
   "DESC_DEBUG": "Hunt the bug by evidence, root-cause it, confirm the fix.",
   "DESC_REFACTOR": "Re-spec the build without changing behaviour.",
-  "DESC_PONYTAIL": "The laziest run that clears it. lite/full/ultra.",
   "DESC_PARALLEL_AGENTS": "Send the party on independent objectives at once.",
   "DESC_LOOP": "Grind a requirement in small, scored rounds on a loop branch.",
   "DESC_FACTORY": "Run one work item through the factory to a green PR.",

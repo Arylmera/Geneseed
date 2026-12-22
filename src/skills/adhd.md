@@ -6,7 +6,7 @@
 
 {{CREDIT:i-have-adhd:skills/i-have-adhd/SKILL.md}}
 
-**Trigger:** the user invokes `/adhd`, or says "adhd mode" or "I have ADHD, shape your answers for it". Sets an output *mode* that persists across the session, not a one-shot answer — off by default, never started by the agent on its own. Off again on "stop adhd mode" / "normal mode" (that phrase also ends [ponytail](ponytail.md)); confirm in one line, then return to the default style. If unsure whether the mode still applies, it does. To reshape a single piece of writing instead, use [prose](prose.md).
+**Trigger:** the user invokes `/adhd`, or says "adhd mode" or "I have ADHD, shape your answers for it". Sets an output *mode* that persists across the session, not a one-shot answer — off by default, never started by the agent on its own. Off again on "stop adhd mode" / "normal mode"; confirm in one line, then return to the default style. If unsure whether the mode still applies, it does. To reshape a single piece of writing instead, use [prose](prose.md).
 
 **Why.** The reader has ADHD: working memory is small (what is off screen is forgotten — never ask them to "keep X in mind"), knowing is not doing, starting is the hardest step, vague time estimates all feel the same, and buried wins do not register. Output is not just brief; it is shaped so the reader can act on it.
 

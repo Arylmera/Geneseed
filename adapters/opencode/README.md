@@ -136,7 +136,7 @@ are skipped and any error is swallowed, so it never blocks or disturbs a session
 
 ### Install
 
-All seven plugins (activity, context, guard, learn, notify, ponytail, workflow) install together in
+All six plugins (activity, context, guard, learn, notify, workflow) install together in
 one step — the shared recipe lives in
 **[Plugin setup](../../docs/opencode-plugin-setup.md)** (global `cp …/plugins/*.js`
 + `GENESEED_HARNESS`, or `geneseed-build --emit opencode` / `opencode-global`).

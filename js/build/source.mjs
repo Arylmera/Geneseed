@@ -749,6 +749,7 @@ export function skillAliases(src = SRC) {
  */
 export const RETIRED_SKILL_IDS = {
   tickets: 'removed in the 2026-10 sharpen; plan slices the work now',
+  ponytail: 'removed 2026-12; use the original plugin, DietrichGebert/ponytail',
 };
 
 /**

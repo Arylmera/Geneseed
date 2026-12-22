@@ -60,7 +60,6 @@
   "DESC_COUNCIL": "Spin up a panel of opposed voices to debate a call.",
   "DESC_DEBUG": "Trace the fault by evidence and confirm the patch.",
   "DESC_REFACTOR": "Rewire the structure without changing behaviour.",
-  "DESC_PONYTAIL": "The laziest build that runs. lite/full/ultra.",
   "DESC_PARALLEL_AGENTS": "Fork independent tasks to concurrent threads, then merge.",
   "DESC_LOOP": "Run a requirement in small, scored cycles on a loop fork.",
   "DESC_FACTORY": "Route one work item through the factory to a green PR.",

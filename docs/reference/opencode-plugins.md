@@ -30,7 +30,6 @@ If a plugin seems silent on OpenCode 2, check that `~/.config/opencode/plugins/`
 - [geneseed-learn](plugin-learn.md): Distils durable facts into the memory store once a session goes quiet.
 - [geneseed-workflow](plugin-workflow.md): Adds a workflow tool that runs saved orchestration scripts.
 - [geneseed-notify](plugin-notify.md): A desktop notification when a long turn finishes.
-- [geneseed-ponytail](plugin-ponytail.md): An opt-in minimal-code mode, re-applied every turn.
 - [geneseed-activity](plugin-activity.md): Feeds the web console's Activity view, one small file per session.
 
 ## Excluded folders

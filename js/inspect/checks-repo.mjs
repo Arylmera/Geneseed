@@ -377,7 +377,7 @@ export function catalogueLineProblems(src = SRC, lines = skillDescriptions(src))
  *
  * An alias becomes a folder (`skills/<alias>/`) and a command file (`command/<alias>.md`) on
  * every install, so a name that collides overwrites something: another skill, another
- * skill's alias, or an OpenCode command (`COMMAND_SET`, `/ponytail`). A retired skill id is
+ * skill's alias, or an OpenCode command (`COMMAND_SET`). A retired skill id is
  * refused as an alias AND as a live skill — `RETIRED_SKILL_IDS` is the list of names that
  * already meant something on someone's machine. The emit trusts all of this; this is where
  * it is checked.
@@ -391,7 +391,7 @@ export function catalogueLineProblems(src = SRC, lines = skillDescriptions(src))
 export function aliasProblems(src = SRC, version = packageVersionBeside(src)) {
   const problems = [];
   const known = knownSkillIds(src);
-  const reserved = new Set([...Object.keys(COMMAND_SET), 'ponytail']);
+  const reserved = new Set(Object.keys(COMMAND_SET));
   for (const id of known) {
     if (Object.hasOwn(RETIRED_SKILL_IDS, id)) {
       problems.push(`[authoring] skill '${id}' reuses a retired skill id (RETIRED_SKILL_IDS)`);

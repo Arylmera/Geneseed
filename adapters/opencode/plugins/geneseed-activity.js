@@ -5,7 +5,7 @@
 // dir's `activity/` folder; the web console's activity reader globs and renders them.
 // Fully decoupled: the writer never talks to the reader, only the filesystem —
 // language-agnostic, crash-isolated, no RPC. Mirrors the file-IPC seam
-// the other plugins already use (geneseed-ponytail's state file, geneseed-workflow's
+// the other plugins already use (geneseed-workflow's
 // per-run trace shards).
 //
 // ONE FILE PER SESSION (`activity/<session_id>.json`), owned exclusively by the
@@ -48,7 +48,7 @@ function log(msg) { if (DEBUG) console.error(`[geneseed-activity] ${msg}`) }
 
 // The OpenCode config dir, resolved to EXACTLY match the reader's own config-dir
 // precedence ($OPENCODE_CONFIG_DIR > $XDG_CONFIG_HOME/opencode > ~/.config/opencode).
-// Copying geneseed-ponytail's statePath() verbatim would check XDG only and diverge
+// Checking XDG only would diverge
 // from the reader whenever $OPENCODE_CONFIG_DIR is set — the one path-divergence bug
 // this seam exists to avoid.
 function configBase() {
@@ -60,7 +60,7 @@ function configBase() {
 function activityDir() { return path.join(configBase(), "activity") }
 
 // The runtime on/off flag the web console writes (one word). Beside the OpenCode
-// config like geneseed-ponytail's state file, and read every event so the toggle
+// config, and read every event so the toggle
 // takes effect without restarting opencode. The reader resolves the same path
 // (state.target / ".geneseed-activity").
 function stateFile() { return path.join(configBase(), ".geneseed-activity") }
