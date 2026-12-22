@@ -76,8 +76,9 @@ test that pins it, and a bug fix starts with the test that reproduces it, seen r
 Send its output to a file, and read only the count line and the failing test names. Wait
 for a background run's completion notice; never poll it with a monitor or a sleep loop.
 Reading fills the context before the first edit does: send a wide read (a file of thousands of
-lines, an upstream diff, long doc pages) to an [explorer](explorer.md) when you can dispatch
-one, else print only the slice you need. Commit after each independent part.
+lines, an upstream diff, long doc pages) to an [explorer](explorer.md) when your brief lets
+you dispatch, else print only the slice you need. In your own worktree, commit after each
+independent part, so a hand-off loses nothing.
 Count your proof runs (one run of a check command); these bounds are starting values
 ({{DOCTRINE:bound-the-loop}}). After the 3rd run in a row that leaves the same test red,
 return `STATUS: ERROR` with the findings. Past the relay ceiling (300k tokens of context on a

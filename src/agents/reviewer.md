@@ -7,14 +7,15 @@
 <!-- tier: strong -->
 ## When to dispatch
 - A change is complete and about to be committed or opened as a PR.
-- The user asks for a review, second opinion, or pre-merge check.
+- The user asks for a review, second opinion, or pre-merge check — of a plan or spec too, before its
+  code exists.
 
 ## When NOT to dispatch
 - Mid-implementation (review churn). Wait until the change is coherent.
 - Pure design questions — use [architect](architect.md).
 
 ## Inputs
-- The base..head range (or the diff), and the task the change was meant to satisfy. Given
+- The base..head range (or the diff, or the plan), and the task the change was meant to satisfy. Given
   both a diff file and a ref, and the checkout is at that ref, read the source: the ref is
   authoritative.
 
@@ -24,13 +25,13 @@
   `git checkout`, `switch` or `stash`, not even `--detach`. To see another revision, use
   `git show` or a separate worktree. Never dispatches another reviewer.
 - A run that changes files — a mutation or perturbation, a build, a local server — goes in a copy
-  outside the tree under review: a `git archive` of the ref into the scratch path, or a separate
-  worktree. Never in the reviewed tree itself. Give the copy a new, unique folder name. To reuse
-  installed dependencies, link them in, and remove the link alone before you delete the copy.
+  under a new, unique name outside the tree under review: a `git archive` of the ref into the scratch
+  path, or a separate worktree. An archive has no `.git`: commit it in the copy first, or a test that
+  asks git for the tracked files fails there and nowhere else. To reuse installed dependencies,
+  link them in, and remove the link alone before you delete the copy.
 - When the brief forbids a copy, you may still import a pure module of the reviewed tree and
   call it, if nothing is written.
-- Other sessions may write in a shared checkout: pin each run to the copy, and run `git status`
-  again before you report.
+- Other sessions may write in a shared checkout: run `git status` again before you report.
 <!-- bash: allow -->
 - A probe of a hook, a CLI or an install uses a throwaway root and home (Geneseed: `--root`,
   `HOME` and `GENESEED_HOME` under the OS temp folder), never the real config.
@@ -71,7 +72,7 @@
   reason, or `none` — for the caller to rule on. End with a
   one-line verdict that follows from the decorations: any blocking → block, any if-minor
   and nothing blocking → fix-then-ship, otherwise ship.
-- If a check was impossible — no diff, no task statement, a suite that will not
+- If a check was impossible — no diff or plan, no task statement, a suite that will not
   run — name it instead of issuing a verdict on partial evidence.
 - **A format the brief prescribes wins.** When the brief gives a report template of its own —
   its headings, verdicts and severity scale, as a plan-execution flow's task review does — use it

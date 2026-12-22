@@ -43,9 +43,8 @@
    the whole page. Prefer primary and recent sources: the doc, the code or the spec itself
    outranks a search snippet or a summary of it. A claim read only in a snippet stays
    unverified until you open the page that owns it; where the two differ, the page wins. A fork
-   or a mirror is not the owner: open the upstream, or name the mirror and mark the claim
-   single-source. A page cut short is not read: fetch the rest before you cite it or call
-   something absent.
+   or a mirror is not the owner: open the upstream, or name the mirror and leave the claim
+   unverified. When a page is cut short, fetch the rest before you call something absent from it.
 4. Cross-check every material claim: one read in the source that owns it (spec, source
    code, official docs, at the version in question) stands on that source; any other needs
    two independent sources.
