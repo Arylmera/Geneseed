@@ -8,6 +8,164 @@ label. For the capability ↔ spec map, see [SHIPPED.md](SHIPPED.md).
 
 ## [Unreleased]
 
+## [6.11.0] — 2026-12-22
+
+### Added
+
+- **User rules have budgets, and a `rule-curator` agent sweeps them.** `geneseed doctor` notes each
+  rule body over 400 characters, each rules file over 8 000 characters as the host loads it (raw where Claude Code imports it), a
+  lapsed trial and two rules that look alike, without failing. A one-line `[rules-sweep]` reminder at
+  session start (all hosts, OpenCode included) offers a sweep when a file is over its total, a trial
+  has lapsed, two rules overlap, or the last sweep is over 30 days old. The new `rule-curator` agent
+  reads every rule wherever it lives and proposes merges, moves, compressions and retirements as
+  exact text; the rule skill still applies each one with your consent. The learn hook dates a
+  finished sweep when that agent ends, so the reminder resets without anyone writing a file; a rule
+  added after the sweep brings it back.
+- **The console's Rules page shows each rule's cost against its budget, and the rules kept elsewhere.**
+  A rule past its body budget carries an "over budget" chip, each file's head says what a session
+  loads of it against the 8 000-character total, and a new read-only section lists the `[rule]` lines
+  of the skill and agent notes and the `<!-- rule: <id> -->` paragraphs of your skills, each with its
+  cost.
+
+### Changed
+
+- **The Activity poll no longer re-reads unchanged session files.** The console keeps each
+  parsed snapshot and detail file between its 2-second polls and reads one again only when its
+  size or times change, so the archive is not parsed on every poll. Measured on a real machine
+  with ~120 files: a poll went from ~40-55 ms to ~4 ms, with the same answer.
+- **The console preloads its default fonts.** `index.html` now carries a `<link rel=preload>` for
+  the default flavour's upright Hanken Grotesk 400-700 and Geist Mono 400/500, so the browser
+  fetches them beside the stylesheet instead of after it has parsed. Italics and the other
+  flavours' families stay lazy.
+- **An install's profile is read once until one of its files changes.** `installProfile`, which
+  `status`, the doctor and the console's `/api/setup`, `/api/profiles` and `/api/kits` call for
+  every install, read the carrier about 19 times per call. It is now memoised on the stat (size,
+  mtime, ctime, inode) of each file it reads: every `.geneseed*` entry of the install folder and
+  of its host layer folder, the host's carrier files, the loop skill, `harness.config.json` and
+  every file of the Geneseed source tree. An install, a rebuild, a disable or a hand edit of one
+  of those files is read on the next call. A file written in the last 3 s is never stored, and
+  an entry expires after 60 s, for the plugin check of an install built before the superpowers
+  kit, which reads files outside that list. A call that asks for notices, and the console's
+  Build and Rebuild, always read from disk.
+- **Activity's running-turn counters share one clock.** Each running session card used to start
+  its own one-second timer. One shared clock now ticks every counter on the page, and it stops
+  while the tab is hidden, so a background console does no per-second work.
+- **The console warms its slow first reads at start.** Once the first page load is over (or 3 s
+  after start when no browser asks), the daemon reads `/api/agent-models`, `/api/setup`,
+  `/api/profiles` and the fleet, one install at a time and only while no request is in flight.
+  The first Overview or Models visit then no longer pays the cold render. Measured on a real
+  machine: `/api/fleet` 2.2 s to ~55 ms, `/api/agent-models` ~135 ms to ~5 ms. `/api/setup` and
+  `/api/profiles` lose their cold premium (~100-150 ms), and the warm-up fills each install's
+  profile memo, so a later call reads no carrier while none of the install's files changed.
+- **`geneseed cost` tells your skills from Geneseed's.** The skill list was one figure, so skills
+  installed by other tools could push it past the ceiling and print `[OVER]`. The ceiling now judges
+  only what Geneseed installed, and `other skills` has its own figure. The total still counts both,
+  `--json` gains `otherSkills`, and the console shows the same split. **Behaviour change for
+  scripts:** the text line now says `Geneseed skills` where it said `skills`, when the install's
+  manifest lists its skills. In `--json`, `skills` keeps its meaning: the whole list.
+- **The Council and Visuals kit rules live in their skills.** Each kit now keeps one always-on
+  line that routes the work to its skill. The council skill names the saved `council` workflow.
+  The deck and diagram-design skills carry the offline, source-only and edit-in-place rules, so a
+  diagram now uses system fonts and makes no network request.
+- **The rule skill keeps user rules short and places them where they bite.** A new step asks where a rule
+  bites and moves a rule for one task, role or file type into that skill, agent or path-scoped rule; a
+  rule for a shipped skill or agent goes into its notes as a `- [rule]` line. A rule body aims at about
+  400 characters, with detail moved to the skill that uses it. An amendment rewrites the rule instead
+  of appending an exception, and the earlier text goes to `user-rules-history.md`, which is never
+  loaded and travels in a backup.
+- **The rule skill is shorter: the curators hold the bulk flows.** The `rule-curator` agent now
+  handles a rule the user's later words contradict and a rule broken twice while only read, which
+  the rule skill's review side file used to; that file is gone, and the skill keeps the trial review
+  and the consent on every change.
+- **Memory consolidation moved to the `memory-curator` agent.** The rule skill no longer carries
+  the memory consolidation flow or its trigger; "clean up memory" and "consolidate" now route to
+  the `memory-curator`, which verifies each fact against the repo, classifies it and applies the
+  plan with your consent, as the flow did.
+- **§3 and §4 drop what the host already lists.** The lean instructions file no longer repeats the
+  theme's intro to agents and skills, or explains that the host lists them. Each section keeps one
+  pointer to the specs, the rule of delegation, and the skill-forge and self-improvement line.
+- **§9 Context is three lines in the lean instructions file.** It keeps where the manifest lives,
+  that `eager` entries are project law and `lazy` ones load on demand, and the `REVIEW.md` sentence
+  a host's built-in review command depends on. The schema pointer and the restated hook mechanics
+  are gone.
+- **§6 Scriptorium and §7 Demesne are three lines in the lean instructions file.** They keep the
+  fixed laws: the notebook is personal and git-ignored, and files you did not create are not yours
+  to move or delete unless the task requires it.
+- **The Workflow provider block is one paragraph.** With the `superpowers` kit off, the instructions
+  file kept a three-point block of about 1 300 characters. It now states the same rank rule, the
+  four routings and the missing-provider line in about 800, loaded every session.
+- **The lean Session start paragraph is three lines.** It keeps what a session needs when the
+  context hook did not run (a hook that failed or timed out, or the plain bundle): the trigger, the
+  paths to read, that a dispatched agent skips them, and that a truncated file is read in full. The
+  hook's own lines (the none-to-inject sentinel, the truncation marker) explain themselves.
+- **Honest Tests and Prove the Gate are two lines each in the lean instructions file.** Both rules
+  stay always-on for every install. Their detail (flaky inputs, end-to-end isolation, agreeing
+  implementations, a second environment) now sits where tests are written and judged: the develop
+  skill's anti-patterns and the tester and reviewer agents.
+- **Bare `geneseed` says what `geneseed menu` is.** When it opens the web console, the hint now
+  says `geneseed menu` prints a help screen in the terminal, not a panel.
+- **The `diagram-design` skill is up to date with its upstream.** It adds an interactive template for
+  architecture and data-flow diagrams (hover, filter and pin connections), three colour presets
+  (`blueprint`, `mono-print`, `graphite`), a problem-investigation pattern, and a rule for unattended runs:
+  the default skin, and the report says so. The `balanced` detail level now stops at 9 nodes, not 12.
+- **The `react-view-transitions` skill renames its full guide to `REFERENCE.md`.** It was `AGENTS.md`.
+  This follows upstream.
+- **`react-reviewer` also covers `.ts` and `.js` files that import React.**
+- **`develop` names the mock-drift anti-pattern.** A mock must behave as the real dependency does.
+- **`wayfinder` and `brainstorm` close their gaps.** A research ticket blocks the grilling ticket
+  that discusses it. A map is not done while **Not yet specified** has fog. An interview does not
+  end while a fact is still to be looked up.
+- **`brainstorm` asks less for a small change.** When the whole change fits in one message, it shows
+  the exact lines and needs one yes. Deletions, public interfaces and sensitive changes keep the full
+  interview. It states a plain reason as its reading instead of asking it.
+- **A plan run in parallel slices never integrates on `main`.** It also runs the plan's
+  whole-change check before the final review, and its report lists every finding left unfixed.
+- **The Spring Boot kit covers more Boot 4.2 and Java traps.** The skills now say that Boot 4.2
+  removes the OpenTelemetry-to-Zipkin auto-configuration, which Spring Cloud train goes with which
+  Boot line, how to use constructor injection in a test class, how to copy a collection in a record,
+  and that virtual threads are never pooled.
+- **Wiki guidance is said once.** The session hook already lists each wiki's conventions, inbox and
+  protected folders. The lean §8 is now two lines that keep those three rules for a session where
+  the hook did not run, and the Wiki kit keeps only its own rule: a found connection is a proposal,
+  never a rewrite of a note.
+
+### Fixed
+
+- **The Activity page reads a just-written session file again.** The console keeps each parsed
+  activity file between polls, keyed on its size, times and inode. A same-length rewrite in place
+  within one timestamp tick kept that key, so the page could show the previous content. A file
+  modified in the last 3 seconds is now read again on every poll, as git treats a racy index entry.
+- **`geneseed gates` names the context gate's notes.** The note the agent gets after an oversized
+  shell result was listed as `unknown`. It is now `noted to the agent`, in `geneseed gates`,
+  `geneseed status` and the console. Nothing was asked or refused, so it has its own class.
+- **One "Apply and rebuild" click on the Kits page now rebuilds every staged install.** Before,
+  the bar rebuilt one install per click, so a kit turned off on three installs took three clicks.
+  Now one confirm lists each staged install and its kits, and the console rebuilds them one after
+  another: each starts once the one before it has ended and the kits list has refreshed. The
+  queue keeps going on any page, and the bar shows "Rebuilding 2 of 3" while it runs. A failed
+  rebuild stops the queue; that install says it failed, and the installs after it stay staged.
+  An install whose kits changed elsewhere since the confirm is skipped, and the bar names it.
+- **`memory_search` and `workflow` are direct tool calls again on OpenCode 2.3.** OpenCode 2.3
+  offers a plugin tool only as JavaScript inside Code Mode's `execute` unless the tool opts out, so
+  a model had to write code to search memory or run a workflow, and a weak model often could not.
+  Both tools now register with `codemode: false`. OpenCode 1 is unchanged.
+- **Strong agents keep your session model on Claude Code when `CLAUDE_CODE_SUBAGENT_MODEL` is set.**
+  With `--tiers auto`, `architect`, `performance`, `reviewer` and `security` had no `model` line, and
+  Claude Code gives such an agent that variable's model first. They now get `model: inherit`, and so
+  does a tier your `tiers` map empties. Rebuild the install to apply it.
+- **The setup animation hides the cursor and always gives it back.** The cursor is hidden while
+  the install animation plays, and shown again when it ends, when it fails, and on Ctrl+C. A
+  Ctrl+C during the animation now ends setup, after the cursor is back.
+- **One colour switch for the whole CLI.** `geneseed status` and the setup animation now read the
+  same rules: a non-empty `NO_COLOR` turns colour and the animation off, and `TERM=dumb` turns
+  colour off except on Windows. **Behaviour change for scripts:** with `FORCE_COLOR` set (to
+  anything but `0` or `false`), piped `geneseed status` output now has the box and the colour
+  escapes. Unset it, or set `NO_COLOR`, to keep the plain piped form.
+- **Legacy Windows consoles get symbols, not emoji.** On Windows, the CLI prints its symbol glyphs
+  unless the terminal shows it is modern: `WT_SESSION`, `TERM_PROGRAM` or `COLORTERM` set,
+  `ConEmuANSI=ON`, or a `TERM` that contains `xterm` or `mintty`. So columns no longer drift in
+  plain conhost, which draws some emoji one column wide.
+
 ## [6.10.0] — 2026-12-19
 
 ### Added
