@@ -118,6 +118,104 @@ test('skills Geneseed did not install are counted apart, and unknown without a m
   } finally { sb.cleanup(); }
 });
 
+// CLAUDE CODE SHORTENS THE LISTING BY SETTINGS, so the figure does too (settings-reference, read
+// 2026-12-22). `x` is 4 characters (1 + 3). `mine` is 4 + a 2 000-character description, and its
+// `when_to_use` (3) joins the text the cap cuts:
+// - no setting: the host's default cap, 1 536, so 4 + 1 536 = 1 540, and 1 544 in all;
+// - `skillListingMaxDescChars: 120`: 4 + 120, 128 in all; `2` cuts `x` as well: 3 + 6 = 9;
+// - `skillOverrides`: "name-only" leaves the name (4 + 4 = 8), "off" and "user-invocable-only"
+//   leave nothing (4), "on" changes nothing;
+// - a cap that is no positive integer is no cap the host documents: the default stands;
+// - OpenClaude and Bob have no such documented key: the whole text counts, 4 + 4 + 2 000 = 2 008.
+test('the skill listing is measured as Claude Code cuts it: the description cap and skillOverrides', () => {
+  const sb = makeSandbox('cost-');
+  try {
+    for (const carrier of ['CLAUDE.md', 'AGENTS.md']) seed(sb.path, carrier);
+    fs.mkdirSync(path.join(sb.path, 'skills', 'mine'));
+    fs.writeFileSync(path.join(sb.path, 'skills', 'mine', 'SKILL.md'),
+      `---\nname: mine\ndescription: "${'d'.repeat(2000)}"\nwhen_to_use: "now"\n---\n`);
+    const skills = (settings, host = 'claude') => {
+      fs.writeFileSync(path.join(sb.path, 'settings.json'), JSON.stringify(settings));
+      return alwaysOnCost({ host, root: sb.path, dir: sb.path, footprint: 'lean' }).skills;
+    };
+    assert.equal(skills({}), 1_544);
+    assert.equal(skills({ skillListingMaxDescChars: 120 }), 128);
+    assert.equal(skills({ skillListingMaxDescChars: 2 }), 9);
+    for (const bad of [0, -1, 1.5, '120', null]) assert.equal(skills({ skillListingMaxDescChars: bad }), 1_544, String(bad));
+    assert.equal(skills({ skillOverrides: { mine: 'name-only' } }), 8);
+    assert.equal(skills({ skillOverrides: { mine: 'off' } }), 4);
+    assert.equal(skills({ skillOverrides: { mine: 'user-invocable-only' } }), 4);
+    assert.equal(skills({ skillOverrides: { mine: 'on' } }), 1_544);
+    // The gate on what Geneseed ships asks for the text as written, whatever the settings say.
+    fs.writeFileSync(path.join(sb.path, 'settings.json'), JSON.stringify({ skillListingMaxDescChars: 2, skillOverrides: { mine: 'off' } }));
+    assert.equal(alwaysOnCost({ host: 'claude', root: sb.path, dir: sb.path, footprint: 'lean', asWritten: true }).skills, 2_008);
+    // The host names a skill by its frontmatter; the folder may differ. An override under either name holds.
+    fs.renameSync(path.join(sb.path, 'skills', 'mine'), path.join(sb.path, 'skills', 'folder'));
+    assert.equal(skills({ skillOverrides: { mine: 'off' } }), 4);
+    assert.equal(skills({ skillOverrides: { folder: 'off' } }), 4);
+    fs.renameSync(path.join(sb.path, 'skills', 'folder'), path.join(sb.path, 'skills', 'mine'));
+    assert.equal(skills({ skillListingMaxDescChars: 120, skillOverrides: { mine: 'off' } }, 'openclaude'), 2_008);
+    assert.equal(skills({ skillListingMaxDescChars: 120, skillOverrides: { mine: 'off' } }, 'bob'), 2_008);
+    const short = `---\nname: mine\ndescription: "${'d'.repeat(119)}"\nwhen_to_use: "now"\n---\n`;
+    fs.writeFileSync(path.join(sb.path, 'skills', 'mine', 'SKILL.md'), short);
+    assert.equal(skills({ skillListingMaxDescChars: 120 }), 128, 'when_to_use counts toward the cap');
+  } finally { sb.cleanup(); }
+});
+
+// A description may run over several lines, and the figure must not stop at the first: `mine` (4)
+// + `ab cd` (5) beside `x` (4) is 13, for a folded block (`>-`), a literal one (`|`, its newline
+// counting as the space does), a plain value that continues on an indented line (a comment line in
+// it is no text) and a quoted one (its quotes are no text). The next key
+// ends it, and `metadata:`'s own indented lines are not a description.
+test('a description written over several lines counts whole', () => {
+  const sb = makeSandbox('cost-');
+  try {
+    seed(sb.path, 'CLAUDE.md');
+    seed(sb.path, 'AGENTS.md');
+    fs.mkdirSync(path.join(sb.path, 'skills', 'mine'));
+    for (const value of ['>-\n  ab\n  cd', '>- # why\n  ab\n  cd', '|\n  ab\n  cd', 'ab\n  cd', 'ab\n  # note\n  cd',
+      '"ab\n  cd"', "'ab\n  cd'", "'ab cd'"]) {
+      fs.writeFileSync(path.join(sb.path, 'skills', 'mine', 'SKILL.md'),
+        `---\nname: mine\ndescription: ${value}\nmetadata:\n  author: someone\n---\nbody\n`);
+      for (const host of ['claude', 'openclaude', 'bob']) {
+        assert.equal(alwaysOnCost({ host, root: sb.path, dir: sb.path, footprint: 'lean' }).skills, 13, `${host}: ${value}`);
+      }
+    }
+  } finally { sb.cleanup(); }
+});
+
+// A project install is read under the user's settings too, and the nearer file wins key by key:
+// user 120 -> project 10 -> local 5; an override set at one level survives a level that is silent.
+test('a project install reads the user, project and local settings, the nearest winning', () => {
+  const sb = makeSandbox('cost-');
+  const before = process.env.CLAUDE_CONFIG_DIR;
+  try {
+    const user = path.join(sb.path, 'user');
+    const root = path.join(sb.path, 'repo');
+    const dir = path.join(root, '.claude');
+    fs.mkdirSync(user);
+    seed(dir, 'settings.json');
+    fs.writeFileSync(path.join(root, 'CLAUDE.md'), 'ab\n');
+    fs.mkdirSync(path.join(dir, 'skills', 'mine'));
+    fs.writeFileSync(path.join(dir, 'skills', 'mine', 'SKILL.md'), `---\nname: mine\ndescription: "${'d'.repeat(2000)}"\n---\n`);
+    process.env.CLAUDE_CONFIG_DIR = user;
+    const put = (where, name, doc) => fs.writeFileSync(path.join(where, name), JSON.stringify(doc));
+    const skills = () => alwaysOnCost({ host: 'claude', root, dir, footprint: 'lean' }).skills;
+    put(dir, 'settings.json', {});
+    put(user, 'settings.json', { skillListingMaxDescChars: 120, skillOverrides: { x: 'off' } });
+    assert.equal(skills(), 124);
+    put(dir, 'settings.json', { skillListingMaxDescChars: 10 });
+    assert.equal(skills(), 14);
+    put(dir, 'settings.local.json', { skillListingMaxDescChars: 5, skillOverrides: { mine: 'name-only' } });
+    assert.equal(skills(), 4);
+    put(dir, 'settings.local.json', { skillOverrides: { x: 'on' } });
+    assert.equal(skills(), 14 + 4);
+  } finally {
+    if (before === undefined) delete process.env.CLAUDE_CONFIG_DIR; else process.env.CLAUDE_CONFIG_DIR = before;
+    sb.cleanup();
+  }
+});
+
 test('an Antigravity carrier costs every chunk the host loads, not AGENTS.md alone', () => {
   const sb = makeSandbox('cost-');
   try {
@@ -149,7 +247,9 @@ test('geneseed cost prints each active install and --json returns the parsed bre
     assert.match(text.stdout, /claude:global \(full\) — 61 chars \(~15 tok\)\r?\n\s+carrier 52 \/ 66432 · skills 4 \/ 4051 · agents 5 · context 0/);
 
     // A foreign skill past the ceiling on its own (4 + 5 000 characters) is not Geneseed's overrun:
-    // the two shares print apart and nothing says [OVER]. The same skill, once owned, does.
+    // the two shares print apart and nothing says [OVER]. The same skill, once owned, does. The
+    // settings lift Claude Code's default cap (1 536), or no single description could pass 4 051.
+    fs.writeFileSync(path.join(claudeDir, 'settings.json'), JSON.stringify({ skillListingMaxDescChars: 6000 }));
     fs.mkdirSync(path.join(claudeDir, 'skills', 'mine'));
     fs.writeFileSync(path.join(claudeDir, 'skills', 'mine', 'SKILL.md'),
       `---\nname: mine\ndescription: "${'d'.repeat(5000)}"\n---\n`);

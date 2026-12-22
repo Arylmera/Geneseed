@@ -14,7 +14,8 @@
  *              the catalogue, by each host's own mechanism (`userOnly`): the frontmatter's
  *              `disable-model-invocation` on Claude Code and OpenClaude; on OpenCode, which
  *              ignores that key, the `permission.skill` deny in `opencode.json`; on Bob no
- *              SKILL.md exists for one, so there is nothing to skip.
+ *              SKILL.md exists for one, so there is nothing to skip. On Claude Code the text is
+ *              measured as the host lists it, after its settings cut it (`listingRules`).
  *              `otherSkills` is the part of it Geneseed did not install (`catalogueChars`).
  * - `agents`   the same for native agents. Bob counts 0: it has native `agents/<name>.md`
  *              files, but whether Bob lists them to the model is unverified, so its agents
@@ -29,7 +30,7 @@ import { HOOK_BUDGET, emittedHost, sessionFiles, tierSessionChars } from '../hos
 import { carriersFor } from '../hosts/installs.mjs';
 import { frontmatter } from '../hosts/memory-files.mjs';
 import { listDir } from '../hosts/hooks-prims.mjs';
-import { agyChunkFiles, CLAUDE_STYLE, liveRecordedHooks } from '../hosts/hosts.mjs';
+import { agyChunkFiles, claudeConfigDir, CLAUDE_STYLE, liveRecordedHooks } from '../hosts/hosts.mjs';
 import { claudeCfg, claudeReadManifest, footprintOfDir, installState, installTargets } from '../hosts/installs.mjs';
 import { loadJsonObject } from '../hosts/settings-core.mjs';
 import { opencodeTarget } from '../hosts/settings-opencode.mjs';
@@ -47,7 +48,7 @@ export const CARRIER_CEILING = { full: 66_432, lean: 38_589 };
 /**
  * THE CEILING ON THE SKILL LISTING: the most the names and descriptions of the skills the model
  * lists may weigh on a Claude Code install with every skill on. It is `alwaysOnCost(...).skills`
- * for a `claude` emit: user-only skills and aliases are on disk but out of the listing, so they
+ * for a `claude` emit, `asWritten` (no settings cut it): user-only skills and aliases are on disk but out of the listing, so they
  * count 0. The footprint does not change it: a description is the same text in both.
  *
  * WHY A CEILING. The listing is always-on context, and unlike the carrier nothing bounded its
@@ -113,18 +114,89 @@ function fmValue(raw) {
 }
 
 /**
+ * The value of one top-level key, with the indented lines under it: a block (`>-`, `|`), or a plain
+ * or quoted value that continues. `frontmatter()` keeps the first line only, so a block read as 1 or
+ * 2 characters. Lines join with one character, which a folded space and a literal newline both are.
+ */
+function wholeValue(text, key) {
+  const lines = (/^---\n([\s\S]*?)\n---/.exec(text)?.[1] ?? '').split('\n');
+  const at = lines.findIndex((l) => l.startsWith(`${key}:`));
+  if (at < 0) return '';
+  const first = lines[at].slice(key.length + 1).trim();
+  const block = /^[>|][-+\d]*(\s+#.*)?$/.test(first);
+  const parts = block ? [] : [first];
+  for (const l of lines.slice(at + 1)) {
+    if (!/^(\s|$)/.test(l)) break;
+    if (block || /^["']/.test(first) || !l.trim().startsWith('#')) parts.push(l.trim());
+  }
+  const value = parts.filter(Boolean).join(' ');
+  if (block) return value;
+  if (/^'[^]*'$/.test(value)) return value.slice(1, -1).replaceAll("''", "'");
+  return fmValue(value.replace(/^"+|"+$/g, ''));
+}
+
+/**
  * name + description of one spec file; `fallbackName` for agents, whose name is the file stem.
  * `hidden(fm)` answers true for a file the host keeps out of the model's catalogue: it counts 0.
  * @param {string} file
  * @param {string} fallbackName
  * @param {(fm: Map<string, string>) => boolean} [hidden]
+ * @param {number | null} [cap] the most description text the host lists; it then counts
+ *   `when_to_use` too. null: the whole description, and no other key.
  */
-function listedChars(file, fallbackName, hidden = () => false) {
+function listedChars(file, fallbackName, hidden = () => false, cap = null) {
   let fm;
-  try { [fm] = frontmatter(readText(file)); } catch { return 0; }
+  let text;
+  try { text = readText(file); [fm] = frontmatter(text); } catch { return 0; }
   if (hidden(fm)) return 0;
   const name = fmValue(fm.get('name')) || fallbackName;
-  return name.length + fmValue(fm.get('description')).length;
+  const description = wholeValue(text, 'description').length;
+  if (cap === null) return name.length + description;
+  return name.length + Math.min(cap, description + wholeValue(text, 'when_to_use').length);
+}
+
+/** The cap Claude Code puts on each listed description when no settings file sets one. */
+const CLAUDE_DESC_CAP = 1_536;
+
+/**
+ * How Claude Code's settings cut the skill listing (settings-reference, read 2026-12-22):
+ * `skillListingMaxDescChars` caps each skill's `description` plus `when_to_use`, and
+ * `skillOverrides` lists a skill by name only ("name-only") or not at all ("off",
+ * "user-invocable-only"). Measuring the files alone said 11 496 characters for one machine's own
+ * skills where the host listed about 2 350. The user's file is read first, then the project's and its
+ * local one; the nearer wins, key by key. NOT READ: managed settings and `--settings`. NOT
+ * MODELLED: the listing's total budget, which drops the least used descriptions.
+ * Every other host documents no such key and answers null: the whole text counts.
+ * @returns {{ cap: number, overrides: Record<string, unknown> } | null}
+ */
+function listingRules(host, root, dir) {
+  if (host !== 'claude') return null;
+  const files = root === dir ? [path.join(dir, 'settings.json')]
+    : [path.join(claudeConfigDir(), 'settings.json'), path.join(dir, 'settings.json'), path.join(dir, 'settings.local.json')];
+  let cap = CLAUDE_DESC_CAP;
+  /** @type {Record<string, unknown>} */
+  const overrides = {};
+  for (const f of files) {
+    const { data } = loadJsonObject(f);
+    if (!isDict(data)) continue;
+    const own = Number(data.skillListingMaxDescChars?.value); // the reader boxes a number (`JsonNumber`)
+    if (Number.isInteger(own) && own > 0) cap = own;
+    if (isDict(data.skillOverrides)) Object.assign(overrides, data.skillOverrides);
+  }
+  return { cap, overrides };
+}
+
+/**
+ * One skill's listed characters under `rules` (`listingRules`); null rules count the whole text. The
+ * host names a skill by its frontmatter `name`, else its folder; an override under either counts.
+ */
+function skillChars(file, name, hidden, rules) {
+  if (!rules) return listedChars(file, name, hidden);
+  let own;
+  try { own = frontmatter(readText(file))[0].get('name'); } catch { return 0; }
+  const state = rules.overrides[fmValue(own) || name] ?? rules.overrides[name];
+  if (state === 'off' || state === 'user-invocable-only') return 0;
+  return listedChars(file, name, hidden, state === 'name-only' ? 0 : rules.cap);
 }
 
 /**
@@ -151,12 +223,13 @@ function userOnlyTest(host, root) {
  * `root` is the install's root (`installTargets`), `dir` its data dir (`viewCfg`), which holds
  * `skills/`, `agents/` and the session files. Every part that cannot be read counts 0; a missing
  * carrier answers `null` for the whole cost, so the console shows "not measured", not a tiny bar.
+ * `asWritten` measures the skill text before any settings cut it: the ceiling gate's reading.
  */
-export function alwaysOnCost({ host, root, dir, footprint }) {
+export function alwaysOnCost({ host, root, dir, footprint, asWritten = false }) {
   const carrierPath = carrierOf(host, root);
   if (!carrierPath) return null;
   const carrier = carrierText(host, carrierPath).length;
-  const { skills, otherSkills, agents } = catalogueChars(host, root, dir);
+  const { skills, otherSkills, agents } = catalogueChars(host, root, dir, asWritten);
   let context = 0;
   for (const s of sessionLayers(dir, host)) context += s.text.length;
   return {
@@ -194,17 +267,18 @@ const geneseedSkills = (cost) => cost.skills - (cost.otherSkills ?? 0);
  * `otherSkills` is the share of `skills` whose SKILL.md the install manifest does not own; null
  * when there is no `owned` list to ask, because 0 would claim the user's skills as Geneseed's.
  */
-function catalogueChars(host, root, dir) {
+function catalogueChars(host, root, dir, asWritten = false) {
   let skills = 0;
   const { owned } = claudeReadManifest(dir);
   const ours = Array.isArray(owned) ? new Set(owned) : null;
   let otherSkills = ours ? 0 : null;
   const skillsDir = path.join(dir, 'skills');
   const userOnly = userOnlyTest(host, root);
+  const rules = asWritten ? null : listingRules(host, root, dir);
   for (const name of listDir(skillsDir)) {
     const f = path.join(skillsDir, name, 'SKILL.md');
     if (!isFile(f)) continue;
-    const chars = listedChars(f, name, (fm) => userOnly(name, fm));
+    const chars = skillChars(f, name, (fm) => userOnly(name, fm), rules);
     skills += chars;
     if (ours && !ours.has(`skills/${name}/SKILL.md`)) otherSkills += chars;
   }
