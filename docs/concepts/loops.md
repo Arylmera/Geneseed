@@ -11,7 +11,7 @@ To run one, see [Run a loop](../guides/run-a-loop.md).
 
 A **loop** is a requirement worked as small, validated, committed iterations instead of one long
 turn. `geneseed loop` is the state machine: it decides every transition, ceiling, score and stop,
-and hands the agent one node at a time to run. The `loop` [skill](skills.md) is the only thing
+and hands the agent one node at a time to run. The `loop` skill, in the opt-in [factories kit](kits.md), is the only thing
 that talks to it — the agent runs the node it is given and reports the outcome, never its own
 reading of the graph.
 

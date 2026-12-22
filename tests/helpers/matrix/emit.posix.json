@@ -1911,6 +1911,22 @@
         "emit": "claude",
         "footprint": "lean",
         "kits": [
+          "factories"
+        ],
+        "theme": "neutral"
+      },
+      "emit": "claude",
+      "footprint": "lean",
+      "kits": [],
+      "label": "claude/factories-kit-on-to-off",
+      "sovereign": [],
+      "theme": "neutral"
+    },
+    {
+      "before": {
+        "emit": "claude",
+        "footprint": "lean",
+        "kits": [
           "superpowers"
         ],
         "theme": "neutral"

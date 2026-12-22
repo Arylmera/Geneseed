@@ -349,7 +349,8 @@ export function riskGate(meta, args, install) {
  * (`**Direct**` first, as `discoverNames` orders them): with a host, the first of its carriers that
  * exists decides; with none, the first carrier holding a lead. Antigravity's chunk files are not
  * read: `riskGate` never runs there. The preset is the loop skill's `Default trust preset` line,
- * at the install root, then under each host's project marker (the host's own, with a host).
+ * at the install root, then under each host's project marker (the host's own, with a host); with no
+ * loop skill (the factories kit is off), the `Trust preset:` line of the same carriers.
  * tests/unit/risk_card.test.mjs holds both against the originals, row by row.
  */
 function installMode(install, host) {
@@ -363,6 +364,7 @@ function installMode(install, host) {
   return null;
 }
 const TRUST_RE = /^Default trust preset: \*\*(Prudent|Balanced|Aggressive)\*\*/m;
+const TRUST_LINE_RE = /^Trust preset:[ \t]*(prudent|balanced|aggressive)[ \t]*\r?$/m;
 function installPreset(install, host) {
   const rows = host ? HOSTS.filter((h) => h.host === host) : HOSTS;
   for (const base of ['', ...rows.map((h) => h.projectMarker)]) {
@@ -372,6 +374,12 @@ function installPreset(install, host) {
         if (m) return m[1].toLowerCase();
       } catch { /* not deployed here */ }
     }
+  }
+  for (const c of host ? carriersFor(host) : CARRIERS) {
+    try {
+      const m = TRUST_LINE_RE.exec(readFileSync(path.join(install, c), 'utf8'));
+      if (m) return m[1];
+    } catch { /* not deployed here */ }
   }
   return null;
 }

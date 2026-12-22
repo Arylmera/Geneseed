@@ -814,7 +814,7 @@ test('a global re-emit preserves the memory store', () => {
 
 const LOOP_SKILL = ['skills', 'loop', 'SKILL.md'];
 const emitGlobalAt = (cfgDir, trust) => quiet(() => emitGlobalInto('opencode', {
-  theme: 'neutral', out: null, cfgDir, footprint: 'lean', trust,
+  theme: 'neutral', out: null, cfgDir, footprint: 'lean', trust, kits: ['factories'],
 }));
 
 for (const [preset, label] of [
@@ -839,7 +839,25 @@ test('an emit that names no trust renders the balanced default', () => {
   });
 });
 
-test('trustOfDir answers null where no loop skill is deployed', () => {
+// The `factories` kit holds the loop skill and is off by default, so most installs have no such
+// line. A build off the default preset writes `Trust preset: prudent` in its carrier, in either
+// mode: without it a rebuild would drop a prudent install back to balanced, silently.
+for (const host of ['opencode', 'claude']) {
+  test(`with the factories kit off, a ${host} install still reads its preset back`, () => {
+    withDir((d) => {
+      for (const mode of ['direct', 'foreman']) {
+        quiet(() => emitGlobalInto(host, { theme: 'neutral', out: null, cfgDir: d, footprint: 'lean', trust: 'prudent', mode }));
+        assert.ok(!existsSync(path.join(d, ...LOOP_SKILL)), 'the kit is off, so no loop skill');
+        assert.equal(trustOfDir(d, host), 'prudent', mode);
+      }
+      // The default writes no line, and no line reads as null: every caller falls back to balanced.
+      quiet(() => emitGlobalInto(host, { theme: 'neutral', out: null, cfgDir: d, footprint: 'lean' }));
+      assert.equal(trustOfDir(d, host), null);
+    });
+  });
+}
+
+test('trustOfDir answers null where neither a loop skill nor a carrier is deployed', () => {
   withDir((d) => assert.equal(trustOfDir(d), null));
 });
 
@@ -848,7 +866,7 @@ test('trustOfDir finds a project install\'s loop skill under the host\'s own dir
   // markers (and so the root every reader is handed) stay at `<repo>/`.
   withDir((d) => {
     const [rc] = quiet(() => driverMain(['--theme', 'neutral', '--emit', 'claude',
-      '--out', d, '--root', d, '--trust', 'aggressive']));
+      '--out', d, '--root', d, '--trust', 'aggressive', '--kits', 'factories']));
     assert.equal(rc, 0);
     assert.ok(existsSync(path.join(d, '.claude', ...LOOP_SKILL)));
     assert.equal(trustOfDir(d), 'aggressive');

@@ -777,6 +777,9 @@ export function effectiveTheme(cfg, themeName, {
   // The loop skill's default trust preset (`--trust`), raw for `--preset` and capitalised for
   // the `Default trust preset: **<Label>**` line `trustOfDir` reads back off an install.
   theme.TRUST = cfg.trust ?? DEFAULT_PRESET;
+  // The carrier's own copy, for an install with no loop skill (the factories kit is off): written only
+  // off the default, whatever the mode, so a rebuild or a mode switch cannot drop it.
+  theme.TRUST_LINE = theme.TRUST === DEFAULT_PRESET ? '' : `\nTrust preset: ${theme.TRUST}\n`;
   theme.TRUST_LABEL = theme.TRUST[0].toUpperCase() + theme.TRUST.slice(1);
   // Direct mode scores a change the way a loop does. The weights and the preset's two ceilings
   // are read off `score.mjs`, never typed into the mode's text, so the prompt and the engine

@@ -1,0 +1,15 @@
+{
+  "description": "Loops and factories: loop, which works a requirement in small validated iterations; factory, which carries one work item to a green pull request; and brick-forge and factory-forge, which write the bricks and factories they run. Turn it on when you want long work run through a checked graph.",
+  "skills": ["loop", "factory", "brick-forge", "factory-forge"],
+  "agents": [],
+  "rules": "kits/factories/rules.md",
+  "rulesWordBudget": 300,
+  "catalogue": {
+    "skills": [
+      "| [loop]({{DIR_SKILLS}}/loop.md) | the user asks to run a loop |",
+      "| [factory]({{DIR_SKILLS}}/factory.md) | carry one work item to an open PR through a factory |",
+      "| [brick-forge]({{DIR_SKILLS}}/brick-forge.md) | a new or adapted loop brick |",
+      "| [factory-forge]({{DIR_SKILLS}}/factory-forge.md) | a new or changed factory of bricks and loops |"
+    ]
+  }
+}

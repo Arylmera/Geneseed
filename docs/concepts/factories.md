@@ -13,7 +13,7 @@ To run one, ask the agent in plain words ("Run the bug-report-to-fix factory on 
 A **factory** carries one work item (a request, a document or analysis, or a GitHub or GitLab
 issue) through a graph of **stages** to an open pull request with green CI. A stage is a
 [brick](loop-bricks.md) or a whole [loop](loops.md). `geneseed factory` is the state machine: it
-decides every transition, cycle count and stop, and the `factory` [skill](skills.md) runs the stage
+decides every transition, cycle count and stop, and the `factory` skill, in the opt-in [factories kit](kits.md), runs the stage
 it is handed. **No stage merges.** A run ends at "PR open, CI green"; then the agent asks you once
 whether to merge, and merges only on your yes.
 
