@@ -1,0 +1,12 @@
+{
+  "description": "Bruno API collections: write, convert and test requests, environments, assertions and chaining, from routes, an OpenAPI file, curl or a list of endpoints. Turn it on for a repo that keeps its API requests in Bruno.",
+  "skills": ["bruno"],
+  "agents": [],
+  "rules": "kits/bruno/rules.md",
+  "rulesWordBudget": 300,
+  "catalogue": {
+    "skills": [
+      "| [bruno]({{DIR_SKILLS}}/bruno.md) | creating, converting, or testing a Bruno API collection — requests, environments, assertions, chaining — from routes, OpenAPI, curl, or an endpoint list |"
+    ]
+  }
+}

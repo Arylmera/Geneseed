@@ -10,7 +10,7 @@ The actions of `geneseed loop`, the state machine behind [Loops](../concepts/loo
 
 | action | what it does |
 |---|---|
-| `check` | lists templates and every brick (available, unavailable, overridden); validates one graph file (`--graph`) or one brick file (`--brick`) |
+| `check` | lists templates and every brick (available, unavailable, overridden); validates one graph file (`--graph`), with a `kits` key that names each kit a node cannot work without, or one brick file (`--brick`) |
 | `init` | writes a fresh `LOOP.md` from a template or graph file, under a title, requirement and trust preset; `--note` or `--note-file <path>` gives the loop the note it starts with (a factory hands its carry here). Each `init` also stamps the worktree's row in the loop registry with the time, which `geneseed factory record` reads ([Factory actions](factory-actions.md)); `--factory <slug>` stores on that row the factory run this loop is a stage of |
 | `next` | the only driver of the cycle — returns the next thing to do: run a node, score a card, answer an `awaiting`, or a terminal |
 | `score` | scores a declared card (`--declared`) before a mutate node runs, or the real diff (`--diff`, numstat piped on stdin) before a commit |

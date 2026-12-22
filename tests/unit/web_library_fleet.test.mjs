@@ -233,27 +233,27 @@ test('an opencode project install lists its own skills', async () => {
 // `on` (the install has it), `excluded` (its `Excluded skills:` marker names it, the one state a
 // chip switches back), `kit-off` (its kit is off there) or `absent` (anything else). Absence is
 // never read as exclusion. The fixture: opencode's AGENT.md turns the spring-boot kit on and
-// excludes bruno; opencode alone holds the kit's `spring-boot` skill; claude has no marker.
-// So bruno is excluded on opencode and absent on claude, yet stays a row (installs []), with the
+// excludes adhd; opencode alone holds the kit's `spring-boot` skill; claude has no marker.
+// So adhd is excluded on opencode and absent on claude, yet stays a row (installs []), with the
 // source's own description; spring-boot is on in opencode and kit-off in claude; the fixture's
 // own `fleet-shared` is no Geneseed skill, so its chips do not switch.
 test('skill rows carry each install\'s ship state, and a skill excluded everywhere stays a row', async () => {
   await withFleetServed(async ({ get, ocKey, clKey }) => {
     const { items } = await (await get('/api/catalog/skills')).json();
-    const bruno = rowOf(items, 'bruno');
-    assert.ok(bruno, 'a skill no install holds, but a marker excludes, must stay listed');
-    assert.deepEqual(bruno.installs, []);
-    assert.deepEqual(bruno.ships, { [ocKey]: 'excluded', [clKey]: 'absent' });
-    assert.equal(bruno.toggle, true);
-    assert.equal(bruno.locked, false);
+    const adhd = rowOf(items, 'adhd');
+    assert.ok(adhd, 'a skill no install holds, but a marker excludes, must stay listed');
+    assert.deepEqual(adhd.installs, []);
+    assert.deepEqual(adhd.ships, { [ocKey]: 'excluded', [clKey]: 'absent' });
+    assert.equal(adhd.toggle, true);
+    assert.equal(adhd.locked, false);
     const src = JSON.parse(fs.readFileSync(path.join(ROOT, 'src', 'skill-descriptions.json'), 'utf8'));
-    assert.equal(bruno.desc, src.bruno);
+    assert.equal(adhd.desc, src.adhd);
     assert.deepEqual(rowOf(items, 'spring-boot').ships, { [ocKey]: 'on', [clKey]: 'kit-off' });
     const shared = rowOf(items, 'fleet-shared');
     assert.deepEqual(shared.ships, { [ocKey]: 'on', [clKey]: 'on' });
     assert.equal(shared.toggle, false);
   }, { seed: ({ oc }) => {
-    fs.writeFileSync(path.join(oc, 'AGENT.md'), '# Rules\nActive kits: spring-boot\nExcluded skills: bruno\n');
+    fs.writeFileSync(path.join(oc, 'AGENT.md'), '# Rules\nActive kits: spring-boot\nExcluded skills: adhd\n');
     skill(oc, 'spring-boot', 'kit member');
   } });
 });
@@ -286,7 +286,7 @@ test('agent rows carry each install\'s ship state, read-only', async () => {
 // kind per install (`counts.byInstall`), and the rule both sides use is the scoped list: the rows
 // that install holds, plus (skills) the ones its own marker excludes, which stay so their chip can
 // bring them back. So each per-install count must equal the fleet catalog filtered by that rule.
-// The fixture excludes bruno on opencode only: it counts for opencode, never for claude.
+// The fixture excludes adhd on opencode only: it counts for opencode, never for claude.
 test('per-install counts are the size of the list each install scope shows', async () => {
   await withFleetServed(async ({ get, ocKey, clKey }) => {
     const { counts } = await (await get('/api/overview')).json();
@@ -300,7 +300,7 @@ test('per-install counts are the size of the list each install scope shows', asy
     const { items } = await (await get('/api/catalog/skills')).json();
     const inScope = (key) => items.filter((it) => it.installs.includes(key) || it.ships?.[key] === 'excluded')
       .map((it) => it.name);
-    assert.ok(inScope(ocKey).includes('bruno'), 'an excluded skill stays in its install scope');
-    assert.ok(!inScope(clKey).includes('bruno'), 'and never in another install scope');
-  }, { seed: ({ oc }) => { fs.writeFileSync(path.join(oc, 'AGENT.md'), '# Rules\nExcluded skills: bruno\n'); } });
+    assert.ok(inScope(ocKey).includes('adhd'), 'an excluded skill stays in its install scope');
+    assert.ok(!inScope(clKey).includes('adhd'), 'and never in another install scope');
+  }, { seed: ({ oc }) => { fs.writeFileSync(path.join(oc, 'AGENT.md'), '# Rules\nExcluded skills: adhd\n'); } });
 });

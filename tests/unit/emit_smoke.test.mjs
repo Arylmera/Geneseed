@@ -345,7 +345,7 @@ const EXPECTED = {
 // SKILL.md for it at all (host-compat R1), only a `.bob/commands/<name>.md`, so Bob's own
 // skills count is N_SKILLS minus N_USER_ONLY and every other host's is the full N_SKILLS.
 const N_AGENTS = 15;   // core only: the seven council-kit seats (advocate, pragmatist, visionary, framer, empiricist, operator, historian) are off in a default build
-const N_SKILLS = 35;   // pipeline and workflow folded into parallel-agents (now aliases); kit skills are off in a default build: council, react-view-transitions (react kit), deck and diagram-design (visuals kit), daydream (wiki kit), loop, factory, brick-forge and factory-forge (factories kit)
+const N_SKILLS = 33;   // pipeline and workflow folded into parallel-agents (now aliases); kit skills are off in a default build: council, react-view-transitions (react kit), deck and diagram-design (visuals kit), daydream (wiki kit), loop, factory, brick-forge and factory-forge (factories kit), bruno and forge-mcp (a kit each)
 // `ship`, the old name of `land` and the last alias, reached its marker's release, 6.10.0, and is in
 // RETIRED_ALIASES now, so no live alias is left.
 const N_ALIASES = 0;

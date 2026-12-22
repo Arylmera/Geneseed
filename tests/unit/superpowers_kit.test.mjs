@@ -35,9 +35,9 @@ const { linkedSkillIds, loadKits } = await import('../../js/build/source.mjs');
 const MEMBERS = ['brainstorm', 'debug', 'geneseed-code-review', 'plan', 'review-response'];
 
 // Every skill both hosts write with the kit off, partials (`_x.md`) left out.
-const OPENCODE_OFF = ['adhd', 'bruno', 'codebase-design', 'commit',
+const OPENCODE_OFF = ['adhd', 'codebase-design', 'commit',
   'dependencies', 'develop', 'document-project', 'explain-changes',
-  'forge-mcp', 'fresh-eyes', 'frontend-design', 'geneseed', 'git-history', 'handoff', 'ingest', 'land', 'learn-mode',
+  'fresh-eyes', 'frontend-design', 'geneseed', 'git-history', 'handoff', 'ingest', 'land', 'learn-mode',
   'ownership', 'parallel-agents', 'ponytail', 'profile', 'prose', 'prototype',
   'refactor', 'release', 'research', 'roast-me', 'rule', 'security-audit', 'skill-forge', 'teach',
   'token-report', 'wayfinder', 'wiki', 'worktree'];

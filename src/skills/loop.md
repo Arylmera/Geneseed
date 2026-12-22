@@ -57,7 +57,12 @@ again, push, and continue where you stopped.
    iteration loop's first node is where every iteration begins (normally `identify`).
    Write it to `<name>.json` in the OS temp directory — never inside the worktree, where it would
    be scored and committed — and validate it: `geneseed loop check --graph <file>`.
-4. `geneseed loop init --title "<title>" --requirement "<requirement>" --graph <template|file> --preset {{TRUST}}`.
+4. **Check the kits.** Run `geneseed loop check --graph <template|file>`. Its `kits` key lists each kit a
+   node cannot work without. For a listed `skill` that you do not have, do not start: tell the user
+   which kit is off and which node needs it, and ask whether to turn it on, to pick another graph,
+   or to stop. On their yes, turn it on through the [geneseed](geneseed.md) {{SKILL}}, beside the
+   kits already on, then confirm that the skill is there. A new session may be needed to see it.
+5. `geneseed loop init --title "<title>" --requirement "<requirement>" --graph <template|file> --preset {{TRUST}}`.
    Add `--contracts <globs>` naming the interface or schema files the requirement changes when
    the template's defaults do not cover them. A refused graph prints `problems` — fix them and retry.
 

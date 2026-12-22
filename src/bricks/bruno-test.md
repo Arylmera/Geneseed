@@ -3,6 +3,7 @@ name: bruno-test
 description: Write or update Bruno requests for the endpoints this iteration touched.
 effect: mutate
 skill: bruno
+needsSkill: true
 outcomes: pass, fail
 ---
 Follow the bruno skill for every endpoint this iteration's diff added or changed.

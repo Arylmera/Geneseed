@@ -119,7 +119,7 @@ in it makes the gate ask. On a record line that ask is a false alarm: the user c
    leaves it untracked). Commit only when `git status` then shows the removal:
    `git commit -m "factory(<slug>): clear the previous loop"` (it asks). Then `next` again.
    A loop that ended `done` may instead be recorded `pass` while its `LOOP.md` is still there.
-5. Start the loop in this same worktree:
+5. Start the loop in this same worktree, after the kit check in the loop skill's *Compose* section:
    `geneseed loop init --title "<title>" --requirement "<requirement, plus the task when next gave one>" --graph <loop> --preset {{TRUST}} --factory <slug> --note-file <notes[0]>`
    where the task is item `task.index` under the spec's Tasks heading, written as
    "task <index>/<count>: <its text>". When `task.extra` is set, the last task has passed and a

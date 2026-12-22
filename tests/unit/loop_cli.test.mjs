@@ -51,8 +51,23 @@ test('check over the shipped catalogue is clean, and lists templates and bricks'
     });
     assert.deepEqual(r.out.bricks[4], {
       name: 'bruno-test', description: 'Write or update Bruno requests for the endpoints this iteration touched.',
-      effect: 'mutate', agent: null, skill: 'bruno', outcomes: ['pass', 'fail'], origin: 'shipped', available: true,
+      effect: 'mutate', agent: null, skill: 'bruno', outcomes: ['pass', 'fail'], needsSkill: true, origin: 'shipped', available: true,
     });
+  } finally { sb.cleanup(); }
+});
+
+// `check --graph` names the kit of every skill a node cannot work without, so the loop skill can ask
+// for it before `init`. The CLI reads no install, so it lists the kit whether it is on or off.
+// `ci-repair` uses `debug`, a kit skill its brick can do without: no `kits` key, as for any graph
+// that needs none.
+test('check --graph names the kit a node needs, and only then', () => {
+  const sb = makeSandbox('loopcli-');
+  try {
+    assert.deepEqual(run(sb.path, ['check', '--graph', 'api-endpoint']).out,
+      { ok: true, problems: [], kits: [{ kit: 'bruno', skill: 'bruno', node: 'bruno-test' }] });
+    for (const g of ['ci-repair', 'bugfix']) {
+      assert.deepEqual(run(sb.path, ['check', '--graph', g]).out, { ok: true, problems: [] });
+    }
   } finally { sb.cleanup(); }
 });
 

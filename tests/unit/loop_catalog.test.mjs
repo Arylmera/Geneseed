@@ -89,6 +89,21 @@ test('parseBrick reads decides: true, refuses any other value; shipped review an
   assert.deepEqual(shipped, ['plan', 'review']);
 });
 
+// `needsSkill: true` says the brick cannot work without its `skill`, which may sit in a kit that is
+// off. Shipped: `bruno-test` alone. `ci-fix` names a kit skill too, and its body stands without it.
+test('parseBrick reads needsSkill: true, only beside a skill; shipped bruno-test alone sets it', () => {
+  const { brick, problems } = parseBrick(brickMd('api', 'skill: bruno\nneedsSkill: true'), 'shipped');
+  assert.deepEqual(problems, []);
+  assert.equal(brick.needsSkill, true);
+  assert.equal(Object.hasOwn(parseBrick(brickMd('lint'), 'shipped').brick, 'needsSkill'), false);
+  assert.deepEqual(parseBrick(brickMd('x', 'skill: bruno\nneedsSkill: yes'), 'shipped').problems,
+    ['x: needsSkill must be true, not "yes"']);
+  assert.deepEqual(parseBrick(brickMd('x', 'agent: tester\nneedsSkill: true'), 'shipped').problems,
+    ['x: needsSkill needs a skill']);
+  const shipped = [...loadCatalog({ projectRoot: null, globalLevel: false }).bricks.values()].filter((b) => b.needsSkill).map((b) => b.name);
+  assert.deepEqual(shipped, ['bruno-test']);
+});
+
 // `gateOn` narrows a gate to the outcomes it lists (the rest pass straight through). It means
 // nothing without `gate: human`, and every value must be one of the brick's own outcomes.
 test('parseBrick reads gateOn as a list, only with gate: human and only of its own outcomes', () => {
