@@ -681,7 +681,9 @@ test('the skill listing stays under its ceiling on a full Claude emit', () => {
     const b = ok(mode, 'full');
     const dir = path.join(b.bases[spec.native[0]], ...spec.native[1].split('/'));
     const root = mode === 'claude' ? b.bases.out : dir;
-    const cost = alwaysOnCost({ host: 'claude', root, dir, footprint: 'full' });
+    // `asWritten`: the emitted settings cap each description at 80, and the project row would read the
+    // developer's own `~/.claude/settings.json`. Measured through either, a description could grow unseen.
+    const cost = alwaysOnCost({ host: 'claude', root, dir, footprint: 'full', asWritten: true });
     assert.ok(cost, `--emit ${mode}: the carrier was not found, so nothing was measured`);
     // The emit's own manifest claims every skill it wrote, so the ceiling judges all of them.
     assert.equal(cost.otherSkills, 0, `--emit ${mode}: a shipped skill is not in the manifest`);

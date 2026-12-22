@@ -211,7 +211,9 @@ A row's details draw the skill list against its own ceiling (`SKILL_LISTING_CEIL
 `js/inspect/cost.mjs`) under the cost breakdown, as the row draws the root file against its
 ceiling: a bar, then `part / ceiling · share`, red past 100%. The bar counts only the skills
 Geneseed installed; the others get a line of their own, `Other skills`, and stay in the total.
-`geneseed cost` splits them the same way. Only a Claude Code install has that
+`geneseed cost` splits them the same way. On Claude Code both figures follow your settings: the
+description cap (`skillListingMaxDescChars`) and `skillOverrides`, so a skill you turned off counts
+0. The host's total listing budget is not modelled. Only a Claude Code install has that
 ceiling, so no other host's details show the bar.
 
 A global **Spotlight** search lives in the topbar — press <kbd>/</kbd> to focus it (or
