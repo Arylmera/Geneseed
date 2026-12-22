@@ -303,10 +303,11 @@ export function isUserInvokedOnly(text) {
  * has no hidden-skill flag, so a user-only skill is dropped there (`agyDialect`). learn-mode is the
  * exception (decision Q4, 2026-12-18): every carrier tells the model to follow it while
  * `.geneseed/learn.md` is active, and that file can come from another host in a shared repo, so
- * dropping it left the carrier pointing at nothing. adhd and teach stay out: no carrier sends the
+ * dropping it left the carrier pointing at nothing. wayfinder is the second: brainstorm,
+ * codebase-design and research send the user to it. adhd and teach stay out: nothing sends the
  * model to them, and listed, they would trigger on ordinary asks.
  */
-export const AGY_MODEL_INVOCABLE = new Set(['learn-mode']);
+export const AGY_MODEL_INVOCABLE = new Set(['learn-mode', 'wayfinder']);
 
 /**
  * A skill that runs in a forked subagent on Claude Code: `<!-- context: fork -->` in its source,
@@ -1013,7 +1014,7 @@ export function writeNativeLayer(items, agentsDir, skillsDir, overrides = null, 
   bobDialect = false,
   // Antigravity: Claude's agent dialect minus `model` and `effort`, and `SKILL.md` with `name` and
   // `description` only. The host has no hidden-skill flag, so a user-only skill is not emitted at all,
-  // except the ones in `AGY_MODEL_INVOCABLE` (learn-mode), written as ordinary skills; an alias folder
+  // except the ones in `AGY_MODEL_INVOCABLE` (learn-mode, wayfinder), written as ordinary skills; an alias folder
   // (a visible duplicate in the catalogue) is not written either.
   agyDialect = false,
   // `--tiers auto`: `{ map, env, host }` (`loadTierMap`, the build env, the real host: Claude Code,
@@ -1051,6 +1052,7 @@ export function writeNativeLayer(items, agentsDir, skillsDir, overrides = null, 
     written.push(dest);
   };
 
+  const unwritten = new Set();   // user-only skills this host gets no SKILL.md for
   for (const { text, src: source, rel, licenceOf, tier = 'standard', effort = null } of items) {
     // A credited skill's upstream licence: copied verbatim beside its SKILL.md, held like a side
     // file until that claim holds. Routed by `licenceOf`, since `source` is the upstream's file.
@@ -1153,7 +1155,7 @@ export function writeNativeLayer(items, agentsDir, skillsDir, overrides = null, 
     // The `continue` is BEFORE `claimedSkills.add(stem)` below, so a user-only skill's own
     // side files (none exist today, but the layout allows them) are skipped too — there is
     // no `skills/<stem>/` folder on Bob for one to sit beside.
-    if (kind === 'skill' && userOnly && (bobDialect || agyDialect)) continue;
+    if (kind === 'skill' && userOnly && (bobDialect || agyDialect)) { unwritten.add(stem); continue; }
     if (!claim(dest)) continue;
     write(dest, `---\n${fm.join('\n')}\n---\n\n${body}`);
     if (kind === 'skill') {
@@ -1187,9 +1189,10 @@ export function writeNativeLayer(items, agentsDir, skillsDir, overrides = null, 
   // wrote stays maintained when the claim on SKILL.md no longer holds. That is a shipped skill
   // whose SKILL.md the user edited. The edit takes SKILL.md out of `owned` for good, and
   // skipping its side files here dropped them out too, so the prune deleted them: the kept
-  // SKILL.md pointed at a file that was gone, and credited text lost its licence.
+  // SKILL.md pointed at a file that was gone, and credited text lost its licence. A skill this host
+  // never gets (`unwritten`) is no such case: its old licence would be a folder with no SKILL.md.
   for (const [stem, dest, text, source] of sideFiles) {
-    if (!(claimedSkills.has(stem) || claim.owned?.(dest)) || !claim(dest)) continue;
+    if (unwritten.has(stem) || !(claimedSkills.has(stem) || claim.owned?.(dest)) || !claim(dest)) continue;
     if (text !== null) { write(dest, stripSkillBodyLinks(text)); continue; }
     mkdirSync(path.dirname(dest), { recursive: true });
     copyFile(source, dest);

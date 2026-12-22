@@ -72,7 +72,8 @@ the design is skipped.
    check: read [brainstorm/builder-check.md](brainstorm/builder-check.md) and follow it.
 6. **Exit — route, don't build.** Hand the spec to the {{SKILL}} the work now needs:
    [plan](plan.md) for a multi-step build whose route is known (sliced if too big for a
-   session), [wayfinder](wayfinder.md) only when the route itself is still in the fog,
+   session), [wayfinder](wayfinder.md) only when the route itself is still in the fog (the user starts
+   it: suggest `/wayfinder`),
    [debug](debug.md) for a defect. Write no implementation code before that handoff;
    only the lines shown and approved in step 2 skip it.
    A "go" on the ledger approves the ledger, not the build.

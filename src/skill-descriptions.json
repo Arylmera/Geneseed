@@ -45,7 +45,7 @@
   "release": "User asks to cut or publish a release: version bump, changelog, tag, in sync.",
   "research": "Needs current or external facts, not in the repo or the model: sourced answer.",
   "review-response": "Review feedback arrived, from a human or agent: verify each point, then act.",
-  "roast-me": "\"Roast me\": tear apart the user's own ask, plan, idea or writing, not code.",
+  "roast-me": "\"Roast me\", \"roast it\": tear apart a plan, idea, design or rules, not code.",
   "rule": "\"Always\", \"never\", \"from now on\", auto-merge on/off: record it.",
   "security-audit": "Security review, threat model, \"is this safe\", auth or input change: audit it.",
   "skill-forge": "Task repeats and no skill covers it, or a skill to sharpen, merge or retire.",
@@ -54,7 +54,7 @@
   "spring-testing": "Spring Boot tests: @WebMvcTest, @DataJpaTest, @SpringBootTest, Testcontainers.",
   "teach": "User asks to be taught something, or to have what they know tested: teach, quiz.",
   "token-report": "Token or context usage, \"how full is the context\", what eats it: tables report.",
-  "wayfinder": "Work too big for one session, route unclear: map it as decision tickets.",
+  "wayfinder": "On /wayfinder: work too big for one session, route unclear, as decision tickets.",
   "wiki": "User's knowledge base: look a note up, or save a fact for all their projects.",
   "worktree": "\"Worktree\", \"isolate this\", work must not share the checkout: own git worktree."
 }
