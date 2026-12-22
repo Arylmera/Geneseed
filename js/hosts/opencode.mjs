@@ -3,8 +3,7 @@
  * agents and skills that `js/hosts/native.mjs` already owns.
  *
  * A translation of the second half of `_build_emit.py`: the branded and curated colour
- * themes, the opt-in primary agent, the opt-in slash-command layer plus the always-on
- * `/ponytail` switch, the verbatim plugin and workflow copies, and the git-ignored
+ * themes, the opt-in primary agent, the opt-in slash-command layer, the verbatim plugin and workflow copies, and the git-ignored
  * `agent-overrides.json` stub with its staleness notice.
  *
  * WHY THIS IS THE UNIT THAT SETTLES JSON. `jsonDumps` shipped string-only on purpose,
@@ -105,14 +104,6 @@ export const COMMAND_SET = {
   commit: 'commit', plan: 'plan', 'code-review': 'geneseed-code-review',
   'review-response': 'review-response', land: 'land', debug: 'debug', research: 'research',
 };
-
-/** Mirrors `_build_emit.PONYTAIL_COMMAND_BODY`. */
-export const PONYTAIL_COMMAND_BODY =
-  'Ponytail level requested: $ARGUMENTS\n\n'
-  + 'The geneseed-ponytail plugin records this level and, from your next turn, appends '
-  + 'the matching "laziest solution that works" ruleset to your system prompt — honour '
-  + 'it going forward, not just this message. An empty argument means `full`; `off` '
-  + 'disables ponytail. Acknowledge the new level in one line, then continue.\n';
 
 /** `_build_emit._truthy_env`. */
 function truthyEnv(name) {
@@ -395,16 +386,6 @@ export function writeAliasCommands(cfg, items, commandDir, claim = (_dest) => tr
     }
   }
   return written;
-}
-
-/** `_build_emit._write_ponytail_command` — registered UNCONDITIONALLY; null when the user's. */
-export function writePonytailCommand(commandDir, claim = (_dest) => true) {
-  const dest = path.join(commandDir, 'ponytail.md');
-  if (!claim(dest)) return null;
-  mkdirSync(path.dirname(dest), { recursive: true });
-  const desc = 'Set the ponytail minimal-code level for the session: lite | full | ultra | off';
-  writeText(dest, `---\ndescription: ${jsonDumps(desc)}\n---\n\n${PONYTAIL_COMMAND_BODY}`);
-  return dest;
 }
 
 /**

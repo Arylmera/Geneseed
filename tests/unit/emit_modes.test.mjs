@@ -468,6 +468,28 @@ test('the primary and command layers are emitted only when their env vars ask fo
     'turning the opt-in layers on removed a file the default emit writes');
 });
 
+test('a rebuild takes the retired ponytail skill, command and plugin off an install that owns them', () => {
+  // ponytail left Geneseed in 2026-12: its text came from another plugin. An install made before that
+  // owns three paths under the name, and the next build must remove each one; the same command file
+  // with no manifest entry is the user's, and stays.
+  withDir((d) => {
+    emitOpencode('neutral', path.join(d, 'bundle'), d);
+    const at = (rel) => path.join(d, '.opencode', ...rel.split('/'));
+    const old = ['skills/ponytail/SKILL.md', 'command/ponytail.md', 'plugins/geneseed-ponytail.js'];
+    for (const rel of old) assert.ok(!existsSync(at(rel)), `a fresh build still writes ${rel}`);
+    const plant = () => { for (const rel of old) { mkdirSync(path.dirname(at(rel)), { recursive: true }); writeFileSync(at(rel), 'old\n', 'utf8'); } };
+    plant();
+    const man = readJson(d, '.opencode', GLOBAL_MANIFEST);
+    man.owned.push(...old);
+    writeFileSync(at(GLOBAL_MANIFEST), JSON.stringify(man), 'utf8');
+    emitOpencode('neutral', path.join(d, 'bundle'), d);
+    for (const rel of old) assert.ok(!existsSync(at(rel)), `${rel} outlived the rebuild`);
+    plant();
+    emitOpencode('neutral', path.join(d, 'bundle'), d);
+    assert.ok(existsSync(at('command/ponytail.md')), "the user's own command was taken");
+  });
+});
+
 test("a user's own command/ and orchestrator file survive the opt-in emit and the uninstall", () => {
   // The command and primary-agent writers pushed every path they wrote into `owned` WITHOUT the
   // claim-on-create check the native layer applies — so a user's own `command/commit.md` was
@@ -476,7 +498,7 @@ test("a user's own command/ and orchestrator file survive the opt-in emit and th
   withDir((d) => {
     const mine = {
       [path.join(d, '.opencode', 'command', 'commit.md')]: 'MY COMMIT COMMAND\n',
-      [path.join(d, '.opencode', 'command', 'ponytail.md')]: 'MY PONYTAIL\n',
+      [path.join(d, '.opencode', 'command', 'research.md')]: 'MY RESEARCH COMMAND\n',
       [path.join(d, '.opencode', 'agents', 'orchestrator.md')]: 'MY ORCHESTRATOR\n',
     };
     for (const [p, body] of Object.entries(mine)) {
@@ -491,7 +513,7 @@ test("a user's own command/ and orchestrator file survive the opt-in emit and th
       for (const k of ['GENESEED_PRIMARY', 'GENESEED_COMMANDS']) delete process.env[k];
     }
     const owned = readJson(d, '.opencode', GLOBAL_MANIFEST).owned;
-    for (const rel of ['command/commit.md', 'command/ponytail.md', 'agents/orchestrator.md']) {
+    for (const rel of ['command/commit.md', 'command/research.md', 'agents/orchestrator.md']) {
       assert.ok(!owned.includes(rel), `${rel} is the user's, yet the manifest claims it`);
       assert.match(err, new RegExp(`kept your existing ${rel}`), `${rel} was kept silently`);
     }

@@ -60,7 +60,6 @@
   "DESC_COUNCIL": "Convene a stewards' panel to debate a call.",
   "DESC_DEBUG": "Hunt the fault by evidence and prove the fix.",
   "DESC_REFACTOR": "Rebuild the car without changing how it drives.",
-  "DESC_PONYTAIL": "The laziest line that finishes. lite/full/ultra.",
   "DESC_PARALLEL_AGENTS": "Send several drivers out on independent stints at once.",
   "DESC_LOOP": "Run a requirement in short, scored laps on a loop branch.",
   "DESC_FACTORY": "Take one work item through a factory to a green PR.",

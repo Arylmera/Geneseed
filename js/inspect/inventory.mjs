@@ -96,7 +96,7 @@ export const SKILL_CLASS = {
   react: 'build', 'react-testing': 'build',
   'jenkins-pipeline': 'build', 'gitlab-ci': 'build', 'compose-ops': 'build',
   'geneseed-code-review': 'review', 'fresh-eyes': 'review', 'security-audit': 'review',
-  'roast-me': 'review', 'review-response': 'review', ponytail: 'review',
+  'roast-me': 'review', 'review-response': 'review',
   commit: 'ship', land: 'ship', release: 'ship', handoff: 'ship',
   'git-history': 'understand',
   research: 'understand', ingest: 'understand', 'document-project': 'understand',

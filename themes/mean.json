@@ -60,7 +60,6 @@
   "DESC_COUNCIL": "Drag in opposed voices to argue a call out.",
   "DESC_DEBUG": "Hunt the fault by evidence and kill the root cause. No guessing.",
   "DESC_REFACTOR": "Fix the structure without changing behaviour.",
-  "DESC_PONYTAIL": "The laziest solution that works. lite/full/ultra.",
   "DESC_PARALLEL_AGENTS": "Put several grunts on independent jobs at once.",
   "DESC_LOOP": "Work a requirement in small, scored loop iterations.",
   "DESC_FACTORY": "Carry one work item through a factory to a green PR.",

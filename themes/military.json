@@ -60,7 +60,6 @@
   "DESC_COUNCIL": "Convene opposing positions to war-game a decision.",
   "DESC_DEBUG": "Hunt the fault by evidence and confirm the kill.",
   "DESC_REFACTOR": "Restructure without changing behaviour, tests green.",
-  "DESC_PONYTAIL": "Minimum viable solution that holds. lite/full/ultra.",
   "DESC_PARALLEL_AGENTS": "Deploy independent tasks to concurrent units.",
   "DESC_LOOP": "Execute a requirement in small, scored loop sorties.",
   "DESC_FACTORY": "Move one work item through the factory to a green PR.",

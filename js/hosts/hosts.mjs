@@ -631,7 +631,7 @@ function opencodeXdgDir() {
 
 /**
  * The xdg dir when it holds a Geneseed install BESIDE the one at `$OPENCODE_CONFIG_DIR` —
- * both load, so every plugin (learn, activity, notify, ponytail) runs twice — else null.
+ * both load, so every plugin (learn, activity, notify) runs twice — else null.
  */
 export function opencodeShadowedInstall() {
   if (!process.env.OPENCODE_CONFIG_DIR) return null;

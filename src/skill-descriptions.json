@@ -35,7 +35,6 @@
   "ownership": "\"Ownership\": production code the developer must answer for; agent proposes.",
   "parallel-agents": "Independent subtasks fanned out, a crew or agent pipeline, a workflow script.",
   "plan": "Task with several steps or files: write a plan file first, track each step.",
-  "ponytail": "\"Ponytail\", \"be lazy\", \"yagni\", \"do less\", over-engineering: laziest fix.",
   "profile": "User wants the agent to know who they are, PROFILE.md a stub: interview, draft.",
   "prose": "Prose for people (PR, commit body, docs, issue or review reply): write it human.",
   "prototype": "Design question needing a runnable answer, \"does this feel right\": prototype.",

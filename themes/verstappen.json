@@ -60,7 +60,6 @@
   "DESC_COUNCIL": "Get a panel of opposed voices to argue a call out.",
   "DESC_DEBUG": "Hunt the fault by evidence. No retry-until-green.",
   "DESC_REFACTOR": "Rebuild the car without changing how it drives.",
-  "DESC_PONYTAIL": "The laziest line that wins. lite/full/ultra.",
   "DESC_PARALLEL_AGENTS": "Send several engineers on independent jobs at once.",
   "DESC_LOOP": "Work a requirement in short, scored stints on a loop branch.",
   "DESC_FACTORY": "Take one work item through the factory to a green PR.",

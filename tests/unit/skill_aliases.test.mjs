@@ -254,7 +254,7 @@ test('the doctor refuses every alias that would collide on disk', async () => {
       "[authoring] skills/alpha.md alias 'beta' is already a skill",
       "[authoring] skills/alpha.md alias 'tickets' is already a skill",
       "[authoring] skills/alpha.md alias 'code-review' is an OpenCode command name",
-      "[authoring] skills/alpha.md alias 'ponytail' is an OpenCode command name",
+      "[authoring] skills/alpha.md alias 'ponytail' is a retired skill id (RETIRED_SKILL_IDS)",
       "[authoring] skills/beta.md alias 'old-alpha' is already declared by skills/alpha.md",
     ]);
     fs.rmSync(path.join(dir, 'tickets.md'));

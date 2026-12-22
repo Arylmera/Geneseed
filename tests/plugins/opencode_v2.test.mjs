@@ -29,7 +29,7 @@ await fs.writeFile(path.join(wfDir, "demo.js"), `export const meta = { name: "de
 export default async function run(rt) { return rt.agent("say hi", { label: "hi", agent: "explorer", model: "p/m" }) }
 `)
 const saved = Object.fromEntries(["OPENCODE_CONFIG_DIR", "GENESEED_MEMORY", "GENESEED_LEARN_DEBOUNCE_MS",
-  "GENESEED_WORKFLOWS_DIR", "GENESEED_PONYTAIL"].map((k) => [k, process.env[k]]))
+  "GENESEED_WORKFLOWS_DIR"].map((k) => [k, process.env[k]]))
 // The guard's change report reads and writes the machine tier, so the home moves too: without this,
 // the report test below wrote its fixture's path into the real `.store-report.json`.
 sandboxProcessHome()
@@ -37,7 +37,6 @@ process.env.OPENCODE_CONFIG_DIR = cfgDir
 process.env.GENESEED_MEMORY = memDir
 process.env.GENESEED_LEARN_DEBOUNCE_MS = "0"
 process.env.GENESEED_WORKFLOWS_DIR = wfDir
-delete process.env.GENESEED_PONYTAIL
 after(async () => {
   for (const [k, v] of Object.entries(saved)) { if (v === undefined) delete process.env[k]; else process.env[k] = v }
   restoreProcessHome()
@@ -623,42 +622,6 @@ test("context: a V2 session's own deletion is scored at the turn's end and said 
     assert.match(said, /^Geneseed \(direct mode risk\) — this session's uncommitted change since [0-9a-f]{40} scores 0\.8, blocking under the balanced preset: 40 lines deleted\. Stop and get the user's approval before you go on\.$/)
     assert.ok(!(await last("r1")).startsWith(MARK), "said once")
   } finally { cleanup?.() }
-})
-
-// ---- ponytail -------------------------------------------------------------------
-// The switch is read off the expanded /ponytail template's first line (no
-// command.execute.before on V2); the ruleset goes into the request's system parts.
-test("ponytail: levelFromPrompt reads only the template's first line", async () => {
-  const { levelFromPrompt } = (await load("ponytail")).server
-  assert.equal(levelFromPrompt("Ponytail level requested: ultra\n\nThe geneseed-ponytail plugin…"), "ultra")
-  assert.equal(levelFromPrompt("Ponytail level requested: \n\nbody"), "full")     // empty argument = full
-  assert.equal(levelFromPrompt("Ponytail level requested: loud"), null)           // not a level
-  assert.equal(levelFromPrompt("please\nPonytail level requested: off"), undefined) // not the first line
-  assert.equal(levelFromPrompt("fix the bug"), undefined)
-})
-
-// The pattern above is half of a pair: the other half is the /ponytail command template the
-// emitter writes (js/hosts/opencode.mjs). Expand the real template the way OpenCode does, so a
-// reworded first line fails here instead of silently disabling the switch on V2.
-test("ponytail: the emitted /ponytail template is read back as its level", async () => {
-  const { levelFromPrompt } = (await load("ponytail")).server
-  const { PONYTAIL_COMMAND_BODY } = await import("../../js/hosts/opencode.mjs")
-  assert.equal(levelFromPrompt(PONYTAIL_COMMAND_BODY.replace("$ARGUMENTS", "ultra")), "ultra")
-  assert.equal(levelFromPrompt(PONYTAIL_COMMAND_BODY.replace("$ARGUMENTS", "")), "full")
-})
-
-test("ponytail: a /ponytail prompt persists the level the context hook then injects", async () => {
-  const { ctx, hooks } = fakeCtx()
-  await (await load("ponytail")).setup(ctx)
-  const sys = () => { const e = { system: [] }; hooks.session.context(e); return e.system }
-  assert.deepEqual(sys(), [], "off until asked")
-  hooks.session.prompt({ prompt: { text: "Ponytail level requested: ultra\n\nAcknowledge." } })
-  assert.equal(readFileSync(path.join(cfgDir, ".geneseed-ponytail"), "utf8"), "ultra")
-  const [part] = sys()
-  assert.equal(part.type, "text")
-  assert.match(part.text, /^PONYTAIL MODE[\s\S]*ULTRA:/)
-  hooks.session.prompt({ prompt: { text: "Ponytail level requested: off" } })
-  assert.deepEqual(sys(), [])
 })
 
 // ---- notify ---------------------------------------------------------------------

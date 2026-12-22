@@ -5,8 +5,8 @@
 > wiring they all share. Canonical long-form lives in the
 > [OpenCode adapter README](../adapters/opencode/README.md).
 
-The seven plugins — `geneseed-activity`, `geneseed-context`, `geneseed-guard`,
-`geneseed-learn`, `geneseed-notify`, `geneseed-ponytail`, `geneseed-workflow` —
+The six plugins — `geneseed-activity`, `geneseed-context`, `geneseed-guard`,
+`geneseed-learn`, `geneseed-notify`, `geneseed-workflow` —
 ship in **one folder and install together**. OpenCode auto-loads every file in its plugins dir at startup (both
 `.js` and `.ts`), so there is **no `opencode.json` entry** to add (the
 `"plugin"` array is only for npm-package plugins). The directory does not exist
@@ -16,7 +16,7 @@ by default — create it the first time.
 
 The bundle is used from every repo, so install once into OpenCode's global
 config dir. **Run this from inside the Geneseed folder** — the `*.js` glob
-copies all seven plugins, and `GENESEED_HARNESS` is pointed at the sibling
+copies all six plugins, and `GENESEED_HARNESS` is pointed at the sibling
 bundle `geneseed upgrade` builds at `../Harness`:
 
 ```
@@ -49,7 +49,7 @@ To scope the plugins to a single repo instead of globally:
 geneseed-build --emit opencode --target /path/to/your-repo
 ```
 
-This creates `.opencode/plugins/` in the repo and drops the seven `*.js` files
+This creates `.opencode/plugins/` in the repo and drops the six `*.js` files
 (plus `.opencode/workflows/`) in for you.
 
 ## Verify they loaded
