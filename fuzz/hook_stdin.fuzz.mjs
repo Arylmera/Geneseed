@@ -21,7 +21,7 @@ import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { homeOverrides } from '../tests/helpers/sandbox.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -73,8 +73,8 @@ const payload = fc.oneof(
 );
 
 for (const verb of ['git-gate', 'rule-gate']) {
-  test(`${verb} keeps its output contract on any stdin`, () => {
-    fc.assert(fc.property(payload, (input) => {
+  test(`${verb} keeps its output contract on any stdin`, async () => {
+    await fc.assert(fc.property(payload, (input) => {
       assertWellFormed(verb, input, gate(verb, input));
     }), { numRuns: RUNS });
   });
@@ -83,8 +83,8 @@ for (const verb of ['git-gate', 'rule-gate']) {
 // A command past the gates' 64 KB bound, of a random shape, asks and never defers: on 5.2.0 a
 // 270 KB `git -C x …` took 9.8 s, and a gate past the host's hook timeout lets the call run.
 // The 200 ms timing is held in process (tests/unit/hook_gates.test.mjs); a spawn is not timed here.
-test('git-gate and tool-gate ask on any command over 64 KB', () => {
-  fc.assert(fc.property(fc.array(fragment, { minLength: 1, maxLength: 6 }), fc.constantFrom('git-gate', 'tool-gate'),
+test('git-gate and tool-gate ask on any command over 64 KB', async () => {
+  await fc.assert(fc.property(fc.array(fragment, { minLength: 1, maxLength: 6 }), fc.constantFrom('git-gate', 'tool-gate'),
     (parts, verb) => {
       const unit = `${parts.join(' ')} `;
       const big = unit.repeat(Math.ceil((1024 * 1024) / unit.length));
@@ -116,8 +116,8 @@ const sessionWrite = fc.record({
 const MUST_DENY = JSON.stringify({ session_id: 'fuzz-anchor', tool_name: 'Write',
   tool_input: { file_path: 'a.js', content: 'x' } });
 
-test('rule-gate keeps its output contract in an application repo, on session-bearing writes', () => {
-  fc.assert(fc.property(fc.oneof(payload, sessionWrite), (input) => {
+test('rule-gate keeps its output contract in an application repo, on session-bearing writes', async () => {
+  await fc.assert(fc.property(fc.oneof(payload, sessionWrite), (input) => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'gs-fuzz-'));
     try {
       fs.mkdirSync(path.join(dir, '.git'));
@@ -168,8 +168,8 @@ const toolLine = fc.record({
 const transcript = fc.array(fc.oneof(toolLine, fc.string(), fc.jsonValue().map((v) => JSON.stringify(v))),
   { maxLength: 12 }).map((lines) => lines.join('\n'));
 
-test('learn keeps its Stop contract with the done gate armed, on any transcript', () => {
-  fc.assert(fc.property(transcript, fc.boolean(), fc.option(fc.record({ reply: fc.oneof(fc.string(),
+test('learn keeps its Stop contract with the done gate armed, on any transcript', async () => {
+  await fc.assert(fc.property(transcript, fc.boolean(), fc.option(fc.record({ reply: fc.oneof(fc.string(),
     fc.constantFrom('NOTHING', 'NOTHING\n', '{"decision":"block"}', '---\nname: x\n---\nbody\n')),
   rc: fc.constantFrom(0, 1, 2) })), (text, active, llm) => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'gs-fuzz-'));
@@ -234,8 +234,8 @@ const activityPayload = fc.oneof(payload, fc.record({
   tool_input: fc.jsonValue(), useTranscript: fc.boolean(), text: transcript,
 }));
 
-test('activity exits 0 silently and writes only under <root>/activity on any stdin', () => {
-  fc.assert(fc.property(activityPayload, (input) => {
+test('activity exits 0 silently and writes only under <root>/activity on any stdin', async () => {
+  await fc.assert(fc.property(activityPayload, (input) => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'gs-fuzz-'));
     try {
       const root = path.join(dir, 'cfg');
@@ -283,8 +283,8 @@ const subagentPayload = fc.record({
   agent_type: fc.oneof(fc.string(), fc.jsonValue()), cwd: fc.oneof(fc.string(), fc.jsonValue()),
 });
 
-test('context on SubagentStart prints nothing or one JSON object, under budget, on any payload', () => {
-  fc.assert(fc.property(subagentPayload, ruleText, (input, rules) => {
+test('context on SubagentStart prints nothing or one JSON object, under budget, on any payload', async () => {
+  await fc.assert(fc.property(subagentPayload, ruleText, (input, rules) => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'gs-fuzz-'));
     try {
       const repo = path.join(dir, 'repo');
@@ -321,9 +321,9 @@ test('context on SubagentStart prints nothing or one JSON object, under budget, 
 // outside any repository, so the tap really writes.
 const TAP_FILE_RE = /^[A-Za-z0-9_-]+-[A-Za-z0-9_-]+-\d+\.json$/;
 
-test('the tap never changes a gate\'s exit code or stdout, and writes only JSON files, on any stdin', () => {
+test('the tap never changes a gate\'s exit code or stdout, and writes only JSON files, on any stdin', async () => {
   const variants = fc.constantFrom(['git-gate'], ['tool-gate', '--host', 'bob'], ['activity', '--host', 'bob']);
-  fc.assert(fc.property(fc.oneof(payload, sessionWrite), variants, (input, argv) => {
+  await fc.assert(fc.property(fc.oneof(payload, sessionWrite), variants, (input, argv) => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'gs-fuzz-'));
     try {
       const work = path.join(dir, 'work');
@@ -371,8 +371,8 @@ const stopPayload = fc.record({
   last_assistant_message: fc.oneof(fc.string(), fc.jsonValue(), fc.constant('spec-feedback: [agent] a fix — seen: x')),
 });
 
-test('learn on SubagentStop exits 0, prints nothing and writes at most one ledger line, on any payload', () => {
-  fc.assert(fc.property(stopPayload, (input) => {
+test('learn on SubagentStop exits 0, prints nothing and writes at most one ledger line, on any payload', async () => {
+  await fc.assert(fc.property(stopPayload, (input) => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'gs-fuzz-'));
     try {
       const cfg = path.join(dir, 'cfg');

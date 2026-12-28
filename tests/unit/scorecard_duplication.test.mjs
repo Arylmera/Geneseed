@@ -15,7 +15,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import test, { after } from 'node:test';
 
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 
 import {
   analyzeDuplication, isProductionSource, markDuplicateOccurrences, ALL_CHECKS,
@@ -297,8 +297,8 @@ test('the token floor is exactly 50: a 49-token window is not a duplicate, a 50-
   }
 });
 
-test('duplicated lines never exceed the total, and the percentage stays in [0, 100]', () => {
-  fc.assert(fc.property(fc.integer({ min: 0, max: 80 }), fc.integer({ min: 0, max: 12 }), (unique, copies) => {
+test('duplicated lines never exceed the total, and the percentage stays in [0, 100]', async () => {
+  await fc.assert(fc.property(fc.integer({ min: 0, max: 80 }), fc.integer({ min: 0, max: 12 }), (unique, copies) => {
     const lines = [...Array.from({ length: unique }, (_, i) => `unique_${i} = ${i}`),
       ...Array.from({ length: copies }, duplicateBlock).flat()];
     const a = analyzeDuplication(context({ 'src/property.py': lines.join('\n') }));
