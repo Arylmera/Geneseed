@@ -21,7 +21,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 
 import { ownedWithin } from '../js/hosts/owned.mjs';
 
@@ -45,11 +45,11 @@ const driveRel = fc.tuple(driveLetter, sep, plainRel).map(([d, s, p]) => d + s +
 const rel = fc.oneof(plainRel, absoluteRel, driveRel, fc.constant(''));
 const owned = fc.array(rel, { maxLength: 8 });
 
-test('ownedWithin never returns a rel that resolves outside base', () => {
+test('ownedWithin never returns a rel that resolves outside base', async () => {
   const base = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'gs-owned-fuzz-')));
   try {
     const rroot = path.resolve(base);
-    fc.assert(fc.property(owned, (rels) => {
+    await fc.assert(fc.property(owned, (rels) => {
       const kept = ownedWithin(base, rels);
       for (const r of kept) {
         const resolved = path.resolve(rroot, r);
