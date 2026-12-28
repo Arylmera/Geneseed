@@ -47,7 +47,9 @@ a design talk that keeps stumbling over ambiguous terms, or another {{SKILL}} ne
    (`GLOSSARY.md`, or an existing `CONTEXT.md`; with neither, the first term
    creates `GLOSSARY.md`). Project-specific terms only: one or two
    sentences on what it *is*, rejected synonyms under `_Avoid_`, no
-   implementation detail.
+   implementation detail. A generic noun (action, event, status, type) that
+   would mean two things in one context takes the name of the concept that owns
+   it: *Message Action*, not *Action*. Across contexts, leave it bare.
 7. ADR only when a decision is hard to reverse, surprising without context
    AND a real trade-off: `docs/adr/NNNN-<slug>.md` numbered after the highest,
    a title plus 1–3 sentences, one decision per file. A changed mind gets a new
