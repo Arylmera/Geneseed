@@ -8,6 +8,19 @@ label. For the capability ↔ spec map, see [SHIPPED.md](SHIPPED.md).
 
 ## [Unreleased]
 
+## [7.1.0] — 2026-12-28
+
+### Changed
+
+- **`diagram-design` draws a codebase from evidence only.** Each arrow needs an import, a call or a
+  write in the code, and the agent reports a claims ledger. No evidence, no arrow.
+- **`diagram-design` adds the route strip pattern and repeats lane names on long swimlanes.** A
+  requested brand match can also use an all-sans title.
+- **`diagram-design` loads less text at the start.** The type guide, the checklist and the reporting
+  steps move to reference files.
+- **`codebase-design` qualifies generic nouns in the glossary.** A noun such as *Action* that would
+  mean two things in one context takes its owner's name: *Message Action*.
+
 ## [7.0.0] — 2026-12-22
 
 ### Changed
