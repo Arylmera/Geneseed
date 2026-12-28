@@ -50,9 +50,9 @@ Each one removes a dependency on a dropped file. Re-apply them on update.
 - `SKILL.md`, after the opening line: a "Geneseed rules" paragraph (offline output with system
   fonts, a requested output format this skill does not write goes to its own tool, draw only what the source says, change in
   place). It was the Visuals kit's always-on text before it moved into the skills it governs.
-- `SKILL.md` §6: the icon bullet no longer links the `assets/icons.html` gallery; rule 6 no longer
-  tells the agent to run the geometry verifier.
-- `SKILL.md` §9: the geometry-verifier and motion-verifier runs are cut; the `self_check.py` item
+- `references/drawing-checklist.md` §6: the icon bullet no longer links the `assets/icons.html`
+  gallery. `SKILL.md` §6: rule 6 no longer tells the agent to run the geometry verifier.
+- `references/drawing-checklist.md` §9: the geometry-verifier and motion-verifier runs are cut; the `self_check.py` item
   is now a check by hand of the same five properties, and the §6 connector rules are checked on the
   render-and-look view.
 - `SKILL.md` §10 step 5 (render and look): upstream renders the preview with
@@ -98,14 +98,14 @@ Each one removes a dependency on a dropped file. Re-apply them on update.
   upstream's and not shipped, and the float values are recomputed by hand.
 - `SKILL.md` §11 step 1 keeps upstream's Mermaid `quadrantChart` routing sentence, worded for a
   read by hand; §12 keeps upstream's note that the render-and-look preview is not an export.
-- `SKILL.md` §9: the connector-rules item keeps upstream's "no box overlaps another" check, but
+- `references/drawing-checklist.md` §9: the connector-rules item keeps upstream's "no box overlaps another" check, but
   checks it on the render-and-look view instead of running the geometry verifier.
 - `SKILL.md` §10: upstream's step 5 "Check, then fix from the messages" (it runs `self_check.py`
   and `verify_geometry.py`) is left out, so render-and-look stays step 5 and the taste gate step 6.
 - `SKILL.md` §12: the heading names PDF too, and the paragraph says this copy cannot produce a
   `.pdf` (upstream's `export_pdf.py` is not shipped).
-- `SKILL.md` §13 (reporting a problem): upstream runs `scripts/report_issue.py`, which can submit
-  the issue itself (`--submit`, or unattended with `DIAGRAM_DESIGN_AUTO_REPORT=1`). This copy drafts
+- `SKILL.md` §13 and `references/reporting.md` (reporting a problem): upstream runs `scripts/report_issue.py`, which can submit
+  the issue itself (`--submit`). This copy drafts
   the issue by hand, scrubs it, shows it to the user and never submits it; the security-advisory
   sentence is kept.
 - `references/output-spec.md`: the format table marks `pdf` as not available.
@@ -130,6 +130,8 @@ Each one removes a dependency on a dropped file. Re-apply them on update.
   `lint-skin.py` is no longer named there.
 - `references/semantic-patterns.md` §10: the `verify_problem_investigation.py` contract is replaced by
   a check by hand, and the export formats it names are cut to SVG.
+- `references/semantic-patterns.md` §11: `verify-route-strip.py` is named as upstream's and not shipped,
+  and the contract is checked by hand.
 - `references/type-dependency.md`: the line for the unshipped `example-problem-investigation.html` is
   left out.
 
