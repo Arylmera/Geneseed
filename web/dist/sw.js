@@ -6,7 +6,7 @@
 // v2: v1 may hold index.html cached under a chunk URL (see below); the new name makes
 // activate drop it. vite.config.js stamps a content hash into dist/sw.js so each build
 // prunes older hashed assets on activate.
-const CACHE = 'geneseed-assets-8e13fa14'
+const CACHE = 'geneseed-assets-d23a5a6e'
 
 self.addEventListener('install', () => self.skipWaiting())
 

@@ -1,0 +1,1 @@
+import"./rolldown-runtime-BLXQ4ufn.js";import{i,t}from"./react-lpUQQXDq.js";i();var n=t();function r({value:i,onChange:t,label:r,placeholder:e,className:a}){return n.jsx(`input`,{className:a||`lib-filter`,type:`text`,value:i,onChange:i=>t(i.target.value),placeholder:e,"aria-label":r||e})}export{r as t};
