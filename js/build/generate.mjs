@@ -37,6 +37,7 @@ import { GATE_SWITCHES, makeCfg } from './source.mjs';
 import { opencodeConfigDir, resolvePath } from '../hosts/hosts.mjs';
 import { claudeCfg, claudeReadManifest, installState, installTargets } from '../hosts/installs.mjs';
 import { installProfile } from './profile.mjs';
+import { downgradeOf } from './version.mjs';
 import { colorThemeFiles, colorThemeJson, PALETTE_ROLES } from '../hosts/opencode.mjs';
 import { renderAll } from './render.mjs';
 import { renamedFilesIn } from './stubs.mjs';
@@ -107,6 +108,8 @@ export function cmdBuild(args) {
   if (args.pruneGates) argv.push('--prune-gates');
   // Forwarded like `--force`: one build's consent to return the omitted settings to their defaults.
   if (args.reset) argv.push('--reset');
+  // Forwarded like `--force`: one build's consent to go back to this older release.
+  if (args.allowDowngrade) argv.push('--allow-downgrade');
   return driverMain(argv);
 }
 
@@ -136,14 +139,20 @@ export { installProfile, rebuildCommand, setupBuildArgs } from './profile.mjs';
  * choose — which is the same failure mode `_footprint_of_dir`'s WARN exists to prevent, at a
  * larger scale.
  */
-export async function cmdRebuildAll() {
+export async function cmdRebuildAll(args = {}) {
   // Lazy: `update.mjs` spawns git, and this module is on the static graph of the no-spawn CLI.
   const refusal = (await import('../maintain/update.mjs')).gateRefusal();
   if (refusal) {
     printErr(`[rebuild-all] not started: ${refusal}\n`);
     return 1;
   }
-  const rc = rebuildAll();
+  const allowDowngrade = Boolean(args.allowDowngrade);
+  // Read before the rebuild restamps them: an older copy that was refused an install must not go
+  // on to restart the newer copy's console on its own code, which it would call stale.
+  const refused = !allowDowngrade && activeTargets()
+    .some(([host, scope, root]) => downgradeOf({ host, scope, root }) !== null);
+  const rc = rebuildAll({ allowDowngrade });
+  if (refused) return rc;
   // A console started before an upgrade keeps serving the old `index.html`; restart it — only
   // when stale, see `bounceDaemonIfRunning`. Lazy: no other verb in this module needs js/web/.
   const { bounceDaemonIfRunning } = await import('../web/daemon.mjs');
@@ -152,9 +161,14 @@ export async function cmdRebuildAll() {
   return rc;
 }
 
-/** The rebuild itself, synchronous — `cmdRebuildAll` is it plus the console restart. */
-export function rebuildAll() {
-  const targets = installTargets().filter(([h, s, r]) => installState(r, h, s) === 'active');
+const activeTargets = () => installTargets().filter(([h, s, r]) => installState(r, h, s) === 'active');
+
+/**
+ * The rebuild itself, synchronous — `cmdRebuildAll` is it plus the console restart. An install a
+ * newer release built fails its own row (the driver's downgrade guard) unless `allowDowngrade`.
+ */
+export function rebuildAll({ allowDowngrade = false } = {}) {
+  const targets = activeTargets();
   if (!targets.length) {
     printOut('[rebuild-all] no active installs detected.\n');
     return 0;
@@ -172,10 +186,13 @@ export function rebuildAll() {
     const label = `${host}:${scope} (${root})`;
     // The one replay that speaks when an excluded skill's name got older: status and the console
     // read the same profile on every refresh and stay silent.
-    const p = installProfile(host, scope, root, (n) => printErr(`[rebuild-all] ${label}: ${n}\n`));
+    // Silent for an install the driver is about to refuse as newer: "kit 'x' dropped" would name a
+    // loss that does not happen.
+    const newer = !allowDowngrade && downgradeOf({ host, scope, root }) !== null;
+    const p = installProfile(host, scope, root, newer ? null : (n) => printErr(`[rebuild-all] ${label}: ${n}\n`));
     printOut(`[rebuild-all] ${label}: theme=${p.theme} emit=${p.emit} footprint=${p.footprint} `
       + `posture=${p.posture} mode=${p.mode}\n`);
-    const rc = driverMain(p.argv);
+    const rc = driverMain(allowDowngrade ? [...p.argv, '--allow-downgrade'] : p.argv);
     if (rc !== 0) {
       failures.push(label);
       printErr(`[rebuild-all] FAILED ${label} (exit ${rc})\n`);

@@ -129,6 +129,8 @@ const BARE_FLAGS = [
   ['--force', 'force'],
   // One build's consent to the defaults over an existing install (the preserve guard): not recorded.
   ['--reset', 'reset'],
+  // One build's consent to an older release over a newer install (the downgrade guard): not recorded.
+  ['--allow-downgrade', 'allowDowngrade'],
   ['-v', 'verbose'],
   ['--verbose', 'verbose'],
 ];

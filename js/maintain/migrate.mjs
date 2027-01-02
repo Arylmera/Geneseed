@@ -28,6 +28,7 @@ import { copyFileSync, existsSync, mkdirSync, rmSync } from 'node:fs';
 import path from 'node:path';
 
 import { main as driverMain } from '../build/driver.mjs';
+import { downgradeRefusal } from '../build/version.mjs';
 import { foldHost, foldSummary } from '../build/fold.mjs';
 import { ROOT } from '../build/source.mjs';
 import { ownsRel, retiredArchiveOf, retiredSkillFolders } from '../build/retired-skills.mjs';
@@ -236,6 +237,17 @@ export function cmdMigrate(args = {}, { root = ROOT } = {}) {
     printOut(`[migrate] this Geneseed runs from ${shape}, so a real run would refuse. Use geneseed update.\n`);
     printOut('[migrate] --dry-run: nothing was written.\n');
     return 0;
+  }
+
+  // Asked of every row before the first write, for the reason the markers are: the driver would
+  // refuse the row mid-run, after earlier ones were re-emitted, and the rollback is wiring only.
+  const older = rows.map(downgradeRefusal).filter((r) => r !== null);
+  if (older.length) {
+    const say = dryRun ? printOut : printErr;
+    for (const r of older) say(`[migrate] ${r}\n`);
+    say(dryRun ? '[migrate] a real run would refuse. --dry-run: nothing was written.\n'
+      : '[migrate] REFUSED. Nothing was changed.\n');
+    return dryRun ? 0 : 3;
   }
 
   printOut(`[migrate] ${rows.length} install(s) to migrate.\n`);

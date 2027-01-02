@@ -521,6 +521,21 @@
           "is_flag": true,
           "type": null,
           "hidden": false
+        },
+        {
+          "names": [
+            "--allow-downgrade"
+          ],
+          "dest": "allow_downgrade",
+          "metavar": null,
+          "help": "for this one build, let an older Geneseed build over an install a newer release built. Without it such a build refuses and names both releases and the copy being run. Not recorded",
+          "choices": null,
+          "default": false,
+          "required": false,
+          "nargs": "0",
+          "is_flag": true,
+          "type": null,
+          "hidden": false
         }
       ],
       "mutex": []
@@ -2091,7 +2106,23 @@
       "help": "rebuild every active install in place, each in its own theme and emit",
       "description": "rebuild every active install in place (each in its own theme+emit), best-effort — continue past failures",
       "positionals": [],
-      "options": [],
+      "options": [
+        {
+          "names": [
+            "--allow-downgrade"
+          ],
+          "dest": "allow_downgrade",
+          "metavar": null,
+          "help": "rebuild the installs a newer release built too, with this older copy. Without it each of them is refused and the rest are rebuilt",
+          "choices": null,
+          "default": false,
+          "required": false,
+          "nargs": "0",
+          "is_flag": true,
+          "type": null,
+          "hidden": false
+        }
+      ],
       "mutex": []
     },
     {

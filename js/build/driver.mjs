@@ -75,6 +75,7 @@ import { MOVED_INTO_KITS, migrateCouncilKit } from '../maintain/kit-migration.mj
 import { syncThemes } from './themes.mjs';
 import { configDefaults, die, parseArgs } from './args.mjs';
 import { guardTarget, installProfile, preserveRefusal, preserveRefusalText } from './profile.mjs';
+import { downgradeOf, downgradeRefusal } from './version.mjs';
 
 export { parseDriverArgs } from './args.mjs';
 
@@ -884,12 +885,24 @@ export function main(argv) {
   });
 }
 
-/** The install a build's kits are compared with: the config dir for a `-global` emit, `out` otherwise. */
+/** The install a build's kits and release are compared with: the config dir for a `-global` emit, `out` otherwise. */
 function kitTarget(args, out) {
   const global = args.emit.endsWith('-global');
   const host = global ? args.emit.slice(0, -'-global'.length) : (args.emit === 'files' ? null : args.emit);
   const root = global ? (args.cfgDir ?? HOSTS.find((h) => h.host === host).configDir()) : out;
   return { host, scope: global ? 'global' : 'project', root };
+}
+
+/**
+ * `kitTarget` as the downgrade guard needs it: a per-repo host emit renders its layer under
+ * `--root` when one is given (`claudeShaped`), except OpenCode's, whose release marker is its
+ * bundle's, in `--out`. Null when the config dir cannot be resolved: the emit then fails itself.
+ */
+function downgradeTarget(args, out) {
+  let t;
+  try { t = kitTarget(args, out); } catch { return null; }
+  return t.scope === 'project' && args.root && t.host && t.host !== 'opencode'
+    ? { ...t, root: resolveOut(args.root) } : t;
 }
 
 /**
@@ -991,6 +1004,20 @@ function run(argv) {
   if (args.sharedTier === 'on' && (args.emit === 'files' || args.emit.endsWith('-global'))) {
     die(2, `argument --shared-tier: only applies to a per-repo host emit (got --emit ${args.emit}); `
       + 'a global install already owns the shared tier');
+  }
+  // The downgrade guard, before anything is read off the install or written to it: every rebuild
+  // (`build`, `rebuild-all`, `upgrade`, `setup`, a profile, the console's jobs) comes through here.
+  // See `downgradeRefusal` (js/build/version.mjs).
+  const target = downgradeTarget(args, out);
+  if (target && !args.allowDowngrade) {
+    const older = downgradeRefusal(target);
+    if (older) die(1, older);
+  } else if (target) {
+    const d = downgradeOf(target);
+    if (d) {
+      process.stdout.write(`[geneseed] WARN: installing older Geneseed ${d.to} over newer ${d.from} `
+        + `at ${target.root} (--allow-downgrade)\n`);
+    }
   }
   // A NEW project install takes the machine's context window when none is given: the window is
   // the model's, so a project on a machine whose global install says `1m` is a 1m project too. An

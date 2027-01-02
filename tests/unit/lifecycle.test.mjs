@@ -1,5 +1,6 @@
 // `tests/test_harness.py`'s LIFECYCLE tier — what an install says about itself: the source
-// fingerprint, the release stamp, the downgrade guard, and the status panel that renders them.
+// fingerprint, the release stamp, and the status panel that renders them. The downgrade guard that
+// reads the stamp is `tests/unit/downgrade_guard.test.mjs`'s.
 //
 // A SECOND FILE RATHER THAN MORE OF `harness.test.mjs`, at the seam the ledger row already
 // names. The split is by SUBJECT and not by line count: everything here is about an install's
@@ -9,14 +10,12 @@
 // THE RULE THIS FILE FOLLOWS is `harness.test.mjs`'s, and the interesting half is which way
 // each property went:
 //
-//   * `write_version`, `read_release_version` and `_warn_if_downgrade` are PRIVATE in the port
-//     and the reference calls all three directly. They did not need exporting: `writeVersion`
-//     runs on EVERY emit, so a real `--emit files` exercises the marker, the `[release X]`
-//     stamp and the downgrade warning through the public face — which gates the wiring too.
+//   * `write_version` and `read_release_version` are called directly by the reference and are not
+//     here: `writeVersion` runs on EVERY emit, so a real `--emit files` exercises the marker and
+//     the `[release X]` stamp through the public face — which gates the wiring too.
 //   * `version_is_newer` DID need exporting, and the argument for it is written at the export
-//     site in `js/build/version.mjs` rather than here. Its only caller warns or stays silent, so
-//     `false` and `null` are the same observation through an emit and six of its nine claims
-//     are invisible from outside.
+//     site in `js/build/version.mjs` rather than here. The guard refuses or stays silent, so
+//     `false` and `null` are the same observation through an emit.
 import test, { after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -68,12 +67,8 @@ function withDir(fn) {
 }
 
 /**
- * Run the generator, capturing stdout — which is where the downgrade warning goes.
- *
- * IN A CHILD, not through `driverMain` in process, and the warning is the reason: it is
- * written straight to `process.stdout`, so reading it in process means monkey-patching the
- * stream and hoping nothing else in the emit writes to it. A child's stdout is the whole
- * answer with no interception.
+ * Run the generator IN A CHILD, so what it printed is the whole answer with no interception of
+ * this process's streams.
  */
 function emit(out, home, extraArgs = []) {
   const r = spawnSync(process.execPath,
@@ -199,72 +194,11 @@ test('version comparison is numeric, right-padded and strict', () => {
 
 test('an unparseable version compares to null, not to false', () => {
   // THE DISTINCTION THE EMIT FACE CANNOT SEE, and the reason this function is exported at
-  // all: `warnIfDowngrade` stays silent on both, so only a direct call can tell "older" from
+  // all: the downgrade guard stays silent on both, so only a direct call can tell "older" from
   // "I could not tell".
   assert.equal(versionIsNewer('1.2.0-rc1', '1.1.0'), null);
   assert.equal(versionIsNewer('1.1.0', 'not-a-version'), null);
   assert.equal(versionIsNewer('abc', 'def'), null);
-});
-
-// ---------------------------------------------------------------------------------------------
-// The downgrade guard — driven through a real emit, because that is its only caller.
-
-test('installing over a NEWER deployed release warns, and re-stamping does not', () => {
-  withDir((d) => {
-    const out = path.join(d, 'bundle');
-    const home = path.join(d, 'home');
-    fs.mkdirSync(out, { recursive: true });
-    fs.writeFileSync(path.join(out, VERSION_MARKER),
-      'abc123 (built 2026-01-01) [release 999.0.0]\n', 'utf8');
-    const current = sourceReleaseVersion(cfg());
-    const first = emit(out, home);
-    assert.match(first, /older Geneseed/, first);
-    assert.ok(first.includes(current), first);
-    assert.ok(first.includes('999.0.0'), first);
-    assert.match(first, /did you forget git pull/, first);
-    // The emit just re-stamped the marker with the current release, so a second run compares
-    // equal versions and must NOT warn. This half is what makes the warning a downgrade
-    // guard rather than a banner.
-    assert.ok(!/older Geneseed/.test(emit(out, home)), 'the warning fired on an equal release');
-  });
-});
-
-test('an OLDER or unparseable deployed release does not warn', () => {
-  for (const stamp of ['[release 0.0.1]', '[release rc-weird]', '']) {
-    withDir((d) => {
-      const out = path.join(d, 'bundle');
-      fs.mkdirSync(out, { recursive: true });
-      // The empty case is the LEGACY marker: written before the `[release X]` stamp existed,
-      // so the reader finds no bracket at all. It is here rather than in its own test because
-      // the reference's `read_release_version(...) is None` claim is only ever observable as
-      // this silence.
-      fs.writeFileSync(path.join(out, VERSION_MARKER),
-        `abc123 (built 2026-01-01) ${stamp}\n`.replace(/ \n$/, '\n'), 'utf8');
-      const said = emit(out, path.join(d, 'home'));
-      assert.ok(!/older Geneseed/.test(said), `${stamp || '(legacy marker)'}: ${said}`);
-    });
-  }
-});
-
-test('a first write with no prior marker does not warn', () => {
-  withDir((d) => {
-    const said = emit(path.join(d, 'bundle'), path.join(d, 'home'));
-    assert.ok(!/older Geneseed/.test(said), said);
-  });
-});
-
-test('the downgrade warning can actually be produced', () => {
-  // The positive control for the three silences above. Three tests asserting "no warning" are
-  // all satisfied by a guard that never warns at all, and the reference has no such control —
-  // its downgrade test happens to carry one only because it checks both directions in one
-  // method. Named here so the silences cannot go quietly vacuous.
-  withDir((d) => {
-    const out = path.join(d, 'bundle');
-    fs.mkdirSync(out, { recursive: true });
-    fs.writeFileSync(path.join(out, VERSION_MARKER),
-      'abc123 (built 2026-01-01) [release 999.0.0]\n', 'utf8');
-    assert.match(emit(out, path.join(d, 'home')), /older Geneseed/);
-  });
 });
 
 // ---------------------------------------------------------------------------------------------

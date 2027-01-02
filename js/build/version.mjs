@@ -2,12 +2,12 @@
  * What version an install carries, and whether the one about to be written is newer.
  *
  * `sourceFingerprint` answers "did the sources change?" without reading a version at all;
- * the rest read, compare and write the release marker, and warn on a downgrade. Split out of
+ * the rest read, compare and write the release marker, and refuse a downgrade. Split out of
  * `emit.mjs` because none of it is about emitting — `update` and the doctor ask the same
  * questions of an install nobody is emitting into.
  */
 import path from 'node:path';
-import { VERSION_MARKER } from '../hosts/hosts.mjs';
+import { HOSTS, VERSION_MARKER } from '../hosts/hosts.mjs';
 import { readText, writeText } from '../lib/fs.mjs';
 import { claimLeaf } from '../hosts/owned.mjs';
 import { parseJson } from '../lib/json.mjs';
@@ -15,6 +15,7 @@ import { isDir } from '../lib/fs.mjs';
 import { relPosix } from '../lib/text.mjs';
 import { rglobFiles } from './emit-common.mjs';
 import { sourceGeneration } from './render.mjs';
+import { CONFIG, ROOT } from './source.mjs';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 
@@ -111,16 +112,14 @@ function parseVersionTuple(v) {
 /**
  * `_build_core.version_is_newer` — null when either side fails to parse.
  *
- * EXPORTED FOR ITS GATE, and the argument belongs here rather than in the test. Its only
- * caller is `warnIfDowngrade`, one line down, whose whole observable behaviour is "print a
- * warning or say nothing" — so through the emit face `false` and `null` are the SAME
- * observation, and six of the nine claims this function makes are invisible. That numeric
+ * EXPORTED FOR ITS GATE too, and the argument belongs here rather than in the test. The
+ * downgrade guard (`downgradeOf`, below) either refuses or says nothing — so through the emit
+ * face `false` and `null` are the SAME observation, and most of the claims this function makes
+ * are invisible. That numeric
  * comparison beats lexical (`1.10.0` > `1.9.0`), that a short tuple is zero-padded on the
  * right (`1.2` == `1.2.0`), and that an unparseable side answers `null` rather than `false`
  * are each a decision with a wrong answer that no cell and no emit can distinguish.
- *
- * Nothing else changes: it is the same function, called the same way, from the same one
- * place. See `tests/unit/lifecycle.test.mjs`.
+ * See `tests/unit/lifecycle.test.mjs`.
  */
 export function versionIsNewer(a, b) {
   const ta = parseVersionTuple(a);
@@ -152,15 +151,54 @@ export function sourceReleaseVersion(cfg) {
   return '0.0.0';
 }
 
-/** `_build_render._warn_if_downgrade` — STDOUT, matching the Python. */
-function warnIfDowngrade(cfg, out) {
-  const deployed = readReleaseVersion(out);
-  if (deployed === null) return;
-  const current = sourceReleaseVersion(cfg);
-  if (versionIsNewer(deployed, current)) {
-    process.stdout.write(`[geneseed] WARN: installing older Geneseed ${current} over newer `
-      + `${deployed} at ${out} — did you forget git pull?\n`);
-  }
+/**
+ * The folder an install's version marker sits in, as the emits write it: the config dir for a
+ * global, the host's layer folder for a Claude-dialect project, the root for an OpenCode project
+ * and a plain bundle (`host` null).
+ *
+ * NOT `builtByRelease` (js/maintain/kit-migration.mjs), which takes the first marker of the two
+ * places: in a repo holding both an OpenCode and a Claude install that is OpenCode's, and a newer
+ * Claude install beside an older OpenCode one would read as older.
+ */
+function versionDirOf({ host, scope, root }) {
+  const layer = scope === 'project' && host && host !== 'opencode'
+    ? HOSTS.find((h) => h.host === host)?.projectMarker : null;
+  return layer ? path.join(root, layer) : root;
+}
+
+/**
+ * `{ from, to }` when this copy of Geneseed is OLDER than the release that built `install`
+ * (`{ host, scope, root }`), else null. A marker with no release, or one that does not parse, is
+ * not known to be newer and never stops a build.
+ */
+export function downgradeOf(install) {
+  const from = readReleaseVersion(versionDirOf(install));
+  if (from === null) return null;
+  const to = sourceReleaseVersion({ config: CONFIG });
+  return versionIsNewer(from, to) ? { from, to } : null;
+}
+
+/**
+ * The downgrade guard's refusal, or null when this copy may build over `install`.
+ *
+ * WHY A REFUSAL. An npm copy and a clone are separate copies, and whichever one `geneseed` finds
+ * on PATH is the one that runs. In 2026-12 an npm copy at 6.11.0 ran `rebuild-all` over four
+ * 7.0.0 hosts: it rendered the old release, dropped the kits it had never heard of, and its only
+ * trace was a WARN in the middle of a successful run. An older copy cannot keep what it does not
+ * know, so nothing short of not writing is safe. It compares releases, not fingerprints: two
+ * copies of one release with different sources are not ordered, and both may build.
+ *
+ * `--allow-downgrade` is the one consent. `--reset` and `--force` are not: the console and the
+ * wizard pass `--reset` on every build. A copy released before this guard does not have it.
+ */
+export function downgradeRefusal(install) {
+  const d = downgradeOf(install);
+  if (d === null) return null;
+  const what = install.host ? `${install.host} ${install.scope} install` : 'bundle';
+  return `refused: this copy of Geneseed is ${d.to} (${ROOT}), and the ${what} at ${install.root} `
+    + `was built by the newer ${d.from}. Nothing was written to it.\n`
+    + '  Update this copy first (npm install -g geneseed@latest, or git pull in a clone), or run the newer copy.\n'
+    + '  To downgrade on purpose, add --allow-downgrade to geneseed build or geneseed rebuild-all.';
 }
 
 /**
@@ -172,7 +210,6 @@ function warnIfDowngrade(cfg, out) {
 export function writeVersion(cfg, out) {
   const dest = path.join(out, VERSION_MARKER);
   if (!claimLeaf(out, dest, VERSION_MARKER)) return null;
-  warnIfDowngrade(cfg, out);
   const fp = sourceFingerprint(cfg);
   const release = sourceReleaseVersion(cfg);
   // `datetime.date.today().isoformat()` — the LOCAL date. `toISOString()` is UTC and

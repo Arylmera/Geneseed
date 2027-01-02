@@ -22,6 +22,14 @@ The upgrade is a `git pull`, so it first checks the folder. Each refusal says wh
 
 **Confirm.** `geneseed upgrade` completes and `geneseed version` shows the new version. See [Upgrade](../guides/upgrade.md).
 
+## `refused: this copy of Geneseed is …`
+
+The copy you ran is older than the one that built the install, so it did not touch it. The message names both versions and the folder of the copy you ran. This usually means an npm install and a clone are both on the machine, and `geneseed` on your PATH is the older one.
+
+**Fix.** Update the copy it names (`npm install -g geneseed@latest`, or `git pull` in a clone), or run the newer copy. To go back to the older release on purpose, add `--allow-downgrade` to `geneseed build` or `geneseed rebuild-all`.
+
+**Confirm.** `geneseed rebuild-all` ends with `rebuilt N install(s)`. See [Two copies on one machine](../guides/upgrade.md#two-copies-on-one-machine).
+
 ## After an upgrade to 5.0
 
 | What you see | Cause and fix |
