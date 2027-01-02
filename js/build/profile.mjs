@@ -428,6 +428,7 @@ export function preserveRefusal(args, given, out, root = null) {
   }
   if (args.force) argv.push('--force');
   if (args.pruneGates) argv.push('--prune-gates');
+  if (args.allowDowngrade) argv.push('--allow-downgrade');
   return { ...target, changes, command: rebuildCommand(argv) };
 }
 

@@ -42,6 +42,7 @@ import { SESSION_FILES } from '../hosts/hooks-context.mjs';
 import { excludeAdd, excludeRemove } from '../hosts/excludes.mjs';
 import { setupBuildArgs } from '../build/generate.mjs';
 import { freshInstallProfile } from '../build/profile.mjs';
+import { downgradeRefusal } from '../build/version.mjs';
 import { DEFAULT_PRESET, PRESETS } from '../core/score.mjs';
 import { activeLoops, setLoopPreset } from '../loop/registry.mjs';
 import { HOSTS, resolvePath } from '../hosts/hosts.mjs';
@@ -682,6 +683,10 @@ export function apiRestore(state, files) {
   if (!deployed(state)) {
     return { restored: [], deleted: [], errors: ['no deployed harness'] };
   }
+  // Restore copies out of this copy's render without a build, so the driver's downgrade guard
+  // never sees it: an older console would put old files into an install a newer release built.
+  const older = downgradeRefusal({ host: globalEmitHostFor(state.emit), scope: 'global', root: state.target });
+  if (older) return { restored: [], deleted: [], errors: [older] };
   const restored = [];
   const deleted = [];
   const errors = [];

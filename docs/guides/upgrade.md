@@ -19,6 +19,14 @@ geneseed rebuild-all               # rebuild every install with its own settings
 
 `rebuild-all` re-renders each registered install in place, keeping its own theme, host, footprint, posture, mode, packs and rule exclusions. It is best-effort: when one install fails, it reports the failure and carries on with the rest.
 
+## Two copies on one machine
+
+An npm install and a clone are separate copies with separate versions, and `geneseed` runs whichever one your PATH finds first. An older copy refuses to build over an install a newer release built. The refusal names both versions and the folder of the copy you ran, and that install is left as it was. It applies to every command that rebuilds: `build`, `rebuild-all`, `upgrade`, `setup`, `profile apply`, `migrate` and the web console's buttons, **Restore** included.
+
+Update the older copy, or run the newer one. To go back to the older release on purpose, add `--allow-downgrade` to `geneseed build` or `geneseed rebuild-all`. Kits and settings that release does not know are lost.
+
+Two limits: a copy released before this guard does not have it and still overwrites, so update every copy you keep. And the guard compares release numbers, so it does not order a clone and an npm copy of the same release.
+
 `upgrade` and `update` (and the deprecated `bootstrap`) are the clone route. Run from an npm install, they stop before touching anything and point you to `npm install -g geneseed@latest` instead.
 
 ## Installed from a clone

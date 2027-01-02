@@ -125,6 +125,9 @@ export const FLAGS = {
   // install it targets. Without it the preserve guard (js/build/profile.mjs) refuses such a
   // build. Never recorded, never replayed.
   '--reset': 'reset',
+  // One build's consent to render an older release over an install a newer one built. Without it
+  // the downgrade guard (js/build/version.mjs) refuses. Never recorded, never replayed.
+  '--allow-downgrade': 'allowDowngrade',
   '-v': 'verbose', '--verbose': 'verbose',
 };
 
@@ -413,6 +416,7 @@ export function parseArgs(argv, defaults) {
     sharedTier: 'off', contextWindow: DEFAULT_CONTEXT_WINDOW, tiers: DEFAULT_TIERS, learn: DEFAULT_LEARN,
     out: 'Harness', emit: 'files', footprint: 'lean', root: null,
     syncThemes: false, validateOnly: false, verbose: false, pruneGates: false, force: false, reset: false,
+    allowDowngrade: false,
     ...Object.fromEntries(GATE_SWITCHES.map((g) => [g.arg, false])),
   };
   // The keys the caller PASSED, for the preserve guard: after this walk a default and a value

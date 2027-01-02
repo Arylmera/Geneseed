@@ -71,7 +71,7 @@ as a per-host install at project or global scope.
 | `retired-skills.mjs` | Skill folders an old build rendered under a name that no longer ships: the canonical global emit moves a plain, fingerprinted, unowned one to `archived-skills/`; `migrate --dry-run` reads the same split |
 | `rule-decide.mjs` | The decisions on the draft: the approval flow of `src/skills/rule/approve.md`, as the console applies it. Write order: target, ledger, draft |
 | `stubs.mjs` | Write-once seed files: context, wiki, rules, excludes, profile, `.gitignore`, memory/notebook indexes |
-| `version.mjs` | The release marker: fingerprint the sources, read/compare/write an install's version, warn on downgrade |
+| `version.mjs` | The release marker: fingerprint the sources, read/compare/write an install's version, refuse a downgrade |
 | `driver.mjs` | The generator driver: the emit targets (`EMITS`), per-host emit orchestration, the prune and the manifest. `bin/build-driver.mjs` is only its entry |
 | `args.mjs` | The generator's flag surface: `harness.config.json` defaults, the `--emit`/`--theme`/`--footprint` parse tables and choices, `-h`, and `die` (a throw, so `rebuild-all` survives one bad install) |
 | `generate.mjs` | CLI verbs `build`, `prompt`, `theme`, `rebuild-all` — the thin face over `driver.mjs` |
